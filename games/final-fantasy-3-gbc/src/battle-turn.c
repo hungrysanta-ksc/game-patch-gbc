@@ -4,6 +4,15 @@
 #include "battle-turn.h"
 static uint8_t roll(FF3BattleRng*r,uint8_t selector,uint8_t high){uint8_t n;ff3_battle_random(r,selector,0,high,&n);return n;}
 static uint8_t eligible(const uint8_t*r){return !(r[1]&192)&&!(r[2]&1);}
+uint8_t ff3_turn_auto(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t actor) FF3_STATE_BANKED {
+ uint8_t target,*r;if(actor>=4||s->result)return 0;r=s->records[actor];
+ if((r[1]&192)||!(r[2]&224))return 0;
+ if(!(r[2]&32)){r[46]=1;return 1;} /* A67E preserves old target bytes. */
+ for(target=0;target<4&&!eligible(s->records[target]);target++);
+ if(target==4)return 0; /* Reject the source's nonterminating invalid state. */
+ do{target=roll(rng,1,3);}while(!eligible(s->records[target]));
+ r[46]=4;r[47]=128>>target;r[48]=0;return 1;
+}
 uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED {
  uint8_t i,j,level=255,confused,seen,previous,target,*r;
  if(s->result)return 0;

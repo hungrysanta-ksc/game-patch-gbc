@@ -137,7 +137,11 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  /* Prefix BG scrolling may retain a page while OAM alternates. The first
   * boss update must select the inactive BG map, then publish both together.
   * OAM RAM is read only by the explicit pending-page DMA, never implicitly. */
- if(boss_started)next_page=resident_page^1;
+ if(boss_started
+#ifdef FF3_SCENE_LAYOUT
+ &&menu_enabled!=4
+#endif
+ )next_page=resident_page^1;
 #endif
  target=next_page?party_oam1:party_oam0;
  for(i=0;i<4;i++){party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];}
@@ -165,6 +169,17 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  ff3_native_service();
 #endif
 #ifdef FF3_RESIDENT_BG
+#ifdef FF3_SCENE_LAYOUT
+ if(menu_enabled==4){
+  /* BE9A updates OAM, not the settled terrain/enemy map. Preserve the
+   * visible page's residual objects; the old hand has no movement owner.
+   * Status insertion below shifts these eight slots back to 32..39. */
+  memcpy(target+96,(party_page?party_oam1:party_oam0)+128,32);
+  memset(target+128,0,32);
+  for(i=24;i<32;i++)if(target[i*4+2]>=89&&target[i*4+2]<=92&&target[i*4+3]==3)target[i*4]=0;
+  goto resident_ready;
+ }
+#endif
  ff3_resident_prepare(&party_motion,next_page,target);if(resident_error){party_error=10+resident_error;return;}
 #ifdef FF3_BOSS
  party_work=1;ff3_boss_prepare(next_page,target);if(boss_error){party_error=50+boss_error;return;}
@@ -173,6 +188,9 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #endif
  #ifdef FF3_TERRAIN
  ff3_terrain_prepare(resident_page);
+#endif
+#ifdef FF3_SCENE_LAYOUT
+ resident_ready:
 #endif
 #ifdef FF3_STATUS_VIDEO
  if(!ff3_status_video_objects(target)){party_error=35;return;}

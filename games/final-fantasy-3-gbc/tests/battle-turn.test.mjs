@@ -29,3 +29,11 @@ test('all agility zero consumes only twelve RNG1 draws; excluded actors still co
  const {data}=await input(),b=turnSeed(1);b.fill(0,TURN+13,TURN+17);for(let i=0;i<12;i++)b[i*64+1]=192;
  const r=sourceTurn(data,b,[17,250,239]);assert.deepEqual([...r.counters],[17,6,239]);assert.equal(r.state[TURN],255);
 });
+test('party sleep/paralysis reservation preserves targets and does not draw random numbers',async()=>{
+ const {data}=await input();for(const status of [64,80,128,192]){const b=turnSeed(2);b[R.actor]=1;b[66]=status;b[111]=0xa5;b[112]=0xd7;const r=sourceTurn(data,b);assert.equal(r.ok,1);assert.equal(r.state[110],1);assert.equal(r.state[111],0xa5);assert.equal(r.state[112],0xd7);assert.deepEqual([...r.counters],[17,73,239]);}
+});
+test('confusion wins over sleep, retries ineligible party targets, and rejects a targetless loop atomically',async()=>{
+ const {data}=await input(),b=turnSeed(2);b[R.actor]=0;b[2]=96;b[65]=128;b[129]=64;b[194]=1;
+ const r=sourceTurn(data,b);assert.equal(r.ok,1);assert.deepEqual([...r.state.subarray(46,49)],[4,128,0]);assert.equal(r.counters[0],17);assert.equal(r.counters[2],239);assert.notEqual(r.counters[1],73);
+ b[2]|=1;const bad=sourceTurn(data,b);assert.equal(bad.ok,0);assert.deepEqual(bad.state,b);assert.deepEqual([...bad.counters],[17,73,239]);
+});
