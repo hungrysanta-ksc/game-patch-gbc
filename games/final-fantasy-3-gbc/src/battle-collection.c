@@ -14,14 +14,17 @@ static void project(const Ff3BattleResult*s,const Ff3Fight*f,Ff3Party*p){uint8_t
 }
 uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint8_t op,const uint8_t*args) FF3_STATE_BANKED {
  Ff3Party p;uint8_t i,equipped;
- if(s->result||op>5||(!op&&ui->phase!=255))return 0;
+ if(s->result||op>6||((!op||op==6)&&ui->phase!=255))return 0;
  if(op==5){
   if(ui->phase!=FF3_PARTY_READY)return 0;
   if(!ff3_command_reservations(s,bag,&f->running))return 0;
   ui->magic=0;project(s,f,ui);ui->phase=FF3_COLLECTION_CONFIRMED;return 1;
  }
- if(op&& (ui->actor>=4||ui->phase!=FF3_PARTY_SELECT))return 0;
- memcpy(&p,ui,sizeof(p));if(!op){memset(&p,0,sizeof(p));memset(p.command,255,4);}project(s,f,&p);
+ if(op&&op!=6&&(ui->actor>=4||ui->phase!=FF3_PARTY_SELECT))return 0;
+ memcpy(&p,ui,sizeof(p));if(!op||op==6){memset(&p,0,sizeof(p));memset(p.command,255,4);}project(s,f,&p);
+ /* 34/81A0 runs before 986F: restore ALL four, even if A433 skips an
+  * uncontrollable suffix. Stage in the projection for atomic rejection. */
+ if(op==6)for(i=0;i<4;i++)if(p.saved[i]){p.defense[i]=p.saved[i];p.saved[i]=0;}
  if(op==3){if(args[0]>=6)return 0;ff3_party_pick(&p,args[0],args[1]);}
  else{
   if(op==2)ff3_party_previous(&p);

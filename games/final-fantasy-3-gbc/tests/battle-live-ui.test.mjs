@@ -34,6 +34,7 @@ test('original window calls restore Korean HP and retain all four digit position
  for(const c of a.cases){assert.ok(c.request.slice(3).every(id=>id<a.glyphCount));if(c.draw){assert.equal(Buffer.from(c.pixels,'hex').length,6400);assert.ok(c.patternBytes>=320&&c.patternBytes<=960);}else assert.equal(c.patternBytes,0);}
  // Dictionary carries only glyphs; immutable boxes have no embedded text.
  assert.equal(a.glyphs.length,a.glyphCount*16);assert.equal(a.boxes.length,2212);
+ for(let y=0;y<8;y++){assert.equal(a.glyphs[y*2]&a.glyphs[y*2+1],0);assert.equal(hpGlyphs[y*2]&hpGlyphs[y*2+1],0);}
  assert.equal(a.advances[0],3);assert.ok(a.seed.slice(6,15).every(id=>id!==0),'9999/9999 must keep all nine positions');
 });
 test('unformatted message probes retain original routing, unsupported branches and decimal edges',async()=>{
