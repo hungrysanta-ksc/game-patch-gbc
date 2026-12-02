@@ -15,11 +15,11 @@ export async function auditLiveMenu(rom,local,actual){
  const view=originalSelectionView(rom,{formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],back:e.type===136}),ui=await liveUiAssets(rom,local.text),party=Buffer.from(e.party,'hex');
  const env=Buffer.from(view.env);for(let i=0;i<4;i++)env[20+i]=Buffer.from(shots[0].records,'hex')[i*64+2]&1;
  let state=Buffer.alloc(K.bytes),target=Buffer.alloc(11),row=0,mode=1;
- state.set(Buffer.from(actual.turnRun.enemies,'hex'));state.set(Buffer.from(shots[0].fight,'hex'),K.fight);state.set(Buffer.from(shots[0].bag,'hex'),K.bag);state[K.ui+1]=255;
+ state.set(Buffer.from(actual.turnRun.enemies,'hex'));state.set(Buffer.from(actual.turnRun.fightBefore,'hex'),K.fight);state.set(Buffer.from(shots[0].bag,'hex'),K.bag);state[K.ui+1]=255;
  const collect=(op,args=[0,0,0])=>{state[K.op]=op;state.set(args,K.args);const r=sourceCollection(rom,state);check(r.ok,'Source menu collector '+op);state=r.state;};
- collect(0);
+ collect(6);
  const finish=()=>{if(state[K.ui+1]===1){collect(5);mode=3;}};
- let maxLine=0,maxObjects=0,displayQueued;
+ let maxLine=0,maxObjects=0,displayQueued;const patternDeltas=[];
  for(const [n,s]of shots.entries()){
   let key={AB:3,A:1,B:2,U:16,D:32,L:64,R:128}[s.label]??0;
   if(n){if(mode===1){key&=-key;const commands=tables.ff3_job_commands.subarray(party[256+state[K.ui]*64]*4);row=sourceCommandCursor(rom,row,+(commands[2]===255),key);
@@ -28,6 +28,7 @@ export async function auditLiveMenu(rom,local,actual){
    }else {target=sourceTarget(rom,env,target,key);if(!target[0]&&!target[1]){mode=1;if(target[7]){collect(4,[4,target[7],target[8]]);row=0;finish();}else collect(1);}}
   }
   if(mode!==2)displayQueued=Buffer.from(state.subarray(K.ui+2,K.ui+6));
+  if(n){const delta=(s.uiBytes-shots[n-1].uiBytes)&65535;patternDeltas.push(delta);check(delta===([5,6,8,10,12].includes(n)?256:n===14?1600:0),'Only changed menu tiles transmitted '+n);}
   const m=Buffer.from(s.menu,'hex'),o=Buffer.from(s.screen.oam,'hex'),v=Buffer.from(s.screen.vram,'hex');
   check(s.mode===mode&&m[11]===row&&m.subarray(0,11).equals(target),'Source target/command navigation '+n);
   for(const [name,begin,end]of [['records',0,828],['fight',K.fight,K.ui],['ui',K.ui,K.bag],['bag',K.bag,K.op]])check(s[name]===state.subarray(begin,end).toString('hex'),'Source menu '+name+' '+n);
@@ -54,5 +55,5 @@ export async function auditLiveMenu(rom,local,actual){
   for(let y=2;y<40;y++)for(let x=0;x<160;x++){const c=palette.readUInt16LE(expected[y*160+x]*2),r=c&31,g=c>>5&31,b=c>>10;const rgb=Buffer.from([Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)]),at=((104+y)*160+x)*3;check(bg.subarray(at,at+3).equals(rgb),'Source frame/HP/menu pixels '+n+'/'+x+','+(104+y));}
  }
  check(actual.turnRun.selected===shots.at(-1).records,'Button collection drives original action order');
- return {states:shots.length,maxObjects,maxLine,source:'34/986F,99D0,9A42;35/A853,A877;32/9B8C;original PPU hand/frame;native 5x7 HP',scope:'Attack target/cancel, guard reservation/cancel, four actual command confirmations; not guard execution or normal turn startup.'};
+ return {states:shots.length,maxObjects,maxLine,patternDeltas,source:'34/81A0,986F,99D0,9A42;35/A853,A877;32/9B8C;original PPU hand/frame;native 5x7 HP',scope:'Attack target/cancel, guard reservation/cancel, four actual command confirmations; includes all-party turn-start defense restoration; not guard execution, party motion or AUTO.'};
 }

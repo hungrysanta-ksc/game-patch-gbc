@@ -17,6 +17,7 @@ export function sourceParty(rom,state,op,args=Buffer.alloc(4)){const c=machine(r
  if(op===2){if(state[0]>0&&state[0]<4){c.a=state[0];c.call(0x9a42);}return output(c,state);}
  if(op===3){check(state[0]<4&&args[0]<6,'Pick domain');c.m[0x23]=args[0];c.m[0x7400+args[0]]=args[1];segment(c,0x99d0,0x99e1);return output(c,state);}
  if(op===4){check(state[0]<4&&[4,5,6].includes(args[0]),'Accept domain');if(args[0]===4){c.m[0xb4]=args[1];c.m[0xb5]=args[2];c.m[0x54]=4;segment(c,0xa853,0xa86c);}else segment(c,args[0]===5?0xa877:0xa8ab,0xaa58);return output(c,state);}
+ if(op===5){check(state[0]===0,'Turn defense starts at actor zero');c.call(0x81a0);return output(c,state);}
  throw Error('Unknown party operation');
 }
 export function emptyParty(){const s=Buffer.alloc(partySize);s.fill(255,2,6);return s;}

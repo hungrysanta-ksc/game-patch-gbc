@@ -27,16 +27,16 @@ void ff3_party_refresh_present(void) BANKED;
 #define env ((Ff3TargetEnv*)0xd640)
 static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}
 static uint8_t collect(uint8_t op,uint8_t a,uint8_t b,uint8_t c){uint8_t q[4];q[0]=op;q[1]=a;q[2]=b;q[3]=c;if(!move(1496,q,4,1))return 0;turn_request=4;ff3_live_turn_update();if(turn_error){menu_error=2;return 0;}return move(1440,ui,55,0);}
-static void hp_records(void){uint8_t i;for(i=0;i<4;i++)if(!move(i*64,(uint8_t*)ui+i*64,64,0))return;ff3_live_ui_menu_records((uint8_t*)ui);}
+static void hp_records(void){uint8_t i;for(i=0;i<4;i++)if(!move(i*64,(uint8_t*)ui+i*64,64,0))return;}
 static void show(void){uint8_t commands[4],queued[4];
  if(!move(1440,ui,55,0))return;
  memcpy(queued,ui->command,4);
- if(ui->phase==FF3_PARTY_READY){if(!collect(5,0,0,0))return;menu_enabled=3;hp_records();ff3_live_ui_menu(queued,queued,0);return;}
+ if(ui->phase==FF3_PARTY_READY){if(!collect(5,0,0,0))return;menu_enabled=3;hp_records();ff3_live_ui_menu(queued,queued,0,(uint8_t*)ui);return;}
  if(ui->phase!=FF3_PARTY_SELECT){menu_error=8;return;}
  ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)ui->actor*64]*4,commands,4);
  /* Restore max HP from canonical records before applying command labels. */
  hp_records();
- if(!ff3_live_ui_menu(commands,queued,1))menu_error=3;
+ if(!ff3_live_ui_menu(commands,queued,1,(uint8_t*)ui))menu_error=3;
 }
 static void environment(void){uint8_t i,raw[2];
  /* Layout is source slot navigation, independent of the compact positions. */
@@ -59,7 +59,7 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0;if(menu_enabled!=1
 void ff3_live_menu_poll(void) BANKED {Menu m;uint8_t key,held,gb,cmd,actor,commands[4],now=(uint8_t)sys_time;
  if(menu_error||(!menu_request&&!menu_enabled)||command_phase||action_request||action_enabled)return;
  if(menu_request){menu_request=0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
-  memset(&m,0,sizeof(m));m.repeat=8;if(!collect(0,0,0,0))return;menu_enabled=1;
+  memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
   /* Menu-only OBJ slots: after status icons, before damage numerals.
    * Bank 1 belongs to resident enemy BG patterns and must stay untouched. */
   ff3_party_copy(43,live_menu_hand,text_staging,64);ff3_text_copy(0,0x8590,text_staging,64);show();move(1504,&m,sizeof(m),1);cursor(&m);menu_clock=(uint8_t)sys_time;party_work=0;return;
