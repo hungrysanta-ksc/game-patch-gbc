@@ -98,7 +98,6 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
     ((battle_result->records[a][2]&32)||!(battle_result->records[a][48]&128))){
   e=ff3_game_state+512+(uint16_t)a*64;
   if(!ff3_strike_party_ready(e[3],e[5])||(party_motion.status[a]&~8)){command_error=8;goto done;}
-  if(!(battle_result->records[a][48]&128))for(i=0;i<4;i++)if((battle_result->records[a][47]&(128>>i))&&(party_motion.status[i]&~0x1f)){command_error=8;goto done;}
  }
  if(casting||status_action)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
@@ -108,6 +107,10 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
  }else if(!ff3_command_execute(battle_result,rng,fight,call)){command_error=5;goto done;}
+ /* A300 may replace a dead/stone/jumping party reservation. Validate the
+  * resulting visible target while records and RNG are still local scratch,
+  * before committing either to their persistent owners. */
+ if(a<4&&call->effect==4&&!(call->flags&64)&&(party_motion.status[fight->target_slot]&~0x1f)){command_error=8;goto done;}
  memcpy(battle_rng_cursor.counter,rng->counter,3);memcpy(strike_weapons,call->weapons,2);strike_critical=fight->critical;
  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1008,call,sizeof(*call),1))goto done;
  /* 8FF7 returns before drawing for effect zero. No fabricated attack,

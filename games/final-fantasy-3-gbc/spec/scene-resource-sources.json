@@ -319,7 +319,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "6440b6b3fc019598a0381aadeca8f677dba585083ec4acb3c5d028c09d0dd26d",
+      "sha256": "57590c49ed60544b415d1863be2e5ad0c6f5203df9ae525af3c50ee066db29cc",
       "sites": [
         {
           "line": 51,

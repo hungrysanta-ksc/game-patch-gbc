@@ -202,7 +202,11 @@
     "verify:dungeon-menu-stone": "node tools/verify-dungeon.mjs --menu-stone",
     "verify:dungeon-menu-guard": "node tools/verify-dungeon.mjs --menu-guard",
     "verify:dungeon-rounds": "node tools/verify-dungeon.mjs --rounds",
-    "verify:dungeon-rounds-death": "node tools/verify-dungeon.mjs --rounds-death"
+    "verify:dungeon-rounds-death": "node tools/verify-dungeon.mjs --rounds-death",
+    "build:battle-retarget": "node tools/build-battle-command.mjs --retarget",
+    "verify:battle-retarget": "node tools/verify-battle-select.mjs --retarget",
+    "verify:battle-retarget-negative": "node tools/verify-battle-select.mjs --retarget --negative",
+    "verify:dungeon-retarget": "node tools/verify-dungeon.mjs --rounds-retarget"
   },
   "engines": {
     "node": ">=20"

@@ -15,7 +15,8 @@ emu.addMemoryCallback(function(_,v)
  end
 end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
 emu.addMemoryCallback(function() if motionRead(sym.menu_enabled)==4 then motionVramWrites=motionVramWrites+1 end end,emu.callbackType.write,0x8000,0x9fff,emu.cpuType.gameboy)
-local motionLogged=-1
+-- Re-emit retained observations at the final paused boundary. Later log
+-- traffic can evict an earlier dump; this does not advance emulated time.
 emu.addEventCallback(function()
- if motionRead(sym.scene_cycles)>=3 and motionRead(sym.scene_phase)==1 and motionLogged~=#motionRows then motionLogged=#motionRows;emu.log('menu-motion-count:'..#motionRows..'\nmenu-motion-vram:'..motionVramWrites..'\n'..table.concat(motionRows,'\n')) end
+ if motionRead(sym.scene_cycles)>=3 and motionRead(sym.scene_phase)==1 then emu.log('menu-motion-count:'..#motionRows..'\nmenu-motion-vram:'..motionVramWrites..'\n'..table.concat(motionRows,'\n')) end
 end,emu.eventType.codeBreak)

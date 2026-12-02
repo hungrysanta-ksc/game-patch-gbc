@@ -20,7 +20,10 @@ export function validCommand(s,f){const a=s[R.actor],r=s.subarray(a*64,a*64+64),
  if(cmd===5&&!mask)return true; // 9F87 fills both target bytes.
  if(!mask||(mask&(mask-1))||(r[48]&127))return false;let slot=0;while(!(mask&(128>>slot)))slot++;if(!(r[48]&128)&&slot>=4)return false;
  const t=slot+(r[48]&128?4:0),p=s.subarray(t*64,t*64+64);
- return cmd!==4||!((p[44]&135)!==sid(t)||(p[1]&192)||(p[2]&1)||!p.readUInt16LE(3)||!r.readUInt16LE(3)||((p[44]&128)&&p[56]===79)||(a>=4&&t<4&&(s[R.near]&mask))||(a<4&&(((r[49]|r[50])&4)||f[128]===65||f[129]===65)));
+ if(cmd!==4)return true;
+ if((p[44]&135)!==sid(t)||!r.readUInt16LE(3)||(a>=4&&t<4&&(s[R.near]&mask)&&!(p[1]&192)&&!(p[2]&33))||(a<4&&(((r[49]|r[50])&4)||f[128]===65||f[129]===65)))return false;
+ if((p[1]&192)||(p[2]&1)){for(let j=t<4?0:4;j<(t<4?4:12);j++)if((s[j*64+44]&135)!==sid(j)||(j>=4&&s[j*64+56]===79))return false;return true;}
+ return p.readUInt16LE(3)>0&&!(t>=4&&p[56]===79);
 }
 // Execute 9DE4's actual dispatch, A104/A881/A8BF/A93B and every called
 // physical arithmetic routine. No action/calculation instruction intercepted.
@@ -28,13 +31,15 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
  const s=Buffer.from(row.s),f=Buffer.from(row.f),call=Buffer.alloc(11);
  if(!validCommand(s,f))return {ok:0,s,f,call,counters:Buffer.from(row.counters)};
  if(!commandBase.has(rom))commandBase.set(rom,Buffer.from(initializedBattle(rom,{formation:3,back:false,rows:[0,0,0,0],terrain:0}).m.c.m));
- const c=battleCpu(rom,0x1a);c.m.set(commandBase.get(rom));const a=s[R.actor],mask=s[a*64+47];let ti=0;if(mask)while(!(mask&(128>>ti)))ti++;const t=ti+(s[a*64+48]&128?4:0);
+ const c=battleCpu(rom,0x1a);c.m.set(commandBase.get(rom));const a=s[R.actor],mask=s[a*64+47];let ti=0;if(mask)while(!(mask&(128>>ti)))ti++;let t=ti+(s[a*64+48]&128?4:0);
  c.banks=[0x34,0x35,0x3e,0x3f];c.m[0x7cf6]=0x1a;c.call(0x8213);
  c.m.set(s.subarray(0,768),0x7575);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
  c.m.fill(255,0x78da,0x78ee);c.m.set(s.subarray(R.types,R.types+8),0x7da7);c.m.set(s.subarray(R.dead,R.dead+8),0x7ec4);
  c.m[0x78d5]=s[R.script];c.m[0x78d3]=s[R.result];c.m[0x78ba]=s[R.first];c.m[0x7cec]=s[R.near];c.m[0x7ed8]=s[R.flags];c.m[0x7573]=f[160];c.m[0x74]=f[134];c.m.set(f.subarray(130,134),0x7ce4);
  c.m[0x6203+(sid(a)&7)*64]=f[128];c.m[0x6205+(sid(a)&7)*64]=f[129];
  c.m[0x7ceb]=0;c.m[0x7ac2]=0;c.m[0x7acb]=sid(a);c.m.set(table,0x7be3);c.m.set(row.counters,0x15);c.call(0x9de4);const cmd=c.m[0x7ec2];
+ // A300 changes the calculation pointer. Keep 7E99 and 7E9B independent.
+ if(cmd===4){t=((c.m[0x70]|c.m[0x71]<<8)-0x7575)/64;check(Number.isInteger(t)&&t>=0&&t<12,'Final physical target pointer');ti=t<4?t:t-4;}
  s.set(c.m.subarray(0x7575,0x7875));s.set(c.m.subarray(0xf0,0x100),R.actorStatus);s.set(c.m.subarray(0xe0,0xf0),R.targetStatus);s[R.result]=c.m[0x78d3];s[R.escape]=c.m[0x78d4];s[R.script]=c.m[0x78d5];s[R.target]=s[a*64+48];
  if(cmd>=6){s[R.name]=c.m[0x78d7];s[R.message]=c.m[0x78da];s[R.targetName]=c.m[0x78d8];}
  call.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],c.m[0x7ceb]]);
@@ -105,5 +110,22 @@ export function commandCases(rom){const rows=[];
  }
  for(const actor of [0,3,128,135])for(const mask of [0,128,16]){const row=commandCase(fightSeed({actor}),0);row.s[row.s[R.actor]*64+47]=mask;rows.push({...row,tag:'no-effect-target'});}
  for(const script of [0,1,2,3,4,5])for(const status of [72,136]){const row=commandCase();row.s[2]=status;row.s[R.script]=script;rows.push({...row,tag:'recovery-inherits-script'});}
+ return rows;
+}
+export function retargetCases(){const rows=[];
+ for(const enemy of [false,true])for(const blocked of [1,3,4,8])for(const status of [64,128,0])for(const cursor of [0,1,73,127,239,255]){
+  if(!enemy&&blocked===8)continue;
+  const row=commandCase(fightSeed({actor:enemy?0:128,target:enemy?128:0}));row.counters[1]=cursor;if(!enemy&&cursor&1)row.s[R.near]=128;
+  for(let i=0;i<(enemy?8:4);i++){const at=(i+(enemy?4:0))*64;row.s[at+1]=i<blocked?status:0;row.s[at+2]=i<blocked&&!status?1:0;row.s[at+39]=17;}
+  rows.push({...row,tag:'retarget-eligibility'});
+  const running={...row,s:Buffer.from(row.s),f:Buffer.from(row.f),tag:'retarget-running'};running.f[134]=1;rows.push(running);
+ }
+ // All RNG cursor positions, including candidates above slot three and
+ // cancellation/exhaustion. These are exact ROM executions, not a JS port.
+ for(const enemy of [false,true])for(let cursor=0;cursor<256;cursor++){
+  const row=commandCase(fightSeed({actor:enemy?0:128,target:enemy?128:0}));row.counters[1]=cursor;if(!enemy)row.s[R.near]=128;
+  for(let i=0;i<(enemy?8:4);i++){const at=(i+(enemy?4:0))*64;row.s[at+1]=i<4?128:0;row.s.writeUInt16LE(i<4?0:900,at+3);}
+  rows.push({...row,tag:'retarget-cursors'});
+ }
  return rows;
 }

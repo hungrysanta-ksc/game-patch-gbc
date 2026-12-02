@@ -26,14 +26,36 @@ test('death sweep executes 37 original pictures with two waits, opposite directi
   const r=sourceDeath(data,back,255,1),run=sourceDeath(data,back,255,0);assert.equal(r.trace.length,75);assert.equal(r.trace[0][65],back?6:25);assert.equal(r.trace.at(-1)[65],back?31:0);assert.equal(r.remaining,0);assert.deepEqual([...r.counts],[2,2,1,1]);assert.deepEqual([...run.counts],[0,0,0,0]);
  }
 });
-test('unresolved target and ammunition consumers fail before original arithmetic/RNG',async()=>{
- const {data}=await input();for(const change of [r=>r.s[47]=255,r=>r.s[257]=128,r=>r.f[128]=65,r=>r.s[49]=4,r=>r.s[46]=20]){
+test('unsupported target and ammunition consumers fail before original arithmetic/RNG',async()=>{
+ const {data}=await input();for(const change of [r=>r.s[47]=255,r=>{r.s[257]=128;r.s[5*64+56]=79;},r=>r.f[128]=65,r=>r.s[49]=4,r=>r.s[46]=20]){
   const row=commandCase();change(row);const r=sourceCommand(data,row);assert.equal(r.ok,0);assert.deepEqual(r.s,row.s);assert.deepEqual(r.f,row.f);assert.deepEqual([...r.counters],row.counters);
  }
 });
 test('actual defeat graphics waits for fresh A except 0179; field HP decrements preserve a living member at 1 HP',async()=>{
  const {data}=await input();assert.deepEqual(sourceEndAnimation(data,3,128),{song:19,inputCalls:2,waits:2});assert.deepEqual(sourceEndAnimation(data,0x179,128),{song:19,inputCalls:0,waits:1});
  for(const hp of [0,1,2,255,256,65535])assert.equal(sourceFieldDamage(data,hp),hp<2?hp:hp-1);
+});
+test('physical retarget keeps old staged status/hit mask but calculates and displays the newly chosen enemy',async()=>{
+ const {data}=await input();for(const [status1,status2]of [[128,2],[64,32],[0,1]]){
+  const row=commandCase();row.s[257]=status1;row.s[258]=status2;row.s.writeUInt16LE(0,259);
+  const r=sourceCommand(data,row);assert.equal(r.ok,1);assert.equal(r.call[2],130);assert.equal(r.call[4],32);assert.equal(r.call[5],128);assert.equal(r.s[47],32);assert.equal(r.f[138],2);assert.equal(r.f[108],130);
+  assert.deepEqual([...r.s.subarray(R.targetStatus,R.targetStatus+2)],[status1,status2]);assert.equal(r.s.readUInt16LE(6*64+3),0);assert.equal(r.s.readUInt16LE(259),0);assert.notDeepEqual([...r.counters],row.counters);
+ }
+});
+test('four unavailable party targets cancel, while the eight-enemy caller preserves its original four-slot exhaustion quirk',async()=>{
+ const {data}=await input();for(const enemy of [false,true]){
+  const row=commandCase(fightSeed({actor:enemy?0:128,target:enemy?128:0}));for(let i=0;i<(enemy?8:4);i++)row.s[(i+(enemy?4:0))*64+1]=128;
+  const r=sourceCommand(data,row);assert.equal(r.ok,1);assert.equal(r.s[R.script],0);
+  if(enemy){assert.equal(r.call[0],4);assert.equal(r.call[2],128);assert.equal(r.call[4],128);assert.equal(r.f[138],3);assert.equal(r.f[108],131);assert.equal(r.s.readUInt16LE(7*64+3),0);}
+  else{assert.equal(r.call[0],0);assert.equal(r.call[2],255);assert.equal(r.f[139],26);assert.deepEqual(r.s.subarray(0,768),row.s.subarray(0,768));}
+ }
+});
+test('a stale near-fatal flag does not invoke cover for dead, stone, jumping or confused targets',async()=>{
+ const {data}=await input();for(const [one,two]of [[128,0],[64,0],[0,1],[0,32]]){
+  const row=commandCase(fightSeed({actor:128,target:0}));row.s[R.near]=128;row.s[1]=one;row.s[2]=two;
+  const r=sourceCommand(data,row);assert.equal(r.ok,1);assert.equal(r.call[2],two===32?0:1);
+ }
+ const unsupported=commandCase(fightSeed({actor:128,target:0}));unsupported.s[R.near]=128;const r=sourceCommand(data,unsupported);assert.equal(r.ok,0);assert.deepEqual(r.s,unsupported.s);assert.deepEqual([...r.counters],unsupported.counters);
 });
 test('all death/stone combinations lose, escape precedes defeat, and HP zero alone is not committed death',async()=>{
  const {data}=await input();for(let mask=0;mask<16;mask++){

@@ -23,7 +23,8 @@ end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameb
 emu.addMemoryCallback(function(_,v)
  if gcOwner~=0 and (v==7 or v==8) then gcRows[#gcRows+1]='guard-call:Q:'..(v==8 and 255 or gcRead(sym.native_argument)+128) end
 end,emu.callbackType.write,sym.native_request,sym.native_request,emu.cpuType.gameboy)
-local gcLogged=-1
+-- Re-emit retained observations at the final paused boundary. Later log
+-- traffic can evict an earlier dump; this does not advance emulated time.
 emu.addEventCallback(function()
- if gcRead(sym.scene_cycles)>=3 and gcRead(sym.scene_phase)==1 and gcLogged~=#gcRows then gcLogged=#gcRows;emu.log('guard-call-count:'..#gcRows..'\n'..table.concat(gcRows,'\n')) end
+ if gcRead(sym.scene_cycles)>=3 and gcRead(sym.scene_phase)==1 then emu.log('guard-call-count:'..#gcRows..'\n'..table.concat(gcRows,'\n')) end
 end,emu.eventType.codeBreak)

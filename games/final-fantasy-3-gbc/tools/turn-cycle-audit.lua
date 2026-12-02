@@ -20,16 +20,20 @@ end)
 tcHook(tcScript,function()if tcRead(sym.action_request)~=0 and tcRead(sym.action_script)==5 then tcSnap('P') end end)
 local tcNumberActive=false
 local tcNumberRows={}
+local tcAttackRows={}
+local tcCurrent=tcNumberRows
+local tcLabel='turn-number:'
 tcHook(tcNumberStart,function()
- if tcRead(sym.turn_phase)==5 then tcNumberActive=true;tcNumberRows[#tcNumberRows+1]='turn-number:N:'..tcRead(sym.party_profile)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.party_state,26)..':'..tcHex(sym.animation_base,160) end
+ if tcRead(sym.turn_phase)==5 or (tcAllNumbers and tcRead(sym.turn_phase)==2) then tcCurrent=tcRead(sym.turn_phase)==5 and tcNumberRows or tcAttackRows;tcLabel=tcRead(sym.turn_phase)==5 and 'turn-number:' or 'turn-attack-number:';tcNumberActive=true;tcCurrent[#tcCurrent+1]=tcLabel..'N:'..tcRead(sym.party_profile)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.party_state,26)..':'..tcHex(sym.animation_base,160) end
 end)
 tcHook(tcNumberAck,function()
- if tcNumberActive and tcRead(sym.animation_state+102)==28 then tcNumberRows[#tcNumberRows+1]='turn-number:X:0';tcNumberActive=false end
+ if tcNumberActive and tcRead(sym.animation_state+102)==28 then tcCurrent[#tcCurrent+1]=tcLabel..'X:0';tcNumberActive=false end
 end)
 emu.addMemoryCallback(function(_,v)
- if v==0 and tcRead(sym.party_pending)~=0 and tcNumberActive then tcNumberRows[#tcNumberRows+1]='turn-number:F:'..tcHex(sym.animation_source,160)..':'..tcHex(0xfe00,160)..':'..tcHex(0x8df0,528) end
+ if v==0 and tcRead(sym.party_pending)~=0 and tcNumberActive then tcCurrent[#tcCurrent+1]=tcLabel..'F:'..tcHex(sym.animation_source,160)..':'..tcHex(0xfe00,160)..':'..tcHex(0x8df0,528) end
 end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
-local tcLogged=-1
+-- Re-emit retained observations at the final paused boundary. Later log
+-- traffic can evict an earlier dump; this does not advance emulated time.
 emu.addEventCallback(function()
- if tcLogged~=#tcRows+#tcNumberRows and tcRead(sym.scene_cycles)>=3 and tcRead(sym.scene_phase)==1 then tcLogged=#tcRows+#tcNumberRows;emu.log('turn-cycle-count:'..#tcRows..'\n'..table.concat(tcRows,'\n'));emu.log('turn-number-count:'..#tcNumberRows..'\n'..table.concat(tcNumberRows,'\n')) end
+ if tcRead(sym.scene_cycles)>=3 and tcRead(sym.scene_phase)==1 then emu.log('turn-cycle-count:'..#tcRows..'\n'..table.concat(tcRows,'\n'));emu.log('turn-number-count:'..#tcNumberRows..'\n'..table.concat(tcNumberRows,'\n'));if tcAllNumbers then emu.log('turn-attack-number-count:'..#tcAttackRows..'\n'..table.concat(tcAttackRows,'\n')) end end
 end,emu.eventType.codeBreak)
