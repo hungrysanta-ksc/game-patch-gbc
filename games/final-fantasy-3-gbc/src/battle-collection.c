@@ -1,0 +1,39 @@
+#ifndef STATE_HOST
+#pragma bank 118
+#endif
+#include <string.h>
+#include "battle-collection.h"
+#include "battle-context.h"
+#include "battle-command-cast.h"
+#include "inventory.h"
+static void project(const Ff3BattleResult*s,const Ff3Fight*f,Ff3Party*p){uint8_t i,view[2];
+ for(i=0;i<4;i++){const uint8_t*r=s->records[i];p->status1[i]=r[1];p->status2[i]=r[2];
+  ff3_status_normalize(r[1],r[2],view);p->display[i]=view[0];p->defense[i]=r[35];p->saved[i]=f->defending[i];
+  p->flags[i]=r[44];p->used[i]=r[63];memcpy(p->action+i*3,r+46,3);
+ }
+}
+uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint8_t op,const uint8_t*args) FF3_STATE_BANKED {
+ Ff3Party p;uint8_t i,equipped;
+ if(s->result||op>5||(!op&&ui->phase!=255))return 0;
+ if(op==5){
+  if(ui->phase!=FF3_PARTY_READY)return 0;
+  if(!ff3_command_reservations(s,bag,&f->running))return 0;
+  ui->magic=0;project(s,f,ui);ui->phase=FF3_COLLECTION_CONFIRMED;return 1;
+ }
+ if(op&& (ui->actor>=4||ui->phase!=FF3_PARTY_SELECT))return 0;
+ memcpy(&p,ui,sizeof(p));if(!op){memset(&p,0,sizeof(p));memset(p.command,255,4);}project(s,f,&p);
+ if(op==3){if(args[0]>=6)return 0;ff3_party_pick(&p,args[0],args[1]);}
+ else{
+  if(op==2)ff3_party_previous(&p);
+  if(op==4){if(args[0]!=p.command[p.actor]||!ff3_party_accept(&p,args[0],args[1],args[2]))return 0;}
+  ff3_party_enter(&p);
+  if(p.phase==FF3_PARTY_RETURN_ITEM){i=p.actor;equipped=s->records[i][62];
+   if(!ff3_inventory_return(bag,p.used+i,&equipped))return 0;
+   s->records[i][62]=equipped;p.phase=FF3_PARTY_SELECT;
+  }
+ }
+ /* Only the fields written by 986F/9A42/reservation consumers are copied
+  * back. No stale HP/status/monster record can escape a menu projection. */
+ for(i=0;i<4;i++){uint8_t*r=s->records[i];r[35]=p.defense[i];r[44]=p.flags[i];r[63]=p.used[i];memcpy(r+46,p.action+i*3,3);f->defending[i]=p.saved[i];}
+ memcpy(ui,&p,sizeof(p));return 1;
+}

@@ -181,3 +181,5 @@ Start-Process ./evidence/audio/index.html
 ## 저장소에 포함하는 범위
 
 직접 작성한 코드·명세·검사 도구·문서와 파일 해시만 관리합니다. 원본 ROM, 생성 ROM, 추출한 음악/그래픽/텍스트, 녹음 WAV, 첨부 영상/추출 프레임, 메모리 덤프, 기존 폰트 원본은 업로드하지 않습니다. 제공받은 일본어·한국어 자료도 원본·대응표·파생 텍스트를 모두 비공개 로컬에 보관합니다. [번역 입력 관리](docs/localization-inputs.md), [출처 및 고지](THIRD-PARTY-NOTICES.md), `export-manifest.json`을 참고하세요.
+
+최신 후속: [명령 수집과 실제 기록 인계](docs/battle-collection-handoff.md).
