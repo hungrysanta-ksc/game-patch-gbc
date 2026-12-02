@@ -1,3 +1,5 @@
+import {selectionTables} from './battle-select-source.mjs';
+import {originalSelectionView} from './battle-select-view-source.mjs';
 import {commandCastAssets} from './battle-command-cast-source.mjs';
 import {deathAssets} from './death-assets.mjs';
 import {restartAssets} from './battle-restart-source.mjs';
@@ -50,7 +52,7 @@ generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
-const ui=await liveUiAssets(data,local.text),uiArrays={boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
+const ui=await liveUiAssets(data,local.text),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
 for(const id of [0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x673,0x10e,0x10f,0x118,0x119])check(messageIds.has(id),'Live status cast needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
@@ -64,6 +66,12 @@ await fs.writeFile(out+'/stone-surface.json',JSON.stringify({...stoneSurface,nat
 await fs.writeFile(gen+'/live-ui.c','#pragma bank 43\n#include <stdint.h>\n'+Object.entries(uiArrays).map(([k,b])=>'const uint8_t live_ui_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(gen+'/live-ui.c');
 await fs.writeFile(gen+'/live-ui-assets.h','#define LIVE_UI_GLYPHS '+ui.glyphCount+'\n#define LIVE_MESSAGE_DIGIT 1\n#define LIVE_MESSAGE_SLASH 11\n#define LIVE_MESSAGE_COUNT '+ui.messageCount+'\n'+Object.keys(uiArrays).map(k=>'extern const uint8_t live_ui_'+k+'[];').join('\n'));
 for(const name of [...[1,2,3,4,5,6,8].map(i=>'audio-bank'+i),'strike53',...Array.from({length:4},(_,i)=>['party','resident','terrain','hit'].map(k=>k+i)).flat(),...mr.banks.map((_,i)=>'magic'+i)])generated.push(battle+'/generated/'+name+'.c');
+await fs.writeFile(gen+'/battle-select-tables.h',selectionTables(data).header);
+const menuProfile=JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles;
+const hands=[];let menuHand;
+for(const p of menuProfile){const v=originalSelectionView(data,{formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
+await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\n');
+const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,anchors:Buffer.from(hands),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}

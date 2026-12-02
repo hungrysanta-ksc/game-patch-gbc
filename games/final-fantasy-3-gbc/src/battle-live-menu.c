@@ -1,0 +1,85 @@
+#pragma bank 118
+#include <gb/cgb.h>
+#include <string.h>
+#include "battle-live-menu.h"
+#include "battle-live-command.h"
+#include "battle-live-ui.h"
+#include "battle-select.h"
+#include "battle-party.h"
+#include "battle-entry-tail.h"
+#include "battle-workspace.h"
+#include "battle-encounter.h"
+#include "battle-effect-freeze.h"
+#include "battle-script-video.h"
+#include "memory.h"
+#include "text-vblank.h"
+#include "live-menu-assets.h"
+uint8_t menu_request,menu_enabled,menu_error;
+static uint8_t menu_clock,hand_x,hand_y;
+typedef struct {Ff3Target target;uint8_t row,held,repeat;} Menu;
+extern Ff3EntryTail status_tail;
+extern uint8_t ff3_game_state[1024],party_work;
+extern volatile uint8_t party_profile,native_request,native_argument;
+void ff3_native_service(void) NONBANKED;
+void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
+void ff3_party_refresh_present(void) BANKED;
+#define ui ((Ff3Party*)0xd600)
+#define env ((Ff3TargetEnv*)0xd640)
+static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}
+static uint8_t collect(uint8_t op,uint8_t a,uint8_t b,uint8_t c){uint8_t q[4];q[0]=op;q[1]=a;q[2]=b;q[3]=c;if(!move(1496,q,4,1))return 0;turn_request=4;ff3_live_turn_update();if(turn_error){menu_error=2;return 0;}return move(1440,ui,55,0);}
+static void hp_records(void){uint8_t i;for(i=0;i<4;i++)if(!move(i*64,(uint8_t*)ui+i*64,64,0))return;ff3_live_ui_menu_records((uint8_t*)ui);}
+static void show(void){uint8_t commands[4],queued[4];
+ if(!move(1440,ui,55,0))return;
+ memcpy(queued,ui->command,4);
+ if(ui->phase==FF3_PARTY_READY){if(!collect(5,0,0,0))return;menu_enabled=3;hp_records();ff3_live_ui_menu(queued,queued,0);return;}
+ if(ui->phase!=FF3_PARTY_SELECT){menu_error=8;return;}
+ ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)ui->actor*64]*4,commands,4);
+ /* Restore max HP from canonical records before applying command labels. */
+ hp_records();
+ if(!ff3_live_ui_menu(commands,queued,1))menu_error=3;
+}
+static void environment(void){uint8_t i,raw[2];
+ /* Layout is source slot navigation, independent of the compact positions. */
+ extern const uint8_t live_menu_layouts[];
+ ff3_party_copy(43,live_menu_layouts+(uint16_t)status_tail.layout*8,env->layout,8);memcpy(env->monsters,status_tail.types,8);
+ for(i=0;i<4;i++){env->party[i]=i;if(!move(i*64+1,raw,2,0))return;env->excluded[i]=raw[1]&1;}
+ env->back=encounter_type==0x88;
+}
+static void cursor(const Menu*m){uint8_t id=0,mask,xy[2];
+ if(menu_enabled==1){hand_x=4;hand_y=104+m->row*8;}
+ else if(menu_enabled==2){mask=m->target.ad?m->target.ad:m->target.ae;while(id<8&&!(mask&(128>>id)))id++;if(id==8){menu_error=4;return;}if(!m->target.ad)id+=8;
+  ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);hand_x=xy[0];hand_y=xy[1];
+ }
+ ff3_party_refresh_present();
+}
+void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0;if(menu_enabled!=1&&menu_enabled!=2)return;
+ for(i=0;i<40;i++)if(out[i*4])n=i+1;if(n>36){menu_error=5;return;}
+ for(i=0;i<4;i++){uint8_t*p=out+(n+i)*4;p[0]=hand_y+16+(i>>1)*8;p[1]=hand_x+8+(i&1)*8;p[2]=89+i;p[3]=3;}
+}
+void ff3_live_menu_poll(void) BANKED {Menu m;uint8_t key,held,gb,cmd,actor,commands[4],now=(uint8_t)sys_time;
+ if(menu_error||(!menu_request&&!menu_enabled)||command_phase||action_request||action_enabled)return;
+ if(menu_request){menu_request=0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
+  memset(&m,0,sizeof(m));m.repeat=8;if(!collect(0,0,0,0))return;menu_enabled=1;
+  /* Menu-only OBJ slots: after status icons, before damage numerals.
+   * Bank 1 belongs to resident enemy BG patterns and must stay untouched. */
+  ff3_party_copy(43,live_menu_hand,text_staging,64);ff3_text_copy(0,0x8590,text_staging,64);show();move(1504,&m,sizeof(m),1);cursor(&m);menu_clock=(uint8_t)sys_time;party_work=0;return;
+ }
+ if(menu_enabled==3||now==menu_clock)return;
+ if(native_request){ff3_native_service();if(native_request)return;}
+ menu_clock=now;
+ if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
+ key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);return;}
+ party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
+ if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
+  if(key==2){if(!collect(2,0,0,0))return;m.row=0;show();}
+  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
+   if(cmd==4){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
+   else {if(!collect(4,cmd,0,0))return;m.row=0;show();}
+  }else if(key&192){menu_error=7;goto done;} /* row caller is not silently treated as a cursor move */
+ }else{
+  environment();ff3_target_input(&m.target,env,key);
+  if(!m.target.ad&&!m.target.ae){menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;show();}
+ }
+ native_argument=key==1?5:24;native_request=7;
+ done:move(1504,&m,sizeof(m),1);cursor(&m);party_work=0;
+}

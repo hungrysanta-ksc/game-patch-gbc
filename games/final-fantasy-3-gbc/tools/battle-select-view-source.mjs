@@ -1,7 +1,7 @@
 import {check} from './source.mjs';import {initializedBattle} from './battle-transition-source.mjs';import {formationPixels,adaptPoint} from './battle-placement-budget.mjs';import {scenePixels} from './battle-scene-pixels.mjs';import {convertTiles} from './map-assets.mjs';import {selectionTables} from './battle-select-source.mjs';import {rearX} from './battle-layout.mjs';
 const select=(c,p)=>{c.banks=[p*2,p*2+1,62,63];};
-export function originalSelectionView(rom,{back=false,actor=0,queued}={}){
- const {m,f}=initializedBattle(rom,{formation:0,counts:[2,0,0,0],back,rows:[0,0,0,0],terrain:0,jobs:[0,0,0,0]}),c=m.c;m.call(0xb469);
+export function originalSelectionView(rom,{back=false,actor=0,queued,formation=0,counts=[2,0,0,0]}={}){
+ const {m,f}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,jobs:[0,0,0,0]}),c=m.c;m.call(0xb469);
  c.m[0x57]=0;c.m[0x58]=0x61;c.m[0x5b]=0x75;c.m[0x5c]=0x75;c.m[0x6010]=4;c.m[0x7cf3]=1;c.m[0x7ce8]=255;c.m[0x7ceb]=0;
  for(let i=0;i<4;i++){c.m.set([128+i,255,255,255,255,255],0x6106+i*64);c.m[0x7575+i*64]=0;c.m[0x7576+i*64]=c.m[0x7577+i*64]=0;c.m[0x7578+i*64]=c.m[0x757a+i*64]=32;c.m[0x7579+i*64]=c.m[0x757b+i*64]=0;}
  check(actor>=0&&actor<=4,'Selection actor');if(queued){check(queued.length===4,'Queued commands');c.m[0x7ce8]=0;c.m.set(queued,0x78cf);}
