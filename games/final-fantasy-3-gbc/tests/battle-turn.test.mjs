@@ -1,0 +1,31 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {input} from '../tools/source.mjs';
+import {sourceTurn,turnSeed,TURN} from '../tools/battle-turn-source.mjs';
+import {R} from '../tools/battle-result-source.mjs';
+test('original order includes twelve actors plus a thirteenth terminator',async()=>{
+ const {data}=await input(),r=sourceTurn(data,turnSeed(1));
+ assert.equal(r.state[TURN+12],255);assert.deepEqual([...r.state.subarray(TURN,TURN+12)].sort((a,b)=>a-b),[0,1,2,3,128,129,130,131,132,133,134,135]);
+});
+test('source order excludes stone/dead allies and small-form enemies, retaining sleeping/confused actors',async()=>{
+ const {data}=await input(),b=turnSeed(1);b[1]=64;b[65]=128;b[4*64+1]=8;b[5*64+1]=32;b[6*64+2]=128;b[7*64+2]=32;
+ const r=sourceTurn(data,b),q=[...r.state.subarray(TURN,TURN+13)],valid=q.slice(0,q.indexOf(255));
+ assert.deepEqual(valid.sort((a,b)=>a-b),[2,3,130,131,132,133,134,135]);
+ // Original writes one terminator; the inactive tail is not cleared.
+ assert.notDeepEqual(q.slice(q.indexOf(255)+1),Array(4).fill(255));
+});
+test('first strike skips enemy preparation without touching actions or any RNG counter',async()=>{
+ const {data}=await input(),b=turnSeed();b[R.first]=1;b[311]=100;
+ const r=sourceTurn(data,b);assert.equal(r.ok,1);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,73,239]);
+});
+test('stone precedence suppresses special AI, while confusion takes precedence over paralysis',async()=>{
+ const {data}=await input(),b=turnSeed();b[257]=64;b[258]=32;b[311]=100;b[322]=96;
+ const r=sourceTurn(data,b);assert.equal(r.ok,1);assert.equal(r.state[302],0);assert.equal(r.state[366],4);assert.equal(r.state[368],128);
+});
+test('unsupported active special AI rejects before clearing targets or consuming RNG',async()=>{
+ const {data}=await input(),b=turnSeed();b[311]=100;b[303]=128;b[300]|=16;
+ const r=sourceTurn(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,73,239]);
+});
+test('all agility zero consumes only twelve RNG1 draws; excluded actors still consume their initial rolls',async()=>{
+ const {data}=await input(),b=turnSeed(1);b.fill(0,TURN+13,TURN+17);for(let i=0;i<12;i++)b[i*64+1]=192;
+ const r=sourceTurn(data,b,[17,250,239]);assert.deepEqual([...r.counters],[17,6,239]);assert.equal(r.state[TURN],255);
+});
