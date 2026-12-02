@@ -30,7 +30,7 @@ static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Ba
  return ff3_ailment_recover(rng,r,s->actor_status+slot(a)*2,&c->name);
 }
 uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c) FF3_STATE_BANKED {
- uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits;
+ uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits,old,blocked,seen=0;
  if(a>=12||s->result)return 0;r=s->records[a];cmd=r[46];mask=r[47];
  if((r[44]&135)!=name(a))return 0;
  if((r[1]&192)||(r[2]&192)||(!cmd&&!(r[44]&24)))return status_action(s,rng,f,c);
@@ -42,14 +42,21 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  /* 9E9F -> 9F87 resolves A877's targetless defend reservation after
   * execution-time status gates, including a stale target-side byte. */
  if(cmd==5&&!mask){r[47]=mask=128>>a;r[48]=0;}
- /* 9E93 selects the first mask bit; unresolved or all-target physical
-  * commands belong to the retarget caller, never an arbitrary target. */
+ /* The supported physical reservation is one target. A300 reselects
+  * only at execution, after A104's original-target cover boundary. */
  if(!mask||(mask&(mask-1))||(r[48]&127))return 0;
  for(t=0;!(mask&(128>>t));t++);if(!(r[48]&128)&&t>=4)return 0;
  t+=(r[48]&128)?4:0;target=s->records[t];
  if(cmd==4){
-  if((target[44]&135)!=name(t)||(target[1]&192)||(target[2]&1)||!(target[3]|target[4])||!(r[3]|r[4])||((target[44]&128)&&target[56]==79))return 0;
-  if(a>=4&&t<4&&(s->near&mask))return 0; /* Knight cover needs the party job owner. */
+  if((target[44]&135)!=name(t)||!(r[3]|r[4]))return 0;
+  blocked=(target[1]&192)||(target[2]&1);
+  if(blocked){
+   /* Preflight every possible A300 pointer before consuming any RNG. */
+   for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&s->records[i][56]==79))return 0;
+  }else if(!(target[3]|target[4])||(t>=4&&target[56]==79))return 0;
+  /* A11E skips cover for dead/stone/jumping/confused targets, even when
+   * the near-fatal bit remains from an earlier action. */
+  if(a>=4&&t<4&&(s->near&mask)&&!blocked&&!(target[2]&32))return 0;
   if(a<4&&((r[49]|r[50])&4||f->equipment[0]==65||f->equipment[1]==65))return 0;
  }
  memset(c,0,sizeof(*c));c->effect=cmd;c->attacker=name(a);c->target=name(t);c->flags=(a>=4?128:0)|(t>=4?64:0);c->mask=c->hit=mask;c->name=c->sub_name=255;
@@ -59,8 +66,31 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  s->script=1;
  if(cmd==5){c->target=255;c->name=62;v=r[35];f->defending[a]=v;r[35]=v>=128?255:v*2;return 1;}
  if(cmd>=6){if(!ff3_result_run(s,rng,cmd==7))return 0;c->name=s->name;c->target=s->target_name;f->messages[0]=s->message;return 1;}
- f->target_slot=slot(t);f->target_mask=mask;
- if(!ff3_result_attack(s,rng,f,t))return 0;
+ /* A2BA runs before AND after retargeting; retain the initial target's
+  * staged status, even when a different record supplies damage/defense. */
+ old=t;memcpy(s->actor_status+slot(a)*2,r+1,2);memcpy(s->target_status+slot(old)*2,target+1,2);
+ if(blocked){
+  for(;;){
+   ff3_battle_random(rng,1,0,(r[48]&128)?7:3,&v);t=v+((r[48]&128)?4:0);target=s->records[t];
+   if(!(target[1]&192)&&!(target[2]&1)){r[47]=c->mask=128>>v;c->target=name(t);break;}
+   /* A33D counts ONLY slots 0..3, even with an enemy range of 0..7.
+    * The enemy caller ignores exhaustion; the party caller cancels. */
+   if(v<4)seen|=1<<v;
+   if(seen==15){
+    if(!(r[48]&128)){
+     if(f->running&&a>=4)target[39]--; /* A275's incoming carry is set. */
+     c->effect=0;c->target=255;c->name=0;s->script=0;
+     if(s->target_status[slot(old)*2]&128)f->messages[0]=26;
+     return 1;
+    }
+    break;
+   }
+  }
+ }
+ f->target_slot=slot(t);f->target_mask=mask; /* A300 does not replace 7E9B. */
+ memcpy(f->actor,r,64);memcpy(f->target,target,64);
+ if(!ff3_fight_selected(rng,f))return 0;
+ memcpy(r,f->actor,64);memcpy(target,f->target,64);
  c->hit=f->target_mask;c->sub_name=f->status_message;
  /* A1AC..A212 chooses visible weapons separately from damage equipment. */
  if(a<4&&!(r[1]&40)){
@@ -93,7 +123,7 @@ void ff3_command_animation(const Ff3BattleResult*s,const Ff3Fight*f,const Ff3Bat
  memset(out,0,sizeof(*out));out->effect=c->effect;out->flags=c->flags;out->escape=s->escape;out->split=f->split_id;out->layout=layout;
  out->attacker=128>>slot(s->actor);out->targets=c->mask;out->hit=c->hit;memcpy(out->hits,f->animation_hits,2);
  display(s,out->previous);memcpy(out->status,out->previous,8);memcpy(out->dead,s->dead,8);memcpy(out->types,s->types,8);memset(out->numbers,255,32);
- if(c->target!=255)memcpy(out->numbers+(c->target&7)*2,f->target_number,2);
+ if(c->target!=255)memcpy(out->numbers+(c->effect==4?f->target_slot:(c->target&7))*2,f->target_number,2);
  memcpy(out->numbers+16+slot(s->actor)*2,f->actor_number,2);
 }
 uint8_t ff3_command_commit(Ff3BattleResult*s,Ff3Animation*out,uint8_t cannon) FF3_STATE_BANKED {

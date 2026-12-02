@@ -12,7 +12,7 @@ class Program {
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
  bool statusActions=c.TryGetProperty("statusActions",out var statusActionOption)&&statusActionOption.GetBoolean();var specialShots=new List<object>();var statusMessages=new List<object>();object? statusIntro=null;
- bool roundsMode=c.TryGetProperty("rounds",out var roundsOption)&&roundsOption.GetBoolean();bool roundsDeath=c.TryGetProperty("roundsDeath",out var roundsDeathOption)&&roundsDeathOption.GetBoolean();var roundShots=new List<object>();
+ bool roundsMode=c.TryGetProperty("rounds",out var roundsOption)&&roundsOption.GetBoolean();bool roundsDeath=c.TryGetProperty("roundsDeath",out var roundsDeathOption)&&roundsDeathOption.GetBoolean();bool roundsRetarget=c.TryGetProperty("roundsRetarget",out var retargetOption)&&retargetOption.GetBoolean();var roundShots=new List<object>();
  bool menuGuard=c.TryGetProperty("menuGuard",out var menuGuardOption)&&menuGuardOption.GetBoolean();
  bool menuStone=c.TryGetProperty("menuStone",out var menuStoneOption)&&menuStoneOption.GetBoolean();
  bool menuAuto=c.TryGetProperty("menuAuto",out var menuAutoOption)&&menuAutoOption.GetBoolean();
@@ -81,12 +81,20 @@ class Program {
     Core.SetMemoryValue(39,0x5001,2);Core.SetMemoryValue(39,0x5000+193,2);
     for(uint k=4;k<12;k++)if(Core.GetMemoryValue(39,0x5000+808+k-4)!=255)Core.SetMemoryValue(39,0x5000+k*64+1,2);
     if(roundsDeath){Core.SetMemoryValue(39,0x5000+818,1);uint target=4;while(Core.GetMemoryValue(39,0x5000+808+target-4)==255)target++;foreach(uint k in new uint[]{3,target}){Core.SetMemoryValue(39,0x5000+k*64+3,1);Core.SetMemoryValue(39,0x5000+k*64+4,0);Core.SetMemoryValue(39,0x5000+k*64+5,16);Core.SetMemoryValue(39,0x5000+k*64+6,0);}}
+    if(roundsRetarget){
+     Core.SetMemoryValue(39,0x5000+818,1);int mask=0;for(int j=0;j<8;j++)if(Core.GetMemoryValue(39,0x5000+808+(uint)j)!=255)mask|=128>>j;
+     int layout=Core.GetMemoryValue(7,Addr("status_tail")+64),back=Num("encounter_type")==136?2560:0;
+     int selected=c.GetProperty("retargetMasks")[back+layout*256+mask].GetInt32();Assert(selected!=0,"Original default enemy target");uint target=4;while((selected&(128>>(int)(target-4)))==0)target++;
+     Core.SetMemoryValue(39,0x5000+target*64+3,1);Core.SetMemoryValue(39,0x5000+target*64+4,0);
+     for(uint k=0;k<4;k++)foreach(uint j in new uint[]{24,29})Core.SetMemoryValue(39,0x5000+k*64+j,100);
+     for(uint k=4;k<12;k++)Core.SetMemoryValue(39,0x5000+k*64+33,0);
+    }
     void RoundShot(string label){Frame();Frame();Frame();Audit.TakeScreenshot();roundShots.Add(new{label,serial=Num("command_serial",2),records=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),rng=Bytes("battle_rng_cursor",4),menu=Mem(39,0x5000+1440,55),motion=Bytes("party_motion",39),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}
     void RoundReady(){Until(()=>Num("turn_error")+Num("menu_error")+Num("command_error")+Num("action_blocked")!=0||Num("menu_enabled")==1&&Num("turn_phase")==1&&Num("party_work")==0&&Num("party_pending")==0&&Core.GetMemoryValue(39,0x5000+1504+13)==8,"Automatic next selection",6000);Assert(Num("turn_error")+Num("menu_error")+Num("command_error")+Num("action_blocked")==0,"Automatic round owners turn="+Num("turn_error")+" menu="+Num("menu_error")+" command="+Num("command_error")+" block="+Num("action_blocked"));Until(()=>Num("party_pending")==0&&Num("party_work")==0&&Enumerable.Range(0,40).Any(i=>Core.GetMemoryValue(44,(uint)(i*4))!=0&&Core.GetMemoryValue(44,(uint)(i*4+2))==89),"Automatic selection hand published");}
     void RoundButton(bool down){Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(down?0:1),Down=(byte)(down?1:0)});uint held=(uint)(down?32:1);Until(()=>Core.GetMemoryValue(39,0x5000+1504+12)==held||Num("menu_error")!=0,"Automatic round input");Keys("");Until(()=>Num("menu_enabled")==3||Core.GetMemoryValue(39,0x5000+1504+12)==0||Num("menu_error")!=0,"Automatic round release");Assert(Num("menu_error")==0,"Automatic round menu");}
     Put("menu_request",1);RoundReady();RoundShot("first-selection");
     for(int round=0;round<2;round++){
-     int count=0;while(Num("menu_enabled")==1){Assert(count++<4,"Bounded actual selectable party");RoundButton(true);RoundButton(false);}
+     int count=0;while(Num("menu_enabled")==1){Assert(count++<4,"Bounded actual selectable party");if(roundsRetarget){RoundButton(false);Assert(Num("menu_enabled")==2,"Attack target selection");RoundButton(false);}else{RoundButton(true);RoundButton(false);}}
      Assert(Num("menu_enabled")==3,"All actual commands confirmed");RoundReady();RoundShot("next-selection-"+round);
     }
     Assert(Num("command_serial",2)>8,"Multiple turns actually executed");
@@ -222,7 +230,7 @@ class Program {
     if(update.GetProperty("status").GetString()=="4000400044004100")stoneMagicAfter=PlayMagic(stoneMagicFrames);
    }
    Put("scene_request",2);Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==cycle+1,"Field return");
-   Assert(F(0)==f[0]&&F(1)==f[1]&&F(2)==0&&F(3)==0&&F(10)==0&&F(16)==0&&Num("scene_rng_ready")==2,"Position and new encounter owner retained");Assert(Bytes("ff3_game_state",1024)==returnParty&&Mem(7,0xd000,2031)==map,"Canonical state and map retained");if(cycle==2&&(roundsMode||menuMode)){var detailed=new StringBuilder(8000000);Wait(()=>{detailed.Clear();Audit.GetScriptLog(script,detailed,8000000);return detailed.ToString().Contains("dungeon-detail-ready");});File.WriteAllText(Text("output")+".detail.log",detailed.ToString());detailAuditCaptured=true;}FieldShot("return-"+cycle);
+   Assert(F(0)==f[0]&&F(1)==f[1]&&F(2)==0&&F(3)==0&&F(10)==0&&F(16)==0&&Num("scene_rng_ready")==2,"Position and new encounter owner retained");Assert(Bytes("ff3_game_state",1024)==returnParty&&Mem(7,0xd000,2031)==map,"Canonical state and map retained");if(cycle==2&&(roundsMode||menuMode)){var detailed=new StringBuilder(8000000);Wait(()=>{detailed.Clear();Audit.GetScriptLog(script,detailed,8000000);return detailed.ToString().Contains("dungeon-detail-ready")&&(!roundsMode||detailed.ToString().Contains("turn-cycle-count:"));});File.WriteAllText(Text("output")+".detail.log",detailed.ToString());detailAuditCaptured=true;}FieldShot("return-"+cycle);
   }
   uint finalSteps=(uint)(F(28)|F(29)<<8);Keys("U");Until(()=>(uint)(F(28)|F(29)<<8)>finalSteps||Num("scene_phase")!=1,"Movement after third return");Keys("");Assert(Num("scene_phase")==1,"Bounded post-return step");FieldShot("moved");done=true;
  }finally{

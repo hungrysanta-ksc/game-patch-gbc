@@ -17,12 +17,12 @@ static uint8_t ranged(const Ff3Fight *s,uint8_t dual,uint8_t hand){uint8_t id;
  if(dual)id=s->equipment[hand];else{id=s->equipment[0];if(!id||id>=0x57)id=s->equipment[1];}
  return id>=0x3f&&id<0x42;
 }
-uint8_t ff3_fight_resolved(FF3BattleRng *rng,Ff3Fight *s) FF3_STATE_BANKED {
+static uint8_t calculate(FF3BattleRng *rng,Ff3Fight *s,uint8_t selected) {
  uint8_t *a=s->actor,*t=s->target,self,dual,hands,hand,row=0,inverted=0,hit[2]={0,0},stats[18],attack[5];
  uint8_t chance,evades,crit,death,consumed,i,run,carry=0;uint16_t old_a,old_t,damage,net=0,power,hp,delta;Ff3Physical p;
  self=(a[44]&0x87)==(t[44]&0x87);if(self)t=a;
  if((a[44]&7)>=((a[44]&128)?8:4)||(t[44]&7)>=((t[44]&128)?8:4)||s->target_slot>7||
-    (a[1]&0xc0)||(a[2]&1)||(t[1]&0xc0)||(t[2]&1)||!word(a+3)||!word(t+3)||
+    (a[1]&0xc0)||(a[2]&1)||!word(a+3)||(!selected&&((t[1]&0xc0)||(t[2]&1)||!word(t+3)))||
     ((t[44]&128)&&t[56]==0x4f)||s->message_count>(s->running?14:15))return 0;
  s->split_id=255;s->actual_hits[0]=s->actual_hits[1]=0;
  s->actor_status[0]=a[1];s->actor_status[1]=a[2];s->target_status[0]=t[1];s->target_status[1]=t[2];
@@ -80,3 +80,7 @@ finish:
  }
  if(self){for(i=0;i<64;i++)s->target[i]=a[i];}return 1;
 }
+uint8_t ff3_fight_resolved(FF3BattleRng*rng,Ff3Fight*s) FF3_STATE_BANKED {return calculate(rng,s,0);}
+/* Only the preflighted A300 caller may reach an ineligible target after
+ * its four-slot retry exhaustion on the eight-slot enemy side. */
+uint8_t ff3_fight_selected(FF3BattleRng*rng,Ff3Fight*s) FF3_STATE_BANKED {return calculate(rng,s,1);}

@@ -16,4 +16,7 @@ typedef struct {
  * follows the original temporary penalty and carry-sensitive restoration.
  * Same-side slot identity aliases target to actor. Accessible WRAM only. */
 uint8_t ff3_fight_resolved(FF3BattleRng *rng,Ff3Fight *s) FF3_STATE_BANKED;
+/* Internal A300 contract: the caller preflights every candidate identity
+ * and split consumer. Retains the original enemy retry-exhaustion case. */
+uint8_t ff3_fight_selected(FF3BattleRng *rng,Ff3Fight *s) FF3_STATE_BANKED;
 #endif

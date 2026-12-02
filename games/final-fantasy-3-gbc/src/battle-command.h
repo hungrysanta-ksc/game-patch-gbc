@@ -5,7 +5,8 @@
 #include "battle-animation.h"
 /* Inputs are the original actor's 2E/2F/30 action tuple, resolved battle
  * records, equipment and saved defenses. This does not choose turn order.
- * Unsupported retarget/cover/ammunition/magic consumers fail before RNG. */
+ * Physical retarget uses A300, including the asymmetric retry exhaustion.
+ * Unsupported cover/ammunition/magic consumers fail before RNG. */
 typedef struct {
  uint8_t effect,attacker,target,flags,mask,hit,name,sub_name,weapons[2],no_effect;
 } Ff3BattleCommand;
