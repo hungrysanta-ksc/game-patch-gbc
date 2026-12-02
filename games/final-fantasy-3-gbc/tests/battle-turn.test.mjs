@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {sourceTurn,turnSeed,TURN} from '../tools/battle-turn-source.mjs';
+import {sourceTurn,turnSeed,TURN,NUMBERS} from '../tools/battle-turn-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
 test('original order includes twelve actors plus a thirteenth terminator',async()=>{
  const {data}=await input(),r=sourceTurn(data,turnSeed(1));
@@ -36,4 +36,13 @@ test('confusion wins over sleep, retries ineligible party targets, and rejects a
  const {data}=await input(),b=turnSeed(2);b[R.actor]=0;b[2]=96;b[65]=128;b[129]=64;b[194]=1;
  const r=sourceTurn(data,b);assert.equal(r.ok,1);assert.deepEqual([...r.state.subarray(46,49)],[4,128,0]);assert.equal(r.counters[0],17);assert.equal(r.counters[2],239);assert.notEqual(r.counters[1],73);
  b[2]|=1;const bad=sourceTurn(data,b);assert.equal(bad.ok,0);assert.deepEqual(bad.state,b);assert.deepEqual([...bad.counters],[17,73,239]);
+});
+test('whole original poison caller keeps enemy and party numbers separate and ignores stone/dead poison',async()=>{
+ const {data}=await input(),b=turnSeed(4);b[1]=2;b[65]=66;b[129]=130;b[193]=2;b.writeUInt16LE(6,195);b[257]=2;b.writeUInt16LE(0,259);
+ const r=sourceTurn(data,b);assert.equal(r.ok,3);assert.equal(r.state.readUInt16LE(3),84);assert.equal(r.state.readUInt16LE(67),90);assert.equal(r.state.readUInt16LE(131),90);assert.equal(r.state.readUInt16LE(195),0);assert.equal(r.state[193],130);assert.equal(r.state[257],130);
+ assert.equal(r.state.readUInt16LE(NUMBERS),6);assert.equal(r.state.readUInt16LE(NUMBERS+16),6);assert.equal(r.state.readUInt16LE(NUMBERS+18),65535);assert.equal(r.state.readUInt16LE(NUMBERS+22),6);assert.equal(r.state[R.script],5);assert.equal(r.state[R.message],65);assert.deepEqual([...r.counters],[17,73,239]);
+});
+test('original turn initialization preserves jumping reservations but clears stale flags and other tuples',async()=>{
+ const {data}=await input(),b=turnSeed(3);b[44]=24;b.set([218,128,128],46);b[66]=1;b[108]=25;b.set([22,64,128],110);
+ const r=sourceTurn(data,b);assert.equal(r.state[44],0);assert.deepEqual([...r.state.subarray(46,49)],[0,0,0]);assert.equal(r.state[108],1);assert.deepEqual([...r.state.subarray(110,113)],[22,64,128]);assert.deepEqual([...r.counters],[17,73,239]);
 });

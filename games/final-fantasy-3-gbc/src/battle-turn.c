@@ -2,6 +2,30 @@
 #pragma bank 118
 #endif
 #include "battle-turn.h"
+#include "battle-ailment.h"
+#include "battle-animation-assets.h"
+#include <string.h>
+void ff3_turn_begin(Ff3BattleResult*s) FF3_STATE_BANKED {
+ uint8_t i,*r;for(i=0;i<12;i++){r=s->records[i];r[44]&=231;if(!(r[2]&1))memset(r+46,0,3);}
+}
+uint8_t ff3_turn_poison(Ff3BattleResult*s,uint8_t*numbers) FF3_STATE_BANKED {
+ uint8_t i,n=0;memset(numbers,255,32);
+ for(i=0;i<4;i++)n+=ff3_ailment_poison(s->records[i],numbers+16+i*2);
+ for(i=0;i<8;i++){n+=ff3_ailment_poison(s->records[i+4],numbers+i*2);s->dead[i]=s->records[i+4][1];}
+ if(n){s->script=5;s->message=65;}return n;
+}
+uint8_t ff3_turn_rows(Ff3BattleResult*s,uint8_t layout) FF3_STATE_BANKED {
+ uint8_t i,back=255,mask=0,row;uint16_t rows;
+ if(layout>=10)return 0;
+ for(i=0;i<8;i++)if(s->types[i]>3&&s->types[i]!=255)return 0;
+ rows=((uint16_t)ff3_anim_rows[layout*2]<<8)|ff3_anim_rows[layout*2+1];
+ /* 86EA scans from slot 7; the first two occupied depth rows are front.
+  * 86C9 returns at the first back-row slot, not after testing every slot. */
+ for(i=8;i;i--)if(s->types[i-1]!=255){back=((rows>>((8-i)*2))&3)-2;break;}
+ if(!i)return 0;
+ for(;i;i--)if(s->types[i-1]!=255){row=(rows>>((8-i)*2))&3;if(row==back)break;mask|=128>>(i-1);}
+ for(i=0;i<8;i++)s->records[i+4][51]=(s->records[i+4][51]&254)|!(mask&(128>>i));return 1;
+}
 static uint8_t roll(FF3BattleRng*r,uint8_t selector,uint8_t high){uint8_t n;ff3_battle_random(r,selector,0,high,&n);return n;}
 static uint8_t eligible(const uint8_t*r){return !(r[1]&192)&&!(r[2]&1);}
 uint8_t ff3_turn_auto(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t actor) FF3_STATE_BANKED {

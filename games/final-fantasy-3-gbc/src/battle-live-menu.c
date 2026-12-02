@@ -81,7 +81,14 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0;if(menu_enabled!=1
 }
 void ff3_live_menu_poll(void) BANKED {Menu m;uint8_t key,held,gb,cmd,actor,commands[4],now=(uint8_t)sys_time;
  if(menu_error||(!menu_request&&!menu_enabled)||command_phase||action_request||action_enabled)return;
- if(menu_request){menu_request=0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
+ /* Normal confirmation owns the whole ordered turn. Request 2 is an
+  * explicit diagnostic hold, retained as 3 without allocating more RAM. */
+ if(menu_enabled==3&&menu_request!=3){
+  turn_request=turn_phase==1?2:turn_phase==2?3:5;ff3_live_turn_update();
+  if(turn_error){menu_error=2;return;}
+  if(!turn_phase){menu_enabled=0;menu_request=1;}return;
+ }
+ if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
   memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
   ff3_live_party_command();if(live_party_error){menu_error=11;return;}
   /* Menu-only OBJ slots: after status icons, before damage numerals.

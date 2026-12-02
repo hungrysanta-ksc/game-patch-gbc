@@ -56,7 +56,7 @@ static void capture(void){uint8_t i;if(party_page)memcpy(animation_base,party_oa
  lines();}
 /* Publish all nonblank source numeral glyphs. Capacity failure is explicit,
  * before changing the visible page; dense fallback is a separate owner. */
-static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_page^1,*out=page?party_oam1:party_oam0,*p,x,y,t;int16_t dx,dy,left,right;uint8_t slot;
+static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_page^1,*out=page?party_oam1:party_oam0,*p,x,y,t;int16_t dx,dy,left,right;uint8_t slot,limit=32;
  if(number_active){memcpy(out,number_template,160);memcpy(animation_linework,animation_lines,144);
   for(i=0;i<numbers.count/4;i++)if(group_size[i]){dy=(int16_t)animation_source[i*16]+group_adjust[i];if(dy<0)dy=0;if(dy>136)dy=136;y=dy;
    p=out+group_first[i]*4;for(j=0;j<group_size[i];j++,p+=4)p[0]=y+16;
@@ -69,6 +69,11 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
   }goto publish;
  }
  memcpy(out,animation_base,160);memcpy(animation_linework,animation_lines,144);
+ /* 33/AD59's numeral objects precede the retained party. Use all free GBC
+  * slots before changing the background: nine poison digits plus the party
+  * need not enter the palette-constrained freeze compositor. Repack only
+  * immutable retained objects; source digits and original priority survive. */
+ if(!effect_signed){limit=40;for(i=0;i<40;i++)if(animation_base[i*4])limit--;}
  for(i=0;i<numbers.count/4;i++){
   if(numbers.enemy){while(target<8&&numbers.types[target]==255)target++;slot=target++;if(slot>=8)return 0;}else slot=i;
   p=animation_source+i*16;
@@ -83,7 +88,7 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
   /* Clamp a whole glyph vertically, never discard the clipped rows. */
   dy+=p[0]+1;if(dy<0)dy=0;if(dy>136)dy=136;y=(uint8_t)dy+16;
   for(j=0;j<4;j++,p+=4){t=p[1];if(!t||p[0]>=239)continue;if(t<0x56||t>0x76)return 0;
-   if(count==(effect_signed?32:8))return 0;x=(uint8_t)(p[3]+dx);if(x>152)return 0;
+   if(count==limit)return 0;x=(uint8_t)(p[3]+dx);if(x>152)return 0;
    out[count*4]=y;out[count*4+1]=x+8;out[count*4+2]=223+t-0x56;out[count*4+3]=3;count++;
   }
   group_size[i]=count-group_first[i];
@@ -92,6 +97,7 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
 #endif
  }
  for(i=0;i<count;i++)for(j=0;j<8;j++){y=out[i*4]-16+j;if(++animation_linework[y]>10)return 0;}
+ if(!effect_signed&&count>8){j=count;for(i=0;i<40;i++)if(animation_base[i*4]){memcpy(out+j*4,animation_base+i*4,4);j++;}if(j<40)memset(out+j*4,0,(40-j)*4);}
  if(!commit)return 1;
  memcpy(number_template,out,160);
  publish:
@@ -102,7 +108,7 @@ void ff3_animation_video_reset(void) BANKED {
  dense_state=dense_count=dense_error=0;
 #endif
  active=number_active=resources=0;animation_video_error=animation_video_owner=animation_video_gate=0;animation_video_frames=0;ff3_strike_reset();ff3_hit_reset();ff3_magic_reset();}
-uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {(void)result;
+uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {uint8_t page;(void)result;
  if(animation_video_error)return 3;
 #ifdef FF3_SCENE_LAYOUT
  if(dense_error){animation_video_error=9;return 3;}
@@ -112,6 +118,13 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {(v
  if(op!=11&&op!=12){
 #ifdef FF3_SCENE_LAYOUT
   if((op!=13&&op!=14)||!command_phase)return 2;
+  if(!active&&resources&&animation_video_owner==28&&!effect_signed){
+   /* Status commit borrows D600, including animation_base. End the numeral
+    * OAM lease BEFORE that calculation, then capture the restored page for
+    * death/status graphics. No pointer into that scratch survives commit. */
+   page=party_page^1;if(page)memcpy(party_oam1,animation_base,160);else memcpy(party_oam0,animation_base,160);
+   next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}resources=0;
+  }
   if(!active&&!ff3_live_command_commit(op==14)){animation_video_error=7;return 3;}
   effect=22;
 #else
@@ -136,6 +149,9 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {(v
  party_work=2;ff3_native_service();
  if(!number_active){
   ff3_party_copy(50,effect_seeds+(uint16_t)party_profile*96,&numbers,96);memcpy(numbers.values,animation_state.numbers,16);numbers.enemy=animation_state.target_enemy;
+#ifdef FF3_SCENE_LAYOUT
+  memcpy(numbers.types,animation_state.types,8); /* AD5B uses live removed slots. */
+#endif
   memcpy(numbers.x,party_state.x,4);memcpy(numbers.y,party_state.y,4);ff3_party_copy(50,effect_anchors+(uint16_t)party_profile*16,anchors,16);
   if(!ff3_numerals_start(&numbers,animation_source)){animation_video_error=2;goto fault;}
   if(numbers.done){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=3;goto fault;}party_work=0;return 0;}

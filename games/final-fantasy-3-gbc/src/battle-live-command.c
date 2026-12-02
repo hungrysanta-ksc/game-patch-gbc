@@ -17,6 +17,7 @@
 #include "battle-effect-freeze.h"
 #include "battle-live-ui.h"
 #include "battle-live-party.h"
+#include "battle-animation-video.h"
 #include "scene-loop.h"
 #include "memory.h"
 #include "live-command-assets.h"
@@ -67,6 +68,9 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
 void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;const uint8_t*e;
  if(command_error)return;
  if(command_phase==2&&!action_request&&!action_enabled){
+  /* 80CF checks BEFORE the next actor. The final actor reaches BA41
+   * first: simultaneous poison deaths can change the final outcome. */
+  if(turn_phase==2){command_phase=0;return;}
   if(!transfer(0,battle_result,sizeof(*battle_result),0))return;
   ff3_result_check(battle_result);if(!transfer(0,battle_result,sizeof(*battle_result),1))return;
   /* B304/B52A belongs to the next selection boundary, not B5B8's
@@ -120,13 +124,43 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  command_request=0;command_phase=1;command_serial++;action_request=1;
  done:party_work=0;
 }
+static void end_turn(void){uint8_t i,n;
+ if(turn_phase==6){
+  n=ff3_animation_video(11,22,0);if(!n)return;if(n!=1){turn_error=10;return;}
+ }else if(turn_phase==5){
+  /* BA4F..BAD5: one poison script, then the common death caller. No
+   * fabricated second message/script, and no second status commit. */
+  if(effect_signed&&!ff3_effect_release(1)){turn_error=10;return;}
+  ff3_animation_video_reset();turn_phase=6;return;
+ }
+ if(!transfer(0,battle_result,sizeof(*battle_result),0)){turn_error=7;return;}
+ if(turn_phase==4&&!(battle_result->result&2)){
+  memset(&animation_state,0,sizeof(animation_state));
+  for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],animation_state.previous+i*2);
+  n=ff3_turn_poison(battle_result,animation_state.numbers);
+  for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],animation_state.status+i*2);
+  memcpy(animation_state.dead,battle_result->dead,8);memcpy(animation_state.types,battle_result->types,8);
+  animation_state.flags=64;animation_state.attacker=animation_state.targets=128;animation_state.split=255;animation_state.layout=status_tail.layout;
+  if(!transfer(0,battle_result,sizeof(*battle_result),1)){turn_error=7;return;}
+  if(n){
+   memset(&action_script,0,sizeof(action_script));action_script.script=5;action_script.effect=23;action_script.speed=ff3_game_state[16]&7;
+   memset(action_script.names,255,4);memset(action_script.messages,255,10);action_script.messages[0]=65;
+   turn_phase=5;action_request=1;return;
+  }
+ }
+ ff3_result_check(battle_result);
+ if(battle_result->result){command_phase=3;turn_phase=7;}
+ else{battle_result->first&=8;turn_phase=0;}
+ if(!transfer(0,battle_result,sizeof(*battle_result),1))turn_error=7;
+}
 void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4];
  if(!op||turn_error)return;
- if(!command_ready||command_error||command_phase||command_request||action_request||action_enabled||!live_ui_ready||effect_signed){turn_error=1;return;}
- if((op==1&&turn_phase)||((op==2||op==4)&&turn_phase!=1)||(op==3&&turn_phase!=2)||op>4){turn_error=2;return;}
+ if(!command_ready||command_error||command_phase||command_request||action_request||action_enabled||!live_ui_ready||(effect_signed&&op!=5)){turn_error=1;return;}
+ if((op==1&&turn_phase)||((op==2||op==4)&&turn_phase!=1)||(op==3&&turn_phase!=2)||(op==5&&(turn_phase<4||turn_phase>6))||op>5){turn_error=2;return;}
  party_work=2;effect_freeze_cache_valid=0;ff3_native_service();
+ if(op==5){turn_request=0;end_turn();goto done;}
  if(!transfer(0,battle_result,sizeof(*battle_result),0))goto memory_error;
- if(battle_result->result){turn_error=3;goto done;}
+ if(battle_result->result&&op!=3){turn_error=3;goto done;}
  if(op==4){
   if(!transfer(1440,collection,55,0)||!transfer(1496,args,4,0)||!transfer(832,fight,sizeof(*fight),0))goto memory_error;
   /* A66C returns through 986F. Keep RNG local until the collector commits. */
@@ -145,6 +179,11 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
  if(op==3){
   if(!transfer(1408,turn,18,0))goto memory_error;index=((uint8_t*)turn)[17];
   if(index>=12||turn->order[index]==255){turn_phase=4;turn_request=0;goto done;}
+  ff3_result_check(battle_result);
+  if(battle_result->result){if(!transfer(0,battle_result,sizeof(*battle_result),1))goto memory_error;command_phase=3;turn_phase=7;turn_request=0;goto done;}
+  for(i=0;i<8;i++)prior[i]=battle_result->records[i+4][51];
+  if(!ff3_turn_rows(battle_result,status_tail.layout)){turn_error=11;goto done;}
+  for(i=0;i<8;i++)if(prior[i]!=battle_result->records[i+4][51])if(!transfer((uint16_t)(i+4)*64+51,battle_result->records[i+4]+51,1,1))goto memory_error;
   a=turn->order[index];if(a&128){if(a>135){turn_error=4;goto done;}a=(a&7)+4;}else if(a>3){turn_error=4;goto done;}
   /* Existing executor rejects unresolved/unsupported actions. Never advance
    * this cursor or pretend poison/end-of-turn has run after a failure. */
@@ -153,7 +192,7 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
  }
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
- if(op==1){if(!ff3_turn_enemies(battle_result,rng)){turn_error=6;goto done;}
+ if(op==1){ff3_turn_begin(battle_result);if(!ff3_turn_enemies(battle_result,rng)){turn_error=6;goto done;}
   if(!transfer(0,battle_result,sizeof(*battle_result),1))goto memory_error;
   memset(collection,0,55);collection->phase=255;if(!transfer(1440,collection,55,1))goto memory_error;
  }else{
@@ -180,7 +219,7 @@ uint8_t ff3_live_command_commit(uint8_t cannon) BANKED {
  command_phase=2;return 1;
 }
 uint8_t ff3_live_command_remove(uint8_t mask,uint8_t reward) BANKED {uint8_t types[8],counts[4],remaining;
- if(!command_ready||!command_phase)return 0;
+ if(!command_ready||(!command_phase&&turn_phase!=6))return 0;
  if(!transfer(808,types,8,0)||!transfer(1020,counts,4,0))return 0;
  if(!ff3_death_slots(types,mask,reward,counts,&remaining))return 0;
  if(!transfer(808,types,8,1)||!transfer(1020,counts,4,1)||!transfer(822,&remaining,1,1))return 0;
