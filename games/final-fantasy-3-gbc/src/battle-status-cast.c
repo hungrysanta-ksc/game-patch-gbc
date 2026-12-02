@@ -54,22 +54,32 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
  else if(f->target_status[0]&128){ff3_ailment_revive(r,f,a,t,c->properties[2]);if(t[44]&128)dead[t[44]&7]=0;}
  else{hits=0;ineffective(f);}return hits;
 }
-uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
- uint8_t *a,*t,i,base,limit,ai,ti,hits,count=0,stat,chance,raw;
+uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c) FF3_STATE_BANKED {
+ const uint8_t*a;uint8_t base,limit,i;
  if(s->actor>=12||s->result||c->item>1||c->spell>=115||c->properties[4]<4||c->properties[4]>7||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
- a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
+ a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&225)||(!base&&(c->mask&15)))return 0;
- if(c->item){if(!(a[44]&8)||c->item_id<152||c->item_id>=200)return 0;}
+ if(c->item){if(!(a[44]&8)||!c->item_id||(c->item_id>=87&&c->item_id<152)||c->item_id>=200)return 0;}
  else if((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c->spell>=80))return 0;
  for(i=0;i<limit;i++)if((c->mask&(128>>i))&&((s->records[base+i][44]&135)!=(base?128+i:i)))return 0;
- c->mask=ff3_status_targets(s,c->mask,base,c->item?c->item_id:c->spell,c->item);c->hit=c->mask;
+ return 1;
+}
+uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
+ if(!ff3_status_cast_valid(s,c))return 0;
+ c->mask=ff3_status_targets(s,c->mask,s->records[s->actor][48]&128,c->item?c->item_id:c->spell,c->item);
+ ff3_status_cast_calculate(s,rng,f,c);return 1;
+}
+void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
+ uint8_t *a,*t,i,base,limit,ai,ti,hits,count=0,stat,chance,raw;
+ a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
+ c->hit=c->mask;
  c->effect=20;c->message_kind=0;c->status_message=255;memset(c->numbers,255,32);memset(c->messages,255,20);s->script=1;
  /* AF83 item caller bypasses silence/toad and starts with its ROM multiplier. */
  raw=(a[44]&16)?c->spell:(uint8_t)(c->spell+200);
  if(!c->item){
   if((a[1]&48)&&!((a[1]&32)&&raw==246)){
-   c->messages[0]=(a[1]&32)?83:80;c->effect=24;return 1;
+   c->messages[0]=(a[1]&32)?83:80;c->effect=24;return;
   }
  }
  a[44]&=231;memset(f,0,sizeof(*f));memset(f->messages,255,20);f->status_message=255;f->boss=s->flags;f->target_mask=c->mask;
@@ -89,5 +99,5 @@ uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusC
   death(t,f->target_status);death(a,f->actor_status);
   memcpy(s->actor_status+ai,f->actor_status,2);memcpy(s->target_status+ti,f->target_status,2);
  }
- c->hit=f->target_mask;c->status_message=f->status_message;memcpy(c->messages,f->messages,20);return 1;
+ c->hit=f->target_mask;c->status_message=f->status_message;memcpy(c->messages,f->messages,20);
 }

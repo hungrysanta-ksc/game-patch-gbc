@@ -1,0 +1,37 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {input} from '../tools/source.mjs';
+import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
+import {C} from '../tools/battle-status-cast-source.mjs';
+import {R} from '../tools/battle-result-source.mjs';
+test('original selected level, not spell properties, owns MP debit before silence/target rejection',async()=>{
+ const {data}=await input();for(const silence of [0,16])for(const target of [0,128]){const b=commandCastSeed(data);b[1]=silence;b[65]=target;b[Q.level]=7;b[14]=3;
+  const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[14],2);assert.equal(r.state[9],5);
+  if(silence){assert.equal(r.state[Q.cast+C.effect],24);assert.equal(r.state[Q.cast+C.messages],80);assert.deepEqual([...r.counters],[17,0,239]);}}
+});
+test('normalized enemy spell does not debit a party MP byte',async()=>{
+ const {data}=await input(),b=commandCastSeed(data,33,{actor:4});b[4*64+44]|=16;b[4*64+46]=33;b[4*64+9]=5;b[Q.level]=255;
+ const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[4*64+9],5);assert.equal(r.state[9],5);
+});
+test('reservation confirmation returns the item once; execution consumes it once even for an excluded target',async()=>{
+ const {data}=await input(),b=commandCastSeed(data,18,{item:170});b[Q.operation]=1;b[63]=170;b[Q.bag+32]=1;b[65]=128;
+ const confirmed=sourceCommandCast(data,b);assert.equal(confirmed.state[Q.bag+32],2);assert.equal(confirmed.state[63],0);
+ confirmed.state[Q.operation]=0;const executed=sourceCommandCast(data,confirmed.state);assert.equal(executed.state[Q.bag+32],1);assert.equal(executed.state[Q.cast+C.mask],0);
+ assert.deepEqual([...executed.counters],[17,0,239]);
+});
+test('last consumed item clears its ID; equipped cast leaves the inventory and MP intact',async()=>{
+ const {data}=await input(),b=commandCastSeed(data,18,{item:170});b[Q.bag+32]=1;const r=sourceCommandCast(data,b);assert.equal(r.state[Q.bag],0);assert.equal(r.state[Q.bag+32],0);
+ const {weapons,t}=commandCastAssets(data);const id=Array.from({length:86},(_,i)=>i+1).find(i=>t.ids.includes(weapons[i*8+4]&127));assert.ok(id);
+ const w=commandCastSeed(data,18,{item:id}),s=sourceCommandCast(data,w);assert.equal(s.ok,1);assert.deepEqual(s.state.subarray(Q.bag,Q.bag+64),w.subarray(Q.bag,Q.bag+64));assert.equal(s.state[9],5);
+});
+test('ineffective key item and boss-blocked Luck Mallet retain quantity',async()=>{
+ const {data}=await input(),{t}=commandCastAssets(data),id=152+[...t.itemSpells].indexOf(127);
+ for(const item of [id,173]){const b=commandCastSeed(data,18,{item});b[R.flags]=16;b[65]=64;const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[Q.bag+32],3);assert.equal(r.state[Q.cast+C.effect],24);assert.equal(r.state[Q.cast+C.mask],0);}
+});
+test('return prioritizes existing stack and preserves original byte wrapping',async()=>{
+ const {data}=await input(),b=commandCastSeed(data);b[Q.operation]=1;b[63]=170;b[Q.bag+7]=170;b[Q.bag+39]=255;b[46]=6;b[64+46]=7;
+ const r=sourceCommandCast(data,b);assert.equal(r.state[Q.bag],0);assert.equal(r.state[Q.bag+7],170);assert.equal(r.state[Q.bag+39],0);assert.equal(r.state[Q.running],2);
+});
+test('unsupported summon, damage effect, unresolved actor and missing item fail before mutations',async()=>{
+ const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=200,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
+ const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
+});

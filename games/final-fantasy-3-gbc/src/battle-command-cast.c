@@ -1,0 +1,52 @@
+#ifndef STATE_HOST
+#pragma bank 120
+#endif
+#include <string.h>
+#include "battle-command-cast.h"
+#include "command-cast-assets.h"
+#include "inventory.h"
+uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) FF3_STATE_BANKED {
+ uint8_t i,used,equipped,count=0,pending[64];memcpy(pending,bag,64);
+ /* Reuse selection's original return owner. Stage the 64-byte canonical
+  * bag so a corrupt full-bag reservation cannot partially return a round. */
+ for(i=0;i<4;i++){used=s->records[i][63];equipped=s->records[i][62];
+  if(!ff3_inventory_return(pending,&used,&equipped))return 0;
+  if(s->records[i][46]==6||s->records[i][46]==7)count++;
+ }
+ memcpy(bag,pending,64);for(i=0;i<4;i++)if(s->records[i][63])s->records[i][62]=s->records[i][63]=0;
+ *running=count;return 1;
+}
+uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,uint8_t*bag,uint8_t level) FF3_STATE_BANKED {
+ uint8_t*a,cmd,item,id,hits=0,slot=255,i,t,none=0,debit=0,mask,flags;
+ Ff3StatusCast candidate;
+ if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
+ if((a[1]&192)||(a[2]&225)||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
+ if(a[44]&16){item=0;id=cmd;}
+ else if(a[44]&8){item=1;id=cmd;}
+ else if(cmd>=200){item=0;id=cmd-200;if(s->actor<4){if(level>=8||((cmd-206)%7==0&&cmd>=206))return 0;debit=1;}}
+ else return 0;
+ if(item){
+  if(!id||(id>=87&&id<152)||id>=200)return 0;
+  if(id<87){id=cast_weapons[(uint16_t)id*8+4]&127;hits=1;none=id==127;}
+  else{id=cast_items[id-152];none=id==127||((s->flags&16)&&cmd==173);
+   if(!none){for(i=0;i<32;i++)if(bag[i]==cmd){slot=i;break;}if(slot==255)return 0;hits=cmd<166?0:cast_item_hits[cmd-166];}}
+ }
+ memset(&candidate,0,sizeof(candidate));candidate.spell=id;candidate.item=item;candidate.item_id=item?cmd:0;candidate.item_hits=hits;candidate.mask=mask;
+ if(!none){if(id>=115)return 0;memcpy(candidate.properties,cast_properties+(uint16_t)id*8,8);
+  if(!ff3_status_cast_valid(s,&candidate))return 0;
+ }
+ memcpy(v,&candidate,sizeof(*v));
+ /* 9F33 -> A367/A3BB -> A65E -> AF77. Validate once, then preserve
+  * original MP-before-filter / inventory-after-filter ordering. */
+ if(debit)a[7+level]--;
+ v->mask=ff3_status_targets(s,mask,flags&128,item?cmd:id,item);
+ if(slot!=255){if(!--bag[slot+32])bag[slot]=0;}
+ memset(c,0,sizeof(*c));c->effect=20;c->attacker=s->actor<4?s->actor:s->actor+124;c->flags=(s->actor>=4?128:0)|((flags&128)?64:0);
+ for(t=0;!(mask&(128>>t));t++);c->target=(flags&64)?136:((flags&128)?128+t:t);c->name=item?cmd:id|128;c->sub_name=255;c->mask=c->hit=mask;
+ memset(s->actor_status,0,32);s->target=flags;s->escape=0;s->script=1;
+ memset(f,0,sizeof(*f));memset(f->messages,255,20);memset(f->target_number,255,4);f->split_id=f->status_message=255;
+ if(none){v->hit=c->mask=c->hit=v->mask;v->effect=c->effect=24;v->status_message=255;memset(v->numbers,255,32);memset(v->messages,255,20);v->messages[0]=f->messages[0]=81;return 1;}
+ ff3_status_cast_calculate(s,rng,f,v);
+ c->effect=v->effect;c->mask=v->mask;c->hit=v->hit;c->sub_name=v->status_message;
+ memcpy(f->messages,v->messages,20);f->split_id=255;f->critical=0;return 1;
+}
