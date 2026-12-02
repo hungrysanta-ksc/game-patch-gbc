@@ -22,6 +22,9 @@ extern volatile uint8_t party_page,party_pending;
 /* Match the absolute, page-aligned shadow definitions. */
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
+#ifdef FF3_EFFECTS
+extern uint8_t __at(0xd6a0) animation_base[160];
+#endif
 extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
 /* 2F/AFD8: temporary NES objects only. Native enemy residuals represent
@@ -29,11 +32,18 @@ void ff3_native_service(void) NONBANKED;
 static void cleanup(void){uint8_t page=party_page^1;
 #ifdef FF3_EFFECTS
  if(effect_signed){if(!ff3_effect_release(0))action_blocked=4;return;}
+ if(animation_video_owner==28){
+  /* Native numeral packing may use more than the old eight-object prefix.
+   * AFD8 restores the retained party, never clears part of its shifted OAM. */
+  memcpy(page?party_oam1:party_oam0,animation_base,160);
+ }else
 #endif
+ {
  /* Explicit pairs avoid SDCC merging the high bytes of the selected source
   * and destination pointers. The inactive page must be the only write owner. */
  if(page){memcpy(party_oam1,party_oam0,160);memset(party_oam1,0,32);}
  else {memcpy(party_oam0,party_oam1,160);memset(party_oam0,0,32);}
+ }
  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}}
 static uint8_t buttons(void){uint8_t gb=joypad(),held=((gb&1)<<7)|((gb&2)<<5)|((gb&4)<<2)|((gb&8)<<2)|((gb&0xf0)>>4),pressed;
  /* 3F/FBC6..FBEE, same repeat rule as the command/target input consumer. */

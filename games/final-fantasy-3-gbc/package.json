@@ -200,7 +200,9 @@
     "verify:dungeon-menu": "node tools/verify-dungeon.mjs --menu",
     "verify:dungeon-menu-auto": "node tools/verify-dungeon.mjs --menu-auto",
     "verify:dungeon-menu-stone": "node tools/verify-dungeon.mjs --menu-stone",
-    "verify:dungeon-menu-guard": "node tools/verify-dungeon.mjs --menu-guard"
+    "verify:dungeon-menu-guard": "node tools/verify-dungeon.mjs --menu-guard",
+    "verify:dungeon-rounds": "node tools/verify-dungeon.mjs --rounds",
+    "verify:dungeon-rounds-death": "node tools/verify-dungeon.mjs --rounds-death"
   },
   "engines": {
     "node": ">=20"

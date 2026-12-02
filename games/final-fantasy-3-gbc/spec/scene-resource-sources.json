@@ -54,7 +54,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "0ebba685a2f331d59f4e2d5f62362cb39adf410b1356cdce8038ceb2ca515451",
+      "sha256": "c18110c2cff8507e81a9cdf17519ca59467a126ece81e91167fad02ca03982e7",
       "sites": [
         {
           "line": 26,
@@ -158,7 +158,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "c71e37f77a0f97b34d7aaaa6c242149e9b528666bdd9e0c0bf1cd9b57e52a3bc",
+      "sha256": "cf9a15e55481f07b9805e164ee716fdd7271b9f2a39ce04c2281888a85c6edce",
       "sites": [
         {
           "line": 34,
@@ -319,17 +319,17 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "34522645d05deb85dca184e9be4f18d68de952e7fa0f7d7d4126aec39e29be74",
+      "sha256": "6440b6b3fc019598a0381aadeca8f677dba585083ec4acb3c5d028c09d0dd26d",
       "sites": [
         {
-          "line": 50,
+          "line": 51,
           "text": "while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;"
         }
       ]
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "8e01b47a9f4d8bf4c600aa950c2d43696bee014a07b1a0b9149c86d2ce75d61d",
+      "sha256": "0f1b99320a50bce1aca9e23a8af0c735871669d7d5144a40dc0fbd63cf952bc3",
       "sites": [
         {
           "line": 34,
@@ -452,7 +452,7 @@
     },
     {
       "path": "src/battle-script-video.c",
-      "sha256": "44743b94224194575a8b2581857e594dc5eab2cd697bc8b0538cf67e6e75863a",
+      "sha256": "73978ee03cc3ca44d1aeda253adbd45a08fabdea1a5cf0491675070793365536",
       "sites": [
         {
           "line": 23,
@@ -461,6 +461,10 @@
         {
           "line": 24,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
+        },
+        {
+          "line": 26,
+          "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         }
       ]
     },

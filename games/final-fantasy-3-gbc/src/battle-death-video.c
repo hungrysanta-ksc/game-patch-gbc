@@ -103,7 +103,7 @@ static void publish(uint8_t page){next_page=page;party_pending=1;while(party_pen
 uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
  if(!active){
-  if(effect_signed||!command_phase||animation_state.layout==9||party_profile<4||party_profile>=DEATH_PROFILES+4)return 2;
+  if(effect_signed||(!command_phase&&turn_phase!=6)||animation_state.layout==9||party_profile<4||party_profile>=DEATH_PROFILES+4)return 2;
   if(!ff3_live_command_remove(animation_state.mask,owner==10)){death_video_error=6;return 3;}
   memset(death,0,sizeof(*death));death->back=death_assets[party_profile-4].back;
   if(!ff3_death_start(death)){death_video_error=7;return 3;}memcpy(previous_x,death->x,13);active=1;effect_freeze_cache_valid=0;
