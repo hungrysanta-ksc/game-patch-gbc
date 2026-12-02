@@ -24,6 +24,8 @@ export function strikeAssets(rom,profiles){
   c.banks=[0x2e,0x2f,0x3e,0x3f];c.m[0x7cf6]=0x17;
  }
  for(let job=0;job<22;job++){c.m[0x7d8b]=job;c.x=0;m.call(0xa9cf);jobs.push(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490)));}
+ // ABF7 owns palette C1 and graphics 03. Execute the actual loaders.
+ c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=0xc1;m.call(0xa440);const guard_pal=cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20));c.a=3;m.call(0xbf1e);const guard_tiles=nativePartyTiles(m.ppu.bytes.subarray(0x1490,0x14d0));
  for(const p of profiles){const {m}=initializedBattle(rom,{formation:p.formation,counts:p.counts,back:p.back,rows:[0,1,0,1],terrain:0,partyStatus:p.partyStatus});m.call(0xb469,6000000);m.call(0xb304);const c=m.c,points=[];
   for(let i=0;i<8;i++){const x=c.m[0x7dd7+i*2],y=c.m[0x7dd8+i*2];points.push(x,y,...strikeSliceAnchor(x,y,p.back));}
   impactCenters.push(Buffer.from(points.flatMap((_,i)=>i%4?[]:[points[i],points[i+1],...strikeImpactAnchor(points[i],points[i+1],p.back)])));
@@ -33,7 +35,7 @@ export function strikeAssets(rom,profiles){
   centers.push(Buffer.from(points));restore.push(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1590)));restorePal.push(cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)));
  }
  // Kind 9 reads A080 ($F2), the byte following the nine documented caps.
- return {caps:Buffer.from(rom.subarray(offset(0x33,0xa077),offset(0x33,0xa081))),props,patterns:Buffer.concat(patterns),palettes:Buffer.concat(palettes),jobs:Buffer.concat(jobs),centers:Buffer.concat(centers),impact_centers:Buffer.concat(impactCenters),arrow_centers:Buffer.concat(arrowCenters),angles:Buffer.concat(angles),restore:Buffer.concat(restore),restore_pal:Buffer.concat(restorePal)};
+ return {guard_tiles,guard_pal,caps:Buffer.from(rom.subarray(offset(0x33,0xa077),offset(0x33,0xa081))),props,patterns:Buffer.concat(patterns),palettes:Buffer.concat(palettes),jobs:Buffer.concat(jobs),centers:Buffer.concat(centers),impact_centers:Buffer.concat(impactCenters),arrow_centers:Buffer.concat(arrowCenters),angles:Buffer.concat(angles),restore:Buffer.concat(restore),restore_pal:Buffer.concat(restorePal)};
 }
 
 // Full embedded-arrow random domain, all original 8x8 dots retained.

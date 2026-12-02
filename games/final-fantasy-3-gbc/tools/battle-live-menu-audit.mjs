@@ -14,7 +14,7 @@ import {motionRngTable} from './battle-motion-sprites.mjs';
 // Expected state comes from the original 6502 consumers, not the live C menu.
 export async function auditLiveMenu(rom,local,actual){
  const shots=actual.menuShots,e=actual.entries[0],{tables}=selectionTables(rom);
- check(shots.length===(actual.menuAuto?11:15),'Actual menu button trace');
+ check(shots.length===(actual.menuGuard?12:actual.menuAuto?11:15),'Actual menu button trace');
  const view=originalSelectionView(rom,{formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],back:e.type===136}),ui=await liveUiAssets(rom,local.text),party=Buffer.from(e.party,'hex');
  const env=Buffer.from(view.env);for(let i=0;i<4;i++)env[20+i]=Buffer.from(shots[0].records,'hex')[i*64+2]&1;
  let state=Buffer.alloc(K.bytes),target=Buffer.alloc(11),row=0,mode=1;
@@ -34,7 +34,7 @@ export async function auditLiveMenu(rom,local,actual){
    }else {target=sourceTarget(rom,env,target,key);if(!target[0]&&!target[1]){mode=1;if(target[7]){collect(4,[4,target[7],target[8]]);row=0;finish();}else collect(1);}}
   }
   if(mode!==2)displayQueued=Buffer.from(state.subarray(K.ui+2,K.ui+6));
-  if(n){const delta=(s.uiBytes-shots[n-1].uiBytes)&65535;patternDeltas.push(delta);check(delta===(n===shots.length-1?1600:[5,6,8,10,12].includes(n)?256:0),'Only changed menu tiles transmitted '+n);}
+  if(n){const delta=(s.uiBytes-shots[n-1].uiBytes)&65535;patternDeltas.push(delta);check(delta===(n===shots.length-1?1600:(actual.menuGuard?[5,7,9]:[5,6,8,10,12]).includes(n)?256:0),'Only changed menu tiles transmitted '+n);}
   const m=Buffer.from(s.menu,'hex'),o=Buffer.from(s.screen.oam,'hex'),v=Buffer.from(s.screen.vram,'hex'),motion=Buffer.from(s.motion,'hex');
   for(let i=0;i<4;i++){
    const normalized=contextReference(rom)(2,Buffer.from([state[i*64+1],state[i*64+2],0,0,0,0,0,0])).state[2],base=normalized&8?176:208+(motion[1+i]&1)*16;
@@ -67,5 +67,5 @@ export async function auditLiveMenu(rom,local,actual){
   for(let y=2;y<40;y++)for(let x=0;x<160;x++){const c=palette.readUInt16LE(expected[y*160+x]*2),r=c&31,g=c>>5&31,b=c>>10;const rgb=Buffer.from([Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)]),at=((104+y)*160+x)*3;check(bg.subarray(at,at+3).equals(rgb),'Source frame/HP/menu pixels '+n+'/'+x+','+(104+y));}
  }
  check(actual.turnRun.selected===shots.at(-1).records,'Button collection drives original action order');
- return {states:shots.length,maxObjects,maxLine,patternDeltas,source:'34/81A0,986F,99D0,9A42;35/A66C,A853,A877;31/BF17;32/9B8C;original PPU hand/frame;native 5x7 HP',scope:'Attack target/cancel, guard reservation/cancel, automatic selection and canonical movement; guard execution and normal turn advancement remain pending.'};
+ return {states:shots.length,maxObjects,maxLine,patternDeltas,source:'34/81A0,986F,99D0,9A42;35/A66C,A853,A877;31/BF17;32/9B8C;original PPU hand/frame;native 5x7 HP',scope:'Attack target/cancel, guard reservation/cancel, automatic selection and canonical movement; execution is checked by the separate command/action audit; normal automatic turn advancement remains pending.'};
 }

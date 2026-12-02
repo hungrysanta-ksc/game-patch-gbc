@@ -39,6 +39,9 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  if(cmd==7&&a>=4)return 0;
  if(cmd==5&&a>=4)return 0;
  if(cmd==6&&a<4){for(i=0;i<8&&s->types[i]==255;i++);if(i==8)return 0;}
+ /* 9E9F -> 9F87 resolves A877's targetless defend reservation after
+  * execution-time status gates, including a stale target-side byte. */
+ if(cmd==5&&!mask){r[47]=mask=128>>a;r[48]=0;}
  /* 9E93 selects the first mask bit; unresolved or all-target physical
   * commands belong to the retarget caller, never an arbitrary target. */
  if(!mask||(mask&(mask-1))||(r[48]&127))return 0;
