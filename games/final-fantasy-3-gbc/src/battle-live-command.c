@@ -3,6 +3,7 @@
 #include "battle-live-command.h"
 #include "battle-command.h"
 #include "battle-turn.h"
+#include "battle-collection.h"
 #include "battle-command-cast.h"
 #include "battle-context.h"
 #include "battle-death.h"
@@ -38,6 +39,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define cast ((Ff3StatusCast*)(battle_workspace.map+445))
 #define prior (battle_workspace.map+514)
 #define turn ((Ff3Turn*)(battle_workspace.map+445))
+#define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
 static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
@@ -106,13 +108,19 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  command_request=0;command_phase=1;command_serial++;action_request=1;
  done:party_work=0;
 }
-void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a;
+void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4];
  if(!op||turn_error)return;
  if(!command_ready||command_error||command_phase||command_request||action_request||action_enabled||!live_ui_ready||effect_signed){turn_error=1;return;}
- if((op==1&&turn_phase)||(op==2&&turn_phase!=1)||(op==3&&turn_phase!=2)||op>3){turn_error=2;return;}
+ if((op==1&&turn_phase)||((op==2||op==4)&&turn_phase!=1)||(op==3&&turn_phase!=2)||op>4){turn_error=2;return;}
  party_work=2;effect_freeze_cache_valid=0;ff3_native_service();
  if(!transfer(0,battle_result,sizeof(*battle_result),0))goto memory_error;
  if(battle_result->result){turn_error=3;goto done;}
+ if(op==4){
+  if(!transfer(1440,collection,55,0)||!transfer(1496,args,4,0)||!transfer(832,fight,sizeof(*fight),0))goto memory_error;
+  if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0],args+1)){turn_error=8;goto done;}
+  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1440,collection,55,1))goto memory_error;
+  turn_request=0;goto done;
+ }
  if(op==3){
   if(!transfer(1408,turn,18,0))goto memory_error;index=((uint8_t*)turn)[17];
   if(index>=12||turn->order[index]==255){turn_phase=4;turn_request=0;goto done;}
@@ -126,7 +134,11 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a;
  memcpy(rng->counter,battle_rng_cursor.counter,3);
  if(op==1){if(!ff3_turn_enemies(battle_result,rng)){turn_error=6;goto done;}
   if(!transfer(0,battle_result,sizeof(*battle_result),1))goto memory_error;
+  memset(collection,0,55);collection->phase=255;if(!transfer(1440,collection,55,1))goto memory_error;
  }else{
+  /* Unused mailbox (255) is the legacy diagnostic caller. Once the real
+   * collector starts, order cannot bypass 8096/8374 reservation return. */
+  if(!transfer(1441,&i,1,0))goto memory_error;if(i!=255&&i!=FF3_COLLECTION_CONFIRMED){turn_error=8;goto done;}
   memset(turn,0,sizeof(*turn));for(i=0;i<4;i++)turn->agility[i]=ff3_game_state[280+(uint16_t)i*64];
   ff3_turn_order(battle_result,rng,turn);((uint8_t*)turn)[17]=0;
   if(!transfer(1408,turn,18,1))goto memory_error;

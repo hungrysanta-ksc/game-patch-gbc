@@ -13,6 +13,8 @@ export const storageClaims=[
  claim('live-death-credit',5,1020,1024,['scene-layout'],'src/battle-live-command.c'),
  claim('live-status-cast',5,1280,1349,['scene-layout'],'src/battle-live-command.c'),
  claim('live-turn-order',5,1408,1426,['scene-layout'],'src/battle-live-command.c'),
+ claim('live-collection',5,1440,1495,['scene-layout'],'src/battle-live-command.c'),
+ claim('live-collection-mailbox',5,1496,1500,['scene-layout'],'src/battle-live-command.c'),
  claim('live-enemy-residuals',6,0,192,['scene-layout'],'src/battle-death-video.c'),
  claim('live-stone-residuals',6,1056,1312,['scene-layout'],'src/battle-live-stone.c'),
  claim('live-cell-directory',6,192,1056,['scene-layout'],'src/battle-cell-pool.c'),
