@@ -2,6 +2,7 @@
 #include <string.h>
 #include "battle-live-command.h"
 #include "battle-command.h"
+#include "battle-turn.h"
 #include "battle-command-cast.h"
 #include "battle-context.h"
 #include "battle-death.h"
@@ -20,6 +21,7 @@
 #include "live-command-assets.h"
 uint8_t command_request,command_error,command_phase,command_ready;
 uint16_t command_serial;
+uint8_t turn_request,turn_phase,turn_error;
 extern Ff3EntryTail status_tail;
 extern uint8_t ff3_game_state[1024];
 extern uint8_t party_work;
@@ -35,6 +37,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define call ((Ff3BattleCommand*)(battle_workspace.map+434))
 #define cast ((Ff3StatusCast*)(battle_workspace.map+445))
 #define prior (battle_workspace.map+514)
+#define turn ((Ff3Turn*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
 static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
@@ -45,6 +48,7 @@ static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t
 }
 uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  command_ready=command_request=command_error=command_phase=0;command_serial=0;
+ turn_request=turn_phase=turn_error=0;
  if(scene_mode!=3)return 1;
  if(party_profile<4||party_profile>=LIVE_COMMAND_PROFILES+4){command_error=2;return 0;}a=live_command_assets+party_profile-4;
  /* AA00's party records are already resident. Extend that owner to all
@@ -64,7 +68,7 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting;const uint8_t*e;
   ff3_result_check(battle_result);if(!transfer(0,battle_result,sizeof(*battle_result),1))return;
   /* B304/B52A belongs to the next selection boundary, not B5B8's
    * in-action pose refresh. Restore current icons only after the script. */
-  if(!battle_result->result){party_work=2;ff3_live_party_command();ff3_party_refresh_present();party_work=0;}
+  if(!battle_result->result&&turn_phase!=2){party_work=2;ff3_live_party_command();ff3_party_refresh_present();party_work=0;}
   command_phase=battle_result->result?3:0; /* End owners must consume the battle_result. */
  }
  if(!command_request)return;
@@ -96,6 +100,35 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting;const uint8_t*e;
   memcpy(animation_state.previous,prior,8);memcpy(animation_state.status,prior,8);
  }
  command_request=0;command_phase=1;command_serial++;action_request=1;
+ done:party_work=0;
+}
+void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a;
+ if(!op||turn_error)return;
+ if(!command_ready||command_error||command_phase||command_request||action_request||action_enabled||!live_ui_ready||effect_signed){turn_error=1;return;}
+ if((op==1&&turn_phase)||(op==2&&turn_phase!=1)||(op==3&&turn_phase!=2)||op>3){turn_error=2;return;}
+ party_work=2;effect_freeze_cache_valid=0;ff3_native_service();
+ if(!transfer(0,battle_result,sizeof(*battle_result),0))goto memory_error;
+ if(battle_result->result){turn_error=3;goto done;}
+ if(op==3){
+  if(!transfer(1408,turn,18,0))goto memory_error;index=((uint8_t*)turn)[17];
+  if(index>=12||turn->order[index]==255){turn_phase=4;turn_request=0;goto done;}
+  a=turn->order[index];if(a&128){if(a>135){turn_error=4;goto done;}a=(a&7)+4;}else if(a>3){turn_error=4;goto done;}
+  /* Existing executor rejects unresolved/unsupported actions. Never advance
+   * this cursor or pretend poison/end-of-turn has run after a failure. */
+  command_request=a+1;ff3_live_command_update();if(command_error){turn_error=5;goto done;}
+  index++;if(!transfer(1425,&index,1,1))goto memory_error;turn_request=0;goto done;
+ }
+ for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
+ memcpy(rng->counter,battle_rng_cursor.counter,3);
+ if(op==1){if(!ff3_turn_enemies(battle_result,rng)){turn_error=6;goto done;}
+  if(!transfer(0,battle_result,sizeof(*battle_result),1))goto memory_error;
+ }else{
+  memset(turn,0,sizeof(*turn));for(i=0;i<4;i++)turn->agility[i]=ff3_game_state[280+(uint16_t)i*64];
+  ff3_turn_order(battle_result,rng,turn);((uint8_t*)turn)[17]=0;
+  if(!transfer(1408,turn,18,1))goto memory_error;
+ }
+ memcpy(battle_rng_cursor.counter,rng->counter,3);turn_phase=op;turn_request=0;goto done;
+ memory_error:turn_error=7;
  done:party_work=0;
 }
 uint8_t ff3_live_command_commit(uint8_t cannon) BANKED {

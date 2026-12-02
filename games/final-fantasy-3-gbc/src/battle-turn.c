@@ -1,0 +1,54 @@
+#ifndef STATE_HOST
+#pragma bank 118
+#endif
+#include "battle-turn.h"
+static uint8_t roll(FF3BattleRng*r,uint8_t selector,uint8_t high){uint8_t n;ff3_battle_random(r,selector,0,high,&n);return n;}
+static uint8_t eligible(const uint8_t*r){return !(r[1]&192)&&!(r[2]&1);}
+uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED {
+ uint8_t i,j,level=255,confused,seen,previous,target,*r;
+ if(s->result)return 0;
+ if(s->first&1)return 1; /* 34/8081: skip entire call on first strike. */
+ for(i=4;i<12;i++){
+  r=s->records[i];if((r[1]&232)||((r[2]&224)&&!(r[2]&32)))continue;
+  /* Enemy id 38 is the first special command, NOT the monster id. Boss
+   * barrier shift also needs $7D6B/$7BE2, absent from this ordinary owner. */
+  if(r[55]||(s->flags&128))return 0;
+  if(r[2]&32){for(j=0;j<8&&s->types[j]==255;j++);if(j==8)return 0;}
+ }
+ for(i=0;i<4;i++)if(s->records[i][0]<level)level=s->records[i][0];
+ for(i=4;i<12;i++){
+  r=s->records[i];r[44]&=239;r[47]=r[48]=0;
+  if(r[1]&232){r[46]=0;continue;}
+  confused=r[2]&32;
+  if((r[2]&224)&&!confused){r[46]=1;continue;}
+  if(!confused&&(uint8_t)(r[0]+15)<level&&!(s->flags&1)&&roll(rng,1,100)>=r[34]){r[46]=6;continue;}
+  if(confused){do{target=roll(rng,1,7);}while(s->types[target]==255);r[48]=128;r[47]=128>>target;r[46]=4;continue;}
+  seen=0;
+  do{
+   /* A812 consumes RNG0 for the excluded first draw; A81F retries RNG1.
+    * Removing this apparently redundant draw changes every later action. */
+   previous=roll(rng,0,3);do{target=roll(rng,1,3);}while(target==previous);
+   if(eligible(s->records[target])){r[47]=128>>target;break;}
+   seen|=128>>target;
+  }while(seen!=240);
+  r[46]=r[47]?4:0;
+ }
+ return 1;
+}
+/* 34/8F57 descending quicksort, including swaps of equal keys. A stable
+ * library sort changes tied agility/random ordering. Max recursion: 12. */
+static void sort(uint8_t*k,uint8_t*ids,int8_t lo,int8_t hi){int8_t a=lo,b=hi;uint8_t pivot=k[lo],v;
+ while(a<=b){while(k[b]<pivot)b--;while(k[a]>pivot)a++;if(a>b)break;
+  v=k[b];k[b]=k[a];k[a]=v;v=ids[b];ids[b]=ids[a];ids[a]=v;b--;a++;
+ }
+ if(b>lo)sort(k,ids,lo,b);if(a<hi)sort(k,ids,a,hi);
+}
+void ff3_turn_order(const Ff3BattleResult*s,FF3BattleRng*rng,Ff3Turn*t) FF3_STATE_BANKED {
+ uint8_t keys[12],ids[12],i,j=0,a;
+ for(i=0;i<12;i++){keys[i]=roll(rng,1,255);ids[i]=i;}sort(keys,ids,0,11);
+ for(i=0;i<12;i++)t->order[i]=ids[i]|128;
+ for(i=0;i<4;i++){keys[i]=roll(rng,1,(uint8_t)(t->agility[i]*2))+t->agility[i];ids[i]=i;}sort(keys,ids,0,3);
+ for(i=0;i<12;i++)if(t->order[i]>=136)t->order[i]=ids[j++];
+ for(i=0,j=0;i<12;i++){a=t->order[i];if(a&128){if(s->records[4+(a&7)][1]&232)continue;}else if(s->records[a][1]&192)continue;t->order[j++]=a;}
+ t->order[j]=255;
+}

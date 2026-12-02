@@ -316,6 +316,7 @@ BANKED
   /* Fixed-profile action resources are not a live-party action bridge. */
   if(scene_mode==2&&(action_request||message_request||live_ui_request)){party_error=85;action_request=message_request=live_ui_request=0;}
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&(command_request||command_phase==2))ff3_live_command_update();
+  if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&turn_request)ff3_live_turn_update();
   if(scene_mode==3&&command_phase==3&&!action_request&&!action_enabled){ff3_defeat_video();if(defeat_error)party_error=100+defeat_error;}
   /* An outstanding action/transfer completes before ownership can leave. */
   if(scene_mode&&scene_request==2&&party_video_idle()){

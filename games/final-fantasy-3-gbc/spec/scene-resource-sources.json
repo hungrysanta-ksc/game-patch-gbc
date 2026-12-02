@@ -319,10 +319,10 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "1692feb0b8c49f2d16898fdec62552941a26c47fad423da1585dbe62d8f4a8d2",
+      "sha256": "85d3c8e811cfe78cbf088e38a8d6556b13bc340a8545aa3ff244b3737b5970c4",
       "sites": [
         {
-          "line": 44,
+          "line": 47,
           "text": "while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;"
         }
       ]
@@ -406,7 +406,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "c0007b6cbab9433c075652da6cf5c6aeb084bb10957ca723c522a3b555af22d8",
+      "sha256": "a5f79530b6c82a0b9d1c2687a54aadcd624e1e992be70ecac88eb07fd73ae644",
       "sites": [
         {
           "line": 63,
