@@ -1,5 +1,19 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';import {entryAssets,entryReference} from '../tools/battle-entry-source.mjs';
+import {menuMotionReference} from '../tools/battle-menu-motion.mjs';
+import {tailReference} from '../tools/battle-entry-tail-source.mjs';
+test('original menu forward/back waits preserve every normal, mini and toad step in either row and facing',async()=>{
+ const {data}=await input(),base=tailReference(data).terminal.state;
+ for(const back of [false,true])for(const row of [0,1])for(const status of [0,1,4])for(let actor=0;actor<4;actor++){
+  const seed=Buffer.from(base.subarray(0,39)),second=Buffer.alloc(4),party=Buffer.alloc(26);party[25]=1;seed[0]=back?136:0;
+  seed.fill(0,1,13);seed[1+actor]=row;seed[5+actor]=status;seed.fill(208,13,17);seed.fill(208,21,25);seed[13+actor]=seed[21+actor]=208+row*16;
+  const start=Buffer.from(seed),forward=menuMotionReference(data,seed,second,party,actor,false),n=(row?32:16)/(status===1?1:2)+1;
+  assert.equal(forward.length,n);assert.equal(forward.at(-1).motion[13+actor],192);
+  forward.at(-1).motion.copy(seed,0);const retreat=menuMotionReference(data,seed,second,party,actor,true);assert.equal(retreat.length,n);
+  assert.deepEqual(retreat.at(-1).motion.subarray(13,25),start.subarray(13,25));
+  for(const f of [...forward,...retreat])for(let i=0;i<4;i++)if(i!==actor)assert.equal(f.motion[13+i],start[13+i]);
+ }
+});
 test('entry writes only four resident terrain tiles per fade wait, never monster CHR',async()=>{
  const {data}=await input(),assets=entryAssets(data),mask=assets.tables.find(t=>t.name==='masks').bytes;
  for(const back of [false,true]){

@@ -197,7 +197,9 @@
     "build:battle-collection": "node tools/build-battle-collection.mjs",
     "verify:battle-collection": "node tools/verify-battle-select.mjs --collection",
     "verify:dungeon-collection": "node tools/verify-dungeon.mjs --collection",
-    "verify:dungeon-menu": "node tools/verify-dungeon.mjs --menu"
+    "verify:dungeon-menu": "node tools/verify-dungeon.mjs --menu",
+    "verify:dungeon-menu-auto": "node tools/verify-dungeon.mjs --menu-auto",
+    "verify:dungeon-menu-stone": "node tools/verify-dungeon.mjs --menu-stone"
   },
   "engines": {
     "node": ">=20"

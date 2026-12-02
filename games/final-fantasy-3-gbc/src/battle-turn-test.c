@@ -16,7 +16,7 @@ static void delta(uint8_t*p){uint16_t n=word(),index;while(n--){index=word();p[i
 void main(void){uint16_t i;uint8_t ok,result;cpu_fast();state_ready=0xa5;while(!state_start)wait_vbl_done();for(i=0;i<256;i++)rng.table[i]=byte();
  for(state_case=0;state_case<SELECT_CASES;state_case++){
   delta((uint8_t*)&s);for(i=0;i<sizeof(s);i++)expected[i]=((uint8_t*)&s)[i];for(i=0;i<3;i++)rng.counter[i]=byte();ok=byte();delta(expected);
-  result=1;if(s.operation)ff3_turn_order(&s.result,&rng,&s.turn);else result=ff3_turn_enemies(&s.result,&rng);
+  result=1;if(s.operation==2)result=ff3_turn_auto(&s.result,&rng,s.result.actor);else if(s.operation)ff3_turn_order(&s.result,&rng,&s.turn);else result=ff3_turn_enemies(&s.result,&rng);
   if(result!=ok){state_failure=3;break;}
   for(i=0;i<sizeof(s);i++)if(((uint8_t*)&s)[i]!=expected[i]&&!state_failure){state_failure=1;state_index=i;}
   for(i=0;i<3;i++)if(rng.counter[i]!=byte()&&!state_failure){state_failure=1;state_index=sizeof(s)+i;}if(state_failure)break;

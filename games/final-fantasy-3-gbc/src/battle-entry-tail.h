@@ -20,6 +20,8 @@ uint8_t ff3_entry_tail_start(Ff3EntryTail*s) FF3_STATE_BANKED;
  * or its B909 monster recount. Private chunk bit 7 records this return path;
  * bit 6 records B3F6's backward motion after the boss phase has ended. */
 uint8_t ff3_entry_tail_refresh(Ff3EntryTail*s) FF3_STATE_BANKED;
+/* B607/B5F2 without changing graphic/cache ownership or other actors. */
+void ff3_entry_tail_pose(Ff3EntryTail*s,uint8_t actor) FF3_STATE_BANKED;
 uint8_t ff3_entry_tail_ack(Ff3EntryTail*s,uint16_t ticket) FF3_STATE_BANKED;
 uint8_t ff3_entry_tail_work(const Ff3EntryTail*s,uint8_t*out) FF3_STATE_BANKED;
 /* src supplies one unmodified source pattern block. Map work uses extracted

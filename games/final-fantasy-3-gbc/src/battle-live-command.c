@@ -84,6 +84,11 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  status_action=(battle_result->records[a][1]&192)||(battle_result->records[a][2]&192);
  casting=!status_action&&(!!(battle_result->records[a][44]&24)||battle_result->records[a][46]>=200);
  if(casting&&!cast_ready(a)){command_error=8;goto done;}
+ /* BF17 can now reserve a confused ally attack. The live weapon renderer
+  * still lacks that source caller; reject before damage, RNG or resources.
+  * Sleep/paralysis retain their execution-time recovery precedence. */
+ if(!casting&&!status_action&&a<4&&battle_result->records[a][46]==4&&
+    ((battle_result->records[a][2]&32)||!(battle_result->records[a][48]&128))){command_error=8;goto done;}
  if(casting||status_action)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
@@ -117,8 +122,17 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
  if(battle_result->result){turn_error=3;goto done;}
  if(op==4){
   if(!transfer(1440,collection,55,0)||!transfer(1496,args,4,0)||!transfer(832,fight,sizeof(*fight),0))goto memory_error;
-  if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0],args+1)){turn_error=8;goto done;}
+  /* A66C returns through 986F. Keep RNG local until the collector commits. */
+  if(args[0]==7){
+   if(collection->phase!=FF3_PARTY_AUTO){turn_error=8;goto done;}
+   for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
+   memcpy(rng->counter,battle_rng_cursor.counter,3);
+   if(!ff3_turn_auto(battle_result,rng,collection->actor)){turn_error=8;goto done;}
+   collection->actor++;collection->phase=FF3_PARTY_SELECT;
+  }
+  if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0]==7?1:args[0],args+1)){turn_error=8;goto done;}
   if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1440,collection,55,1))goto memory_error;
+  if(args[0]==7)memcpy(battle_rng_cursor.counter,rng->counter,3);
   turn_request=0;goto done;
  }
  if(op==3){

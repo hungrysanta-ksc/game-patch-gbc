@@ -5,10 +5,11 @@
 #include "battle-entry-tail-assets.h"
 typedef char tail_abi[(sizeof(Ff3EntryTail)==75)?1:-1];
 static uint8_t kind(uint8_t a){return (a&5)?((a&4)?2:3):(a&128)?1:0;}
-static void pose(Ff3EntryTail*s){uint8_t i=s->actor,a=s->motion.status[i],b=s->status2[i],small=a&5;
+void ff3_entry_tail_pose(Ff3EntryTail*s,uint8_t i) FF3_STATE_BANKED {uint8_t a=s->motion.status[i],b=s->status2[i],small=a&5;
  s->motion.pose[i]=(a&128)?(small?16:9):(a&64)?0:((a&0x32)||b)?(small?12:3):small?11:2;
  if((a&8)&&!(b&1))s->motion.pose[i]|=128;
 }
+static void pose(Ff3EntryTail*s){ff3_entry_tail_pose(s,s->actor);}
 static void canonical(Ff3EntryTail*s){uint8_t i;for(i=0;i<4;i++)s->motion.x[i]=s->motion.destination[i]=ff3_tail_rows[s->motion.rows[i]&1];s->phase=FF3_TAIL_CANONICAL;}
 static void after_load(Ff3EntryTail*s){uint8_t i=s->actor;
  s->chunk&=191; /* private bit 6: B3F6 backward movement, not boss work */

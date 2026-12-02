@@ -22,6 +22,11 @@ void ff3_entry_motion_direction(Ff3EntryDisplay*s,uint8_t back) FF3_STATE_BANKED
  }s->frame++;
 }
 void ff3_entry_motion(Ff3EntryDisplay*s) FF3_STATE_BANKED {ff3_entry_motion_direction(s,0);}
+uint8_t ff3_entry_step(Ff3EntryDisplay*s,uint8_t actor,uint8_t back) FF3_STATE_BANKED {
+ uint8_t delta=(s->status[actor]&8)?240:(s->rows[actor]&1)?32:16;
+ s->destination[actor]+=back?delta:(uint8_t)-delta;s->frame=0;
+ return back^!!(s->status[actor]&8);
+}
 uint8_t ff3_entry_start(Ff3EntryDisplay*s) FF3_STATE_BANKED {uint8_t i,back=s->battle_type==0x88;
  if(s->phase)return 0;
  for(i=0;i<4;i++){

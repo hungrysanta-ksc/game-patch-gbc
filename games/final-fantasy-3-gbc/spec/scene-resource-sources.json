@@ -319,7 +319,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "b7c2941f4d674527b9a6263d0e483f264437636b7640216df75454f60a71e1ca",
+      "sha256": "265bd594b59cf91e227dab1d450ab2109225f02c98612f1a8603aa69625bce76",
       "sites": [
         {
           "line": 49,
@@ -329,10 +329,10 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "c42f9090ba781c2e756742055e92d40f71d1b8d4b59d02f6c51712b0d04ccc8c",
+      "sha256": "8e01b47a9f4d8bf4c600aa950c2d43696bee014a07b1a0b9149c86d2ce75d61d",
       "sites": [
         {
-          "line": 28,
+          "line": 34,
           "text": "static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}"
         }
       ]
@@ -416,7 +416,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "4facf8d6a71f450f7e18272bc59925bbccb0b75447b175d33b0366c7467c663f",
+      "sha256": "438ee9b0c5dde2ed486b2aa0c8e1da2fe7eb21c6f9d080a48765d87cbff54a4d",
       "sites": [
         {
           "line": 64,
