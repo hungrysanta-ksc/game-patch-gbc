@@ -12,7 +12,10 @@ export function commandCase(f=fightSeed(),command=4){
  return {s,f:Buffer.from(f),counters:[17,0,239]};
 }
 export function validCommand(s,f){const a=s[R.actor],r=s.subarray(a*64,a*64+64),cmd=r[46],mask=r[47];
- if(a>=12||s[R.result]||(r[44]&135)!==sid(a)||(r[44]&24)||(r[2]&193)||(r[1]&192)||![4,5,6,7].includes(cmd)||(a>=4&&[5,7].includes(cmd)))return false;
+ if(a>=12||s[R.result]||(r[44]&135)!==sid(a))return false;
+ if((r[1]&192)||(r[2]&192))return true;
+ if(!cmd&&!(r[44]&24))return !(r[48]&127)&&!(mask&(mask-1))&&(!mask||(r[48]&128)||!(mask&15));
+ if((r[44]&24)||(r[2]&1)||![4,5,6,7].includes(cmd)||(a>=4&&[5,7].includes(cmd)))return false;
  if(cmd===6&&a<4&&s.subarray(R.types,R.types+8).every(x=>x===255))return false;
  if(!mask||(mask&(mask-1))||(r[48]&127))return false;let slot=0;while(!(mask&(128>>slot)))slot++;if(!(r[48]&128)&&slot>=4)return false;
  const t=slot+(r[48]&128?4:0),p=s.subarray(t*64,t*64+64);
@@ -24,16 +27,16 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
  const s=Buffer.from(row.s),f=Buffer.from(row.f),call=Buffer.alloc(11);
  if(!validCommand(s,f))return {ok:0,s,f,call,counters:Buffer.from(row.counters)};
  if(!commandBase.has(rom))commandBase.set(rom,Buffer.from(initializedBattle(rom,{formation:3,back:false,rows:[0,0,0,0],terrain:0}).m.c.m));
- const c=battleCpu(rom,0x1a);c.m.set(commandBase.get(rom));const a=s[R.actor],cmd=s[a*64+46],mask=s[a*64+47];let ti=0;while(!(mask&(128>>ti)))ti++;const t=ti+(s[a*64+48]&128?4:0);
+ const c=battleCpu(rom,0x1a);c.m.set(commandBase.get(rom));const a=s[R.actor],mask=s[a*64+47];let ti=0;if(mask)while(!(mask&(128>>ti)))ti++;const t=ti+(s[a*64+48]&128?4:0);
  c.banks=[0x34,0x35,0x3e,0x3f];c.m[0x7cf6]=0x1a;c.call(0x8213);
  c.m.set(s.subarray(0,768),0x7575);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
  c.m.fill(255,0x78da,0x78ee);c.m.set(s.subarray(R.types,R.types+8),0x7da7);c.m.set(s.subarray(R.dead,R.dead+8),0x7ec4);
- c.m[0x78d3]=s[R.result];c.m[0x78ba]=s[R.first];c.m[0x7cec]=s[R.near];c.m[0x7ed8]=s[R.flags];c.m[0x7573]=f[160];c.m[0x74]=f[134];c.m.set(f.subarray(130,134),0x7ce4);
+ c.m[0x78d5]=s[R.script];c.m[0x78d3]=s[R.result];c.m[0x78ba]=s[R.first];c.m[0x7cec]=s[R.near];c.m[0x7ed8]=s[R.flags];c.m[0x7573]=f[160];c.m[0x74]=f[134];c.m.set(f.subarray(130,134),0x7ce4);
  c.m[0x6203+(sid(a)&7)*64]=f[128];c.m[0x6205+(sid(a)&7)*64]=f[129];
- c.m[0x7ac2]=0;c.m[0x7acb]=sid(a);c.m.set(table,0x7be3);c.m.set(row.counters,0x15);c.call(0x9de4);
+ c.m[0x7ceb]=0;c.m[0x7ac2]=0;c.m[0x7acb]=sid(a);c.m.set(table,0x7be3);c.m.set(row.counters,0x15);c.call(0x9de4);const cmd=c.m[0x7ec2];
  s.set(c.m.subarray(0x7575,0x7875));s.set(c.m.subarray(0xf0,0x100),R.actorStatus);s.set(c.m.subarray(0xe0,0xf0),R.targetStatus);s[R.result]=c.m[0x78d3];s[R.escape]=c.m[0x78d4];s[R.script]=c.m[0x78d5];s[R.target]=s[a*64+48];
  if(cmd>=6){s[R.name]=c.m[0x78d7];s[R.message]=c.m[0x78da];s[R.targetName]=c.m[0x78d8];}
- call.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],0]);
+ call.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],c.m[0x7ceb]]);
  f.set(c.m.subarray(0x78da,0x78ee),139);f[159]=c.m[0x78ee];f[136]=c.m[0xcb];f.set(c.m.subarray(0xbb,0xbd),167);f.set(c.m.subarray(0x7e4f+ti*2,0x7e51+ti*2),169);f.set(c.m.subarray(0x7e5f+(sid(a)&7)*2,0x7e61+(sid(a)&7)*2),171);f[173]=c.m[0x7ee1];f[174]=255;
  if(cmd===4){f.set(s.subarray(a*64,a*64+64));f.set(s.subarray(t*64,t*64+64),64);f[137]=c.m[0x7e9b];f[138]=ti;f[160]=c.m[0x7573];f.set(c.m.subarray(0xf0+(sid(a)&7)*2,0xf2+(sid(a)&7)*2),161);f.set(c.m.subarray(0xe0+ti*2,0xe2+ti*2),163);f.set(c.m.subarray(0x7c,0x7e),165);f[174]=c.m[0x78d9];}
  else{f.fill(0,165,169);f[173]=255;if(cmd===5)f.set(c.m.subarray(0x7ce4,0x7ce8),130);}
@@ -95,5 +98,10 @@ export function commandCases(rom){const rows=[];
  for(const r of originalFightCases(rom)){const row=commandCase(r.state);row.counters=r.counters;rows.push({...row,tag:'original-commands'});}
  for(const command of [4,5,6,7])for(const actor of [0,3,128,135])for(const status of [0,4,8,32,64,128]){const f=fightSeed({actor});f[1]=status;const row=commandCase(f,command);row.s[R.first]=1;rows.push({...row,tag:'dispatch-status'});}
  for(const status of [0,8,16,24,32,64,128])for(const hp of [1,900]){const f=fightSeed();f[66]=status;f.writeUInt16LE(hp,67);f[24]=f[29]=100;f[33]=0;rows.push({...commandCase(f),tag:'post-hit-status'});}
+ for(const actor of [0,3,128,135])for(const status1 of [0,64,128,192])for(const status2 of [0,64,72,80,88,128,136,144,152,192,232])for(const original of [4,218]){
+  const row=commandCase(fightSeed({actor}),original),a=row.s[R.actor]*64;row.s[a+1]=status1;row.s[a+2]=status2;row.s[a+44]|=original===218?16:0;row.s[a+47]=0;row.s[a+43]=205;rows.push({...row,tag:'execution-status-gates'});
+ }
+ for(const actor of [0,3,128,135])for(const mask of [0,128,16]){const row=commandCase(fightSeed({actor}),0);row.s[row.s[R.actor]*64+47]=mask;rows.push({...row,tag:'no-effect-target'});}
+ for(const script of [0,1,2,3,4,5])for(const status of [72,136]){const row=commandCase();row.s[2]=status;row.s[R.script]=script;rows.push({...row,tag:'recovery-inherits-script'});}
  return rows;
 }
