@@ -124,3 +124,8 @@ Reproduce with `npm run build:battle-ailment`, `npm run verify:battle-ailment`,
 Native context/command suites use their existing build/verify scripts.
 Raw logs, generated fixtures, inventory and screenshots stay under ignored
 `build/`, `evidence/` and `.local/`; only authored source is exported.
+
+2026-12-02 follow-up: [status spell callers](battle-status-cast.md) adds compiled
+original target filtering, hit/evasion/resistance and undead routing before
+these shared leaves. Normal command collection, resource debit and live
+presentation remain pending; the resolved-cast fixture is not natural gameplay.

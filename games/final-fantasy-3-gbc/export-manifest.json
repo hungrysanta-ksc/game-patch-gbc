@@ -40,8 +40,8 @@
     },
     {
       "path": "docs/battle-status-lifecycle.md",
-      "bytes": 10373,
-      "sha256": "49059f40975aba91a78461314c24c1661ac0c4b8b8ee739ddcb0606273819303",
+      "bytes": 10684,
+      "sha256": "da54c475ec7bba4ef4b4a711ba2ed37fe0501b1d9870a54bcba24e408e0d88e4",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -1936,8 +1936,8 @@
     },
     {
       "path": "tools/verify-battle-select.mjs",
-      "bytes": 3160,
-      "sha256": "0e93d73d47e28a89b61e347ef293092b3d7e1df6e4e220cd48b16834d99c5ffd",
+      "bytes": 3220,
+      "sha256": "e07499969f7cf086923fa2454a9c5af2619578390d0381a3d858fb312f48b7ba",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -2764,14 +2764,14 @@
     },
     {
       "path": "package.json",
-      "bytes": 15426,
-      "sha256": "e0009cf535d7e715978a47dd3c48386fb391acd2458a3b9b2992c4084fe7fac0",
+      "bytes": 15727,
+      "sha256": "4c4afe5e8843aa7a5346bd4759139353a3953ba030cb645521a603c022963dfe",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 103064,
-      "sha256": "417509150939a3127dfd7940752c095fc9fe2f85723ebb39691d0be4190a8b4b",
+      "bytes": 103705,
+      "sha256": "16d8e0a1da797f7d5caf52cdb838f4701c0c0e5de388dd8a251369fc27feb374",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -2782,8 +2782,8 @@
     },
     {
       "path": "docs/progress.md",
-      "bytes": 61333,
-      "sha256": "cab7d8376ac0418a6f46c2ea33ca8ec249b18624f692a4b1798b116c8d5a4ad6",
+      "bytes": 61765,
+      "sha256": "8dcec8ba8516ab88f02017698a1c9203a8408facaca5cf4f371ab9a89c5c750a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3604,8 +3604,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 24833,
-      "sha256": "3c045e37fbfa5005bc97f7b0603291b32495f797670e706ffe33359cdda652e9",
+      "bytes": 25072,
+      "sha256": "2e94e3ba7f7d3c3e38df509c09770bc92e985e974bfa72d0aa7229c2a719f423",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4674,6 +4674,48 @@
       "path": "docs/battle-resident-death.md",
       "bytes": 8220,
       "sha256": "47814c1fd6abb3ff94c4485d7e183814ed40dda03f8a0e4bf187c586c9644524",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "src/battle-status-cast.h",
+      "bytes": 1243,
+      "sha256": "101174bc5566d2193762909495cda251b1536f8e30045c08ea6f2cb1789ead08",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "src/battle-status-cast.c",
+      "bytes": 5646,
+      "sha256": "9d062016a948c8add81aa902b9404526588b8a6fe6e615671986d241b33bb430",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "src/battle-status-cast-test.c",
+      "bytes": 1502,
+      "sha256": "083684039644f4f8bf50a1cfea7bb93bfd27b860a80eefbcb15161d3640a9af5",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/battle-status-cast-source.mjs",
+      "bytes": 7560,
+      "sha256": "438b1c8d022546a4fbe3bab1ca6acf7823e1a6634beec9545e3cf01f1d65e65b",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/build-battle-status-cast.mjs",
+      "bytes": 3299,
+      "sha256": "929bb98503cf4676ab92bb89e9783c89351773aea080d6c3619c107dc7dab71e",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tests/battle-status-cast.test.mjs",
+      "bytes": 3682,
+      "sha256": "a03c022edc20020ff47a33c13c9fa9e0ed75196de2e55304df91034e9d2a3a3b",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "docs/battle-status-cast.md",
+      "bytes": 6991,
+      "sha256": "33477464ad8c43ab3c44db6ee70c98d60267d1f22e4c4111bf6c585fcd47b0e3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     }
   ]
