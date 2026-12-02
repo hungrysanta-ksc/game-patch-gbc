@@ -12,7 +12,10 @@ export function validResult(s,op){return s.length===RESULT_BYTES&&op>=0&&op<=4&&
 export function sourceResult(rom,state,op,counters=[17,0,239],table=physicalRng(rom)){
  const s=Buffer.from(state);if(!validResult(s,op))return{ok:0,state:s,counters:Buffer.from(counters)};
  const c=battleCpu(rom,0x1a),actor=s[R.actor],a=0x7575+actor*64;
- if(op===2||op===3||(op===0&&!(s[R.result]&2)))check(s[actor*64+44]===(actor<4?actor:128+actor-4)&&s[actor*64+48]===s[R.target],'Source caller record flags');
+ // AF83..AFCA may return a failed spell before clearing item/magic bits.
+ // 9369/A42E still dispatches by bit 7; retain those bits in the actual
+ // ROM input. Physical/run callers keep their stricter normalized contract.
+ if(op===2||op===3||(op===0&&!(s[R.result]&2)))check((s[actor*64+44]&(op===0?231:255))===(actor<4?actor:128+actor-4)&&s[actor*64+48]===s[R.target],'Source caller record flags');
  c.m.set(s.subarray(0,768),0x7575);c.m.set([0x75,0x75],0x5b);c.m.set([a&255,a>>8],0x6e);
  c.m.set(s.subarray(R.actorStatus,R.actorStatus+16),0xf0);c.m.set(s.subarray(R.targetStatus,R.targetStatus+16),0xe0);
  c.m.set(s.subarray(R.dead,R.dead+8),0x7ec4);c.m.set(s.subarray(R.types,R.types+8),0x7da7);

@@ -2,8 +2,8 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {check} from './source.mjs';
-export function magicSource(rom,{profile,spell,mask}){
- const {m}=initializedBattle(rom,{formation:3,rows:[0,1,0,1],terrain:0,back:profile>=2,partyStatus:profile&1?[2,4,16,1]:[0,0,0,0]}),c=m.c;
+export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1]}){
+ const {m}=initializedBattle(rom,{formation:3,rows,terrain:0,back:profile>=2,partyStatus:profile&1?[2,4,16,1]:[0,0,0,0]}),c=m.c;
  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
  c.m[0x7e88]=spell;c.m[0x7e9d]=0;c.m[0x7e9a]=128;c.m[0x7e99]=c.m[0x7e9b]=mask;c.m[0x52]=0;c.m[0x7eb8]=0;c.m[0xc9]=0;c.m[0xca]=animationAssets(rom).tables.sounds[spell];
  const frames=[],sounds=[],step=c.step.bind(c),write=c.write.bind(c);

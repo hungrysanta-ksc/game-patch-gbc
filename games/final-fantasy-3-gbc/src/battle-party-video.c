@@ -126,9 +126,9 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
  __asm di __endasm;
 }
 static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8_t *target;
-#ifdef FF3_BOSS
- /* Original OAM/status stages are longer than one cell. Preserve the
-  * existing three-tick reserve across these stages, yielding between them. */
+#if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
+ /* Service the original OAM/status preparation boundaries in both builds.
+  * Automatic status refresh must not rely on probe-held waits to refill. */
  party_work=2;ff3_native_service();
 #endif
  next_page=party_page^1;
@@ -156,11 +156,11 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  party_ready_oam:
  ff3_status_video_source();
 #endif
-#ifdef FF3_BOSS
+#if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
  ff3_native_service();
 #endif
  if(!ff3_party_oam_v6(party_source,party_state.battle_type==0x88,target)){party_error=1;return;}
-#ifdef FF3_BOSS
+#if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
  ff3_native_service();
 #endif
 #ifdef FF3_RESIDENT_BG

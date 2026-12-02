@@ -21,6 +21,9 @@ export async function liveUiAssets(rom,config){
  const rectangles=[{x:48,y:2,w:112,h:38},...projectMessageWindows(flows[0].windowDescriptors).map(r=>({...r,y:r.y-6}))];
  const boxes=Buffer.concat(rectangles.map(r=>{const pixels=compactOriginalBox(flows[0].menuTiles,r.w,r.h),packed=Buffer.alloc(r.w*r.h/4);for(let y=0;y<r.h;y++)for(let x=0;x<r.w;x++){const at=y*r.w/4+(x>>3)*2,v=pixels[y*r.w+x];if(v&1)packed[at]|=128>>(x&7);if(v&2)packed[at+1]|=128>>(x&7);}return packed;}));
  const messages=new Map();for(const [i,id]of text.sourceIds.entries()){if(id<256)continue;const words=[];let literal=true;for(let p=0;p<text.messages[i].length;p+=2){const w=text.messages[i].readUInt16LE(p);if(!w)break;if(w<0x8000){literal=false;break;}words.push(w-0x8000);}if(literal)messages.set(id,words);}
+ // The source spell label owns its white/black-school glyph. Korean markup
+ // supplies text only; retain the original menu tile without redrawing it.
+ for(const [id,words] of messages)if(id>=0x4c8&&id<0x520){const first=text.analysis.entries[id].tokens[0];if(first?.kind==='glyph'&&(first.code===0x74||first.code===0x75))words.unshift(first.code);}
  const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages.values()].flat()])].filter((v,i,a)=>a.indexOf(v)===i);
  check(ids.length<256,'Live UI glyph dictionary');const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
  const glyphs=Buffer.concat(ids.map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));

@@ -2,6 +2,13 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
 import {fightSeed,sourceFight} from '../tools/battle-fight-source.mjs';
+test('source commit retains failed-spell flags while rejecting wrong actor identity',async()=>{
+ const {data}=await input(),s=resultSeed();s[R.actor]=4;s[R.target]=0;s[4*64+48]=0;
+ const plain=sourceResult(data,s,0);
+ for(const flag of [8,16,24]){const marked=Buffer.from(s);marked[4*64+44]|=flag;const actual=sourceResult(data,marked,0),expected=Buffer.from(plain.state);expected[4*64+44]|=flag;assert.deepEqual(actual.state,expected);assert.deepEqual(actual.counters,plain.counters);}
+ for(const flag of [129,160]){const bad=Buffer.from(s);bad[4*64+44]=flag;assert.throws(()=>sourceResult(data,bad,0),/caller record flags/);}
+ s[4*64+44]|=16;assert.throws(()=>sourceResult(data,s,2),/caller record flags/);
+});
 test('source outcomes preserve escape and defeat precedence, and use committed status rather than HP',async()=>{
  const {data}=await input();const s=resultSeed();s[R.remaining]=0;assert.equal(sourceResult(data,s,4).state[R.result],64);
  for(let i=0;i<4;i++){s[i*64+1]=i%2?64:128;s.writeUInt16LE(9999,i*64+3);}assert.equal(sourceResult(data,s,4).state[R.result],128);

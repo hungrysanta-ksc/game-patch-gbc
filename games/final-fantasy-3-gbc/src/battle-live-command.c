@@ -2,6 +2,8 @@
 #include <string.h>
 #include "battle-live-command.h"
 #include "battle-command.h"
+#include "battle-command-cast.h"
+#include "battle-context.h"
 #include "battle-death.h"
 #include "battle-animation-video.h"
 #include "battle-script-video.h"
@@ -12,6 +14,7 @@
 #include "battle-encounter.h"
 #include "battle-effect-freeze.h"
 #include "battle-live-ui.h"
+#include "battle-live-party.h"
 #include "scene-loop.h"
 #include "memory.h"
 #include "live-command-assets.h"
@@ -21,6 +24,7 @@ extern Ff3EntryTail status_tail;
 extern uint8_t ff3_game_state[1024];
 extern uint8_t party_work;
 extern volatile uint8_t party_profile;
+void ff3_party_refresh_present(void) BANKED;
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 /* Exclusive foreground calculation, before animation captures any of these
@@ -29,6 +33,13 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define rng ((FF3BattleRng*)battle_workspace.map)
 #define fight ((Ff3Fight*)(battle_workspace.map+259))
 #define call ((Ff3BattleCommand*)(battle_workspace.map+434))
+#define cast ((Ff3StatusCast*)(battle_workspace.map+445))
+#define prior (battle_workspace.map+514)
+/* Check renderer capability before costs, canonical records or RNG change. */
+static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
+ id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
+ return 1;
+}
 static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t*b=p;uint16_t size;
  while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;
 }
@@ -46,11 +57,14 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  battle_result->first=encounter_first;battle_result->flags=a->flags;battle_result->message=255;
  if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;memset(fight,0,sizeof(*fight));if(!transfer(832,fight,sizeof(*fight),1)||!transfer(1020,fight,4,1))return 0;command_ready=1;return 1;
 }
-void ff3_live_command_update(void) BANKED {uint8_t i,a;const uint8_t*e;
+void ff3_live_command_update(void) BANKED {uint8_t i,a,casting;const uint8_t*e;
  if(command_error)return;
  if(command_phase==2&&!action_request&&!action_enabled){
   if(!transfer(0,battle_result,sizeof(*battle_result),0))return;
   ff3_result_check(battle_result);if(!transfer(0,battle_result,sizeof(*battle_result),1))return;
+  /* B304/B52A belongs to the next selection boundary, not B5B8's
+   * in-action pose refresh. Restore current icons only after the script. */
+  if(!battle_result->result){party_work=2;ff3_live_party_command();ff3_party_refresh_present();party_work=0;}
   command_phase=battle_result->result?3:0; /* End owners must consume the battle_result. */
  }
  if(!command_request)return;
@@ -61,15 +75,26 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a;const uint8_t*e;
  effect_freeze_cache_valid=0;
  if(!transfer(0,battle_result,sizeof(*battle_result),0))goto done;
  battle_result->actor=a;if(!transfer(832,fight,sizeof(*fight),0))goto done;
+ casting=!!(battle_result->records[a][44]&24)||battle_result->records[a][46]>=200;
+ if(casting&&!cast_ready(a)){command_error=8;goto done;}
+ if(casting)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
  if(a<4){e=ff3_game_state+512+(uint16_t)a*64;fight->equipment[0]=e[3];fight->equipment[1]=e[5];}
  fight->boss=battle_result->flags;
- if(!ff3_command_execute(battle_result,rng,fight,call)){command_error=5;goto done;}
+ if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0)){command_error=5;goto done;}
+  if(!transfer(1280,cast,sizeof(*cast),1))goto done;
+ }else if(!ff3_command_execute(battle_result,rng,fight,call)){command_error=5;goto done;}
  memcpy(battle_rng_cursor.counter,rng->counter,3);memcpy(strike_weapons,call->weapons,2);strike_critical=fight->critical;
  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1008,call,sizeof(*call),1))goto done;
  ff3_command_script(battle_result,fight,call,&action_script,ff3_game_state[16]&7);
  ff3_command_animation(battle_result,fight,call,&animation_state,status_tail.layout);
+ if(casting){action_script.item=cast->item;animation_state.spell=cast->spell;animation_state.magic=cast->properties[6];animation_state.item=cast->item;
+  memcpy(animation_state.numbers,cast->numbers,32);
+  /* Cures mutate records during calculation. Retain the old view until
+   * 93CD/9408 commit instead of deriving previous from cured records. */
+  memcpy(animation_state.previous,prior,8);memcpy(animation_state.status,prior,8);
+ }
  command_request=0;command_phase=1;command_serial++;action_request=1;
  done:party_work=0;
 }

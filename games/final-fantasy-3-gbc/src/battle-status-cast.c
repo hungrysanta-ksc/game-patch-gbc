@@ -4,6 +4,9 @@
 #include "battle-status-cast.h"
 #include "battle-ailment.h"
 #include <string.h>
+#ifdef FF3_SCENE_LAYOUT
+void ff3_native_service(void) NONBANKED;
+#endif
 static uint16_t word(const uint8_t*p){return p[0]|((uint16_t)p[1]<<8);}
 static void put(uint8_t*p,uint16_t n){p[0]=(uint8_t)n;p[1]=n>>8;}
 uint8_t ff3_status_targets(const Ff3BattleResult*s,uint8_t mask,uint8_t enemy,uint8_t id,uint8_t item) FF3_STATE_BANKED {
@@ -85,6 +88,11 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
  a[44]&=231;memset(f,0,sizeof(*f));memset(f->messages,255,20);f->status_message=255;f->boss=s->flags;f->target_mask=c->mask;
  for(i=0;i<8;i++)count+=!!(c->mask&(128>>i));hits=c->item_hits;
  for(i=0;i<limit;i++){
+#ifdef FF3_SCENE_LAYOUT
+  /* A2BA/B065 target boundary: retain staged status while supplying the
+   * existing timer consumer between foreground calculation groups. */
+  ff3_native_service();
+#endif
   t=s->records[base+i];ti=(t[44]&7)*2;f->target_slot=i;memcpy(f->actor_status,a+1,2);memcpy(f->target_status,t+1,2);
   memcpy(s->actor_status+ai,f->actor_status,2);memcpy(s->target_status+ti,f->target_status,2);memset(f->target_number,255,2);f->deaths=0;
   if(f->actor_status[0]&192)break;
