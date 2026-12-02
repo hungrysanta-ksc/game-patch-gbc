@@ -75,7 +75,7 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
   reverse=(kind[hand]==0||kind[hand]==9)?0:hand^(kind[hand]==4);
   memcpy(animation_source+(reverse?16:0),raw_actor,24);
   if(kind[hand]==0||kind[hand]==9){if(!ff3_motion_fist(party_state.x[actor],party_state.y[actor],hand,party_state.battle_type==0x88,party_state.palette[actor]|party_state.override[actor],&battle_rng_cursor,animation_source+24)){strike_error=3;return 0;}}
-  else if(!ff3_motion_sprite(weapon,party_state.x[actor],party_state.y[actor],0,party_state.battle_type==0x88,3,animation_source+(reverse?0:24))){strike_error=3;return 0;}
+  else if(!ff3_motion_sprite(weapon,party_state.x[actor],party_state.y[actor],!!(party_motion.status[actor]&8),party_state.battle_type==0x88,3,animation_source+(reverse?0:24))){strike_error=3;return 0;}
   if(slice!=255){
    if(kind[hand]==0||kind[hand]==9){limit=14;if(!ff3_motion_claw_hit(slice,center[0],center[1],hand,party_state.battle_type==0x88,&battle_rng_cursor,hit_point,animation_source+40)){strike_error=3;return 0;}}
    else if(kind[hand]!=1){limit=14;if(!ff3_motion_impact(slice,center[0],center[1],hand,party_state.battle_type==0x88,&battle_rng_cursor,hit_point,animation_source+40)){strike_error=3;return 0;}}
@@ -97,6 +97,41 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
  ready:next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
 }
 void ff3_strike_reset(void) BANKED {phase=strike_error=strike_picture=0;strike_prepares=strike_reuses=0;}
+uint8_t ff3_strike_party_ready(uint8_t right,uint8_t left) BANKED {uint8_t r,l;
+ if(right>=88||left>=88||(!right&&!left))return 0;
+ ff3_party_copy(53,strike_props+(uint16_t)right*3,&r,1);ff3_party_copy(53,strike_props+(uint16_t)left*3,&l,1);
+ return (!right||r==1||r==2||r==4)&&(!left||l==1||l==2||l==4);
+}
+/* 2F/B246 -> 33/ABF7: guard shares the exclusive action workspace with
+ * weapons, not persistent RAM. Four source shapes hold for eight waits each;
+ * AC3A restores the prior pose for one final wait, without a stop-SFX write. */
+uint8_t ff3_guard_video(void) BANKED {uint8_t page,*out,n;int16_t dx,dy;
+ if(!phase){actor=animation_state.actor;if(actor>=4||status_tail.jobs[actor]>=22||party_motion.status[actor]&~0x17)return 2;
+  party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;goto fault;}
+  memcpy(saved,party_state.pose,4);frame=0;
+  ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);
+  ff3_text_rom_copy(0,0x8490,54,strike_guard_tiles,64);ff3_party_copy(54,strike_guard_pal,text_staging,8);ff3_text_palette_range(0,3,1,text_staging);sound(0xa0);phase=9;
+ }
+ party_work=2;ff3_native_service();
+ if(frame==33){phase=0;party_work=0;return 1;}
+ if(frame==32){memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;}
+ else if(!(frame&7)){
+  party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;
+  memset(animation_source,240,160);if(!ff3_party_actor_oam(&party_state,actor,animation_source)){strike_error=2;goto fault;}
+  if(!ff3_motion_sprite(56+(frame>>3),party_state.x[actor],party_state.y[actor],0,party_state.battle_type==0x88,3,animation_source+24)){strike_error=3;goto fault;}
+  page=party_page^1;out=page?party_oam1:party_oam0;dx=party_state.battle_type==0x88?-16:-80;
+  n=project(out,0,0,6,dx,-33-actor*4);if(n==255){strike_error=4;goto fault;}
+  /* Keep all four source effect tiles at rear-row viewport edges. The
+   * actor and canonical coordinates stay put; translate the effect only. */
+  if(party_state.x[actor]>216)dx+=party_state.battle_type==0x88?8:-8;
+  dy=-33-actor*4;if((int16_t)party_state.y[actor]+32+dy>106)dy=74-(int16_t)party_state.y[actor];
+  n=project(out,n,6,10,dx,dy);if(n==255){strike_error=4;goto fault;}
+  if(!ff3_action_oam_finish(out,0,n,1)){strike_error=5;goto fault;}
+  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ }else{next_page=party_page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
+ frame++;party_work=0;return 0;
+ fault:party_work=0;return 3;
+}
 /* The source owner completes only supported weapon kinds. Other bodies
  * remain pending before changing party/resource state, never successful no-ops. */
 uint8_t ff3_strike_video(void) BANKED {uint8_t i,w,s,page,*out;
@@ -104,24 +139,26 @@ uint8_t ff3_strike_video(void) BANKED {uint8_t i,w,s,page,*out;
 #ifdef FF3_SCENE_LAYOUT
   if(scene_mode==3&&!command_phase&&animation_state.actor<4){const uint8_t*e=ff3_game_state+512+(uint16_t)animation_state.actor*64;strike_weapons[0]=e[3];strike_weapons[1]=e[5];}
 #endif
-  if(strike_critical||animation_state.actor>=4||!animation_state.target_enemy||animation_state.target>=8)return 2;
+  if(strike_critical||animation_state.actor>=4||animation_state.target>=(animation_state.target_enemy?8:4))return 2;
   for(i=0;i<2;i++){if(strike_weapons[i]>=88)return 2;ff3_party_copy(53,strike_props+strike_weapons[i]*3,kind+i,1);}
   bow_pair=(kind[0]==3&&kind[1]==8)||(kind[0]==8&&kind[1]==3);
   for(i=0;i<2;i++)if(!bow_pair&&kind[i]>2&&kind[i]!=4&&kind[i]!=5&&kind[i]!=6&&kind[i]!=7&&kind[i]!=9)return 2;
   if((kind[0]>1||kind[1]>1||(!kind[0]&&!kind[1]))&&(!strike_rng_ready||battle_rng_cursor.variant>1))return 2;
-  actor=animation_state.actor;if(party_motion.status[actor])return 2; /* small/confused/status owners must load their own graphics */
+  actor=animation_state.actor;if(party_motion.status[actor]&~8)return 2;
+  if((!animation_state.target_enemy||(party_motion.status[actor]&8))&&!ff3_strike_party_ready(strike_weapons[0],strike_weapons[1]))return 2;
   party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;party_work=0;return 3;}
   ff3_party_copy(54,(bow_pair||(kind[0]>=5&&kind[0]<=7)?strike_arrow_centers:kind[0]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
   home=party_state.x[actor];memcpy(saved,party_state.pose,4);memcpy(party_motion.x,party_state.x,4);memcpy(party_motion.y,party_state.y,4);memcpy(party_motion.pose,party_state.pose,4);memcpy(party_motion.destination,party_state.x,4);
-  party_motion.destination[actor]-=party_motion.rows[actor]?32:16;party_motion.frame=0;phase=1;hand=bow_pair?(kind[0]==3?0:1):0;
+  party_motion.destination[actor]-=(party_motion.status[actor]&8)?240:party_motion.rows[actor]?32:16;party_motion.frame=0;phase=1;hand=bow_pair?(kind[0]==3?0:1):0;
   /* 33/A077,A094: each original kind owns its hit cap, even an empty
    * hand whose A2F2 body subsequently returns without drawing. */
   /* A0F8..A10C/A24C copies right hits to left before either hand is capped. */
   for(i=0;i<2;i++){ff3_party_copy(53,strike_caps+kind[i],&w,1);s=animation_state.hits[kind[0]==4||kind[1]==4?0:i];hits[i]=s>=w?w-1:s;}
   if(bow_pair){hits[0]=hits[1]=animation_state.hits[0];ff3_party_copy(53,strike_caps+3,&w,1);if(hits[hand]>=w)hits[hand]=w-1;}
+  if(party_motion.status[actor]&8)hits[0]=hits[1]=0; /* 33/A0C0, not arithmetic damage. */
  }
  party_work=2;ff3_native_service();
- if(phase==1||phase==5){if(party_motion.x[actor]!=party_motion.destination[actor]){ff3_entry_motion_direction(&party_motion,phase==5);memcpy(party_state.x,party_motion.x,4);memcpy(party_state.y,party_motion.y,4);memcpy(party_state.pose,party_motion.pose,4);if(!publish(255,255))goto fault;goto pending;}
+ if(phase==1||phase==5){if(party_motion.x[actor]!=party_motion.destination[actor]){ff3_entry_motion_direction(&party_motion,(phase==5)^!!(party_motion.status[actor]&8));memcpy(party_state.x,party_motion.x,4);memcpy(party_state.y,party_motion.y,4);memcpy(party_state.pose,party_motion.pose,4);if(!publish(255,255))goto fault;goto pending;}
   memcpy(party_state.pose,saved,4);
   if(phase==5){
 #ifdef FF3_SCENE_LAYOUT
@@ -160,7 +197,7 @@ ff3_text_palette_range(0,3,1,text_staging);if(!publish(255,255))goto fault;phase
   if(kind[hand]==0||kind[hand]==9){if(!frame)sound(0x8a);pose=hand?6:5;w=hand?13:4;s=hits[hand]?frame:255;}
   else if(kind[hand]==4){pose=hand?6:7;w=hand?15:14;s=frame>=8&&hits[hand]?frame:255;}
   else{if(!frame)sound(0xb6);pose=hand?(frame<4?7:6):(frame<4?5:1);w=hand?(frame<4?2:3):(frame<4?0:1);s=frame>=4&&hits[hand]?frame-4:255;}
-  party_state.pose[actor]=pose;if(!publish(w,s))goto fault;
+  party_state.pose[actor]=pose^((party_motion.status[actor]&8)?128:0);if(!publish(w,s))goto fault;
   if(++frame==(kind[hand]==4?16:8)){frame=0;if(!--left)phase=4;}goto pending;
  }
  if(phase==4){if(kind[hand]!=4)sound(255);memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;hand=bow_pair?2:hand+1;phase=2;goto pending;}

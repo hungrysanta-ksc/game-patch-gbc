@@ -66,7 +66,7 @@ uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;u
 #endif
    for(at=0;at<704;at+=176){n=at<352?0:1;ff3_party_copy(a->bank,a->maps+(uint16_t)enemy*704+at,text_staging,176);ff3_text_copy(n,(flash_page?0x9c40:0x9840)+at%352,text_staging,176);ff3_native_service();}
    active=31;
-  }else{actor=animation_state.actor;if(actor>3||status_tail.jobs[actor]>=22||(status_tail.motion.status[actor]&~0x17))return 2;
+  }else{actor=animation_state.actor;if(actor>3||status_tail.jobs[actor]>=22||(status_tail.motion.status[actor]&~0x1f))return 2;
    cover=hit_cover[0]!=0;protected_id=first(hit_cover[1]);if(cover){if(first(hit_cover[0])!=actor||protected_id==actor)return 2;for(i=0;i<4;i++)if(status_tail.motion.status[i]||party_state.pose[i]!=2)return 2;}
    home_x=party_state.x[actor];home_y=party_state.y[actor];memcpy(saved,party_state.pose,4);push=strike_critical?16:8;fit_x=0;
    if(!ff3_action_oam_begin(animation_base,8,24)){hit_error=1;return 3;}party_work=2;
@@ -85,7 +85,9 @@ uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;u
    ff3_party_copy(a->bank,a->objects+(uint16_t)enemy*64,animation_source,64);
    memcpy(out,animation_source,32);memcpy(out+128,animation_source+32,32);ff3_party_copy(a->bank,a->attributes+(uint16_t)enemy*64,animation_source,64);resident_page=flash_page;}
   else{ff3_party_copy(a->bank,a->normal,animation_source,64);resident_page=old_page;}
+#ifdef FF3_SCENE_LAYOUT
   ff3_live_stone_objects(out,1);
+#endif
   /* The whole page must fit, including residual colors and all four actors. */
   if(!ff3_action_oam_begin(out,0,40)||!ff3_action_oam_finish(out,0,40,0)){hit_error=2;goto fault;}
   ff3_terrain_prepare(resident_page);publish(page);frame++;goto pending;

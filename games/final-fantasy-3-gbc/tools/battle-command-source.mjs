@@ -17,6 +17,7 @@ export function validCommand(s,f){const a=s[R.actor],r=s.subarray(a*64,a*64+64),
  if(!cmd&&!(r[44]&24))return !(r[48]&127)&&!(mask&(mask-1))&&(!mask||(r[48]&128)||!(mask&15));
  if((r[44]&24)||(r[2]&1)||![4,5,6,7].includes(cmd)||(a>=4&&[5,7].includes(cmd)))return false;
  if(cmd===6&&a<4&&s.subarray(R.types,R.types+8).every(x=>x===255))return false;
+ if(cmd===5&&!mask)return true; // 9F87 fills both target bytes.
  if(!mask||(mask&(mask-1))||(r[48]&127))return false;let slot=0;while(!(mask&(128>>slot)))slot++;if(!(r[48]&128)&&slot>=4)return false;
  const t=slot+(r[48]&128?4:0),p=s.subarray(t*64,t*64+64);
  return cmd!==4||!((p[44]&135)!==sid(t)||(p[1]&192)||(p[2]&1)||!p.readUInt16LE(3)||!r.readUInt16LE(3)||((p[44]&128)&&p[56]===79)||(a>=4&&t<4&&(s[R.near]&mask))||(a<4&&(((r[49]|r[50])&4)||f[128]===65||f[129]===65)));
@@ -45,9 +46,9 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
 // 2F/B24F -> 33/A000 consumes the same RNG cursor AFTER arithmetic.
 // Original fist/impact positions draw randomness even when the hit count is
 // zero. Never compare the final renderer cursor to calculation alone.
-export function sourceCommandStrike(rom,{formation,counts,back,actor,target,weapons,hits,table,counters}){
+export function sourceCommandStrike(rom,{formation,counts,back,actor,target,weapons,hits,table,counters,partyTarget=false,confused=false}){
  const {m}=initializedBattle(rom,{formation,counts,back,rows:[0,1,0,1],terrain:8,partyStatus:[0,0,0,0]}),c=m.c;
- m.call(0xb469);m.call(0xb304);c.m[0x95]=actor;c.x=actor;c.m[0xb8]=target;c.m[0xcc]=1;c.m[0x7e6f]=1;c.m.set(weapons,0x7e1f);c.m.set(hits,0xbb);c.m.set(table,0x7be3);c.m.set(counters,0x15);m.call(0xb24f,6000000);
+ m.call(0xb469);if(confused){c.m[0x7d9b+actor*2]=8;c.m[0xc0+actor]=c.m[0x7d7f+actor]=176;c.m[0x7d83+actor]=130;}m.call(0xb304);c.m[0x95]=actor;c.x=actor;c.m[0xb8]=target;c.m[0xcc]=partyTarget?0:1;c.m[0x7e96]=+partyTarget;c.m[0x7e6f]=1;c.m.set(weapons,0x7e1f);c.m.set(partyTarget?[0,0]:hits,0xbb);c.m.set(table,0x7be3);c.m.set(counters,0x15);m.call(0xb24f,6000000);
  return Buffer.from(c.m.subarray(0x15,0x18));
 }
 export function sourceEnd(rom,battle,result,first=0){
@@ -95,6 +96,7 @@ export function sourceDeath(rom,back=false,mask=128,reward=1,types=[0,1,2,3,0,1,
  return {trace,types:Buffer.from(c.m.subarray(0x7da7,0x7daf)),counts:Buffer.from(c.m.subarray(0x7dd3,0x7dd7)),remaining:c.m[0x7dd2]};
 }
 export function commandCases(rom){const rows=[];
+ for(const actor of [0,1,2,3])for(const defense of [0,1,63,127,128,255])for(const side of [0,128,255]){const row=commandCase(fightSeed({actor}),5);row.s[actor*64+35]=defense;row.s[actor*64+47]=0;row.s[actor*64+48]=side;rows.push({...row,tag:'guard-self-target'});}
  for(const r of originalFightCases(rom)){const row=commandCase(r.state);row.counters=r.counters;rows.push({...row,tag:'original-commands'});}
  for(const command of [4,5,6,7])for(const actor of [0,3,128,135])for(const status of [0,4,8,32,64,128]){const f=fightSeed({actor});f[1]=status;const row=commandCase(f,command);row.s[R.first]=1;rows.push({...row,tag:'dispatch-status'});}
  for(const status of [0,8,16,24,32,64,128])for(const hp of [1,900]){const f=fightSeed();f[66]=status;f.writeUInt16LE(hp,67);f[24]=f[29]=100;f[33]=0;rows.push({...commandCase(f),tag:'post-hit-status'});}

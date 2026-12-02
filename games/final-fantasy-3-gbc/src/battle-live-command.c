@@ -24,6 +24,7 @@ uint8_t command_request,command_error,command_phase,command_ready;
 uint16_t command_serial;
 uint8_t turn_request,turn_phase,turn_error;
 extern Ff3EntryTail status_tail;
+extern Ff3EntryDisplay party_motion;
 extern uint8_t ff3_game_state[1024];
 extern uint8_t party_work;
 extern volatile uint8_t party_profile;
@@ -84,11 +85,17 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  status_action=(battle_result->records[a][1]&192)||(battle_result->records[a][2]&192);
  casting=!status_action&&(!!(battle_result->records[a][44]&24)||battle_result->records[a][46]>=200);
  if(casting&&!cast_ready(a)){command_error=8;goto done;}
- /* BF17 can now reserve a confused ally attack. The live weapon renderer
-  * still lacks that source caller; reject before damage, RNG or resources.
-  * Sleep/paralysis retain their execution-time recovery precedence. */
+ if(!casting&&!status_action&&a<4&&battle_result->records[a][46]==5&&
+    (party_motion.status[a]&~0x17)){command_error=8;goto done;}
+ /* BF17 -> 8613's party-vs-party caller suppresses impact repeats, then
+  * calls the independent hit owner. Only validated weapon bodies enter;
+  * projectile/fist and small-form variants fail before arithmetic/RNG. */
  if(!casting&&!status_action&&a<4&&battle_result->records[a][46]==4&&
-    ((battle_result->records[a][2]&32)||!(battle_result->records[a][48]&128))){command_error=8;goto done;}
+    ((battle_result->records[a][2]&32)||!(battle_result->records[a][48]&128))){
+  e=ff3_game_state+512+(uint16_t)a*64;
+  if(!ff3_strike_party_ready(e[3],e[5])||(party_motion.status[a]&~8)){command_error=8;goto done;}
+  if(!(battle_result->records[a][48]&128))for(i=0;i<4;i++)if((battle_result->records[a][47]&(128>>i))&&(party_motion.status[i]&~0x1f)){command_error=8;goto done;}
+ }
  if(casting||status_action)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);

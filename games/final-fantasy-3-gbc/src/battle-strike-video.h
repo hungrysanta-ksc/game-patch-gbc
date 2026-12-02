@@ -8,5 +8,7 @@ extern uint8_t strike_weapons[2];
 extern uint8_t strike_critical;
 extern uint8_t strike_error;
 uint8_t ff3_strike_video(void) BANKED;
+uint8_t ff3_guard_video(void) BANKED;
+uint8_t ff3_strike_party_ready(uint8_t right,uint8_t left) BANKED;
 void ff3_strike_reset(void) BANKED;
 #endif
