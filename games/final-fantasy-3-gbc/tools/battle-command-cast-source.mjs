@@ -1,0 +1,67 @@
+import {check} from './source.mjs';
+import {offset} from './render-budget-source.mjs';
+import {battleCpu} from './battle-placement-source.mjs';
+import {initializedBattle} from './battle-transition-source.mjs';
+import {physicalRng} from './battle-physical-source.mjs';
+import {R} from './battle-result-source.mjs';
+import {C,statusCastSeed,statusCastTables,validStatusCast} from './battle-status-cast-source.mjs';
+export const Q={cast:828,command:897,bag:908,level:972,running:973,operation:974},COMMAND_CAST_BYTES=975;
+const bases=new WeakMap();
+export function commandCastAssets(rom){const t=statusCastTables(rom),weapons=rom.subarray(offset(0x30,0x9400),offset(0x30,0x9400)+87*8);
+ return {t,weapons,header:'#include <stdint.h>\n'+Object.entries({cast_weapons:weapons,cast_items:t.itemSpells,cast_item_hits:t.itemHits,cast_properties:t.properties}).map(([n,b])=>'static const uint8_t '+n+'[]={'+[...b]+'};').join('\n')+'\n'};
+}
+export function commandCastSeed(rom,spell=18,options={}){const b=Buffer.alloc(COMMAND_CAST_BYTES);statusCastSeed(rom,spell,options).copy(b);b[Q.level]=2;b[7+2]=5;for(let i=0;i<4;i++)b[i*64+62]=b[i*64+63]=0;
+ if(options.item){b[Q.bag]=options.item;b[Q.bag+32]=3;}return b;
+}
+// Capability preflight is a port boundary, not an expectation for original
+// arithmetic. Unsupported effects cannot spend MP/items or advance RNG.
+export function resolvedCommandCast(rom,b){const s=b.subarray(0,828),actor=s[R.actor];if(actor>=12||s[R.result])return;
+ const a=s.subarray(actor*64,actor*64+64),cmd=a[46],flags=a[48],{t,weapons}=commandCastAssets(rom);let item=0,id,hits=0,none=false;
+ if((a[1]&192)||(a[2]&225)||!a[47]||(flags&63)||(!(flags&128)&&(a[47]&15))||(a[44]&135)!==(actor<4?actor:actor+124))return;
+ if(a[44]&16)id=cmd;else if(a[44]&8){item=1;id=cmd;}else if(cmd>=200){id=cmd-200;if(actor<4&&(b[Q.level]>=8||(cmd>=206&&(cmd-206)%7===0)))return;}else return;
+ if(item){if(!id||(id>=87&&id<152)||id>=200)return;if(id<87){id=weapons[id*8+4]&127;hits=1;none=id===127;}
+  else{id=t.itemSpells[id-152];none=id===127||((s[R.flags]&16)&&cmd===173);if(!none){if(!b.subarray(Q.bag,Q.bag+32).includes(cmd))return;hits=cmd<166?0:t.itemHits[cmd-166];}}}
+ const v=Buffer.alloc(69);v.set([id,item,item?cmd:0,hits,a[47]],8);if(!none){if(id>=115)return;v.set(t.properties.subarray(id*8,id*8+8));if(!validStatusCast(Buffer.concat([s,v])))return;}
+ return {v,none};
+}
+function originalCpu(rom,b){if(!bases.has(rom))bases.set(rom,Buffer.from(initializedBattle(rom,{formation:3,back:false,rows:[0,0,0,0],terrain:0}).m.c.m));
+ const c=battleCpu(rom,0x1a);c.m.set(bases.get(rom));c.call(0x8213);c.m.set(b.subarray(0,768),0x7575);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
+ for(let i=0;i<32;i++){c.m[0x60c0+i*2]=b[Q.bag+i];c.m[0x60c1+i*2]=b[Q.bag+32+i];}return c;
+}
+export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(rom)){check(b.length===COMMAND_CAST_BYTES,'Command cast ABI');const out=Buffer.from(b),resolved=b[Q.operation]?null:resolvedCommandCast(rom,b);
+ if(!b[Q.operation]&&!resolved)return {state:out,ok:0,counters:Buffer.from(counters)};
+ // The original empty-slot scan escapes the 32-slot bag for corrupt input.
+ // A bounded port rejects the entire confirmation, without partial returns.
+ if(b[Q.operation]){const ids=[...b.subarray(Q.bag,Q.bag+32)];for(let i=0;i<4;i++){const id=b[i*64+63];if(!id||b[i*64+62]||ids.includes(id))continue;const empty=ids.indexOf(0);if(empty<0)return {state:out,ok:0,counters:Buffer.from(counters)};ids[empty]=id;}}
+ const c=originalCpu(rom,b);c.m.set(table,0x7be3);c.m.set(counters,0x15);
+ if(b[Q.operation]){c.call(0x8374);out[Q.running]=c.m[0x74];}
+ else{const actor=b[R.actor];c.m.set(b.subarray(R.dead,R.dead+8),0x7ec4);c.m.set(b.subarray(R.types,R.types+8),0x7da7);c.m[0x78d3]=b[R.result];c.m[0x78ba]=b[R.first];c.m[0x7ed8]=b[R.flags];c.m[0x7cec]=b[R.near];
+  c.m[0x7ac2]=0;c.m[0x7acb]=actor<4?actor:actor+124;c.m[0x7ac7+(actor&3)]=b[Q.level];c.m.fill(255,0x78da,0x78ee);c.m.fill(255,0x7e4f,0x7e6f);c.call(0x9de4);
+  out.set(c.m.subarray(0xf0,0x100),R.actorStatus);out.set(c.m.subarray(0xe0,0xf0),R.targetStatus);out.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);out[R.script]=c.m[0x78d5];out[R.escape]=c.m[0x78d4];out[R.target]=b[actor*64+48];
+  const v=resolved.v;v[C.mask]=c.m[0x7e99];v[C.hit]=c.m[0x7e9b];v[C.messageKind]=c.m[0x54];v[C.effect]=c.m[0x7ec2];v.set(c.m.subarray(0x7e4f,0x7e6f),C.numbers);v.set(c.m.subarray(0x78da,0x78ee),C.messages);v[C.statusMessage]=c.m[0x78d9];out.set(v,Q.cast);
+  out.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],0],Q.command);
+ }
+ out.set(c.m.subarray(0x7575,0x7875));for(let i=0;i<32;i++){out[Q.bag+i]=c.m[0x60c0+i*2];out[Q.bag+32+i]=c.m[0x60c1+i*2];}
+ return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
+}
+export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(const spell of t.ids)for(const actor of [0,3,4,11])for(const status of [0,16,32,48])for(const target of [0,64,128]){const b=commandCastSeed(rom,spell,{actor,mask:64});b[actor*64+44]|=16;b[actor*64+46]=spell;b[actor*64+1]=status;b[65]=target;if(actor===0)b[Q.level]=255;add('normalized-command-status',b);}
+ for(const spell of t.ids.filter(x=>x<56))for(const mp of [0,1,255])for(const target of [0,64,128]){const b=commandCastSeed(rom,spell);b[9]=mp;b[65]=target;add('selected-level-debit',b);}
+ for(const actor of [0,1,2,3])for(let level=0;level<8;level++)for(const spell of [1,18,46,51]){const b=commandCastSeed(rom,spell,{actor});b[Q.level]=level;b[actor*64+7+level]=1;add('all-actors-selected-levels',b);}
+ for(const spell of t.ids)for(const enemy of [false,true])for(const actor of [0,4]){const b=commandCastSeed(rom,spell,{actor,enemy,mask:enemy?255:240});b[actor*64+44]|=16;b[actor*64+46]=spell;b[actor*64+48]|=64;
+  const base=enemy?4:0;for(let i=0;i<(enemy?8:4);i++){b[(base+i)*64+1]=[0,64,128,34][i%4];b[(base+i)*64+2]=i===3?1:0;}b[actor*64+1]=b[actor*64+2]=0;add('all-target-mixed-eligibility',b);}
+ for(let item=1;item<200;item++){if(item>=87&&item<152)continue;const id=item<87?weapons[item*8+4]&127:t.itemSpells[item-152];if(id!==127&&!t.ids.includes(id))continue;
+  for(const qty of [0,1,2,255])for(const status of [0,64,128]){const b=commandCastSeed(rom,18,{item});b[1]=48;b[65]=status;b[Q.bag+32]=qty;add(item<87?'weapon-no-consumption':'consumable-before-effect',b);}}
+ for(const flags of [0,16]){const b=commandCastSeed(rom,47,{item:173});b[R.flags]=flags;add('mallet-boss-before-debit',b);}
+ for(const edit of [b=>b[Q.level]=8,b=>b[46]=206,b=>b[46]=200,b=>b[1]=64,b=>b[2]=32,b=>b[47]=0]){const b=commandCastSeed(rom,18);edit(b);add('preflight-boundary',b);}
+ {const b=commandCastSeed(rom,18,{item:170});b[Q.bag]=0;add('preflight-boundary',b);}
+ for(const equipped of [0,1])for(const qty of [0,1,254,255])for(const empty of [0,1]){const b=commandCastSeed(rom);b[Q.operation]=1;b[Q.bag+7]=empty?0:170;b[Q.bag+39]=qty;
+  for(let i=0;i<4;i++){b[i*64+62]=equipped;b[i*64+63]=170;b[i*64+46]=[4,6,7,5][i];}add('confirm-returns-all-reservations',b);}
+ for(const lastEmpty of [false,true]){const b=commandCastSeed(rom);b[Q.operation]=1;b.fill(166,Q.bag,Q.bag+32);if(lastEmpty)b[Q.bag+31]=0;b[63]=170;b[127]=171;add('corrupt-reservations-atomic-reject',b);}
+ return rows;
+}
+export function commandCastFixtures(rom){const table=physicalRng(rom),chunks=[],counts={};let previous=Buffer.alloc(COMMAND_CAST_BYTES),negativeOffset;
+ const delta=(a,b,first=false)=>{const d=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i]||(first&&i===0))d.push(i&255,i>>8,b[i]);return Buffer.from([d.length/3&255,d.length/3>>8,...d]);};
+ const rows=commandCastCases(rom);for(const row of rows){const r=sourceCommandCast(rom,row.state,row.counters,table),initial=delta(previous,row.state),expected=delta(row.state,r.state,!chunks.length);if(!chunks.length)negativeOffset=initial.length+8;chunks.push(initial,Buffer.from(row.counters),Buffer.from([r.ok]),expected,r.counters);counts[row.tag]=(counts[row.tag]||0)+1;previous=r.state;}
+ return {table,bytes:Buffer.concat(chunks),cases:rows.length,counts,negativeOffset};
+}
