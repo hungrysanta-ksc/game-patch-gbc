@@ -17,6 +17,9 @@ volatile uint8_t live_ui_request,live_ui_error,live_ui_ready;
 volatile uint8_t live_ui_transfer;
 uint8_t live_ui_input[18];
 static uint8_t hp[60],words[5][14],lengths[5],mask,primed;
+#ifdef FF3_SCENE_LAYOUT
+static uint8_t menu_open,menu_queued;
+#endif
 uint16_t live_ui_updates,live_ui_pattern_bytes;
 #define rowdata battle_workspace.map
 #define line (battle_workspace.map+352)
@@ -40,10 +43,23 @@ static void render(uint8_t dirty){uint8_t row,l,r[6],yy,x,top,bottom,i;uint16_t 
   for(l=0;l<6;l++)if(!l||(mask&(1<<(l-1)))){
    ff3_party_copy(43,live_ui_rect+(uint16_t)l*6,r,6);top=row*8;if(top<r[1])top=r[1];bottom=row*8+8;if(bottom>r[1]+r[3])bottom=r[1]+r[3];
    for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);dest=(uint16_t)(r[0]/8)*16+(yy-row*8)*2;for(x=0;x<r[2]/4;x+=2){rowdata[dest]=line[x];rowdata[dest+1]=line[x+1];dest+=16;}ff3_native_service();}
-   if(!l){for(i=0;i<4;i++){text(hp+i*15,6,53,5+i*8,0,row);text(hp+i*15+6,9,103,5+i*8,1,row);}}
+   if(!l){for(i=0;i<4;i++){text(hp+i*15,6,
+#ifdef FF3_SCENE_LAYOUT
+    menu_open?57:
+#endif
+    53,5+i*8,0,row);
+#ifdef FF3_SCENE_LAYOUT
+    if(menu_open&&(menu_queued&(1<<i))){text(hp+i*15+6,5,96,5+i*8,1,row);text(hp+i*15+11,4,126,5+i*8,0,row);}else
+#endif
+    text(hp+i*15+6,9,103,5+i*8,1,row);}}
    else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,0,row);
    ff3_native_service();
   }
+#ifdef FF3_SCENE_LAYOUT
+  if(menu_open){for(yy=0;yy<8;yy++){ff3_party_copy(43,live_ui_menu_box+(uint16_t)(row*8+yy)*14,line,14);for(x=0;x<7;x++){rowdata[x*16+yy*2]=line[x*2];rowdata[x*16+yy*2+1]=line[x*2+1];}}
+   for(i=0;i<4;i++)text(words[i],lengths[i],20,5+i*8,0,row);
+  }
+#endif
 #ifdef FF3_SCENE_LAYOUT
   if(!row)ff3_live_stone_footer(rowdata);
 #endif
@@ -60,8 +76,21 @@ static void render(uint8_t dirty){uint8_t row,l,r[6],yy,x,top,bottom,i;uint16_t 
  }
  live_ui_updates++;
 }
-void ff3_live_ui_reset(void) BANKED {live_ui_ready=live_ui_request=mask=primed=0;memset(lengths,0,5);ff3_party_copy(43,live_ui_seed,hp,60);}
+void ff3_live_ui_reset(void) BANKED {live_ui_ready=live_ui_request=mask=primed=0;memset(lengths,0,5);ff3_party_copy(43,live_ui_seed,hp,60);
 #ifdef FF3_SCENE_LAYOUT
+ menu_open=menu_queued=0;
+#endif
+}
+#ifdef FF3_SCENE_LAYOUT
+uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t open) BANKED {uint8_t i,label[5];
+ menu_open=open;menu_queued=mask=0;
+ if(open)for(i=0;i<4;i++){
+  if(commands[i]>=32)return 0;ff3_party_copy(43,live_ui_menu_labels+(uint16_t)commands[i]*5,label,5);if(label[0]>4)return 0;
+  lengths[i]=label[0];memcpy(words[i],label+1,label[0]);
+  if(queued[i]!=255){if(queued[i]>=32)return 0;ff3_party_copy(43,live_ui_menu_labels+(uint16_t)queued[i]*5,label,5);if(label[0]>4)return 0;memset(hp+i*15+11,0,4);memcpy(hp+i*15+11,label+1,label[0]);menu_queued|=1<<i;}
+ }
+ render(31);return 1;
+}
 void ff3_live_ui_stone(void) BANKED {if(primed)render(1);}
 extern uint8_t ff3_game_state[1024];
 /* 32/95E1: four displayed decimal positions (low four of the original
@@ -81,8 +110,10 @@ void ff3_live_ui_records(const uint8_t*records) BANKED {
   const uint8_t*c=records+(uint16_t)i*64+3+k*2;n=c[0]|((uint16_t)c[1]<<8);
   while(n>=10000)n-=10000;out=hp+i*15+6+k*5;seen=0;div=1000;
   for(j=0;j<4;j++){d=0;while(n>=div){n-=div;d++;}if(d||j==3)seen=1;out[j]=seen?d+1:0;div/=10;}hp[i*15+10]=11;
- }if(live_ui_ready)render(31);
+ }if(live_ui_ready&&!menu_open)render(31);
 }
+/* Collect HP before the one final command/queued-label composition. */
+void ff3_live_ui_menu_records(const uint8_t*records) BANKED {menu_open=1;ff3_live_ui_records(records);}
 #endif
 /* Original entry owns the initial menu resources already. Prepare one row
  * beside each of its first five pictures; do not expose the menu early. */

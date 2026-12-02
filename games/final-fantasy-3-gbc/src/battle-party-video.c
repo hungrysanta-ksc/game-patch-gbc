@@ -12,6 +12,7 @@
 #include "battle-party-video.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-live-command.h"
+#include "battle-live-menu.h"
 #include "battle-defeat-video.h"
 #endif
 #include "battle-entry.h"
@@ -186,6 +187,10 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  if(status_stage!=2&&party_frame)ff3_live_ui_prime();
  if(status_stage==2&&!live_ui_ready){ff3_live_ui_update();if(live_ui_error){party_error=60+live_ui_error;return;}}
 #endif
+
+#ifdef FF3_SCENE_LAYOUT
+ ff3_live_menu_objects(target);
+#endif
  elapsed=ff3_clock_now()-begin;if(elapsed>party_max_prepare)party_max_prepare=elapsed;party_prepared++;party_work=0;party_pending=1;
  while(party_pending){ff3_native_service();__asm halt __endasm;}
 }
@@ -317,6 +322,7 @@ BANKED
   if(scene_mode==2&&(action_request||message_request||live_ui_request)){party_error=85;action_request=message_request=live_ui_request=0;}
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&(command_request||command_phase==2))ff3_live_command_update();
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&turn_request)ff3_live_turn_update();
+  if(scene_mode==3&&status_stage==2&&!party_request&&!party_step)ff3_live_menu_poll();
   if(scene_mode==3&&command_phase==3&&!action_request&&!action_enabled){ff3_defeat_video();if(defeat_error)party_error=100+defeat_error;}
   /* An outstanding action/transfer completes before ownership can leave. */
   if(scene_mode&&scene_request==2&&party_video_idle()){

@@ -7,6 +7,8 @@ extern volatile uint8_t live_ui_request,live_ui_error,live_ui_ready;
 extern uint8_t live_ui_input[18];
 void ff3_live_ui_reset(void) BANKED;
 #ifdef FF3_SCENE_LAYOUT
+uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t open) BANKED;
+void ff3_live_ui_menu_records(const uint8_t*records) BANKED;
 void ff3_live_ui_party_hp(void) BANKED;
 void ff3_live_ui_records(const uint8_t*records) BANKED;
 void ff3_live_ui_stone(void) BANKED;

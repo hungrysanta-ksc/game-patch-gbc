@@ -1,3 +1,6 @@
+#if defined(FF3_BANKED_RUNTIME) && !defined(STATE_HOST)
+#pragma bank 118
+#endif
 /* Line-by-line control-flow port: 32/9B8C..9EAC; 34/89EE..8A7F;
  * 3F/FBC6..FBEE. Tables below are extracted from this ROM, never redrawn. */
 #include "battle-select.h"
@@ -39,9 +42,9 @@ static void down(Ff3Target *s,const Ff3TargetEnv *e){
  if(s->b1)return;
  if(!s->b0){s->b0++;if(valid_cell(s,e)){monster(s,e);return;}s->b0--;}group(s,e,3);
 }
-uint8_t ff3_target_valid(const Ff3TargetEnv *e){uint8_t i,a=0,b=0;for(i=0;i<8;i++){if(e->layout[i]!=255){if(e->layout[i]>=8)return 0;if(e->monsters[e->layout[i]]!=255)a=1;}}for(i=0;i<4;i++)if(e->party[i]!=255&&!e->excluded[i])b=1;return a&&b;}
-void ff3_target_begin(Ff3Target *s,const Ff3TargetEnv *e,uint8_t flags){s->af=s->b0=s->b2=0;s->b3=flags&1;s->b1=(flags&2)?5:4;sub9c80(s,e);}
-void ff3_target_input(Ff3Target *s,const Ff3TargetEnv *e,uint8_t buttons){uint8_t old[5],i;
+uint8_t ff3_target_valid(const Ff3TargetEnv *e) FF3_SELECT_CALL {uint8_t i,a=0,b=0;for(i=0;i<8;i++){if(e->layout[i]!=255){if(e->layout[i]>=8)return 0;if(e->monsters[e->layout[i]]!=255)a=1;}}for(i=0;i<4;i++)if(e->party[i]!=255&&!e->excluded[i])b=1;return a&&b;}
+void ff3_target_begin(Ff3Target *s,const Ff3TargetEnv *e,uint8_t flags) FF3_SELECT_CALL {s->af=s->b0=s->b2=0;s->b3=flags&1;s->b1=(flags&2)?5:4;sub9c80(s,e);}
+void ff3_target_input(Ff3Target *s,const Ff3TargetEnv *e,uint8_t buttons) FF3_SELECT_CALL {uint8_t old[5],i;
  old[0]=s->ad;old[1]=s->ae;old[2]=s->af;old[3]=s->b0;old[4]=s->b1;
  if(buttons&240)s->sound=0x98;
  switch(buttons){
@@ -58,6 +61,6 @@ void ff3_target_input(Ff3Target *s,const Ff3TargetEnv *e,uint8_t buttons){uint8_
   * request are deliberately NOT restored: that is the original stack scope. */
  if(!s->b3&&(s->b1==1||s->b1==2||s->b1==3||s->b1==5)){s->ad=old[0];s->ae=old[1];s->af=old[2];s->b0=old[3];s->b1=old[4];}
 }
-uint8_t ff3_command_cursor(uint8_t row,uint8_t missing,uint8_t buttons){uint8_t key=buttons&((uint8_t)(~buttons)+1);if(key==16){if(!row)return 3;row--;if(row==2&&missing)row--;}
+uint8_t ff3_command_cursor(uint8_t row,uint8_t missing,uint8_t buttons) FF3_SELECT_CALL {uint8_t key=buttons&((uint8_t)(~buttons)+1);if(key==16){if(!row)return 3;row--;if(row==2&&missing)row--;}
  else if(key==32){if(row==3)return 0;row++;if(row==2&&missing)row++;}return row;}
-uint8_t ff3_input_repeat(uint8_t previous,uint8_t held,uint8_t *counter){if(!(previous|held)){*counter=8;return 0;}if(previous&held){(*counter)--;if(!*counter){*counter=4;return held;}}return (~previous)&held;}
+uint8_t ff3_input_repeat(uint8_t previous,uint8_t held,uint8_t *counter) FF3_SELECT_CALL {if(!(previous|held)){*counter=8;return 0;}if(previous&held){(*counter)--;if(!*counter){*counter=4;return held;}}return (~previous)&held;}
