@@ -3,14 +3,38 @@
 #endif
 #include "battle-command.h"
 #include "battle-context.h"
+#include "battle-ailment.h"
 #include <string.h>
 static uint8_t slot(uint8_t id){return id<4?id:id-4;}
 static uint8_t name(uint8_t id){return id<4?id:128+id-4;}
 static void display(const Ff3BattleResult*s,uint8_t*out){uint8_t i;for(i=0;i<4;i++)ff3_status_normalize(s->records[i][1],s->records[i][2],out+i*2);}
+/* 9E5F/9E81 are execution-time gates, BEFORE magic/item dispatch and MP.
+ * A queued spell can therefore become action 0/1 without spending its cost.
+ * Do not drop combined low status bits when recovery decrements its counter. */
+static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c){
+ uint8_t a=s->actor,*r=s->records[a],dead=r[1]&192,sleep=r[2]&192,t,mask=r[47];
+ if(!dead&&!sleep&&((r[48]&127)||(mask&(mask-1))))return 0;
+ if(!dead&&!sleep&&mask&&!(r[48]&128)&&(mask&15))return 0;
+ memset(c,0,sizeof(*c));c->attacker=name(a);c->target=c->name=c->sub_name=255;c->flags=a>=4?128:0;
+ memset(s->actor_status,0,32);s->escape=0;
+ memset(f->messages,255,20);f->message_count=f->critical=0;
+ memset(f->actual_hits,0,4);memset(f->target_number,255,4);f->split_id=f->status_message=255;
+ /* A68A/9FA8 do not select a script: retain the caller's current 78D5. */
+ if(dead){r[46]=0;r[44]&=231;c->attacker=255;s->target=r[48];return 1;}
+ if(sleep){r[46]=1;r[44]&=231;}
+ if(sleep||!mask){r[47]=mask=128>>slot(a);r[48]=a>=4?128:0;}
+ for(t=0;!(mask&(128>>t));t++);if(r[48]&128){c->flags|=64;c->target=128|t;}else c->target=t;
+ s->target=r[48];c->mask=c->hit=mask;
+ if(!sleep){c->no_effect=1;return 1;}
+ c->effect=1;c->target=255;
+ return ff3_ailment_recover(rng,r,s->actor_status+slot(a)*2,&c->name);
+}
 uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c) FF3_STATE_BANKED {
  uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits;
  if(a>=12||s->result)return 0;r=s->records[a];cmd=r[46];mask=r[47];
- if((r[44]&135)!=name(a)||r[44]&24||r[2]&193||r[1]&192)return 0;
+ if((r[44]&135)!=name(a))return 0;
+ if((r[1]&192)||(r[2]&192)||(!cmd&&!(r[44]&24)))return status_action(s,rng,f,c);
+ if(r[44]&24||r[2]&1)return 0;
  if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=7)return 0;
  if(cmd==7&&a>=4)return 0;
  if(cmd==5&&a>=4)return 0;

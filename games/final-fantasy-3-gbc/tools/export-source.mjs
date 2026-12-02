@@ -164,6 +164,7 @@ files.push('src/battle-status-cast.h','src/battle-status-cast.c','src/battle-sta
 files.push('src/battle-command-cast.c','src/battle-command-cast.h','src/battle-command-cast-test.c','tools/battle-command-cast-source.mjs','tools/build-battle-command-cast.mjs','tests/battle-command-cast.test.mjs','docs/battle-command-cast.md');
 files.push('docs/battle-live-status-casts.md');
 files.push('src/battle-turn.c','src/battle-turn.h','src/battle-turn-test.c','tools/battle-turn-source.mjs','tools/build-battle-turn.mjs','tests/battle-turn.test.mjs','docs/battle-turn-preparation.md');
+files.push('tests/battle-command-status.test.mjs','docs/battle-action-status-gates.md');
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);
