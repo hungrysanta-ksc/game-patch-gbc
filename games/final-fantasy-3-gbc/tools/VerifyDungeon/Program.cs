@@ -11,6 +11,7 @@ class Program {
  string Bytes(string k,int n)=>Mem(7,Addr(k),n);byte F(uint i)=>Core.GetMemoryValue(7,Addr("field")+i);
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
+ bool castMode=c.TryGetProperty("casts",out var castOption)&&castOption.GetBoolean();var castRuns=new List<object>();object? rejectedCast=null;
  var audio=new List<object>();var requests=new List<object>();var shots=new List<object>();var entries=new List<object>();var commands=new List<object>();bool ailmentMode=c.TryGetProperty("ailments",out var ailmentOption)&&ailmentOption.GetBoolean();bool commandMode=c.TryGetProperty("commands",out var commandOption)&&commandOption.GetBoolean();bool deathMode=c.TryGetProperty("death",out var deathOption)&&deathOption.GetBoolean();bool stoneMode=c.TryGetProperty("stone",out var stoneOption)&&stoneOption.GetBoolean();bool denseMode=c.TryGetProperty("denseStone",out var denseOption)&&denseOption.GetBoolean();var denseRuns=new List<object>();int partyActor=stoneMode?1:0;bool deathAutomatic=c.TryGetProperty("deathAutomatic",out var autoOption)&&autoOption.GetBoolean();var stoneUpdates=new List<object>();var stoneMagicFrames=new List<object>();object? stoneMagicAfter=null;var magicFrames=new List<object>();object? magicAfter=null;var deathFrames=new List<object>();var postDeathFrames=new List<object>();int deathPicture=-1;uint external=0;int frames=0,script=-1;bool done=false;string audioBase="";
  void Frame(){Step();frames++;for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
   Assert(frames<24000,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,"Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
@@ -65,6 +66,35 @@ class Program {
     Assert(Num("action_blocked")+Num("dense_error")==0&&Num("animation_video_frames",2)==32,"Automatic dense replay completes all source pictures");
     Frame();Frame();denseRuns.Add(new{cycle,denseBase,pics,restored,state=Num("dense_state"),error=Num("dense_error"),automaticPictures=Num("animation_video_frames",2)});
    }
+   if(castMode&&cycle==0){
+    // Unsupported party precast must reject before canonical cost or RNG.
+    var original=Convert.FromHexString(Mem(39,0x5000,828));
+    Core.SetMemoryValue(39,0x5000+46,218);Core.SetMemoryValue(39,0x5000+47,64);Core.SetMemoryValue(39,0x5000+48,0);
+    string beforeReject=Mem(39,0x5000,828),bagReject=Bytes("ff3_game_state",1024),rngReject=Bytes("battle_rng_cursor",4);uint serialReject=Num("command_serial",2);
+    Put("command_request",1);Until(()=>Num("command_error")!=0,"Unsupported precast rejection");
+    Assert(Num("command_error")==8&&Num("command_phase")==0&&Num("command_serial",2)==serialReject&&Num("action_request")==0&&Num("action_enabled")==0,"Rejected before presentation");
+    Assert(beforeReject==Mem(39,0x5000,828)&&bagReject==Bytes("ff3_game_state",1024)&&rngReject==Bytes("battle_rng_cursor",4),"Rejected before record/cost/RNG publication");
+    rejectedCast=new{error=Num("command_error"),preserved=true};for(uint i=0;i<828;i++)Core.SetMemoryValue(39,0x5000+i,original[i]);Put("command_request",0);Put("command_error",0);
+    int enemy=0;while(enemy<8&&Core.GetMemoryValue(39,0x5000+808+(uint)enemy)==255)enemy++;Assert(enemy<8,"Caster present");int caster=enemy+4;
+    for(int castIndex=0;castIndex<5;castIndex++){
+     int spell=castIndex==1?40:castIndex==2||castIndex==3?33:44,mask=castIndex>=3?128:240;bool gated=castIndex<2;
+     uint r=0x5000+(uint)caster*64;
+     Core.SetMemoryValue(39,r+44,(byte)(128+enemy+16));Core.SetMemoryValue(39,r+46,(byte)spell);Core.SetMemoryValue(39,r+47,(byte)mask);Core.SetMemoryValue(39,r+48,(byte)(mask==240?64:0));
+     // Diagnostic guaranteed-hit boundary; equations and RNG are still original.
+     Core.SetMemoryValue(39,r+16,200);Core.SetMemoryValue(39,r+17,200);Core.SetMemoryValue(39,r+1,(byte)(castIndex==2?16:0));
+     for(uint i=0;i<4;i++)Core.SetMemoryValue(39,0x5000+i*64+19,0);
+     string beforeCast=Mem(39,0x5000,828),cursorCast=Bytes("battle_rng_cursor",4),bagCast=Bytes("ff3_game_state",1024);uint serial=Num("command_serial",2);int startFrame=frames;var startTime=Core.GetTimingInfo(7);var pictures=new List<object>();
+     Put("animation_video_probe",(uint)(gated?1:0));Put("command_request",(uint)caster+1);Until(()=>Num("command_serial",2)==serial+1||Num("command_error")!=0,"Status cast dispatch");
+     Assert(Num("command_error")==0&&Num("command_phase")==1,"Calculation before status commit");string submitted=Bytes("animation_state",88),scriptInput=Bytes("action_script",19),calculated=Mem(39,0x5000,828),castInput=Mem(39,0x5000+1280,69),callInput=Mem(39,0x5000+1008,11);
+     while(Num("command_phase")!=0||Num("action_request")!=0||Num("action_enabled")!=0){
+      Assert(Num("command_error")+Num("action_blocked")==0&&frames-startFrame<4000,"Status cast presentation command="+Num("command_error")+" block="+Num("action_blocked")+" owner="+Num("animation_video_owner")+" magic="+Num("magic_error")+" animation="+Num("animation_video_error"));Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(Core.GetMemoryValue(7,Addr("action_script")+23)==3?1:0)});Frame();
+      if(Num("animation_video_gate")!=0){Frame();if(Num("animation_video_owner")==29)pictures.Add(new{source=Bytes("animation_source",160),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});Put("animation_video_gate",0);}
+     }
+     Put("animation_video_probe",0);Keys("");Frame();Frame();Audit.TakeScreenshot();var endTime=Core.GetTimingInfo(7);
+     Assert(Bytes("ff3_game_state",1024)==bagCast,"Enemy spell does not debit party inventory/MP");
+     castRuns.Add(new{actor=caster,spell,mask,gated,before=beforeCast,rngBefore=cursorCast,calculated,castInput,callInput,submitted,scriptInput,after=Mem(39,0x5000,828),rngAfter=Bytes("battle_rng_cursor",4),icons=Bytes("status_state",35),tail=Bytes("status_tail",75),pictures,frames=frames-startFrame,milliseconds=(endTime.clock-startTime.clock)*1000.0/startTime.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
+    }
+   }
    if(commandMode&&cycle==0)for(int actionIndex=0;actionIndex<(deathMode||ailmentMode?2:1);actionIndex++){
     if(deathMode&&!deathAutomatic)Put("animation_video_probe",1);
     Assert(Num("command_ready")==1,"Resident command records");int target=0;while(target<8&&Core.GetMemoryValue(39,0x5000+808+(uint)target)==255)target++;Assert(target<8,"Living enemy slot");int actor=ailmentMode||actionIndex==0?partyActor:target+4;
@@ -109,7 +139,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }

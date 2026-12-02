@@ -188,7 +188,8 @@
     "verify:battle-status-cast-negative": "node tools/verify-battle-select.mjs --status-cast --negative",
     "build:battle-command-cast": "node tools/build-battle-command-cast.mjs",
     "verify:battle-command-cast": "node tools/verify-battle-select.mjs --command-cast",
-    "verify:battle-command-cast-negative": "node tools/verify-battle-select.mjs --command-cast --negative"
+    "verify:battle-command-cast-negative": "node tools/verify-battle-select.mjs --command-cast --negative",
+    "verify:dungeon-casts": "node tools/verify-dungeon.mjs --casts"
   },
   "engines": {
     "node": ">=20"

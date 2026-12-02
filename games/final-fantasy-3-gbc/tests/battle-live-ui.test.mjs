@@ -2,6 +2,19 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';import {liveUiAssets} from '../tools/battle-live-ui.mjs';
 import {hash} from '../tools/source.mjs';
 import {hpGlyphs,hpGlyphIndex,hpAdvance,hpTextX} from '../tools/battle-hp-font.mjs';
+import {originalActionFlow} from '../tools/battle-action-source.mjs';
+import {liveStatusMagic} from '../tools/live-command-assets.mjs';
+
+test('live status casts require complete messages and preserve original spell-school tiles',async()=>{
+ const {data,local}=await input(),a=await liveUiAssets(data,local.text),source=originalActionFlow(data,{enemy:true});
+ assert.deepEqual([...liveStatusMagic(data)].flatMap((v,i)=>v?[i]:[]),[33,40,44]);
+ for(const [spell,tile] of [[33,0x74],[40,0x74],[44,0x75]]){
+  const c=a.cases.find(c=>c.profile===2&&c.semantic[0]===6&&c.semantic[1]===128+spell);
+  assert.equal(c.error,0);assert.equal(c.sourceId,0x4c8+spell);
+  const glyph=c.request[3];assert.deepEqual(a.glyphs.subarray(glyph*16,glyph*16+16),source.menuTiles.subarray(tile*16,tile*16+16));
+ }
+ for(const id of [0x636,0x11e,0x11c,0x114,0x670,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
+});
 
 test('HP preserves the existing V6 5x7 ink and separates every full-width digit',()=>{
  // Independently decoded from the earlier V6 ASCII font, stripping only
