@@ -216,7 +216,8 @@
     "verify:battle-weapon-stock": "node tools/verify-battle-select.mjs --stock",
     "verify:battle-weapon-stock-negative": "node tools/verify-battle-select.mjs --stock --negative",
     "verify:dungeon-weapon-stock": "node tools/verify-dungeon.mjs --stock",
-    "verify:dungeon-items": "node tools/verify-dungeon.mjs --items"
+    "verify:dungeon-items": "node tools/verify-dungeon.mjs --items",
+    "verify:dungeon-items-stone": "node tools/verify-dungeon.mjs --items-stone"
   },
   "engines": {
     "node": ">=20"

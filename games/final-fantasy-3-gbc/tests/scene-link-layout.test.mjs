@@ -10,13 +10,13 @@ test('relocation refuses missing banks, bank overflow, malformed groups and exte
  for(const edit of [b=>b.delete(16),b=>b.get(12)[0]=255,b=>b.get(12).writeUInt16LE(17,3),b=>b.get(12).writeUInt16LE(0,3)]){const b=banks();edit(b);assert.throws(()=>relocateField(b,[1,1],[0,5]));}
  assert.throws(()=>relocateField(banks(),[1,1],[0,6]));
 });
-function layout(){return {s__HEAP:0xca71,s__FF3_FIELD:overlayBase,l__FF3_FIELD:978,s__FF3_BATTLE:overlayBase,l__FF3_BATTLE:1355,s__INITIALIZER:0x3f00,l__INITIALIZER:43,l__CODE_74:2000,_ff3_game_state:0xc100,_ff3_state:0xc500,_native_queue:0xc600,_native_consumed:0xc580,_memory_bridge:0xc590,_scene_arena_owner:0xc0b0,_scene_video_owner:0xc0b1};}
+function layout(){return {s__HEAP:0xca71,s__FF3_FIELD:overlayBase,l__FF3_FIELD:978,s__FF3_BATTLE:overlayBase,l__FF3_BATTLE:1355,s__INITIALIZER:0x3f00,l__INITIALIZER:43,l__CODE_74:2000,_ff3_game_state:0xc100,_ff3_state:0xc500,_native_queue:0xc600,_native_consumed:0xc580,_memory_bridge:0xc590,_scene_arena_owner:0xc0b0,_scene_video_owner:0xc0b1,_item_video_active:0xc0b2};}
 test('combined layout keeps common state disjoint and budgets both live and suspended data',()=>{
  const r=checkSceneLayout(layout());assert.equal(r.fixedFree,53);assert.equal(r.suspensionBytes,4050);
  assert.deepEqual(checkSceneLayout({...layout(),l__FF3_FIELD:1024}).suspensionBytes,4096);
 });
 test('combined layout rejects every RAM/ROM ownership boundary crossing',()=>{
- for(const edit of [{s__HEAP:overlayBase+1},{s__FF3_BATTLE:overlayBase+1},{l__FF3_FIELD:1025},{l__FF3_BATTLE:0x600},{l__CODE_74:16385},{s__INITIALIZER:0x4000},{_native_queue:overlayBase}])assert.throws(()=>checkSceneLayout({...layout(),...edit}));
+ for(const edit of [{s__HEAP:overlayBase+1},{s__FF3_BATTLE:overlayBase+1},{l__FF3_FIELD:1025},{l__FF3_BATTLE:0x600},{l__CODE_74:16385},{s__INITIALIZER:0x4000},{_native_queue:overlayBase},{_item_video_active:overlayBase}])assert.throws(()=>checkSceneLayout({...layout(),...edit}));
  const bad=layout();delete bad.l__FF3_FIELD;assert.throws(()=>checkSceneLayout(bad));
  assert.throws(()=>checkSceneLayout({...layout(),_malloc:0x1234}));
 });

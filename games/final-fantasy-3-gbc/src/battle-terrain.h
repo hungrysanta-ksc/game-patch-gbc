@@ -6,7 +6,11 @@ extern uint8_t terrain_dma_mask;
 extern volatile uint16_t terrain_max_step;
 void ff3_terrain_init(void) NONBANKED;
 void ff3_terrain_shutdown(void) NONBANKED;
+#ifdef FF3_SCENE_LAYOUT
+void ff3_terrain_load(uint8_t profile) BANKED;
+#else
 void ff3_terrain_load(uint8_t profile) NONBANKED;
+#endif
 void ff3_terrain_reset(void) NONBANKED;
 void ff3_terrain_step(const Ff3EntryDisplay*s) NONBANKED;
 void ff3_terrain_prepare(uint8_t page) NONBANKED;

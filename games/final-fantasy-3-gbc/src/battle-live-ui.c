@@ -7,6 +7,7 @@
 #include "text-vblank.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-live-stone.h"
+#include "battle-live-item-video.h"
 #endif
 #ifdef FF3_EFFECTS
 #include "battle-effect-freeze.h"
@@ -109,7 +110,11 @@ uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t ope
 }
 void ff3_live_ui_stone(void) BANKED {if(primed)render(1);}
 /* Item columns borrow only these same 100 UI patterns. */
-void ff3_live_ui_restore(void) BANKED {render(31);}
+void ff3_live_ui_restore(void) BANKED {
+#ifdef FF3_SCENE_LAYOUT
+ ff3_live_item_close();
+#endif
+ render(31);}
 extern uint8_t ff3_game_state[1024];
 /* 32/95E1: four displayed decimal positions (low four of the original
  * five-digit conversion), blank leading zeroes, visible units zero. */

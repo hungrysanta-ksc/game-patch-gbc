@@ -7,6 +7,7 @@
 #include "platform.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-dense-oam.h"
+#include "battle-live-item-video.h"
 #endif
 void ff3_native_service(void) NONBANKED;
 volatile uint8_t terrain_fault,terrain_scroll;
@@ -14,7 +15,8 @@ volatile uint16_t terrain_max_step;
 uint8_t __at(0xd0c0) terrain_masked[64];
 uint8_t __at(0xd100) terrain_source[256];
 uint8_t __at(0xd500) terrain_pixels[160];
-static uint8_t dirty[2],active_profile,base_tile;
+static uint8_t dirty[2];
+uint8_t terrain_active_profile,terrain_base_tile;
 static const uint8_t *terrain_binding_ptr,*terrain_luts_ptr;
 static uint8_t terrain_batch;
 /* Fixed D0C0 source and D500 destination pages; the compiler bounds every
@@ -68,15 +70,46 @@ static void apply_batch(void) __naked {__asm
  ret
  __endasm;
 }
-static void raster(void) NONBANKED {
 #ifdef FF3_SCENE_LAYOUT
- if(dense_state>=2){ff3_dense_lcd();return;}
-#endif
- SCX_REG=terrain_scroll;}
+/* One raw STAT owner. Terrain and dense-number publication keep their
+ * existing plans; the footer's short HBlank path bypasses callback-list
+ * overhead. Field owns no STAT interrupt and teardown clears IE/STAT. */
+void ff3_battle_lcd(void) NONBANKED __naked {__asm
+ push af
+ ld a,(_item_video_active)
+ cp #1
+ jr nz,94401$
+ ldh a,(_LYC_REG)
+ cp #105
+ jp z,_ff3_live_item_lcd
+ ld a,#105
+ ldh (_LYC_REG),a
+94401$:
+ ld a,(_dense_state)
+ cp #2
+ jr c,94402$
+ push bc
+ push de
+ push hl
+ call _ff3_dense_lcd
+ di
+ pop hl
+ pop de
+ pop bc
+ pop af
+ reti
+94402$:
+ ld a,(_terrain_scroll)
+ ldh (_SCX_REG),a
+ pop af
+ reti
+ __endasm;
+}
+void ff3_terrain_init(void) NONBANKED {CRITICAL{LYC_REG=11;STAT_REG=0x40;IE_REG|=LCD_IFLAG;}}
+void ff3_terrain_shutdown(void) NONBANKED {ff3_scene_lcd_stop();item_video_active=0;}
+#else
+static void raster(void) NONBANKED {SCX_REG=terrain_scroll;}
 static uint8_t terrain_registered;
-/* Source FAB5/FADD changes the display owner while sound remains live.
- * Only STAT consumes this callback list. Keep TIM enabled between the
- * library's bounded list edits, as scene-video does for VBlank callbacks. */
 void ff3_terrain_init(void) NONBANKED {
  CRITICAL{IE_REG&=~LCD_IFLAG;}
  if(!terrain_registered){add_LCD(raster);add_LCD(nowait_int_handler);terrain_registered=1;}
@@ -86,14 +119,16 @@ void ff3_terrain_shutdown(void) NONBANKED {
  ff3_scene_lcd_stop();
  if(terrain_registered){remove_LCD(raster);remove_LCD(nowait_int_handler);terrain_registered=0;}
 }
+#endif
 void ff3_terrain_reset(void) NONBANKED {memset(terrain_pixels,0,160);dirty[0]=dirty[1]=3;}
+#ifndef FF3_SCENE_LAYOUT
 void ff3_terrain_load(uint8_t profile) NONBANKED {uint8_t saved=CURRENT_BANK,page,bank,i,row,offset;const TerrainAsset*a;
- if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}active_profile=profile;a=terrain_assets+profile;base_tile=a->base;
- if(base_tile>236){terrain_fault=2;return;}
+ if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}terrain_active_profile=profile;a=terrain_assets+profile;terrain_base_tile=a->base;
+ if(terrain_base_tile>236){terrain_fault=2;return;}
  SWITCH_ROM(a->bank);memcpy(terrain_source,a->source,256);SWITCH_ROM(saved);
  memset((void*)0xd5a0,0xa8,16);ff3_terrain_reset();
  for(page=0;page<2;page++)for(bank=0;bank<2;bank++){
-  memset(text_staging,0,64);offset=base_tile+page*10;
+  memset(text_staging,0,64);offset=terrain_base_tile+page*10;
   for(row=0;row<2;row++){
    ff3_native_service();SWITCH_ROM(a->bank);
    for(i=0;i<20;i++)text_staging[row*32+i]=bank?a->attributes[row*20+i]:a->map[row*20+i]+offset;
@@ -102,7 +137,8 @@ void ff3_terrain_load(uint8_t profile) NONBANKED {uint8_t saved=CURRENT_BANK,pag
   ff3_text_copy(bank,page?0x9c00:0x9800,text_staging,64);ff3_native_service();
  }
 }
-void ff3_terrain_step(const Ff3EntryDisplay*s) NONBANKED {uint8_t saved=CURRENT_BANK,row,n;uint16_t at,end,begin,elapsed;const TerrainAsset*a=terrain_assets+active_profile;
+#endif
+void ff3_terrain_step(const Ff3EntryDisplay*s) NONBANKED {uint8_t saved=CURRENT_BANK,row,n;uint16_t at,end,begin,elapsed;const TerrainAsset*a=terrain_assets+terrain_active_profile;
  if(s->phase!=FF3_ENTRY_TERRAIN)return;begin=ff3_clock_now();
  if(!ff3_entry_terrain(s,terrain_source,terrain_masked)){terrain_fault=3;return;}
  row=s->row;SWITCH_ROM(a->bank);at=(uint16_t)a->spans[row*2]|((uint16_t)a->spans[row*2+1]<<8);end=(uint16_t)a->spans[row*2+2]|((uint16_t)a->spans[row*2+3]<<8);
@@ -117,17 +153,17 @@ uint8_t terrain_dma_mask;
 static uint8_t terrain_dma_hi0,terrain_dma_lo0,terrain_dma_hi1,terrain_dma_lo1;
 void ff3_terrain_prepare(uint8_t page) NONBANKED {uint16_t dest;
  if(page>1){terrain_fault=4;return;}
- dest=0x8000+((uint16_t)base_tile+page*10)*16;
+ dest=0x8000+((uint16_t)terrain_base_tile+page*10)*16;
  terrain_dma_hi0=dest>>8;terrain_dma_lo0=dest;dest+=80;
  terrain_dma_hi1=dest>>8;terrain_dma_lo1=dest;
  terrain_dma_mask=dirty[page];dirty[page]=0;
 }
 #ifdef FF3_STONE
-void ff3_terrain_base_cell(uint8_t x,uint8_t y,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,t;const TerrainAsset*a=terrain_assets+active_profile;
+void ff3_terrain_base_cell(uint8_t x,uint8_t y,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,t;const TerrainAsset*a=terrain_assets+terrain_active_profile;
  SWITCH_ROM(a->bank);t=a->map[y*20+x];out[16]=a->attributes[y*20+x];SWITCH_ROM(saved);memcpy(out,terrain_pixels+(uint16_t)t*16,16);
 }
-void ff3_terrain_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,i;const TerrainAsset*a=terrain_assets+active_profile;
- memset(out,0,64);SWITCH_ROM(a->bank);for(i=0;i<20;i++){out[i]=a->map[row*20+i]+base_tile+page*10;out[32+i]=a->attributes[row*20+i];}SWITCH_ROM(saved);
+void ff3_terrain_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,i;const TerrainAsset*a=terrain_assets+terrain_active_profile;
+ memset(out,0,64);SWITCH_ROM(a->bank);for(i=0;i<20;i++){out[i]=a->map[row*20+i]+terrain_base_tile+page*10;out[32+i]=a->attributes[row*20+i];}SWITCH_ROM(saved);
 }
 #endif
 /* The descriptor is immutable before pending publication. Keep register setup

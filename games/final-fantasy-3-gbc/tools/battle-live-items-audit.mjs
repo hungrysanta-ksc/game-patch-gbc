@@ -2,7 +2,7 @@ import {check} from './source.mjs';
 import {addTextAssets} from './korean-text.mjs';
 import {itemAssets} from './battle-item-assets.mjs';
 import {originalActionFlow} from './battle-action-source.mjs';
-import {sourceItemCursor,sourceInventory} from './battle-items-source.mjs';
+import {sourceItemCursor,sourceInventory,sourceItemScroll} from './battle-items-source.mjs';
 import {sourceItemEligibility,sourceItemQuantity} from './battle-item-use-source.mjs';
 import {sourceEquipmentSwap,sourceEquipmentStats} from './battle-equipment-source.mjs';
 import {screen} from './battle-screen.mjs';
@@ -10,22 +10,23 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {runPartyOam,v6PartyOam,nativePartyTiles} from './battle-party-oam-source.mjs';
 const buf=s=>Buffer.from(s,'hex');
 export function auditItemPose(rom,log){
- const hands=[...log.matchAll(/item-hand-retained:(\d+):(\d+)/g)].at(-1);check(hands&&+hands[1]===14&&+hands[2]===0,'Every item input retains physical hands while preparing');
+ const bus=[...log.matchAll(/item-scroll-bus:(\d+):(\d+):(\d+)/g)].at(-1);check(bus&&+bus[1]>0&&+bus[2]===0&&+bus[3]===0,'Bounded hardware splits and zero VRAM writes during six-step movement');
+ const hands=[...log.matchAll(/item-hand-retained:(\d+):(\d+)/g)].at(-1);check(hands&&+hands[1]===33&&+hands[2]===0,'Every item input retains physical hands while preparing');
  const count=Number([...log.matchAll(/item-pose-count:(\d+)/g)].at(-1)?.[1]);check(count===32,'All 32 original item pose publications');
  const rows=[...log.matchAll(/item-pose:(\d+):([a-f0-9]+):([a-f0-9]+):([a-f0-9]+)/g)].slice(-count),{m}=initializedBattle(rom,{formation:3,back:false,rows:[0,1,0,1],terrain:0});check(rows.length===count,'Complete item pose observations');
  for(const [,job,p,o,chr]of rows){const state=buf(p),source=runPartyOam(m.c,state);check(v6PartyOam(source,state[24]===136).equals(buf(o)),'Original complete item-use party dots');m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=+job;m.c.x=0;m.call(0xa9cf);check(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490)).equals(buf(chr)),'Original current-job item-use tiles');}
- return {frames:count,retainedHands:+hands[1],source:'33/B0BC..B0D1; 32/90D8; 2F/A9CF',completePartyOam:true,completeJobTiles:true};
+ return {rasterSplits:+bus[1],badSplits:+bus[2],movingVramWrites:+bus[3],frames:count,retainedHands:+hands[1],source:'33/B0BC..B0D1; 32/90D8; 2F/A9CF',completePartyOam:true,completeJobTiles:true};
 }
 export async function auditLiveItems(rom,local,actual){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},local.text,{verify:false}),flow=originalActionFlow(rom),a=await itemAssets(rom,text,flow.menuTiles,local.text,{live:true});
  const shots=actual.menuShots;let columns=0,navigation=0,swaps=0,reservations=0,maxObjects=0,maxLine=0;
- function pixels(s){const c=buf(s.item),state=buf(s.canonical),actor=c[6],p=Buffer.alloc(160*40);
-  for(let col=c[2];col<c[2]+2;col++){const left=(col-c[2])*80,kind=!col?0:col===1?1:col===8?3:2;
-   for(let y=0;y<40;y++)for(let x=0;x<80;x++){const at=kind*800+((y>>3)*10+(x>>3))*16+(y&7)*2,bit=128>>(x&7);p[y*160+left+x]=+!!(a.base[at]&bit)+2*+!!(a.base[at+1]&bit);}
+ function pixels(s,count=2,first=buf(s.item)[2]){const c=buf(s.item),state=buf(s.canonical),actor=c[6],stride=count*80,p=Buffer.alloc(stride*40);
+  for(let col=first;col<first+count;col++){const left=(col-first)*80,kind=!col?0:col===1?1:col===8?3:2;
+   for(let y=0;y<40;y++)for(let x=0;x<80;x++){const at=kind*800+((y>>3)*10+(x>>3))*16+(y&7)*2,bit=128>>(x&7);p[y*stride+left+x]=+!!(a.base[at]&bit)+2*+!!(a.base[at+1]&bit);}
    for(let row=0;row<4;row++){const at=col?192+(col-1)*4+row:515+actor*64+(row>=2?2:0),id=state[at],qty=state[at+(col?32:1)],label=!col&&!(row&1),name=label?256+(row>>1):id,shift=col===c[1]&&row===c[0]?c[7]:0;
-    if(label||id)for(let y=0;y<8;y++)for(let x=0;x<36;x++){const xx=x+shift;if(xx<128&&(a.names[name*128+y*16+(xx>>3)]&(128>>(xx&7))))p[(5+row*8+y)*160+left+16+x]=3;}
+    if(label||id)for(let y=0;y<8;y++)for(let x=0;x<36;x++){const xx=x+shift;if(xx<128&&(a.names[name*128+y*16+(xx>>3)]&(128>>(xx&7))))p[(5+row*8+y)*stride+left+16+x]=3;}
     if(label)continue;const q=sourceItemQuantity(rom,qty),glyphs=[0xc8,...q];if(col&&!sourceItemEligibility(rom,id,state[256+actor*64]))glyphs.push(0x73);
-    glyphs.forEach((id,i)=>{if(id===255)return;for(let y=0;y<8;y++)for(let x=0;x<8;x++){const at=id*16+y*2;if((flow.menuTiles[at]&flow.menuTiles[at+1])&(128>>x))p[(5+row*8+y)*160+left+(i===3?4:52+i*8)+x]=3;}});
+    glyphs.forEach((id,i)=>{if(id===255)return;for(let y=0;y<8;y++)for(let x=0;x<8;x++){const at=id*16+y*2;if((flow.menuTiles[at]&flow.menuTiles[at+1])&(128>>x))p[(5+row*8+y)*stride+left+(i===3?4:52+i*8)+x]=3;}});
    }
   }return p;
  }
@@ -46,6 +47,17 @@ export async function auditLiveItems(rom,local,actual){
   }else check(buf(s.item).subarray(0,6).equals(r.state),'Original item cursor '+i);
  }
  for(let i=1;i<shots.length;i++){const before=shots[i-1],s=shots[i];if(before.mode!==6||s.label!=='A'||s.mode!==1)continue;const item=buf(before.item),actor=item[6],bag=buf(before.bag),seed=Buffer.alloc(72);seed.set(bag);const slot=(item[1]-1)*4+item[0],r=sourceInventory(rom,seed,3,Buffer.from([slot,actor]));check(buf(s.bag).equals(r.state.subarray(0,64)),'Original selected-item reservation');check(buf(s.records)[actor*64+63]===r.state[64],'Original reserved item record');reservations++;}
- check(swaps===1&&reservations===2&&navigation===14,'Equipment, cancel/reselect and item ownership covered');check(shots.some(s=>s.label==='marquee'&&buf(s.item)[7]>0),'Only selected long-name marquee exercised');
- return {columns,navigation,swaps,reservations,maxObjects,maxLine,maximumInputMs:Math.max(...shots.map(s=>s.inputMs)),scope:'Actual buttons, source cursor/equipment/stat/reservation calls, complete private Korean names and original frame/quantity pixels. Potion execution audited separately against 6502.'};
+ check(swaps===1&&reservations===2&&navigation===33,'Equipment, cancel/reselect and item ownership covered');check(shots.some(s=>s.label==='marquee'&&buf(s.item)[7]>0),'Only selected long-name marquee exercised');
+ const scrolls=actual.itemScrollShots??[],groups=new Map();
+ for(const v of scrolls){if(!groups.has(v.before))groups.set(v.before,[]);groups.get(v.before).push(v);}
+ let scrollInputs=0;const scrollTimes=[];
+ for(let i=1;i<shots.length;i++){const prev=shots[i-1],s=shots[i],old=buf(prev.item),key={L:64,R:128}[s.label];if(prev.mode!==5||!key)continue;const r=sourceItemCursor(rom,old.subarray(0,6),key);if(old[2]===r.state[2])continue;
+  scrollInputs++;const rows=groups.get(i);check(rows?.length===6,'Every source scroll picture '+i);const original=sourceItemScroll(rom,old[2],key===128),right=key===128;
+  for(const [j,v]of rows.entries()){const video=buf(v.video),c=buf(v.item),x=right?Math.round(original[j]*2/3):80-Math.round(original[j]*2/3);check(video[0]===x&&video[8]===0,'Source hardware scroll coordinate/deadline '+i+'/'+j);check(v.screen.itemRaster.active===1&&v.screen.itemRaster.x===x,'Published viewport');if(j)check(v.frame===rows[j-1].frame+1,'Six consecutive frames, no hidden hold');
+   const p=pixels(v,3,right?c[2]-1:c[2]),bg=screen({...v.screen,oam:'00'.repeat(160)});
+   for(let y=2;y<40;y++)for(let xx=0;xx<160;xx++){const c=flow.menuPalette.readUInt16LE(p[y*240+xx+x]*2),r=c&31,g=c>>5&31,b=c>>10,at=((104+y)*160+xx)*3;check(bg.subarray(at,at+3).equals(Buffer.from([Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)])),'Complete scrolling original column pixels '+i+'/'+j+'/'+xx+','+y);}
+  }scrollTimes.push({input:i,direction:right?'right':'left',inputMs:s.inputMs,pictures:rows.length,frameSpan:rows.at(-1).frame-rows[0].frame+1});
+ }
+ check(scrollInputs===groups.size&&scrolls.length===scrollInputs*6&&scrollInputs>0,'All and only source horizontal shifts captured');
+ return {scrolls:scrollTimes,scrollPictures:scrolls.length,columns,navigation,swaps,reservations,maxObjects,maxLine,maximumInputMs:Math.max(...shots.map(s=>s.inputMs)),scope:'Actual buttons, source cursor/equipment/stat/reservation calls, complete private Korean names and original frame/quantity pixels. Potion execution audited separately against 6502.'};
 }

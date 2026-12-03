@@ -1,6 +1,9 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "memory.h"
+#ifdef FF3_SCENE_LAYOUT
+#include "battle-live-item-video.h"
+#endif
 volatile uint8_t memory_busy,memory_fault;
 uint8_t memory_bridge[FF3_WRAM_CHUNK];
 static uint8_t transfer_bank,transfer_count,transfer_write;
@@ -15,6 +18,19 @@ void ff3_wram_transfer(void) NONBANKED __naked {
  ; lines to pass. The 16-byte copy is shorter than two scanlines.
 91020$:
  __endasm;
+#ifdef FF3_SCENE_LAYOUT
+ __asm
+ ld a,(_item_video_active)
+ or a
+ jr z,91024$
+ ldh a,(_LY_REG)
+ cp #104
+ jr c,91024$
+ cp #106
+ jr c,91020$
+91024$:
+ __endasm;
+#endif
 #ifdef FF3_ITEM_WINDOW
  /* Keep the bounded masked copy away from the LYC/HBlank split. This wait
   * leaves both the audio timer and STAT enabled. */
@@ -41,6 +57,22 @@ void ff3_wram_transfer(void) NONBANKED __naked {
  xor a
  ldh (_IE_REG),a
  __endasm;
+#ifdef FF3_SCENE_LAYOUT
+ __asm
+ ld a,(_item_video_active)
+ or a
+ jr z,91025$
+ ldh a,(_LY_REG)
+ cp #104
+ jr c,91025$
+ cp #106
+ jr nc,91025$
+ pop af
+ ldh (_IE_REG),a
+ jr 91020$
+91025$:
+ __endasm;
+#endif
 #ifdef FF3_ITEM_WINDOW
  /* A timer IRQ can cross the earlier LY check before IE is masked.
   * Recheck atomically, and restore IE before retrying the wait. */

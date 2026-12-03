@@ -6,6 +6,7 @@
 #include "battle-live-party.h"
 #include "battle-live-stone.h"
 #include "battle-dense-oam.h"
+#include "battle-live-item-video.h"
 #endif
 #include <string.h>
 #include "battle-party-oam.h"
@@ -88,7 +89,7 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
  SCX_REG=0;
 #endif
 #ifdef FF3_SCENE_LAYOUT
- ff3_dense_vblank(party_pending);
+ ff3_live_item_vblank();ff3_dense_vblank(party_pending);
 #endif
  if(!party_pending||ly<144||(STAT_REG&3)!=1)return;
 #if defined(FF3_EFFECTS) && defined(FF3_TERRAIN)

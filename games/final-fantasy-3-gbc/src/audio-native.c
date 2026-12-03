@@ -2,6 +2,10 @@
 #include <gb/cgb.h>
 #ifdef FF3_SCENE_LAYOUT
 #include "scene-loop.h"
+#include "battle-live-item-video.h"
+/* Timer and bank-copy consumers also run in field mode. Never overlay this
+ * ownership byte with field DATA; only its inactive descriptor is phase-owned. */
+volatile uint8_t item_video_active=0;
 #endif
 #include <gb/isr.h>
 #include <gbdk/console.h>
@@ -56,7 +60,10 @@ static uint32_t fraction;
 static uint8_t sweep_fraction;
 static const palette_color_t palette[]={RGB(28,30,29),RGB(18,22,21),RGB(9,13,14),RGB(2,4,6)};
 #include "audio-native-irq.inc"
-#ifdef FF3_ITEM_WINDOW
+#ifdef FF3_SCENE_LAYOUT
+void ff3_battle_lcd(void) NONBANKED;
+ISR_VECTOR(VECTOR_STAT,ff3_battle_lcd)
+#elif defined(FF3_ITEM_WINDOW)
 /* Keep both absolute vector constants in one translation unit. SDCC's
  * _CABS0 sections concatenate across units and would move a second vector. */
 void ff3_item_lcd(void) NONBANKED;
@@ -73,12 +80,12 @@ uint16_t ff3_pitch_lookup(uint16_t t){uint16_t value;uint8_t saved,lo,hi;const u
 uint8_t ff3_noise_lookup(uint8_t p){if(p>=16)return ff3_resource_byte(6,4096u+p);return audio_byte(6,4096u+p);}
 void ff3_output(uint8_t reg,uint8_t value){native_source_hash=(native_source_hash<<1)|(native_source_hash>>15);native_source_hash^=((uint16_t)reg<<8)|value;ff3_backend_write(reg,value);}
 void ff3_gb_write(uint8_t reg,uint8_t value){if(emitted>=23){ff3_error=5;return;}slot[18+emitted*2]=reg
-#ifdef FF3_ITEM_WINDOW
+#if defined(FF3_ITEM_WINDOW) || defined(FF3_SCENE_LAYOUT)
  +0x10 /* Resolve the FFxx register address outside the timer IRQ. */
 #endif
  ;slot[19+emitted*2]=value;emitted++;native_gb_hash=(native_gb_hash<<1)|(native_gb_hash>>15);native_gb_hash^=((uint16_t)reg<<8)|value;}
 static void silence(void){NR12_REG=NR22_REG=NR32_REG=NR42_REG=0;}
-#ifndef FF3_ITEM_WINDOW
+#if !defined(FF3_ITEM_WINDOW) && !defined(FF3_SCENE_LAYOUT)
 /* The item build owns STAT. Even an unused putchar helper pulls GBDK's
  * bitmap-console LCD vector from the archive and conflicts with that owner. */
 static void text(const char *p){while(*p)putchar(*p++);}
@@ -253,9 +260,14 @@ native_busy=1;if(native_request==255)start(1);else if(native_request&&!native_pl
   * both existing thresholds; do not reduce audio lookahead or skip packets. */
  if((uint8_t)((native_tail+1u)&15u)==native_head)break;
  lead=(int16_t)(prepare_due-ff3_clock_now());
- /* Unsigned sign-bit guard is exactly the signed positive-lead test.
-  * Select the tighter bound once, avoiding two promoted signed compares. */
- if((uint16_t)lead<0x8000u&&(uint16_t)lead>(AUDIO_CACHE_REQUEST?136u:FF3_AUDIO_AHEAD))break;
+ /* Value 1 is a short cooperative render yield; value 2 owns a long
+  * preparation batch. Keep its established full three-tick reserve, as
+  * the stone/boss cache path does below, before entering that batch. */
+ if((uint16_t)lead<0x8000u&&(uint16_t)lead>((AUDIO_CACHE_REQUEST
+#ifdef FF3_SCENE_LAYOUT
+ &&cache_request==1
+#endif
+ )?136u:FF3_AUDIO_AHEAD))break;
 #endif
 #if defined(FF3_COMPOSITION_CACHE) && !defined(FF3_OPENING_VIDEO) && !defined(FF3_EFFECTS)
  /* Same two-tick cooperative yield used by exploration. Do not hold a due
