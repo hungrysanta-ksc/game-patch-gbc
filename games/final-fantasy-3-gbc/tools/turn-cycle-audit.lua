@@ -4,10 +4,10 @@ local tcMem=emu.memType.gameboyDebug
 local function tcRead(a)return emu.read(a,tcMem)end
 local function tcHex(a,n,t)local b={} for i=0,n-1 do b[#b+1]=string.format('%02x',emu.read(a+i,t or tcMem)) end return table.concat(b) end
 local function tcSnap(tag)
- tcRows[#tcRows+1]='turn-cycle:'..tag..':'..tcRead(sym.command_request)..':'..tcRead(sym.turn_phase)..':'..tcHex(0x5000,828,39)..':'..tcHex(0x5000+832,175,39)..':'..tcHex(sym.battle_rng_cursor,4)..':'..tcHex(0x5000+1408,18,39)..':'..tcHex(0x5000+1440,55,39)..':'..tcHex(sym.ff3_game_state+192,64)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.action_script,29)..':'..tcHex(0x5000+1008,11,39)..':'..tcHex(0x5000+1020,4,39)
+ tcRows[#tcRows+1]='turn-cycle:'..tag..':'..tcRead(sym.command_request)..':'..tcRead(sym.turn_phase)..':'..tcHex(0x5000,828,39)..':'..tcHex(0x5000+832,175,39)..':'..tcHex(sym.battle_rng_cursor,4)..':'..tcHex(0x5000+1408,18,39)..':'..tcHex(0x5000+1440,55,39)..':'..tcHex(sym.ff3_game_state+192,64)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.action_script,29)..':'..tcHex(0x5000+1008,11,39)..':'..tcHex(0x5000+1020,4,39)..':'..tcHex(sym.hit_cover,2)
 end
 local function tcHook(address,callback)
- emu.addMemoryCallback(function()if tcRead(sym._current_bank)==address>>16 and tcRead(sym.scene_cycles)==0 then callback() end end,emu.callbackType.exec,address&65535,address&65535,emu.cpuType.gameboy)
+ emu.addMemoryCallback(function()if tcRead(sym._current_bank)==address>>16 and (tcCover or tcRead(sym.scene_cycles)==0) then callback() end end,emu.callbackType.exec,address&65535,address&65535,emu.cpuType.gameboy)
 end
 tcHook(tcCommand,function()
  if tcRead(sym.command_request)~=0 then tcSnap('A')
@@ -24,7 +24,7 @@ local tcAttackRows={}
 local tcCurrent=tcNumberRows
 local tcLabel='turn-number:'
 tcHook(tcNumberStart,function()
- if tcRead(sym.turn_phase)==5 or (tcAllNumbers and tcRead(sym.turn_phase)==2) then tcCurrent=tcRead(sym.turn_phase)==5 and tcNumberRows or tcAttackRows;tcLabel=tcRead(sym.turn_phase)==5 and 'turn-number:' or 'turn-attack-number:';tcNumberActive=true;tcCurrent[#tcCurrent+1]=tcLabel..'N:'..tcRead(sym.party_profile)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.party_state,26)..':'..tcHex(sym.animation_base,160) end
+ if tcRead(sym.turn_phase)==5 or (tcAllNumbers and (tcRead(sym.turn_phase)==2 or tcCover and tcRead(sym.command_phase)==1)) then tcCurrent=tcRead(sym.turn_phase)==5 and tcNumberRows or tcAttackRows;tcLabel=tcRead(sym.turn_phase)==5 and 'turn-number:' or 'turn-attack-number:';tcNumberActive=true;tcCurrent[#tcCurrent+1]=tcLabel..'N:'..tcRead(sym.party_profile)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.party_state,26)..':'..tcHex(sym.animation_base,160) end
 end)
 tcHook(tcNumberAck,function()
  if tcNumberActive and tcRead(sym.animation_state+102)==28 then tcCurrent[#tcCurrent+1]=tcLabel..'X:0';tcNumberActive=false end

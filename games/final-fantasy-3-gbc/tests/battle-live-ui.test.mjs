@@ -13,7 +13,7 @@ test('live status casts require complete messages and preserve original spell-sc
   assert.equal(c.error,0);assert.equal(c.sourceId,0x4c8+spell);
   const glyph=c.request[3];assert.deepEqual(a.glyphs.subarray(glyph*16,glyph*16+16),source.menuTiles.subarray(tile*16,tile*16+16));
  }
- for(const id of [0x636,0x11e,0x11c,0x114,0x670,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
+ for(const id of [0x636,0x11e,0x11c,0x114,0x670,0x672,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
 });
 
 test('HP preserves the existing V6 5x7 ink and separates every full-width digit',()=>{

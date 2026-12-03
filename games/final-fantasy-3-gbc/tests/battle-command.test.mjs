@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {commandCase,sourceCommand,sourceEnd,sourceDeath,sourceEndAnimation,sourceFieldDamage} from '../tools/battle-command-source.mjs';
+import {commandCase,coverCase,sourceCommand,sourceEnd,sourceDeath,sourceEndAnimation,sourceFieldDamage} from '../tools/battle-command-source.mjs';
 import {fightSeed} from '../tools/battle-fight-source.mjs';
 import {R,sourceResult,resultSeed} from '../tools/battle-result-source.mjs';
 test('actual 9DE4 fight dispatcher produces hit count, lethal message, and staged death before graphics removal',async()=>{
@@ -55,7 +55,7 @@ test('a stale near-fatal flag does not invoke cover for dead, stone, jumping or 
   const row=commandCase(fightSeed({actor:128,target:0}));row.s[R.near]=128;row.s[1]=one;row.s[2]=two;
   const r=sourceCommand(data,row);assert.equal(r.ok,1);assert.equal(r.call[2],two===32?0:1);
  }
- const unsupported=commandCase(fightSeed({actor:128,target:0}));unsupported.s[R.near]=128;const r=sourceCommand(data,unsupported);assert.equal(r.ok,0);assert.deepEqual(r.s,unsupported.s);assert.deepEqual([...r.counters],unsupported.counters);
+ const noKnight=commandCase(fightSeed({actor:128,target:0}));noKnight.s[R.near]=128;const r=sourceCommand(data,noKnight);assert.equal(r.ok,1);assert.equal(r.call[0],4);assert.deepEqual([...r.cover],[0,0]);
 });
 test('all death/stone combinations lose, escape precedes defeat, and HP zero alone is not committed death',async()=>{
  const {data}=await input();for(let mask=0;mask<16;mask++){
@@ -65,4 +65,17 @@ test('all death/stone combinations lose, escape precedes defeat, and HP zero alo
   s[R.result]=0;s[R.remaining]=1;s[(mask%4)*64+1]=0;assert.equal(sourceResult(data,s,4).state[R.result],0);
  }
  const s=resultSeed();for(let i=0;i<4;i++){s[i*64+1]=0;s.writeUInt16LE(0,i*64+3);}assert.equal(sourceResult(data,s,4).state[R.result],0);
+});
+
+test('original Knight cover chooses maximum current HP with stable ties and restores full row byte',async()=>{
+ const {data}=await input(),row=coverCase();row.jobs=[0,7,7,7];row.s.writeUInt16LE(1200,131);row.s.writeUInt16LE(1200,195);
+ const r=sourceCommand(data,row);assert.deepEqual([...r.cover],[32,128]);assert.equal(r.call[2],0);assert.equal(r.call[4],32);assert.equal(r.call[5],128);assert.equal(r.f[138],2);assert.equal(r.s[179],161);assert.equal(r.s.readUInt16LE(3),10);assert.ok(r.s.readUInt16LE(131)<1200);assert.equal(r.f[139],82);
+});
+test('original cover gates combine target and Knight ailments without suppressing poison/small/frog',async()=>{
+ const {data}=await input();for(const [one,two,yes]of [[0,0,true],[2,0,true],[8,0,true],[32,0,true],[1,0,false],[64,0,false],[128,0,false],[0,32,false],[0,64,false],[0,128,false]]){const row=coverCase();row.s[65]=one;row.s[66]=two;assert.equal(!!sourceCommand(data,row).cover[0],yes);}
+ for(const [one,two]of [[64,0],[128,0],[1,1],[1,32]]){const row=coverCase();row.s[1]=one;row.s[2]=two;assert.equal(sourceCommand(data,row).cover[0],0);}
+});
+test('jumping Knight is selected before retarget, while lethal damage overwrites the cover message',async()=>{
+ const {data}=await input(),jump=coverCase();jump.s[66]=1;const a=sourceCommand(data,jump);assert.deepEqual([...a.cover],[64,128]);assert.equal(a.f[138],0);assert.equal(a.s[115],160);assert.equal(a.s[51],161);
+ const lethal=coverCase();lethal.s.writeUInt16LE(1,67);const b=sourceCommand(data,lethal);assert.deepEqual([...b.cover],[64,128]);assert.equal(b.f[139],26);assert.ok(b.f[163]&128);
 });

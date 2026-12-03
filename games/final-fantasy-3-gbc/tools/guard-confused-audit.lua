@@ -7,11 +7,11 @@ local function gcHex(a,n,t)local b={} for i=0,n-1 do b[#b+1]=string.format('%02x
 emu.addMemoryCallback(function(_,v)
  local a=gcRead(sym.animation_state+90)
  local wanted=v==21 or (v==18 and gcRead(sym.animation_state+100)~=0) or
-  (v==20 and (gcRead(sym.animation_state+100)~=0 or (a<4 and gcRead(sym.party_motion+5+a)%16>=8)))
+  (v==20 and (gcAllHits or gcRead(sym.animation_state+100)~=0 or (a<4 and gcRead(sym.party_motion+5+a)%16>=8)))
  if gcOwner~=0 and gcOwner~=v then gcRows[#gcRows+1]='guard-call:E:0';gcOwner=0 end
  if wanted and gcOwner==0 then
   gcOwner=v
-  gcRows[#gcRows+1]='guard-call:S:'..v..':'..gcHex(sym.party_state,26)..':'..gcHex(sym.party_motion,39)..':'..gcHex(sym.status_tail+47,4)..':'..gcHex(sym.animation_state,109)..':'..gcHex(sym.strike_weapons,2)..':'..gcHex(sym.animation_base,160)
+  gcRows[#gcRows+1]='guard-call:S:'..v..':'..gcHex(sym.party_state,26)..':'..gcHex(sym.party_motion,39)..':'..gcHex(sym.status_tail+47,4)..':'..gcHex(sym.animation_state,109)..':'..gcHex(sym.strike_weapons,2)..':'..gcHex(sym.animation_base,160)..':'..gcHex(sym.hit_cover,2)..':'..gcHex(sym.status_tail+39,4)
  end
 end,emu.callbackType.write,sym.animation_video_owner,sym.animation_video_owner,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)

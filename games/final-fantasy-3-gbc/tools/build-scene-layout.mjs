@@ -54,7 +54,7 @@ generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
 const ui=await liveUiAssets(data,local.text),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
-for(const id of [0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x673,0x10e,0x10f,0x118,0x119])check(messageIds.has(id),'Live status cast needs reviewed private text binding '+id.toString(16));
+for(const id of [0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x118,0x119])check(messageIds.has(id),'Live status cast needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
 const stoneSurface=stoneSurfaceContract(stoneSurfaces(data),ui);
 for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles){

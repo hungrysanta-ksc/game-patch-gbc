@@ -206,7 +206,11 @@
     "build:battle-retarget": "node tools/build-battle-command.mjs --retarget",
     "verify:battle-retarget": "node tools/verify-battle-select.mjs --retarget",
     "verify:battle-retarget-negative": "node tools/verify-battle-select.mjs --retarget --negative",
-    "verify:dungeon-retarget": "node tools/verify-dungeon.mjs --rounds-retarget"
+    "verify:dungeon-retarget": "node tools/verify-dungeon.mjs --rounds-retarget",
+    "build:battle-cover": "node tools/build-battle-command.mjs --cover",
+    "verify:battle-cover": "node tools/verify-battle-select.mjs --cover",
+    "verify:battle-cover-negative": "node tools/verify-battle-select.mjs --cover --negative",
+    "verify:dungeon-cover": "node tools/verify-dungeon.mjs --cover"
   },
   "engines": {
     "node": ">=20"
