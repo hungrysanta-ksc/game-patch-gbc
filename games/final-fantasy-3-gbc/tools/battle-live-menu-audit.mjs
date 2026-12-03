@@ -14,7 +14,7 @@ import {motionRngTable} from './battle-motion-sprites.mjs';
 // Expected state comes from the original 6502 consumers, not the live C menu.
 export async function auditLiveMenu(rom,local,actual){
  const shots=actual.menuShots,e=actual.entries[0],{tables}=selectionTables(rom);
- check(shots.length===(actual.menuGuard?12:actual.menuAuto?11:15),'Actual menu button trace');
+ check(shots.length===(actual.menuStoneHead?7:actual.menuGuard?12:actual.menuAuto?11:15),'Actual menu button trace');
  const view=originalSelectionView(rom,{formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],back:e.type===136}),ui=await liveUiAssets(rom,local.text),party=Buffer.from(e.party,'hex');
  const env=Buffer.from(view.env);for(let i=0;i<4;i++)env[20+i]=Buffer.from(shots[0].records,'hex')[i*64+2]&1;
  let state=Buffer.alloc(K.bytes),target=Buffer.alloc(11),row=0,mode=1;
@@ -34,7 +34,7 @@ export async function auditLiveMenu(rom,local,actual){
    }else {target=sourceTarget(rom,env,target,key);if(!target[0]&&!target[1]){mode=1;if(target[7]){collect(4,[4,target[7],target[8]]);row=0;finish();}else collect(1);}}
   }
   if(mode!==2)displayQueued=Buffer.from(state.subarray(K.ui+2,K.ui+6));
-  if(n){const delta=(s.uiBytes-shots[n-1].uiBytes)&65535;patternDeltas.push(delta);check(delta===(n===shots.length-1?1600:(actual.menuGuard?[5,7,9]:[5,6,8,10,12]).includes(n)?256:0),'Only changed menu tiles transmitted '+n);}
+  if(n){const delta=(s.uiBytes-shots[n-1].uiBytes)&65535;patternDeltas.push(delta);check(delta===(n===shots.length-1?1600:(actual.menuStoneHead?[4]:actual.menuGuard?[5,7,9]:[5,6,8,10,12]).includes(n)?256:0),'Only changed menu tiles transmitted '+n);}
   const m=Buffer.from(s.menu,'hex'),o=Buffer.from(s.screen.oam,'hex'),v=Buffer.from(s.screen.vram,'hex'),motion=Buffer.from(s.motion,'hex');
   for(let i=0;i<4;i++){
    const normalized=contextReference(rom)(2,Buffer.from([state[i*64+1],state[i*64+2],0,0,0,0,0,0])).state[2],base=normalized&8?176:208+(motion[1+i]&1)*16;
