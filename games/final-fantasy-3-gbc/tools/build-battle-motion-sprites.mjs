@@ -10,7 +10,7 @@ const rngTables=[motionRngTable(data,0),motionRngTable(data,2)];
 for(const claw of [false,true])for(const variant of [0,1])for(const frame of [4,5,6,7])for(const hand of [0,1])for(const back of [0,1])for(const index of [0,1,31,127,128,254,255])for(const [x,y]of [[88,80],[255,255]]){
  const r=motionImpactReference(data,{claw,frame,x,y,hand,back,index,table:rngTables[variant]});rows.push(Buffer.concat([Buffer.from([claw?4:2,frame,x,y,hand,back,index,variant]),r.oam,r.point,r.counters]));
 }
-for(const variant of [0,1])for(const hand of [0,1])for(const back of [0,1])for(const index of [0,1,31,127,254,255])for(const [x,y]of [[208,44],[255,255]]){const r=motionFistReference(data,{x,y,hand,back,index,table:rngTables[variant]});rows.push(Buffer.concat([Buffer.from([3,0,x,y,hand,back,index,variant]),r.oam,r.counters]));}
+for(const flip of [0,1])for(const variant of [0,1])for(const hand of [0,1])for(const back of [0,1])for(const index of [0,1,31,127,254,255])for(const [x,y]of [[208,44],[255,255]]){const r=motionFistReference(data,{x,y,hand,back,flip,index,table:rngTables[variant]});rows.push(Buffer.concat([Buffer.from([3,flip,x,y,hand,back,index,variant]),r.oam,r.counters]));}
 const vectorCpu=motionVectorCpu(data);
 for(let angle=0;angle<256;angle++)for(const distance of [0,1,16,32,128,240,255])rows.push(Buffer.from([5,angle,distance,0,0,0,0,0,motionVectorReference(vectorCpu,angle,distance)]));
 for(const variant of [0,1])for(let index=0;index<256;index++)for(const [x,y]of [[48,63],[255,0]]){const r=motionArrowPointReference(data,{x,y,index,table:rngTables[variant]});rows.push(Buffer.concat([Buffer.from([6,0,x,y,0,0,index,variant]),r.point,r.counters]));}

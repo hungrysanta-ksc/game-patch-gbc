@@ -36,3 +36,15 @@ uint8_t ff3_scene_video_detach(uint8_t id) BANKED {uint8_t ok=0,saved;
  /* Leave may disable STAT. Restore only the VBlank bit, not old IE. */
  }CRITICAL{IE_REG=(IE_REG&~VBL_IFLAG)|saved;}return ok;
 }
+
+/* Cold STAT ownership handoff; the hot raster and timer stay fixed. */
+void ff3_scene_lcd_stop(void) BANKED {
+ CRITICAL{IE_REG&=~LCD_IFLAG;STAT_REG=0;
+  /* IF read/modify/write can erase a TIM request raised between its read
+   * and write even with IME off. Native TAC=5/TMA=128: leave at least
+   * four 16-clock increments before overflow; IF write follows within 64
+   * CPU clocks. A stopped timer cannot raise that request. */
+  while(TIMA_REG>=252u&&(TAC_REG&4u)){}
+  IF_REG&=~LCD_IFLAG;
+ }
+}

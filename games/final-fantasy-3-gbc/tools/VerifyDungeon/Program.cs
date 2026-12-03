@@ -11,6 +11,7 @@ class Program {
  string Bytes(string k,int n)=>Mem(7,Addr(k),n);byte F(uint i)=>Core.GetMemoryValue(7,Addr("field")+i);
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
+ bool confusedMode=c.TryGetProperty("confusedMode",out var confusedOption)&&confusedOption.GetBoolean();
  bool coverMode=c.TryGetProperty("coverMode",out var coverOption)&&coverOption.GetBoolean();
  bool statusActions=c.TryGetProperty("statusActions",out var statusActionOption)&&statusActionOption.GetBoolean();var specialShots=new List<object>();var statusMessages=new List<object>();object? statusIntro=null;
  bool roundsMode=c.TryGetProperty("rounds",out var roundsOption)&&roundsOption.GetBoolean();bool roundsDeath=c.TryGetProperty("roundsDeath",out var roundsDeathOption)&&roundsDeathOption.GetBoolean();bool roundsRetarget=c.TryGetProperty("roundsRetarget",out var retargetOption)&&retargetOption.GetBoolean();var roundShots=new List<object>();
@@ -159,7 +160,7 @@ class Program {
      commands.Add(new{actor,before=records,fightBefore=fight,rngBefore=cursor,after=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),call=Mem(39,0x5000+1008,11),rngAfter=Bytes("battle_rng_cursor",4),canonical=party,frames=frames-beginFrame,milliseconds=(endCommand.clock-beginCommand.clock)*1000.0/beginCommand.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
     }
     if(menuStone){
-     byte oldWeapon=Core.GetMemoryValue(7,Addr("ff3_game_state")+579);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,1);
+     byte oldWeapon=Core.GetMemoryValue(7,Addr("ff3_game_state")+579);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,255);
      var pending=Mem(39,0x5000,828);var beforeFight=Mem(39,0x5000+832,175);var beforeRng=Bytes("battle_rng_cursor",4);var serialBefore=Num("command_serial",2);
      Put("command_request",2);Until(()=>Num("command_error")!=0,"Unsupported confused weapon caller");Assert(Num("command_error")==8&&Mem(39,0x5000,828)==pending&&Mem(39,0x5000+832,175)==beforeFight&&Bytes("battle_rng_cursor",4)==beforeRng&&Num("command_serial",2)==serialBefore&&Num("action_request")==0,"Confused weapon rejects before calculation or animation");Put("command_request",0);Put("command_error",0);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,oldWeapon);
      while(count<12&&ids[count]!=255)count++; // order observed; no action is falsely counted as executed
@@ -195,10 +196,15 @@ class Program {
      castRuns.Add(new{actor=caster,spell,mask,gated,before=beforeCast,rngBefore=cursorCast,calculated,castInput,callInput,submitted,scriptInput,after=Mem(39,0x5000,828),rngAfter=Bytes("battle_rng_cursor",4),icons=Bytes("status_state",35),tail=Bytes("status_tail",75),pictures,frames=frames-startFrame,milliseconds=(endTime.clock-startTime.clock)*1000.0/startTime.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
     }
    }
-   if(commandMode&&(cycle==0||coverMode))for(int actionIndex=0;actionIndex<(coverMode||deathMode||ailmentMode?2:1);actionIndex++){
-    bool coverShot=false;
+   if(commandMode&&(cycle==0||coverMode||confusedMode))for(int actionIndex=0;actionIndex<(confusedMode?4:coverMode||deathMode||ailmentMode?2:1);actionIndex++){
+    bool coverShot=false;byte oldRight=0,oldLeft=0;JsonElement diagnostic=default;
+    if(confusedMode){diagnostic=c.GetProperty("confusedCases")[cycle*4+actionIndex];partyActor=diagnostic.GetProperty("actor").GetInt32();oldRight=Core.GetMemoryValue(7,Addr("ff3_game_state")+512+(uint)partyActor*64+3);oldLeft=Core.GetMemoryValue(7,Addr("ff3_game_state")+512+(uint)partyActor*64+5);Core.SetMemoryValue(7,Addr("ff3_game_state")+512+(uint)partyActor*64+3,diagnostic.GetProperty("right").GetByte());Core.SetMemoryValue(7,Addr("ff3_game_state")+512+(uint)partyActor*64+5,diagnostic.GetProperty("left").GetByte());
+     for(uint k=0;k<4;k++){uint a=0x5000+k*64;Core.SetMemoryValue(39,a+1,k==partyActor?diagnostic.GetProperty("form").GetByte():(byte)0);Core.SetMemoryValue(39,a+2,(byte)(k==partyActor&&diagnostic.GetProperty("confused").GetBoolean()?32:0));Core.SetMemoryValue(39,a+44,(byte)k);for(uint j=0;j<4;j++)Core.SetMemoryValue(39,a+3+j,(byte)((j&1)==0?0xd0:7));}
+     var refresh=diagnostic.GetProperty("refresh");Write("animation_state",refresh.GetProperty("animation").GetString()!);Write("action_script",refresh.GetProperty("script").GetString()!);for(uint k=0;k<8;k++){Core.SetMemoryValue(7,Addr("animation_state")+40+k,Core.GetMemoryValue(39,0x5000+808+k));Core.SetMemoryValue(7,Addr("animation_state")+32+k,Core.GetMemoryValue(39,0x5000+800+k));}Put("action_request",1);Until(()=>Num("action_request")==0&&Num("action_enabled")==0||Num("action_blocked")!=0,"Diagnostic form/confusion projection");Assert(Num("action_blocked")==0,"Form projection");
+    }
     if(deathMode&&!deathAutomatic)Put("animation_video_probe",1);
-    Assert(Num("command_ready")==1,"Resident command records");int target=0;while(target<8&&Core.GetMemoryValue(39,0x5000+808+(uint)target)==255)target++;Assert(target<8,"Living enemy slot");int actor=coverMode?target+4:ailmentMode||actionIndex==0?partyActor:target+4;
+    Assert(Num("command_ready")==1,"Resident command records");int target=0;while(target<8&&Core.GetMemoryValue(39,0x5000+808+(uint)target)==255)target++;Assert(target<8,"Living enemy slot");int actor=confusedMode?partyActor:coverMode?target+4:ailmentMode||actionIndex==0?partyActor:target+4;
+    if(confusedMode){Core.SetMemoryValue(39,0x5000+(uint)actor*64+24,100);Core.SetMemoryValue(39,0x5000+(uint)actor*64+29,100);}
     if(coverMode){partyActor=actionIndex==0?0:2;Core.SetMemoryValue(39,0x5000+(uint)actor*64+24,100);Core.SetMemoryValue(39,0x5000+(uint)actor*64+29,100);}
     // Status display intervention, not a simulated item or poison turn.
     if(ailmentMode)Core.SetMemoryValue(39,0x5000+2*64+1,(byte)(actionIndex==0?2:0));
@@ -206,10 +212,12 @@ class Program {
     // visuals, choose 1 HP for death or 2000 HP for nonlethal coverage,
     // and disable random critical. These are diagnostic interventions.
     Core.SetMemoryValue(39,0x5000+(uint)actor*64+40,0);Core.SetMemoryValue(39,0x5000+(uint)actor*64+46,4);Core.SetMemoryValue(39,0x5000+(uint)actor*64+47,(byte)(actor<4?128>>target:128>>partyActor));Core.SetMemoryValue(39,0x5000+(uint)actor*64+48,(byte)(actor<4?128:0));
-    if(!coverMode)for(uint k=0;k<4;k++)Core.SetMemoryValue(39,0x5000+(uint)(actor<4?target+4:partyActor)*64+3+k,(byte)(deathMode&&actionIndex==0?((k&1)==0?1:0):((k&1)==0?0xd0:7)));
-    string records=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),cursor=Bytes("battle_rng_cursor",4);int beginFrame=frames;var beginCommand=Core.GetTimingInfo(7);
+    if(confusedMode){Core.SetMemoryValue(39,0x5000+(uint)actor*64+47,(byte)(128>>((actor+1)%4)));Core.SetMemoryValue(39,0x5000+(uint)actor*64+48,0);}
+    if(!coverMode&&!confusedMode)for(uint k=0;k<4;k++)Core.SetMemoryValue(39,0x5000+(uint)(actor<4?target+4:partyActor)*64+3+k,(byte)(deathMode&&actionIndex==0?((k&1)==0?1:0):((k&1)==0?0xd0:7)));
+    string records=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),cursor=Bytes("battle_rng_cursor",4),commandParty=Bytes("ff3_game_state",1024);bool confusedShot=false;int confusedStable=0;string confusedPicture="";int beginFrame=frames;var beginCommand=Core.GetTimingInfo(7);
     Put("command_request",(uint)actor+1);Until(()=>Num("command_serial",2)==actionIndex+1||Num("command_error")!=0,"Actual command dispatch");
     while(Num("command_phase")!=0||Num("action_request")!=0||Num("action_enabled")!=0){Assert(Num("command_error")+Num("action_blocked")==0,"Supported command/action consumer command="+Num("command_error")+" block="+Num("action_blocked")+" owner="+Num("animation_video_owner")+" animation="+Num("animation_video_error")+" strike="+Num("strike_error")+" phase="+Num("command_phase"));Assert(frames-beginFrame<3000,"Bounded complete command");Frame();
+     if(confusedMode&&!confusedShot){string picture=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64)+Mem(45,0,64)+Core.GetMemoryValue(7,0xff40);confusedStable=picture==confusedPicture?confusedStable+1:0;confusedPicture=picture;if(confusedStable>=2&&Num("animation_video_owner")==18&&Num("strike_picture")!=0&&Num("party_pending")==0){confusedShot=true;Audit.TakeScreenshot();specialShots.Add(new{cycle,index=actionIndex,owner=18,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}
      if(coverMode&&!coverShot&&Num("hit_cover")!=0&&Num("animation_video_owner")==20&&Num("animation_video_frames",2)>=4&&Num("party_pending")==0&&Core.GetMemoryValue(44,56)>0&&Core.GetMemoryValue(44,56)<40){coverShot=true;Audit.TakeScreenshot();specialShots.Add(new{cycle,index=actionIndex,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}
      if(deathMode&&Num("animation_video_gate")!=0){
       Assert(Num("death_video_error")==0,"Death renderer");int picture=(int)Num("death_video_picture");
@@ -219,7 +227,9 @@ class Program {
      }}
     Frame();Frame();Audit.TakeScreenshot();var endCommand=Core.GetTimingInfo(7);
     if(deathMode)Put("animation_video_probe",0);
-    commands.Add(new{cycle,cover=Bytes("hit_cover",2),icons=Bytes("status_state",35),cellPool=new{error=Num("cell_pool_error"),written=Num("cell_pool_written",2),reused=Num("cell_pool_reused",2),peak=Num("cell_pool_peak")},preparations=Num("death_preparations",2),prepareTicks=Num("death_prepare_ticks",4),maxPrepareTicks=Num("death_prepare_max",2),actor,credit=Mem(39,0x5000+1020,4),before=records,fightBefore=fight,rngBefore=cursor,after=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),call=Mem(39,0x5000+1008,11),rngAfter=Bytes("battle_rng_cursor",4),canonical=party,frames=frames-beginFrame,milliseconds=(endCommand.clock-beginCommand.clock)*1000.0/beginCommand.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
+    commands.Add(new{cycle,cover=Bytes("hit_cover",2),icons=Bytes("status_state",35),cellPool=new{error=Num("cell_pool_error"),written=Num("cell_pool_written",2),reused=Num("cell_pool_reused",2),peak=Num("cell_pool_peak")},preparations=Num("death_preparations",2),prepareTicks=Num("death_prepare_ticks",4),maxPrepareTicks=Num("death_prepare_max",2),actor,credit=Mem(39,0x5000+1020,4),before=records,fightBefore=fight,rngBefore=cursor,after=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),call=Mem(39,0x5000+1008,11),rngAfter=Bytes("battle_rng_cursor",4),canonical=commandParty,frames=frames-beginFrame,milliseconds=(endCommand.clock-beginCommand.clock)*1000.0/beginCommand.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
+    if(confusedMode){Core.SetMemoryValue(7,Addr("ff3_game_state")+512+(uint)partyActor*64+3,oldRight);Core.SetMemoryValue(7,Addr("ff3_game_state")+512+(uint)partyActor*64+5,oldLeft);}
+
    }
    if(deathMode&&cycle==0)magicAfter=PlayMagic(magicFrames);
 
@@ -236,7 +246,7 @@ class Program {
     if(update.GetProperty("status").GetString()=="4000400044004100")stoneMagicAfter=PlayMagic(stoneMagicFrames);
    }
    Put("scene_request",2);Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==cycle+1,"Field return");
-   Assert(F(0)==f[0]&&F(1)==f[1]&&F(2)==0&&F(3)==0&&F(10)==0&&F(16)==0&&Num("scene_rng_ready")==2,"Position and new encounter owner retained");Assert(Bytes("ff3_game_state",1024)==returnParty&&Mem(7,0xd000,2031)==map,"Canonical state and map retained");if(cycle==2&&(roundsMode||menuMode||coverMode)){var detailed=new StringBuilder(8000000);Wait(()=>{detailed.Clear();Audit.GetScriptLog(script,detailed,8000000);return detailed.ToString().Contains("dungeon-detail-ready")&&(!roundsMode||detailed.ToString().Contains("turn-cycle-count:"))&&(!coverMode||detailed.ToString().Contains("turn-attack-number-count:"));});File.WriteAllText(Text("output")+".detail.log",detailed.ToString());detailAuditCaptured=true;}FieldShot("return-"+cycle);
+   Assert(F(0)==f[0]&&F(1)==f[1]&&F(2)==0&&F(3)==0&&F(10)==0&&F(16)==0&&Num("scene_rng_ready")==2,"Position and new encounter owner retained");Assert(Bytes("ff3_game_state",1024)==returnParty&&Mem(7,0xd000,2031)==map,"Canonical state and map retained");if(cycle==2&&(roundsMode||menuMode||coverMode||confusedMode)){var detailed=new StringBuilder(8000000);Wait(()=>{detailed.Clear();Audit.GetScriptLog(script,detailed,8000000);return detailed.ToString().Contains("dungeon-detail-ready")&&(!roundsMode||detailed.ToString().Contains("turn-cycle-count:"))&&(!coverMode||detailed.ToString().Contains("turn-attack-number-count:"));});File.WriteAllText(Text("output")+".detail.log",detailed.ToString());detailAuditCaptured=true;}FieldShot("return-"+cycle);
   }
   uint finalSteps=(uint)(F(28)|F(29)<<8);Keys("U");Until(()=>(uint)(F(28)|F(29)<<8)>finalSteps||Num("scene_phase")!=1,"Movement after third return");Keys("");Assert(Num("scene_phase")==1,"Bounded post-return step");FieldShot("moved");done=true;
  }finally{

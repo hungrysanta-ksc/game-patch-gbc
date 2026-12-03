@@ -12,12 +12,12 @@ uint8_t ff3_motion_rng_copy(uint8_t variant,uint8_t offset,uint8_t*out) FF3_STAT
 }
 /* 33/A317..A347: fist jitter precedes the independent hit RNG consumer.
  * Frames 4/13 intentionally use the actor palette, not weapon palette 3. */
-uint8_t ff3_motion_fist(uint8_t x,uint8_t y,uint8_t hand,uint8_t back,uint8_t palette,Ff3BattleRngCursor*rng,uint8_t*out) FF3_STATE_BANKED {
+uint8_t ff3_motion_fist(uint8_t x,uint8_t y,uint8_t hand,uint8_t back,uint8_t flip,uint8_t palette,Ff3BattleRngCursor*rng,uint8_t*out) FF3_STATE_BANKED {
  const uint8_t*table;
- if(hand>1||back>1||rng->variant>1)return 0;
+ if(hand>1||back>1||flip>1||rng->variant>1)return 0;
  table=motion_rng_tables+(uint16_t)rng->variant*256;
  x+=table[rng->counter[0]++]&1;y+=table[rng->counter[0]++]&1;
- return ff3_motion_sprite(hand?13:4,x,y,0,back,palette,out);
+ return ff3_motion_sprite(hand?13:4,x,y,flip,back,palette,out);
 }
 /* 32/98D1 -> 98E8: same held impact point, different shape 18/19.
  * Keep the existing staff hot path unchanged. */

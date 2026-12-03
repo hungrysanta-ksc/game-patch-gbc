@@ -210,7 +210,8 @@
     "build:battle-cover": "node tools/build-battle-command.mjs --cover",
     "verify:battle-cover": "node tools/verify-battle-select.mjs --cover",
     "verify:battle-cover-negative": "node tools/verify-battle-select.mjs --cover --negative",
-    "verify:dungeon-cover": "node tools/verify-dungeon.mjs --cover"
+    "verify:dungeon-cover": "node tools/verify-dungeon.mjs --cover",
+    "verify:dungeon-confused": "node tools/verify-dungeon.mjs --confused"
   },
   "engines": {
     "node": ">=20"
