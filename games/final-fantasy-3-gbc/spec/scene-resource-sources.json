@@ -334,11 +334,19 @@
     },
     {
       "path": "src/battle-live-item-video.c",
-      "sha256": "6071f915630afc61fb7e2fec003ac372261080ac9a62a0456b7f27730f3a2a94",
+      "sha256": "0745a24bf3a43c6ae38b277d157a42845ca51a7aa519af71f0034290210ced5f",
       "sites": [
         {
-          "line": 11,
+          "line": 12,
           "text": "volatile Ff3ItemVideo __at(0xd0c0) item_video;"
+        },
+        {
+          "line": 41,
+          "text": "if(!ff3_wram_copy(5,1600+offset,text_staging,128,1)){item_video.error=2;return 0;}"
+        },
+        {
+          "line": 69,
+          "text": "if(!ff3_wram_copy(5,1600+offset,text_staging,128,0)){item_video.error=3;return;}"
         }
       ]
     },
@@ -410,7 +418,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "21aea211ec6d1f5ee77a371b409dc7774d8efd136c4aeabf38c3765433ef266d",
+      "sha256": "205b0e42ff6e31f15c04a5566886f7bd1ff2161a210097a1cae2853a5852aadd",
       "sites": []
     },
     {
