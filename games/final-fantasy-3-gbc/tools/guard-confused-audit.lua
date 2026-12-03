@@ -11,13 +11,13 @@ emu.addMemoryCallback(function(_,v)
  if gcOwner~=0 and gcOwner~=v then gcRows[#gcRows+1]='guard-call:E:0';gcOwner=0 end
  if wanted and gcOwner==0 then
   gcOwner=v
-  gcRows[#gcRows+1]='guard-call:S:'..v..':'..gcHex(sym.party_state,26)..':'..gcHex(sym.party_motion,39)..':'..gcHex(sym.status_tail+47,4)..':'..gcHex(sym.animation_state,109)..':'..gcHex(sym.strike_weapons,2)..':'..gcHex(sym.animation_base,160)..':'..gcHex(sym.hit_cover,2)..':'..gcHex(sym.status_tail+39,4)
+  gcRows[#gcRows+1]='guard-call:S:'..v..':'..gcHex(sym.party_state,26)..':'..gcHex(sym.party_motion,39)..':'..gcHex(sym.status_tail+47,4)..':'..gcHex(sym.animation_state,109)..':'..gcHex(sym.strike_weapons,2)..':'..gcHex(sym.animation_base,160)..':'..gcHex(sym.hit_cover,2)..':'..gcHex(sym.status_tail+39,4)..':'..gcHex(sym.battle_rng_cursor,4)
  end
 end,emu.callbackType.write,sym.animation_video_owner,sym.animation_video_owner,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)
  if v==0 and gcRead(sym.party_pending)~=0 and gcOwner~=0 then
   -- 46 = GameboySpritePaletteRam in the pinned MesenCore ABI (also used by VerifyDungeon).
-  gcRows[#gcRows+1]='guard-call:F:'..gcHex(sym.animation_source,160)..':'..gcHex(sym.party_state,26)..':'..gcHex(0xfe00,160)..':'..gcHex(0x8390,512)..':'..gcHex(sym.native_clock,2)..':'..gcHex(24,8,46)
+  gcRows[#gcRows+1]='guard-call:F:'..gcHex(sym.animation_source,160)..':'..gcHex(sym.party_state,26)..':'..gcHex(0xfe00,160)..':'..gcHex(0x8390,512)..':'..gcHex(sym.native_clock,2)..':'..gcHex(24,8,46)..':'..gcHex(sym.battle_rng_cursor,4)
  end
 end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)

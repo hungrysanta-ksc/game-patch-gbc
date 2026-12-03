@@ -33,3 +33,15 @@ test('B201 cover retains relocation/restore waits even on a miss, for both direc
   assert.equal(r.frames.length,hit?28:8);assert.equal(r.frames[0].party[actor],(party[target]-24)&255);assert.equal(r.frames[0].party[4+actor],party[4+target]);assert.deepEqual(r.frames.at(-1).party.subarray(0,12),party.subarray(0,12));assert.deepEqual(r.sounds,hit?[176]:[]);
  }
 });
+
+
+test('confused fists retain jitter RNG; small forms suppress fists; projectile callers suppress flight',async()=>{
+ const {data}=await input();for(const back of [false,true])for(const [weapons,form,bodyCount,draws] of [[[0,0],0,16,32],[[1,0],0,8,16],[[0,1],0,8,16],[[1,2],0,16,32],[[63,0],0,16,0],[[64,0],0,16,0],[[65,0],0,16,0],[[74,79],0,16,0],[[79,74],0,16,0],[[0,0],1,16,32],[[0,0],4,16,32],[[0,0],5,16,32]]){
+  const actor=2,{m}=initializedBattle(data,{formation:3,rows:[0,1,0,1],terrain:0,back});m.call(0xb469);m.call(0xb304);
+  const party=partyOamInput(m.c),motion=entryState(m.c),animation=Buffer.alloc(109);party[actor]=176;party[8+actor]=130;motion[5+actor]=8|form;animation[90]=actor;animation[91]=3;animation[100]=1;
+  const r=guardConfusedReference(data,{owner:18,party,motion,jobs:Buffer.from([0,1,2,3]),animation,weapons:Buffer.from(weapons),rng:Buffer.from([1,254,23,197])}),body=r.frames.filter(f=>f.body);
+  assert.equal(body.length,bodyCount);assert.deepEqual([...r.counters],[(254+draws)&255,23,197]);assert.equal(r.frames.at(-1).party[actor],176);
+  for(const f of body){assert.ok(f.party[8+actor]&128);if(form){assert.ok([138,141].includes(f.party[8+actor]));assert.ok(f.raw.subarray(24).every(v=>v===240));}}
+  assert.ok(!r.sounds.includes(218)&&!r.sounds.includes(219),'No arrow/boomerang impact SFX');
+ }
+});

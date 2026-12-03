@@ -16,6 +16,7 @@ void ff3_text_video_init(void) NONBANKED;
 #define FF3_VIDEO_BATTLE 2u
 extern volatile uint8_t scene_video_owner;
 uint8_t ff3_scene_video_attach(uint8_t id,void (*publish)(void),uint8_t (*ready)(void),void (*leave)(void)) BANKED;
+void ff3_scene_lcd_stop(void) BANKED;
 uint8_t ff3_scene_video_detach(uint8_t id) BANKED;
 /* Internal fixed-ROM helpers for the masked scene-video boundary. */
 uint8_t ff3_text_transfer_idle(void) NONBANKED;

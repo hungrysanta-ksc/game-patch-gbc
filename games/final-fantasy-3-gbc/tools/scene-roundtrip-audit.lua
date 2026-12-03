@@ -49,3 +49,13 @@ emu.addMemoryCallback(function(a,v)
  end
 end,emu.callbackType.write,0xff10,0xff23,emu.cpuType.gameboy)
 emu.addEventCallback(function()emu.log(string.format('roundtrip-bus:%d,%d,%d,%d,%d,%d,%d,%d,%d',writes,bad,dma,badDma,off,badOff,apu,apuHash,foreignApu))end,emu.eventType.codeBreak)
+
+-- IME/DI does not stop hardware from setting IF. Read the actual IRQ state:
+-- Mesen's debug memory view does not expose IF/TIMA register contents.
+local timerIfLost=0
+emu.addMemoryCallback(function(_,v)
+ local s=emu.getState()
+ assert(type(s['timer.timerEnabled'])=='boolean' and type(s['memoryManager.irqRequests'])=='number','Actual hardware timer/IF state required')
+ if started and s['timer.timerEnabled'] and (s['memoryManager.irqRequests']&4)~=0 and (v&4)==0 then timerIfLost=timerIfLost+1 end
+end,emu.callbackType.write,0xff0f,0xff0f,emu.cpuType.gameboy)
+emu.addEventCallback(function()emu.log('roundtrip-timer-if:'..timerIfLost)end,emu.eventType.codeBreak)

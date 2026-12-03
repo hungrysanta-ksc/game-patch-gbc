@@ -319,7 +319,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "7f4e9df92c7b24f18ec36c7b7fa1a19a45cfd65ed69c6ddb90ee6c374b70e23d",
+      "sha256": "4780707ebdf52a8c02a1c2776a6d1aabd862021a374465d6171dd67d3914a7c8",
       "sites": [
         {
           "line": 52,
@@ -480,7 +480,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "baf2f3b2d9a841dfca98287823578e8696d82cf50d25f63faba3cda1f7b1ffed",
+      "sha256": "db2fdc5ca552d69e1e1fe2dcd700914a5a62864b0db2451176a9769bd3f40ef5",
       "sites": [
         {
           "line": 33,
@@ -506,7 +506,7 @@
     },
     {
       "path": "src/battle-terrain.c",
-      "sha256": "aaee62022222ed2bb2446358c1b94e722cb69324df5fed98bda7985588b850ba",
+      "sha256": "c004306608e9485201e752a582f8286bc3ba6d174afa9bb1443946bff1ed5c02",
       "sites": [
         {
           "line": 14,
@@ -1060,7 +1060,7 @@
     },
     {
       "path": "src/scene-video.c",
-      "sha256": "8e75aa1f5acab5e5b9eeaea2361c9eec2b27e525ff97bcb258d754b7db112596",
+      "sha256": "29b8da23f4671b9d58eb7988d7157d87f3d62551b7b24749f140caa6e1d477eb",
       "sites": []
     },
     {
@@ -1115,10 +1115,10 @@
     },
     {
       "path": "src/text-vblank.h",
-      "sha256": "ad7e0fc55da36fc122427b949520ae3f192c8d6e75704ddade61b7e5a4c69cac",
+      "sha256": "27a569bb60325eab002e57fad22f0e8936058bb3f7a68a161a8851a1b373d1ec",
       "sites": [
         {
-          "line": 26,
+          "line": 27,
           "text": "extern uint8_t __at(0xd950) text_staging[256];"
         }
       ]

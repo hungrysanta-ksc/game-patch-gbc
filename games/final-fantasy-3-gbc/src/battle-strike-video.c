@@ -49,7 +49,7 @@ static void sound(uint8_t v){while(native_request){ff3_native_service();__asm ha
 static uint8_t project(uint8_t*out,uint8_t n,uint8_t first,uint8_t end,int16_t dx,int16_t dy){
  uint8_t i,a,*dst=out+n*4;const uint8_t*q=animation_source+first*4;int16_t x,y;
  for(i=first;i<end;i++,q+=4){
-  if(!(i&7))ff3_native_service();if(!q[1])continue;
+  if(!(i&7))ff3_native_service();if(!q[1]||q[0]>=239)continue;
   x=(int16_t)q[3]+dx;y=(int16_t)q[0]+dy;
   if(n==40||x<0||x>152||y<0||y>136)return 255;
   a=q[2];*dst++=y+16;*dst++=x+8;*dst++=q[1];*dst++=(a&3)|((a&64)>>1)|((a&128)>>1);n++;
@@ -74,7 +74,7 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
   /* A1BE/A1C8: harp reverses the usual actor/weapon OAM ordering. */
   reverse=(kind[hand]==0||kind[hand]==9)?0:hand^(kind[hand]==4);
   memcpy(animation_source+(reverse?16:0),raw_actor,24);
-  if(kind[hand]==0||kind[hand]==9){if(!ff3_motion_fist(party_state.x[actor],party_state.y[actor],hand,party_state.battle_type==0x88,party_state.palette[actor]|party_state.override[actor],&battle_rng_cursor,animation_source+24)){strike_error=3;return 0;}}
+  if(kind[hand]==0||kind[hand]==9){if(!ff3_motion_fist(party_state.x[actor],party_state.y[actor],hand,party_state.battle_type==0x88,!!(party_motion.status[actor]&8),party_state.palette[actor]|party_state.override[actor],&battle_rng_cursor,animation_source+24)){strike_error=3;return 0;}/* A340 draws no fist for toad/mini, but retains both RNG draws. */if(party_motion.status[actor]&5)memset(animation_source+24,240,16);}
   else if(!ff3_motion_sprite(weapon,party_state.x[actor],party_state.y[actor],!!(party_motion.status[actor]&8),party_state.battle_type==0x88,3,animation_source+(reverse?0:24))){strike_error=3;return 0;}
   if(slice!=255){
    if(kind[hand]==0||kind[hand]==9){limit=14;if(!ff3_motion_claw_hit(slice,center[0],center[1],hand,party_state.battle_type==0x88,&battle_rng_cursor,hit_point,animation_source+40)){strike_error=3;return 0;}}
@@ -98,9 +98,11 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
 }
 void ff3_strike_reset(void) BANKED {phase=strike_error=strike_picture=0;strike_prepares=strike_reuses=0;}
 uint8_t ff3_strike_party_ready(uint8_t right,uint8_t left) BANKED {uint8_t r,l;
- if(right>=88||left>=88||(!right&&!left))return 0;
+ if(right>=88||left>=88)return 0;
  ff3_party_copy(53,strike_props+(uint16_t)right*3,&r,1);ff3_party_copy(53,strike_props+(uint16_t)left*3,&l,1);
- return (!right||r==1||r==2||r==4)&&(!left||l==1||l==2||l==4);
+ /* A0CB pairs bow/arrow; other valid bodies retain their original owner. */
+ if((r==3&&l==8)||(r==8&&l==3))return 1;
+ return (r<=2||(r>=4&&r<=7)||r==9)&&(l<=2||(l>=4&&l<=7)||l==9);
 }
 /* 2F/B246 -> 33/ABF7: guard shares the exclusive action workspace with
  * weapons, not persistent RAM. Four source shapes hold for eight waits each;
@@ -144,7 +146,8 @@ uint8_t ff3_strike_video(void) BANKED {uint8_t i,w,s,page,*out;
   bow_pair=(kind[0]==3&&kind[1]==8)||(kind[0]==8&&kind[1]==3);
   for(i=0;i<2;i++)if(!bow_pair&&kind[i]>2&&kind[i]!=4&&kind[i]!=5&&kind[i]!=6&&kind[i]!=7&&kind[i]!=9)return 2;
   if((kind[0]>1||kind[1]>1||(!kind[0]&&!kind[1]))&&(!strike_rng_ready||battle_rng_cursor.variant>1))return 2;
-  actor=animation_state.actor;if(party_motion.status[actor]&~8)return 2;
+  actor=animation_state.actor;if(party_motion.status[actor]&~0x1f)return 2;
+  if((party_motion.status[actor]&5)&&(strike_weapons[0]||strike_weapons[1]))return 2;
   if((!animation_state.target_enemy||(party_motion.status[actor]&8))&&!ff3_strike_party_ready(strike_weapons[0],strike_weapons[1]))return 2;
   party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;party_work=0;return 3;}
   ff3_party_copy(54,(bow_pair||(kind[0]>=5&&kind[0]<=7)?strike_arrow_centers:kind[0]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
@@ -175,14 +178,14 @@ ff3_text_palette_range(0,3,1,text_staging);if(!publish(255,255))goto fault;phase
   if(!bow_pair&&hand&&kind[0]!=kind[1])ff3_party_copy(54,(kind[hand]>=5&&kind[hand]<=7?strike_arrow_centers:kind[hand]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
   ff3_party_copy(53,strike_palettes+(uint16_t)strike_weapons[bow_pair?hand^1:hand]*8,text_staging,8);ff3_text_palette_range(0,3,1,text_staging);frame=0;left=hits[hand]?hits[hand]:1;phase=3;
   if(bow_pair){
-   party_state.pose[actor]=hand?6:1;
+   party_state.pose[actor]=(hand?6:1)^((party_motion.status[actor]&8)?128:0);
    if(!ff3_party_actor_oam(&party_state,actor,raw_actor)){strike_error=2;goto fault;}
    ff3_party_copy(54,strike_angles+(uint16_t)party_profile*32+actor*8+animation_state.target,&w,1);
-   if(!ff3_bow_begin(actor,party_state.x[actor],party_state.y[actor],hand,party_state.battle_type==0x88,hits[hand],w,center)){strike_error=6;goto fault;}phase=7;
+   if(!ff3_bow_begin(actor,party_state.x[actor],party_state.y[actor],hand,(party_state.battle_type==0x88)|((party_motion.status[actor]&8)?6:!animation_state.target_enemy?4:0),hits[hand],w,center)){strike_error=6;goto fault;}phase=7;
   }
   if(kind[hand]>=5&&kind[hand]<=7){
    ff3_party_copy(54,strike_angles+(uint16_t)party_profile*32+actor*8+animation_state.target,&w,1);
-   if(!ff3_thrown_begin(actor,party_state.x[actor],party_state.y[actor],hand,party_state.battle_type==0x88,kind[hand],hits[hand],w,center)){strike_error=6;goto fault;}phase=8;
+   if(!ff3_thrown_begin(actor,party_state.x[actor],party_state.y[actor],hand,(party_state.battle_type==0x88)|((party_motion.status[actor]&8)?6:!animation_state.target_enemy?4:0),kind[hand],hits[hand],w,center)){strike_error=6;goto fault;}phase=8;
   }
   if(kind[hand]==4)sound(0x8b); /* A1AD: once per hand, not per repeat. */
  }
@@ -194,7 +197,7 @@ ff3_text_palette_range(0,3,1,text_staging);if(!publish(255,255))goto fault;phase
   strike_picture=phase==7?2:3;next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;goto pending;
  }
  if(phase==3){
-  if(kind[hand]==0||kind[hand]==9){if(!frame)sound(0x8a);pose=hand?6:5;w=hand?13:4;s=hits[hand]?frame:255;}
+  if(kind[hand]==0||kind[hand]==9){if(!frame)sound(0x8a);pose=(party_motion.status[actor]&5)?((frame&2)?10:13):(hand?6:5);w=hand?13:4;s=hits[hand]?frame:255;}
   else if(kind[hand]==4){pose=hand?6:7;w=hand?15:14;s=frame>=8&&hits[hand]?frame:255;}
   else{if(!frame)sound(0xb6);pose=hand?(frame<4?7:6):(frame<4?5:1);w=hand?(frame<4?2:3):(frame<4?0:1);s=frame>=4&&hits[hand]?frame-4:255;}
   party_state.pose[actor]=pose^((party_motion.status[actor]&8)?128:0);if(!publish(w,s))goto fault;

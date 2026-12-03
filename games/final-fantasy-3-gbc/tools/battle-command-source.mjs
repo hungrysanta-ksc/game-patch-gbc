@@ -52,9 +52,9 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
 // 2F/B24F -> 33/A000 consumes the same RNG cursor AFTER arithmetic.
 // Original fist/impact positions draw randomness even when the hit count is
 // zero. Never compare the final renderer cursor to calculation alone.
-export function sourceCommandStrike(rom,{formation,counts,back,actor,target,weapons,hits,table,counters,partyTarget=false,confused=false}){
+export function sourceCommandStrike(rom,{formation,counts,back,actor,target,weapons,hits,table,counters,partyTarget=false,confused=false,form=0}){
  const {m}=initializedBattle(rom,{formation,counts,back,rows:[0,1,0,1],terrain:8,partyStatus:[0,0,0,0]}),c=m.c;
- m.call(0xb469);if(confused){c.m[0x7d9b+actor*2]=8;c.m[0xc0+actor]=c.m[0x7d7f+actor]=176;c.m[0x7d83+actor]=130;}m.call(0xb304);c.m[0x95]=actor;c.x=actor;c.m[0xb8]=target;c.m[0xcc]=partyTarget?0:1;c.m[0x7e96]=+partyTarget;c.m[0x7e6f]=1;c.m.set(weapons,0x7e1f);c.m.set(partyTarget?[0,0]:hits,0xbb);c.m.set(table,0x7be3);c.m.set(counters,0x15);m.call(0xb24f,6000000);
+ m.call(0xb469);c.m[0x7d9b+actor*2]=((form&32)?4:0)|((form&8)?1:0);if(confused){c.m[0x7d9b+actor*2]|=8;c.m[0xc0+actor]=c.m[0x7d7f+actor]=176;c.m[0x7d83+actor]=130;}m.call(0xb304);c.m[0x95]=actor;c.x=actor;c.m[0xb8]=target;c.m[0xcc]=partyTarget?0:1;c.m[0x7e96]=+partyTarget;c.m[0x7e6f]=1;c.m.set(weapons,0x7e1f);c.m.set(partyTarget?[0,0]:hits,0xbb);c.m.set(table,0x7be3);c.m.set(counters,0x15);m.call(0xb24f,6000000);
  return Buffer.from(c.m.subarray(0x15,0x18));
 }
 export function sourceEnd(rom,battle,result,first=0){
