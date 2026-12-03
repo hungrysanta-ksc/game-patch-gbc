@@ -4,7 +4,7 @@ local tcMem=emu.memType.gameboyDebug
 local function tcRead(a)return emu.read(a,tcMem)end
 local function tcHex(a,n,t)local b={} for i=0,n-1 do b[#b+1]=string.format('%02x',emu.read(a+i,t or tcMem)) end return table.concat(b) end
 local function tcSnap(tag)
- tcRows[#tcRows+1]='turn-cycle:'..tag..':'..tcRead(sym.command_request)..':'..tcRead(sym.turn_phase)..':'..tcHex(0x5000,828,39)..':'..tcHex(0x5000+832,175,39)..':'..tcHex(sym.battle_rng_cursor,4)..':'..tcHex(0x5000+1408,18,39)..':'..tcHex(0x5000+1440,55,39)..':'..tcHex(sym.ff3_game_state+192,64)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.action_script,29)..':'..tcHex(0x5000+1008,11,39)..':'..tcHex(0x5000+1020,4,39)..':'..tcHex(sym.hit_cover,2)
+ tcRows[#tcRows+1]='turn-cycle:'..tag..':'..tcRead(sym.command_request)..':'..tcRead(sym.turn_phase)..':'..tcHex(0x5000,828,39)..':'..tcHex(0x5000+832,175,39)..':'..tcHex(sym.battle_rng_cursor,4)..':'..tcHex(0x5000+1408,18,39)..':'..tcHex(0x5000+1440,55,39)..':'..tcHex(sym.ff3_game_state+192,64)..':'..tcHex(sym.animation_state,109)..':'..tcHex(sym.action_script,29)..':'..tcHex(0x5000+1008,11,39)..':'..tcHex(0x5000+1020,4,39)..':'..tcHex(sym.hit_cover,2)..':'..tcHex(sym.ff3_game_state,1024)
 end
 local function tcHook(address,callback)
  emu.addMemoryCallback(function()if tcRead(sym._current_bank)==address>>16 and (tcCover or tcRead(sym.scene_cycles)==0) then callback() end end,emu.callbackType.exec,address&65535,address&65535,emu.cpuType.gameboy)

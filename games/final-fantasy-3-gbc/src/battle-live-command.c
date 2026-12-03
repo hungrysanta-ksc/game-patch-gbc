@@ -41,6 +41,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define call ((Ff3BattleCommand*)(battle_workspace.map+434))
 #define cast ((Ff3StatusCast*)(battle_workspace.map+445))
 #define prior (battle_workspace.map+514)
+#define loadout (battle_workspace.map+522)
 #define turn ((Ff3Turn*)(battle_workspace.map+445))
 #define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
@@ -104,12 +105,17 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  if(casting||status_action)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
- if(a<4){e=ff3_game_state+512+(uint16_t)a*64;fight->equipment[0]=e[3];fight->equipment[1]=e[5];}
+ if(a<4){e=ff3_game_state+512+(uint16_t)a*64;fight->equipment[0]=e[3];fight->equipment[1]=e[5];
+  memcpy(loadout,ff3_game_state+256+(uint16_t)a*64,64);memcpy(loadout+64,e,64);
+  /* Original equipment is the battle copy (88A4). Keep the field row
+   * separate while depleted weapons rebuild the current battle row. */
+  loadout[79]=(loadout[79]&254)|(battle_result->records[a][51]&1);
+ }
  fight->boss=battle_result->flags;
  hit_cover[0]=hit_cover[1]=0;
  if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
- }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover)){command_error=5;goto done;}
+ }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover,a<4?loadout:0)){command_error=5;goto done;}
  /* A300 may replace a dead/stone/jumping party reservation. Validate the
   * resulting visible target while records and RNG are still local scratch,
   * before committing either to their persistent owners. */
@@ -119,6 +125,10 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
   * still models them; do not publish an unsupported cover animation. */
  if(hit_cover[0]&&(hit_cover[0]!=(128>>fight->target_slot)||
     (party_motion.status[fight->target_slot]&~0x1f))){command_error=8;goto done;}
+ if(a<4&&!casting){
+  loadout[79]=(loadout[79]&254)|(ff3_game_state[527+(uint16_t)a*64]&1);
+  memcpy(ff3_game_state+256+(uint16_t)a*64,loadout,64);memcpy(ff3_game_state+512+(uint16_t)a*64,loadout+64,64);
+ }
  memcpy(battle_rng_cursor.counter,rng->counter,3);memcpy(strike_weapons,call->weapons,2);strike_critical=fight->critical;
  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1008,call,sizeof(*call),1))goto done;
  /* 8FF7 returns before drawing for effect zero. No fabricated attack,

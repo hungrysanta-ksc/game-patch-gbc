@@ -6,12 +6,14 @@ import {fightSeed,originalFightCases} from './battle-fight-source.mjs';
 import {R,resultSeed} from './battle-result-source.mjs';
 const sid=i=>i<4?i:128+i-4;
 const commandBase=new WeakMap();
+export function commandLoadout(canonical,s,a){if(a>=4)return undefined;const b=Buffer.concat([canonical.subarray(256+a*64,320+a*64),canonical.subarray(512+a*64,576+a*64)]);b[79]=(b[79]&254)|(s[a*64+51]&1);return b;}
+export function commitCommandLoadout(canonical,loadout,a){const next=Buffer.from(canonical);if(loadout&&a<4){loadout.copy(next,256+a*64,0,64);loadout.copy(next,512+a*64,64);next[527+a*64]=(next[527+a*64]&254)|(canonical[527+a*64]&1);}return next;}
 export function commandCase(f=fightSeed(),command=4){
  const s=resultSeed(),a=f[44]&128?4+(f[44]&7):f[44]&7,t=f[108]&128?4+(f[108]&7):f[108]&7;
  s.set(f.subarray(0,64),a*64);s.set(f.subarray(64,128),t*64);s[R.actor]=a;s[R.target]=t<4?0:128;s[a*64+46]=command;s[a*64+47]=128>>(sid(t)&7);s[a*64+48]=s[R.target];s[R.flags]=f[135];
  return {s,f:Buffer.from(f),counters:[17,0,239]};
 }
-export function validCommand(s,f){const a=s[R.actor],r=s.subarray(a*64,a*64+64),cmd=r[46],mask=r[47];
+export function validCommand(s,f,loadout){const a=s[R.actor],r=s.subarray(a*64,a*64+64),cmd=r[46],mask=r[47];
  if(a>=12||s[R.result]||(r[44]&135)!==sid(a))return false;
  if((r[1]&192)||(r[2]&192))return true;
  if(!cmd&&!(r[44]&24))return !(r[48]&127)&&!(mask&(mask-1))&&(!mask||(r[48]&128)||!(mask&15));
@@ -21,7 +23,8 @@ export function validCommand(s,f){const a=s[R.actor],r=s.subarray(a*64,a*64+64),
  if(!mask||(mask&(mask-1))||(r[48]&127))return false;let slot=0;while(!(mask&(128>>slot)))slot++;if(!(r[48]&128)&&slot>=4)return false;
  const t=slot+(r[48]&128?4:0),p=s.subarray(t*64,t*64+64);
  if(cmd!==4)return true;
- if((p[44]&135)!==sid(t)||!r.readUInt16LE(3)||(a<4&&(((r[49]|r[50])&4)||f[128]===65||f[129]===65)))return false;
+ if((p[44]&135)!==sid(t)||!r.readUInt16LE(3)||(a<4&&!loadout&&(((r[49]|r[50])&4)||f[128]===65||f[129]===65)))return false;
+ if(a<4&&loadout&&(loadout.length!==128||loadout[0]>=22||loadout.subarray(64,67).some(x=>x>=152)||loadout[67]>=98||loadout[69]>=98||loadout[67]!==f[128]||loadout[69]!==f[129]))return false;
  if((p[1]&192)||(p[2]&1)){for(let j=t<4?0:4;j<(t<4?4:12);j++)if((s[j*64+44]&135)!==sid(j)||(j>=4&&s[j*64+56]===79))return false;return true;}
  return p.readUInt16LE(3)>0&&!(t>=4&&p[56]===79);
 }
@@ -29,11 +32,12 @@ export function validCommand(s,f){const a=s[R.actor],r=s.subarray(a*64,a*64+64),
 // physical arithmetic routine. No action/calculation instruction intercepted.
 export function sourceCommand(rom,row,table=physicalRng(rom)){
  const s=Buffer.from(row.s),f=Buffer.from(row.f),call=Buffer.alloc(11);
- if(!validCommand(s,f))return {ok:0,s,f,call,cover:Buffer.alloc(2),counters:Buffer.from(row.counters)};
+ if(!validCommand(s,f,row.loadout))return {ok:0,s,f,call,loadout:row.loadout&&Buffer.from(row.loadout),cover:Buffer.alloc(2),counters:Buffer.from(row.counters)};
  if(!commandBase.has(rom))commandBase.set(rom,Buffer.from(initializedBattle(rom,{formation:3,back:false,rows:[0,0,0,0],terrain:0}).m.c.m));
  const c=battleCpu(rom,0x1a);c.m.set(commandBase.get(rom));const a=s[R.actor],mask=s[a*64+47];let ti=0;if(mask)while(!(mask&(128>>ti)))ti++;let t=ti+(s[a*64+48]&128?4:0);
  c.banks=[0x34,0x35,0x3e,0x3f];c.m[0x7cf6]=0x1a;c.call(0x8213);
  for(let i=0;i<4;i++)c.m[0x6100+i*64]=(row.jobs??[0,0,0,0])[i];
+ if(row.loadout&&a<4){c.m.set(row.loadout.subarray(0,64),0x6100+a*64);c.m.set(row.loadout.subarray(64),0x6200+a*64);}
  c.m.set(s.subarray(0,768),0x7575);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
  c.m.fill(255,0x78da,0x78ee);c.m.set(s.subarray(R.types,R.types+8),0x7da7);c.m.set(s.subarray(R.dead,R.dead+8),0x7ec4);
  c.m[0x78d5]=s[R.script];c.m[0x78d3]=s[R.result];c.m[0x78ba]=s[R.first];c.m[0x7cec]=s[R.near];c.m[0x7ed8]=s[R.flags];c.m[0x7573]=f[160];c.m[0x74]=f[134];c.m.set(f.subarray(130,134),0x7ce4);
@@ -47,7 +51,7 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
  f.set(c.m.subarray(0x78da,0x78ee),139);f[159]=c.m[0x78ee];f[136]=c.m[0xcb];f.set(c.m.subarray(0xbb,0xbd),167);f.set(c.m.subarray(0x7e4f+ti*2,0x7e51+ti*2),169);f.set(c.m.subarray(0x7e5f+(sid(a)&7)*2,0x7e61+(sid(a)&7)*2),171);f[173]=c.m[0x7ee1];f[174]=255;
  if(cmd===4){f.set(s.subarray(a*64,a*64+64));f.set(s.subarray(t*64,t*64+64),64);f[137]=c.m[0x7e9b];f[138]=ti;f[160]=c.m[0x7573];f.set(c.m.subarray(0xf0+(sid(a)&7)*2,0xf2+(sid(a)&7)*2),161);f.set(c.m.subarray(0xe0+ti*2,0xe2+ti*2),163);f.set(c.m.subarray(0x7c,0x7e),165);f[174]=c.m[0x78d9];}
  else{f.fill(0,165,169);f[173]=255;if(cmd===5)f.set(c.m.subarray(0x7ce4,0x7ce8),130);}
- return {ok:1,s,f,call,cover:Buffer.from([c.m[0x7edf],c.m[0x7edf]?c.m[0x7ee0]:0]),counters:Buffer.from(c.m.subarray(0x15,0x18))};
+ return {ok:1,s,f,call,loadout:row.loadout&&Buffer.concat([Buffer.from(c.m.subarray(0x6100+a*64,0x6140+a*64)),Buffer.from(c.m.subarray(0x6200+a*64,0x6240+a*64))]),cover:Buffer.from([c.m[0x7edf],c.m[0x7edf]?c.m[0x7ee0]:0]),counters:Buffer.from(c.m.subarray(0x15,0x18))};
 }
 // 2F/B24F -> 33/A000 consumes the same RNG cursor AFTER arithmetic.
 // Original fist/impact positions draw randomness even when the hit count is

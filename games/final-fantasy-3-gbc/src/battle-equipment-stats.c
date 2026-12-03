@@ -1,4 +1,6 @@
+#ifndef STATE_HOST
 #pragma bank 15
+#endif
 #include <string.h>
 #include "battle-equipment.h"
 extern const uint8_t equipment_properties[];
@@ -6,7 +8,7 @@ extern const uint8_t equipment_properties[];
  * a mathematical wide sum. These quirks also apply to overflowing stats. */
 static uint8_t adc(uint8_t a,uint8_t b,uint8_t *carry){uint16_t n=(uint16_t)a+b+*carry;*carry=n>255;return (uint8_t)n;}
 static uint8_t cap(uint8_t n){return n>=99?99:n;}
-void ff3_equipment_update(uint8_t *c,uint8_t *e,uint8_t *b) BANKED {
+void ff3_equipment_update(uint8_t *c,uint8_t *e,uint8_t *b) FF3_STATE_BANKED {
  uint8_t ids[5],p[40],v[20],stats[5],right=0,left=0,type=0,i,j,carry,x,y,z,level=c[1],joblevel=c[16],rh,lh;
  for(i=0;i<3;i++)ids[i]=e[i]?e[i]:0x57;ids[3]=rh=e[3];ids[4]=lh=e[5];
  if(rh||lh){type=2;
@@ -52,4 +54,14 @@ void ff3_equipment_update(uint8_t *c,uint8_t *e,uint8_t *b) BANKED {
  /* Original AF18 clears elemental boost flags; preserve rather than fix. */
  e[15]=(e[15]&1)|type;b[51]=e[15];memcpy(b+18,v,20);memcpy(c+28,v,20);
  b[16]=stats[3];b[17]=stats[4];b[49]=right;b[50]=left;
+}
+static uint8_t debit(uint8_t *e,uint8_t hand){if(--e[hand+1])return 0;e[hand]=0;return 1;}
+void ff3_equipment_consume(uint8_t *c,uint8_t *e,uint8_t *b) FF3_STATE_BANKED {
+ uint8_t empty=0;
+ if(b[44]&128)return;
+ if(b[49]&4)empty+=debit(e,3);
+ if(b[50]&4)empty+=debit(e,5);
+ if(e[3]==65)empty+=debit(e,3);
+ if(e[5]==65)empty+=debit(e,5);
+ if(empty)ff3_equipment_update(c,e,b);
 }
