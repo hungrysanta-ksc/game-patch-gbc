@@ -7,6 +7,7 @@
 #include "battle-effect-freeze.h"
 #include "battle-dense-oam.h"
 #include "text-vblank.h"
+#include "memory.h"
 void ff3_native_service(void) NONBANKED;
 volatile Ff3ItemVideo __at(0xd0c0) item_video;
 /* Keep UI row 13 (112..131), stone (64..103), hands, weapon and number
@@ -27,8 +28,19 @@ uint8_t ff3_live_item_column(uint8_t slot,uint8_t row,const uint8_t*data) BANKED
  }return !item_video.error;
 }
 uint8_t ff3_live_item_open(void) BANKED {
+ uint16_t offset;
  if(item_video_active||effect_signed||dense_state)return 0;
  memset((void*)&item_video,0,sizeof(item_video));effect_freeze_cache_valid=0;
+ /* NES 34/8EB0 changes the nametable while glyph CHR remains resident.
+  * Our proportional Hangul borrows 80 composed UI cells instead. Retain
+  * exactly those live cells once, not another composition of their text.
+  * WRAM5 [1600,2880) belongs to this open/close interval only; row 13 and
+  * its stone boundary are never borrowed. No field/effect cache aliases. */
+ for(offset=0;offset<1280;offset+=128){
+  ff3_effect_read(0,0x8840+offset,text_staging,128);
+  if(!ff3_wram_copy(5,1600+offset,text_staging,128,1)){item_video.error=2;return 0;}
+  ff3_native_service();
+ }
  /* Both unused map tails have identical attributes; only 160 map IDs
   * change per movement. Visible battlefield rows 0..17 never change. */
  memset(text_staging,3,160);ff3_text_copy(1,0x9a40,text_staging,160);
@@ -47,8 +59,16 @@ uint8_t ff3_live_item_map(uint8_t a,uint8_t b,uint8_t c,uint8_t direction) BANKE
  return !item_video.error;
 }
 void ff3_live_item_close(void) BANKED {
+ uint16_t offset;
  if(!item_video_active)return;item_video.stop=1;
  while(item_video_active){ff3_native_service();__asm halt __endasm;}
+ /* B1B0/B1B3: finish the item map/scroll owner before returning to the
+  * command window. The existing collector updates only changed labels/HP
+  * afterwards. A second close (medicine target confirmation) is a no-op. */
+ for(offset=0;offset<1280;offset+=128){
+  if(!ff3_wram_copy(5,1600+offset,text_staging,128,0)){item_video.error=3;return;}
+  ff3_text_copy(0,0x8840+offset,text_staging,128);ff3_native_service();
+ }
  effect_freeze_cache_valid=0;
 }
 /* Original 35/B301 and B3B8: six VBlank scroll publications. The producer

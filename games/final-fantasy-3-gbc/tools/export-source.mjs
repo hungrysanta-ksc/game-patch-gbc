@@ -1,6 +1,8 @@
 // Explicit publication allowlist. Never enumerate build/evidence/private inputs.
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
+ 'tests/item-restore-audit.test.mjs',
+ 'tools/item-restore-audit.mjs','tools/item-restore-audit.lua','docs/battle-item-restore.md',
  'src/battle-live-item-video.c','src/battle-live-item-video.h','src/battle-terrain-load.c','docs/battle-item-scroll.md',
  'src/battle-live-items.c','src/battle-live-items.h','tools/live-item-assets.mjs','tools/battle-live-items-audit.mjs','tools/item-pose-audit.lua','docs/battle-live-items.md',
  'docs/battle-weapon-stock.md','tools/battle-weapon-stock-source.mjs','tests/battle-weapon-stock.test.mjs',
