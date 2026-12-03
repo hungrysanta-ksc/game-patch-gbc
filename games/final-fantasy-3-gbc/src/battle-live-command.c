@@ -10,6 +10,7 @@
 #include "battle-animation-video.h"
 #include "battle-script-video.h"
 #include "battle-strike-video.h"
+#include "battle-hit-video.h"
 #include "battle-motion-sprites.h"
 #include "battle-entry-tail.h"
 #include "battle-workspace.h"
@@ -52,6 +53,7 @@ static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t
 }
 uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  command_ready=command_request=command_error=command_phase=0;command_serial=0;
+ hit_cover[0]=hit_cover[1]=0;
  turn_request=turn_phase=turn_error=0;
  if(scene_mode!=3)return 1;
  if(party_profile<4||party_profile>=LIVE_COMMAND_PROFILES+4){command_error=2;return 0;}a=live_command_assets+party_profile-4;
@@ -104,13 +106,19 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  memcpy(rng->counter,battle_rng_cursor.counter,3);
  if(a<4){e=ff3_game_state+512+(uint16_t)a*64;fight->equipment[0]=e[3];fight->equipment[1]=e[5];}
  fight->boss=battle_result->flags;
+ hit_cover[0]=hit_cover[1]=0;
  if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
- }else if(!ff3_command_execute(battle_result,rng,fight,call)){command_error=5;goto done;}
+ }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover)){command_error=5;goto done;}
  /* A300 may replace a dead/stone/jumping party reservation. Validate the
   * resulting visible target while records and RNG are still local scratch,
   * before committing either to their persistent owners. */
  if(a<4&&call->effect==4&&!(call->flags&64)&&(party_motion.status[fight->target_slot]&~0x1f)){command_error=8;goto done;}
+ /* Unreachable ordinary-job combinations (for example changing to Knight
+  * while airborne) remain explicit renderer boundaries. Source arithmetic
+  * still models them; do not publish an unsupported cover animation. */
+ if(hit_cover[0]&&(hit_cover[0]!=(128>>fight->target_slot)||
+    (party_motion.status[fight->target_slot]&~0x1f))){command_error=8;goto done;}
  memcpy(battle_rng_cursor.counter,rng->counter,3);memcpy(strike_weapons,call->weapons,2);strike_critical=fight->critical;
  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1008,call,sizeof(*call),1))goto done;
  /* 8FF7 returns before drawing for effect zero. No fabricated attack,

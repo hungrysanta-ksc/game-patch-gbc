@@ -17,6 +17,7 @@ static Ff3BattleCommand command;
 static Ff3BattleEnd ending;
 static Ff3Death death;
 static uint8_t counts[4];
+static uint8_t jobs[4],cover[2];
 static uint8_t raw(void){uint8_t v;SWITCH_ROM(bank);v=*position++;if(position==(const uint8_t*)0x8000){bank++;position=(const uint8_t*)0x4000;}return v;}
 static uint8_t byte(void){if(!left){left=raw();value=raw();}left--;return value;}
 static void read(void*p,uint16_t n){uint8_t*b=p;while(n--)*b++=byte();}
@@ -25,8 +26,9 @@ void main(void){uint16_t i;uint8_t result,op,n,mask,reward;cpu_fast();state_read
  for(state_case=0;state_case<SELECT_CASES;state_case++){
   state_index=0;op=byte();
   if(op==1){read(&s,sizeof(s));read(&fight,sizeof(fight));read(rng.counter,3);memset(&command,0,sizeof(command));
-   result=ff3_command_execute(&s,&rng,&fight,&command);if(result!=byte()){state_failure=2;break;}
+   read(jobs,4);result=ff3_command_execute(&s,&rng,&fight,&command,jobs,cover);if(result!=byte()){state_failure=2;break;}
    compare(&s,sizeof(s));compare(&fight,sizeof(fight));compare(&command,sizeof(command));compare(rng.counter,3);
+   compare(cover,2);
   }else if(op==2){memset(&ending,0,sizeof(ending));read(&ending,4);n=byte();if(!ff3_end_start(&ending)){state_failure=3;break;}
    for(i=0;i<n;i++){compare(&ending,sizeof(ending));if(!ff3_end_ack(&ending,ending.ticket)){state_failure=4;break;}}compare(&ending,sizeof(ending));
   }else if(op==3){memset(&death,0,sizeof(death));death.back=byte();mask=byte();reward=byte();read(s.types,8);read(counts,4);n=byte();

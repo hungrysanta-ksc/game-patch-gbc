@@ -12,8 +12,8 @@ const equal=(a,b,why)=>{const at=a.findIndex((v,i)=>v!==b[i]);check(a.equals(b),
 export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
  const count=Number([...log.matchAll(/turn-cycle-count:(\d+)/g)].at(-1)?.[1]);
  const rows=[...log.matchAll(/turn-cycle:([BACTOP]):([^\r\n]+)/g)].slice(-count).map(([,tag,text])=>{
-  const [request,phase,...hex]=text.split(':'),[s,f,rng,order,ui,bag,animation,script,call,credit]=hex.map(buffer);
-  check(s.length===828&&f.length===175&&rng.length===4,'Complete cycle observation');return {tag,request:+request,phase:+phase,s,f,rng,order,ui,bag,animation,script,call,credit};
+  const [request,phase,...hex]=text.split(':'),[s,f,rng,order,ui,bag,animation,script,call,credit,cover]=hex.map(buffer);
+  check(s.length===828&&f.length===175&&rng.length===4,'Complete cycle observation');return {tag,request:+request,phase:+phase,s,f,rng,order,ui,bag,animation,script,call,credit,cover};
  });check(count>0&&rows.length===count,'Every automatic cycle boundary observed');
  const e=actual.entries[0],original=encounterEntryOriginal(rom,e.formation,e.seed,buffer(e.before)),canonical=buffer(e.party),normalize=contextReference(rom);
  let begin,ordered,previous,pending,poison,turns=0,actions=0,guard=0,poisonTargets=0,removed=0,partyDeaths=0,retargeted=0,attackDeaths=0,physicalActions=0,attackInputs=[],credits=Buffer.alloc(4);
@@ -40,7 +40,7 @@ export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
    check(ordered&&!pending,'Exclusive original action caller');const id=ordered.ids[ordered.cursor++],actor=id&128?(id&7)+4:id;
    check(id!==255&&v.request===actor+1&&v.order[17]===ordered.cursor-1,'Original order automatically dispatched');equal(v.order.subarray(0,17),ordered.bytes,'Resident order and agility match original');const row=turnSeed(5);row.set(previous.s);row[TURN+13]=original.layout;const updated=sourceTurn(rom,row);check(updated.ok,'Original dynamic enemy rows');equal(v.s,updated.state.subarray(0,828),'Canonical records and source enemy rows carried between actions');equal(v.rng,ordered.cursor===1?ordered.rng:previous.rng,'Uninterrupted RNG between actions');
    const s=Buffer.from(v.s),f=Buffer.from(v.f);s[R.actor]=actor;f[135]=s[R.flags];if(actor<4){f[128]=canonical[515+actor*64];f[129]=canonical[517+actor*64];}
-   const r=sourceCommand(rom,{s,f,counters:[...v.rng.subarray(1)]},original.table);check(r.ok,'Source ordered command accepted');
+   const r=sourceCommand(rom,{s,f,jobs:Array.from({length:4},(_,i)=>canonical[256+i*64]),counters:[...v.rng.subarray(1)]},original.table);check(r.ok,'Source ordered command accepted');
    pending={...r,rng:Buffer.concat([v.rng.subarray(0,1),r.counters])};if(r.call[0])pending.s=sourceResult(rom,r.s,0,r.counters,original.table).state;
    if(r.call[0]===5)guard++;
    if(r.call[0]===4){
@@ -53,7 +53,7 @@ export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
     if(mask){const d=sourceDeath(rom,e.type===136,mask,1,[...pending.s.subarray(R.types,R.types+8)],[...credits]);pending.s.set(d.types,R.types);pending.s[R.remaining]=d.remaining;credits=d.counts;attackDeaths++;}
    }
   }else if(v.tag==='C'){
-   check(pending,'Command completion matched to dispatch');equal(v.s,pending.s,'Source command and status commit');equal(v.f,pending.f,'Source damage and defense arithmetic');equal(v.call,pending.call,'Source visual command inputs');equal(v.rng,pending.rng,'Source action RNG');equal(v.credit,credits,'Original action death credit');pending=null;previous=v;actions++;
+   check(pending,'Command completion matched to dispatch');equal(v.s,pending.s,'Source command and status commit');equal(v.f,pending.f,'Source damage and defense arithmetic');equal(v.call,pending.call,'Source visual command inputs');equal(v.cover,pending.cover,'Source cover masks and per-action reset');equal(v.rng,pending.rng,'Source action RNG');equal(v.credit,credits,'Original action death credit');pending=null;previous=v;actions++;
   }else if(v.tag==='T'){
    check(ordered&&!pending&&ordered.ids[ordered.cursor]===255,'Poison only after every ordered action');equal(v.s,previous.s,'Final action state feeds poison');equal(v.rng,previous.rng,'No extra end-turn RNG');
    const b=turnSeed(4);b.set(v.s);const p=sourceTurn(rom,b);check(p.ok>0,'Fixture has poison numerals');poisonTargets+=p.ok;poison={s:p.state.subarray(0,828),numbers:p.state.subarray(NUMBERS,NUMBERS+32),rng:v.rng,before:v.s};

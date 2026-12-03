@@ -29,8 +29,10 @@ static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Ba
  c->effect=1;c->target=255;
  return ff3_ailment_recover(rng,r,s->actor_status+slot(a)*2,&c->name);
 }
-uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c) FF3_STATE_BANKED {
- uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits,old,blocked,seen=0;
+uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,const uint8_t*jobs,uint8_t*cover) FF3_STATE_BANKED {
+ uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits,old,blocked,seen=0,knight=255,row=0,eligible=0;
+ uint16_t hp,best=0;
+ cover[0]=cover[1]=0;
  if(a>=12||s->result)return 0;r=s->records[a];cmd=r[46];mask=r[47];
  if((r[44]&135)!=name(a))return 0;
  if((r[1]&192)||(r[2]&192)||(!cmd&&!(r[44]&24)))return status_action(s,rng,f,c);
@@ -54,9 +56,26 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
    /* Preflight every possible A300 pointer before consuming any RNG. */
    for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&s->records[i][56]==79))return 0;
   }else if(!(target[3]|target[4])||(t>=4&&target[56]==79))return 0;
-  /* A11E skips cover for dead/stone/jumping/confused targets, even when
-   * the near-fatal bit remains from an earlier action. */
-  if(a>=4&&t<4&&(s->near&mask)&&!blocked&&!(target[2]&32))return 0;
+  /* A104..A179: original target flags select the near-fatal bit. Scan
+   * resident jobs/records once; no RNG and no derived-state cache.
+   * Equal HP retains the earliest slot. Jump is NOT an eligibility gate;
+   * 9E8A can retarget again after this caller temporarily changes rows. */
+  if(a>=4&&(s->near&(128>>(target[44]&7)))&&!blocked&&!(target[2]&32)){
+   knight=0;
+   for(i=0;i<4;i++){
+    hp=0;
+    if(jobs[i]==7&&!(s->records[i][1]&193)&&!(s->records[i][2]&224)){
+     eligible++;hp=(uint16_t)s->records[i][3]|((uint16_t)s->records[i][4]<<8);
+    }
+    if(hp>best){best=hp;knight=i;}
+   }
+   if(!eligible)knight=255;
+   else{
+    if((s->records[knight][44]&135)!=name(knight))return 0;
+    if((s->records[knight][1]&192)||(s->records[knight][2]&1))
+     for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&s->records[i][56]==79))return 0;
+   }
+  }
   if(a<4&&((r[49]|r[50])&4||f->equipment[0]==65||f->equipment[1]==65))return 0;
  }
  memset(c,0,sizeof(*c));c->effect=cmd;c->attacker=name(a);c->target=name(t);c->flags=(a>=4?128:0)|(t>=4?64:0);c->mask=c->hit=mask;c->name=c->sub_name=255;
@@ -66,6 +85,11 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  s->script=1;
  if(cmd==5){c->target=255;c->name=62;v=r[35];f->defending[a]=v;r[35]=v>=128?255:v*2;return 1;}
  if(cmd>=6){if(!ff3_result_run(s,rng,cmd==7))return 0;c->name=s->name;c->target=s->target_name;f->messages[0]=s->message;return 1;}
+ if(knight!=255){
+  cover[0]=c->mask=128>>knight;cover[1]=128>>(target[44]&7);
+  t=knight;target=s->records[t];row=target[51];target[51]&=254;
+  blocked=(target[1]&192)||(target[2]&1);
+ }
  /* A2BA runs before AND after retargeting; retain the initial target's
   * staged status, even when a different record supplies damage/defense. */
  old=t;memcpy(s->actor_status+slot(a)*2,r+1,2);memcpy(s->target_status+slot(old)*2,target+1,2);
@@ -91,6 +115,9 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  memcpy(f->actor,r,64);memcpy(f->target,target,64);
  if(!ff3_fight_selected(rng,f))return 0;
  memcpy(r,f->actor,64);memcpy(target,f->target,64);
+ /* A215 does not increment the queue index. A29E's death message can
+  * overwrite 52. Restore through the FINAL calculation pointer. */
+ if(cover[0]){f->messages[f->message_count]=82;target[51]=row;}
  c->hit=f->target_mask;c->sub_name=f->status_message;
  /* A1AC..A212 chooses visible weapons separately from damage equipment. */
  if(a<4&&!(r[1]&40)){

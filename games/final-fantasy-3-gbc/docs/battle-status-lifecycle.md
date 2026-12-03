@@ -129,3 +129,7 @@ Raw logs, generated fixtures, inventory and screenshots stay under ignored
 original target filtering, hit/evasion/resistance and undead routing before
 these shared leaves. Normal command collection, resource debit and live
 presentation remain pending; the resolved-cast fixture is not natural gameplay.
+
+## 나이트 보호 호출자 후속
+
+[나이트 보호](battle-knight-cover.md)는 적 물리 공격의 원래 대상에서 빈사/사망/석화/점프/혼란을 검사하고, 현재 직업 7의 C1/E0 상태 게이트와 현재 HP로 후보를 고른다. 독·소인·개구리는 새로 금지하지 않는다. A104 보호 이후 9E8A 재대상과 계산, A215 전열 복구/메시지, 스크립트 상태 확정을 구분한다. 표시를 위한 보호 마스크는 다음 행동과 전투 진입에서 초기화하며 정본 상태를 지우지 않는다. 계산 경계 검증과 정상 도달 가능한 조합의 화면 검증은 별도다.
