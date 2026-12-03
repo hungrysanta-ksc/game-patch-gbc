@@ -11,6 +11,7 @@ class Program {
  string Bytes(string k,int n)=>Mem(7,Addr(k),n);byte F(uint i)=>Core.GetMemoryValue(7,Addr("field")+i);
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
+ bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
  bool confusedMode=c.TryGetProperty("confusedMode",out var confusedOption)&&confusedOption.GetBoolean();
  bool coverMode=c.TryGetProperty("coverMode",out var coverOption)&&coverOption.GetBoolean();
  bool statusActions=c.TryGetProperty("statusActions",out var statusActionOption)&&statusActionOption.GetBoolean();var specialShots=new List<object>();var statusMessages=new List<object>();object? statusIntro=null;
@@ -23,11 +24,13 @@ class Program {
  bool turnMode=c.TryGetProperty("turns",out var turnOption)&&turnOption.GetBoolean();object? turnRun=null;
  bool castMode=c.TryGetProperty("casts",out var castOption)&&castOption.GetBoolean();var castRuns=new List<object>();object? rejectedCast=null;
  var audio=new List<object>();var requests=new List<object>();var shots=new List<object>();var entries=new List<object>();var commands=new List<object>();bool ailmentMode=c.TryGetProperty("ailments",out var ailmentOption)&&ailmentOption.GetBoolean();bool commandMode=c.TryGetProperty("commands",out var commandOption)&&commandOption.GetBoolean();bool deathMode=c.TryGetProperty("death",out var deathOption)&&deathOption.GetBoolean();bool stoneMode=c.TryGetProperty("stone",out var stoneOption)&&stoneOption.GetBoolean();bool denseMode=c.TryGetProperty("denseStone",out var denseOption)&&denseOption.GetBoolean();var denseRuns=new List<object>();int partyActor=stoneMode?1:0;bool deathAutomatic=c.TryGetProperty("deathAutomatic",out var autoOption)&&autoOption.GetBoolean();var stoneUpdates=new List<object>();var stoneMagicFrames=new List<object>();object? stoneMagicAfter=null;var magicFrames=new List<object>();object? magicAfter=null;var deathFrames=new List<object>();var postDeathFrames=new List<object>();int deathPicture=-1;uint external=0;int frames=0,script=-1;bool done=false,detailAuditCaptured=false;string audioBase="";
+ uint stockShotSerial=0;string stockPicture="";int stockStable=0;
  void Frame(){Step();frames++;for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
   Assert(frames<24000,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,"Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime");
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
+  if(stockMode&&Num("command_phase")==1&&Core.GetMemoryValue(39,0x5000+1009)<4&&((Num("animation_video_owner")==18&&Num("strike_picture")!=0)||Num("animation_video_owner")==28)&&Num("party_pending")==0){string pic=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64)+Mem(45,0,64)+Core.GetMemoryValue(7,0xff40);stockStable=pic==stockPicture?stockStable+1:0;stockPicture=pic;uint serialNow=Num("command_serial",2);if(stockStable>=2&&serialNow!=stockShotSerial){stockShotSerial=serialNow;Audit.TakeScreenshot();roundShots.Add(new{label="attack-"+serialNow,owner=Num("animation_video_owner"),canonical=Bytes("ff3_game_state",1024),serial=serialNow,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}else{stockStable=0;stockPicture="";}
   var t=Core.GetTimingInfo(7);audio.Add(new{master=t.clock,rate=t.rate,timer=Num("native_clock",2),consumed=Bytes("native_consumed",12),frame=frames});
  }
  void Until(Func<bool> predicate,string why,int limit=2000){for(int i=0;!predicate();i++){Assert(i<limit,why);Frame();}}
@@ -46,6 +49,7 @@ class Program {
   for(int i=0;Num("state_ready")!=0xa5;i++){Assert(i<600,"Boot");Step();}Put("state_start",6);Until(()=>Num("scene_phase")==1&&F(26)==0xa5,"Field boot");
   Assert(F(24)==181&&F(25)==6&&Num("scene_rng_ready")==2,"Source map/rate and live seed");audioBase=Bytes("native_consumed",12);var b=Convert.FromHexString(audioBase);int initialHash=b[10]|b[11]<<8;
   script=Audit.LoadScript("dungeon",Text("auditPath"),"local auditStartHash="+initialHash+"\nlocal dungeonAudit=true\n"+Text("audit")+"\nemu.log('dungeon-audit-ready')\nemu.addEventCallback(function() if emu.read(sym.scene_cycles,emu.memType.gameboyDebug)>=3 and emu.read(sym.scene_phase,emu.memType.gameboyDebug)==1 then emu.log('dungeon-detail-ready') end end,emu.eventType.codeBreak)\n",-1);Assert(script>=0,"Audit load");var initialAudit=new StringBuilder(65536);Audit.GetScriptLog(script,initialAudit,65536);Assert(initialAudit.ToString().Contains("dungeon-audit-ready"),"Audit initialized: "+initialAudit);FieldShot("boot");
+  if(stockMode){byte[] right={74,79,65,0},left={79,74,0,65};for(uint k=0;k<4;k++){uint a=Addr("ff3_game_state")+256+k*64,e=a+256;Core.SetMemoryValue(7,a,21);Core.SetMemoryValue(7,e+3,right[k]);Core.SetMemoryValue(7,e+4,1);Core.SetMemoryValue(7,e+5,left[k]);Core.SetMemoryValue(7,e+6,1);}}
   byte originalJob=Core.GetMemoryValue(7,Addr("ff3_game_state")+320);
   for(int cycle=0;cycle<3;cycle++){
    if(coverMode){Core.SetMemoryValue(7,Addr("ff3_game_state")+320,cycle==1?(byte)7:originalJob);for(uint k=0;k<4;k++){uint a=Addr("ff3_game_state")+256+k*64;Core.SetMemoryValue(7,a+12,(byte)(k==0?200:208));Core.SetMemoryValue(7,a+13,(byte)(k==0?0:7));Core.SetMemoryValue(7,a+14,208);Core.SetMemoryValue(7,a+15,7);}}
@@ -84,6 +88,7 @@ class Program {
     for(uint k=0;k<12;k++){Core.SetMemoryValue(39,0x5000+k*64+40,0);for(uint j=0;j<4;j++)Core.SetMemoryValue(39,0x5000+k*64+3+j,(byte)((j&1)==0?0xd0:7));}
     Core.SetMemoryValue(39,0x5001,2);Core.SetMemoryValue(39,0x5000+193,2);
     for(uint k=4;k<12;k++)if(Core.GetMemoryValue(39,0x5000+808+k-4)!=255)Core.SetMemoryValue(39,0x5000+k*64+1,2);
+    if(stockMode)for(uint k=4;k<12;k++)for(uint j=0;j<4;j++)Core.SetMemoryValue(39,0x5000+k*64+3+j,(byte)((j&1)==0?0x60:0xea));
     if(roundsDeath){Core.SetMemoryValue(39,0x5000+818,1);uint target=4;while(Core.GetMemoryValue(39,0x5000+808+target-4)==255)target++;foreach(uint k in new uint[]{3,target}){Core.SetMemoryValue(39,0x5000+k*64+3,1);Core.SetMemoryValue(39,0x5000+k*64+4,0);Core.SetMemoryValue(39,0x5000+k*64+5,16);Core.SetMemoryValue(39,0x5000+k*64+6,0);}}
     if(roundsRetarget){
      Core.SetMemoryValue(39,0x5000+818,1);int mask=0;for(int j=0;j<8;j++)if(Core.GetMemoryValue(39,0x5000+808+(uint)j)!=255)mask|=128>>j;
@@ -93,15 +98,15 @@ class Program {
      for(uint k=0;k<4;k++)foreach(uint j in new uint[]{24,29})Core.SetMemoryValue(39,0x5000+k*64+j,100);
      for(uint k=4;k<12;k++)Core.SetMemoryValue(39,0x5000+k*64+33,0);
     }
-    void RoundShot(string label){Frame();Frame();Frame();Audit.TakeScreenshot();roundShots.Add(new{label,serial=Num("command_serial",2),records=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),rng=Bytes("battle_rng_cursor",4),menu=Mem(39,0x5000+1440,55),motion=Bytes("party_motion",39),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}
+    void RoundShot(string label){Frame();Frame();Frame();Audit.TakeScreenshot();roundShots.Add(new{label,canonical=Bytes("ff3_game_state",1024),serial=Num("command_serial",2),records=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),rng=Bytes("battle_rng_cursor",4),menu=Mem(39,0x5000+1440,55),motion=Bytes("party_motion",39),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}
     void RoundReady(){Until(()=>Num("turn_error")+Num("menu_error")+Num("command_error")+Num("action_blocked")!=0||Num("menu_enabled")==1&&Num("turn_phase")==1&&Num("party_work")==0&&Num("party_pending")==0&&Core.GetMemoryValue(39,0x5000+1504+13)==8,"Automatic next selection",6000);Assert(Num("turn_error")+Num("menu_error")+Num("command_error")+Num("action_blocked")==0,"Automatic round owners turn="+Num("turn_error")+" menu="+Num("menu_error")+" command="+Num("command_error")+" block="+Num("action_blocked"));Until(()=>Num("party_pending")==0&&Num("party_work")==0&&Enumerable.Range(0,40).Any(i=>Core.GetMemoryValue(44,(uint)(i*4))!=0&&Core.GetMemoryValue(44,(uint)(i*4+2))==89),"Automatic selection hand published");}
     void RoundButton(bool down){Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(down?0:1),Down=(byte)(down?1:0)});uint held=(uint)(down?32:1);Until(()=>Core.GetMemoryValue(39,0x5000+1504+12)==held||Num("menu_error")!=0,"Automatic round input");Keys("");Until(()=>Num("menu_enabled")==3||Core.GetMemoryValue(39,0x5000+1504+12)==0||Num("menu_error")!=0,"Automatic round release");Assert(Num("menu_error")==0,"Automatic round menu");}
     Put("menu_request",1);RoundReady();RoundShot("first-selection");
     for(int round=0;round<2;round++){
-     int count=0;while(Num("menu_enabled")==1){Assert(count++<4,"Bounded actual selectable party");if(roundsRetarget){RoundButton(false);Assert(Num("menu_enabled")==2,"Attack target selection");RoundButton(false);}else{RoundButton(true);RoundButton(false);}}
+     int count=0;while(Num("menu_enabled")==1){Assert(count++<4,"Bounded actual selectable party");if(roundsRetarget||stockMode){RoundButton(false);Assert(Num("menu_enabled")==2,"Attack target selection");RoundButton(false);}else{RoundButton(true);RoundButton(false);}}
      Assert(Num("menu_enabled")==3,"All actual commands confirmed");RoundReady();RoundShot("next-selection-"+round);
     }
-    Assert(Num("command_serial",2)>8,"Multiple turns actually executed");
+    Assert(Num("command_serial",2)>8,"Multiple turns actually executed");if(stockMode)returnParty=Bytes("ff3_game_state",1024);
    }
    if(turnMode&&cycle==0){
     Assert(Num("turn_phase")==0&&Num("turn_error")==0,"Fresh turn owner on entry");

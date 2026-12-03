@@ -2,22 +2,23 @@ import {selectionTables,sourceTarget} from './battle-select-source.mjs';
 import {check} from './source.mjs';
 import {sourceTurn,turnSeed,OP,TURN,NUMBERS} from './battle-turn-source.mjs';
 import {sourceCollection,COLLECTION as K} from './battle-collection-source.mjs';
-import {sourceCommand,sourceCommandStrike,sourceDeath} from './battle-command-source.mjs';
+import {commandLoadout,commitCommandLoadout,sourceCommand,sourceCommandStrike,sourceDeath} from './battle-command-source.mjs';
 import {sourceResult,R} from './battle-result-source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {numeralReference} from './battle-numerals-source.mjs';
 import {contextReference} from './battle-context-source.mjs';
 const buffer=h=>Buffer.from(h,'hex');
 const equal=(a,b,why)=>{const at=a.findIndex((v,i)=>v!==b[i]);check(a.equals(b),why+'; first byte '+at+' actual='+a[at]+' expected='+b[at]);};
-export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
+export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false,stock=false}={}){
  const count=Number([...log.matchAll(/turn-cycle-count:(\d+)/g)].at(-1)?.[1]);
  const rows=[...log.matchAll(/turn-cycle:([BACTOP]):([^\r\n]+)/g)].slice(-count).map(([,tag,text])=>{
-  const [request,phase,...hex]=text.split(':'),[s,f,rng,order,ui,bag,animation,script,call,credit,cover]=hex.map(buffer);
-  check(s.length===828&&f.length===175&&rng.length===4,'Complete cycle observation');return {tag,request:+request,phase:+phase,s,f,rng,order,ui,bag,animation,script,call,credit,cover};
+  const [request,phase,...hex]=text.split(':'),[s,f,rng,order,ui,bag,animation,script,call,credit,cover,canonical]=hex.map(buffer);
+  check(s.length===828&&f.length===175&&rng.length===4&&(!stock||canonical?.length===1024),'Complete cycle observation');return {tag,request:+request,phase:+phase,s,f,rng,order,ui,bag,animation,script,call,credit,cover,canonical};
  });check(count>0&&rows.length===count,'Every automatic cycle boundary observed');
- const e=actual.entries[0],original=encounterEntryOriginal(rom,e.formation,e.seed,buffer(e.before)),canonical=buffer(e.party),normalize=contextReference(rom);
- let begin,ordered,previous,pending,poison,turns=0,actions=0,guard=0,poisonTargets=0,removed=0,partyDeaths=0,retargeted=0,attackDeaths=0,physicalActions=0,attackInputs=[],credits=Buffer.alloc(4);
+ const e=actual.entries[0],original=encounterEntryOriginal(rom,e.formation,e.seed,buffer(e.before)),initialCanonical=buffer(e.party),normalize=contextReference(rom);
+ let canonical=initialCanonical,stockDebits=0,begin,ordered,previous,pending,poison,turns=0,actions=0,guard=0,poisonTargets=0,removed=0,partyDeaths=0,retargeted=0,attackDeaths=0,physicalActions=0,attackInputs=[],credits=Buffer.alloc(4);
  for(const v of rows){
+  if(v.canonical)equal(v.canonical,canonical,'Canonical equipment/character bytes at every action boundary');
   if(v.tag==='B'){
    if(poison){const after=Buffer.from(poison.s);let mask=0;for(let i=0;i<8;i++)if(after[R.dead+i]&128&&after[R.types+i]!==255)mask|=128>>i;
     if(mask){const d=sourceDeath(rom,e.type===136,mask,1,[...after.subarray(R.types,R.types+8)],[...credits]);after.set(d.types,R.types);after[R.remaining]=d.remaining;credits=d.counts;removed++;}
@@ -31,7 +32,7 @@ export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
    const ai=sourceTurn(rom,b,[...begin.rng.subarray(1)],original.table);check(ai.ok,'Original enemy preparation');
    let c=Buffer.alloc(K.bytes);c.set(ai.state.subarray(0,828));c.set(begin.f,K.fight);c.set(begin.bag,K.bag);c[K.ui+1]=255;
    const collect=(op,args=[0,0,0])=>{c[K.op]=op;c.set(args,K.args);const r=sourceCollection(rom,c);check(r.ok,'Original automatic-cycle collector');c=r.state;};
-   collect(6);while(c[K.ui+1]===0){if(retarget){const env=Buffer.from([...selectionTables(rom).tables.ff3_target_layouts.subarray(original.layout*8,original.layout*8+8),...c.subarray(R.types,R.types+8),0,1,2,3,...Array.from({length:4},(_,i)=>c[i*64+2]&1),+(e.type===136)]);const initial=sourceTarget(rom,env,Buffer.alloc(11),0,{begin:true}),selected=sourceTarget(rom,env,initial,1);collect(3,[0,4,0]);collect(4,[4,selected[7],selected[8]]);}else{collect(3,[1,5,0]);collect(4,[5,0,0]);}}collect(5);
+   collect(6);while(c[K.ui+1]===0){if(retarget||stock){const env=Buffer.from([...selectionTables(rom).tables.ff3_target_layouts.subarray(original.layout*8,original.layout*8+8),...c.subarray(R.types,R.types+8),0,1,2,3,...Array.from({length:4},(_,i)=>c[i*64+2]&1),+(e.type===136)]);const initial=sourceTarget(rom,env,Buffer.alloc(11),0,{begin:true}),selected=sourceTarget(rom,env,initial,1);collect(3,[0,4,0]);collect(4,[4,selected[7],selected[8]]);}else{collect(3,[1,5,0]);collect(4,[5,0,0]);}}collect(5);
    equal(v.s,c.subarray(0,828),'Source clear/AI/button selection/confirmation records');equal(v.f,c.subarray(K.fight,K.ui),'Defense restored at next selection');equal(v.ui,c.subarray(K.ui,K.bag),'Source collector state');equal(v.bag,c.subarray(K.bag,K.op),'Reservation return once');
    equal(v.rng,Buffer.concat([begin.rng.subarray(0,1),ai.counters]),'Enemy preparation RNG cadence');
    b=turnSeed(1);b.set(v.s);b.fill(0,TURN,TURN+17);for(let i=0;i<4;i++)b[TURN+13+i]=canonical[280+i*64];
@@ -40,7 +41,8 @@ export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
    check(ordered&&!pending,'Exclusive original action caller');const id=ordered.ids[ordered.cursor++],actor=id&128?(id&7)+4:id;
    check(id!==255&&v.request===actor+1&&v.order[17]===ordered.cursor-1,'Original order automatically dispatched');equal(v.order.subarray(0,17),ordered.bytes,'Resident order and agility match original');const row=turnSeed(5);row.set(previous.s);row[TURN+13]=original.layout;const updated=sourceTurn(rom,row);check(updated.ok,'Original dynamic enemy rows');equal(v.s,updated.state.subarray(0,828),'Canonical records and source enemy rows carried between actions');equal(v.rng,ordered.cursor===1?ordered.rng:previous.rng,'Uninterrupted RNG between actions');
    const s=Buffer.from(v.s),f=Buffer.from(v.f);s[R.actor]=actor;f[135]=s[R.flags];if(actor<4){f[128]=canonical[515+actor*64];f[129]=canonical[517+actor*64];}
-   const r=sourceCommand(rom,{s,f,jobs:Array.from({length:4},(_,i)=>canonical[256+i*64]),counters:[...v.rng.subarray(1)]},original.table);check(r.ok,'Source ordered command accepted');
+   const r=sourceCommand(rom,{s,f,loadout:commandLoadout(canonical,s,actor),jobs:Array.from({length:4},(_,i)=>canonical[256+i*64]),counters:[...v.rng.subarray(1)]},original.table);check(r.ok,'Source ordered command accepted');
+   if(actor<4){const next=commitCommandLoadout(canonical,r.loadout,actor);for(const hand of [516,518])if(next[hand+actor*64]!==canonical[hand+actor*64])stockDebits++;canonical=next;}
    pending={...r,rng:Buffer.concat([v.rng.subarray(0,1),r.counters])};if(r.call[0])pending.s=sourceResult(rom,r.s,0,r.counters,original.table).state;
    if(r.call[0]===5)guard++;
    if(r.call[0]===4){
@@ -64,10 +66,11 @@ export function auditTurnCycle(rom,log,actual,gb,symbols,{retarget=false}={}){
  }
  check(turns===2&&!pending&&!poison,'Two complete automatic turns and next selection');
  const numbers=auditPoisonNumbers(rom,log,gb,symbols);check(numbers.groups===4&&numbers.frames===128,'Both sides retain all 32 source waits in both turns');
- const attackNumbers=retarget?auditPoisonNumbers(rom,log,gb,symbols,'turn-attack-number',attackInputs):null;
- if(retarget)check(attackNumbers.groups===physicalActions*2&&attackNumbers.renderedGroups===physicalActions&&attackNumbers.frames===physicalActions*32,'All automatic attack numerals retained');
+ const attackNumbers=(retarget||stock)?auditPoisonNumbers(rom,log,gb,symbols,'turn-attack-number',attackInputs):null;
+ if(retarget||stock)check(attackNumbers.groups===physicalActions*2&&attackNumbers.renderedGroups===physicalActions&&attackNumbers.frames===physicalActions*32,'All automatic attack numerals retained');
  if(retarget)check(retargeted>=3&&attackDeaths===1,'First attack kills selected target; later reservations retarget during actual turns');
- return {turns,actions,guard,retargeted,attackDeaths,physicalActions,attackNumbers,poisonTargets,removedGroups:removed,partyDeaths,...numbers};
+ if(stock)check(stockDebits===4,'Each equipped arrow/shuriken consumed exactly once; next attack has no remaining ammunition');
+ return {stockDebits,canonical:stock?canonical.toString('hex'):undefined,turns,actions,guard,retargeted,attackDeaths,physicalActions,attackNumbers,poisonTargets,removedGroups:removed,partyDeaths,...numbers};
 }
 export function auditPoisonNumbers(rom,log,gb,symbols,label='turn-number',inputs=null){
  const get=(name,offset,n)=>{const a=symbols[name],at=(a>>>16)*16384+(a&16383)+offset;check(Number.isInteger(a),'Linked number resource '+name);return gb.subarray(at,at+n);};

@@ -4,6 +4,7 @@
 #include "battle-command.h"
 #include "battle-context.h"
 #include "battle-ailment.h"
+#include "battle-equipment.h"
 #include <string.h>
 static uint8_t slot(uint8_t id){return id<4?id:id-4;}
 static uint8_t name(uint8_t id){return id<4?id:128+id-4;}
@@ -29,7 +30,7 @@ static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Ba
  c->effect=1;c->target=255;
  return ff3_ailment_recover(rng,r,s->actor_status+slot(a)*2,&c->name);
 }
-uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,const uint8_t*jobs,uint8_t*cover) FF3_STATE_BANKED {
+uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,const uint8_t*jobs,uint8_t*cover,uint8_t*loadout) FF3_STATE_BANKED {
  uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits,old,blocked,seen=0,knight=255,row=0,eligible=0;
  uint16_t hp,best=0;
  cover[0]=cover[1]=0;
@@ -76,7 +77,12 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
      for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&s->records[i][56]==79))return 0;
    }
   }
-  if(a<4&&((r[49]|r[50])&4||f->equipment[0]==65||f->equipment[1]==65))return 0;
+  if(a<4&&((r[49]|r[50])&4||f->equipment[0]==65||f->equipment[1]==65)&&!loadout)return 0;
+  if(a<4&&loadout){
+   if(loadout[0]>=22||loadout[67]!=f->equipment[0]||loadout[69]!=f->equipment[1])return 0;
+   for(i=64;i<67;i++)if(loadout[i]>=152)return 0;
+   if(loadout[67]>=98||loadout[69]>=98)return 0;
+  }
  }
  memset(c,0,sizeof(*c));c->effect=cmd;c->attacker=name(a);c->target=name(t);c->flags=(a>=4?128:0)|(t>=4?64:0);c->mask=c->hit=mask;c->name=c->sub_name=255;
  memset(s->actor_status,0,32);s->escape=0;s->target=r[48];
@@ -139,6 +145,9 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  }
  if(f->target_status[0]&128)f->messages[f->message_count]=t<4?26:27;
  s->script=0;memcpy(s->actor_status+slot(a)*2,f->actor_status,2);memcpy(s->target_status+slot(t)*2,f->target_status,2);
+ /* A2BC..A30E consumes once per executed fight, not once per hit or
+  * displayed flight. A1AC's visible weapons remain the pre-consumption IDs. */
+ if(a<4&&loadout)ff3_equipment_consume(loadout,loadout+64,r);
  f->status_message=c->sub_name;memcpy(f->actor,r,64);memcpy(f->target,target,64);
  return 1;
 }
