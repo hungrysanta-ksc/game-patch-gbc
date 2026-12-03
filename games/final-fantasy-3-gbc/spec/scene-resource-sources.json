@@ -3,23 +3,28 @@
   "scope": "Reviewed source owners; regenerate only after reviewing resource lifetime changes. Not a combined linker map.",
   "sources": [
     {
+      "path": "src/audio-native-irq.inc",
+      "sha256": "a9ceb2039b856cb1922965b219159bf31fb2e47acdc58234997fd2a2be758fa4",
+      "sites": []
+    },
+    {
       "path": "src/audio-native.c",
-      "sha256": "492953bc17a91723e7121097b0f9c25ba4f74e0c40462a9fac69be22dc58d5d1",
+      "sha256": "53d206edc0dff72f01a6ebdfb67e1d94a69c16cfa81d318b1b8071c85699e698",
       "sites": [
         {
-          "line": 140,
+          "line": 147,
           "text": "if(!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset,&ff3_state,216,1)||"
         },
         {
-          "line": 141,
+          "line": 148,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+216,slot+4,12,1)||"
         },
         {
-          "line": 142,
+          "line": 149,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+228,(void*)&native_pops,2,1)||"
         },
         {
-          "line": 143,
+          "line": 150,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+230,&zero,2,1)){memory_fault=1;ff3_error=27;return;}"
         }
       ]
@@ -328,11 +333,31 @@
       ]
     },
     {
-      "path": "src/battle-live-items.c",
-      "sha256": "f151cf49361ac1c8bd8f1f074345d57013797f293181eb788f4139b3ad92107a",
+      "path": "src/battle-live-item-video.c",
+      "sha256": "6071f915630afc61fb7e2fec003ac372261080ac9a62a0456b7f27730f3a2a94",
       "sites": [
         {
-          "line": 21,
+          "line": 11,
+          "text": "volatile Ff3ItemVideo __at(0xd0c0) item_video;"
+        }
+      ]
+    },
+    {
+      "path": "src/battle-live-item-video.h",
+      "sha256": "1f9d9973e891795f20e7d9777a7d48429c45ce3f3c7451bafff9060971a0d9dc",
+      "sites": [
+        {
+          "line": 7,
+          "text": "extern volatile Ff3ItemVideo __at(0xd0c0) item_video;"
+        }
+      ]
+    },
+    {
+      "path": "src/battle-live-items.c",
+      "sha256": "42724f2853085c5fc08db57c9719679ad79c76bef6cd72c20c352a272c3d11fb",
+      "sites": [
+        {
+          "line": 19,
           "text": "static uint8_t memory(uint16_t at,void*p,uint16_t n,uint8_t write){uint8_t ok=ff3_wram_copy(5,at,p,n,write);ff3_native_service();return ok;}"
         }
       ]
@@ -385,7 +410,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "7072aef0895677bffa1b30792c7ee19bd3d86fe3ae430ca666c8373fc45572b8",
+      "sha256": "21aea211ec6d1f5ee77a371b409dc7774d8efd136c4aeabf38c3765433ef266d",
       "sites": []
     },
     {
@@ -426,26 +451,26 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "438ee9b0c5dde2ed486b2aa0c8e1da2fe7eb21c6f9d080a48765d87cbff54a4d",
+      "sha256": "4e3f9c8b3a4d95990ab4b053685b4818c22b31f07e442241b58a7837f4667d59",
       "sites": [
         {
-          "line": 64,
+          "line": 65,
           "text": "uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 65,
+          "line": 66,
           "text": "uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 66,
+          "line": 67,
           "text": "Ff3EntryDisplay __at(0xd000) party_motion;"
         },
         {
-          "line": 67,
+          "line": 68,
           "text": "Ff3PartyOam __at(0xd040) party_state;"
         },
         {
-          "line": 68,
+          "line": 69,
           "text": "uint8_t __at(0xd060) party_source[96];"
         }
       ]
@@ -515,19 +540,29 @@
       ]
     },
     {
-      "path": "src/battle-terrain.c",
-      "sha256": "c004306608e9485201e752a582f8286bc3ba6d174afa9bb1443946bff1ed5c02",
+      "path": "src/battle-terrain-load.c",
+      "sha256": "4cbdc6c1a3f4654f05070502b313e7264695d9e1a6967ce20fdfd6493fe37e58",
       "sites": [
         {
-          "line": 14,
+          "line": 8,
+          "text": "extern uint8_t __at(0xd100) terrain_source[256];"
+        }
+      ]
+    },
+    {
+      "path": "src/battle-terrain.c",
+      "sha256": "f7b58eb044f1a9dbb1c4605f8f75e76157b4a894d05af9a7544158b198732398",
+      "sites": [
+        {
+          "line": 15,
           "text": "uint8_t __at(0xd0c0) terrain_masked[64];"
         },
         {
-          "line": 15,
+          "line": 16,
           "text": "uint8_t __at(0xd100) terrain_source[256];"
         },
         {
-          "line": 16,
+          "line": 17,
           "text": "uint8_t __at(0xd500) terrain_pixels[160];"
         }
       ]
@@ -950,26 +985,26 @@
     },
     {
       "path": "src/memory.c",
-      "sha256": "3b58b7c584aadfdd5527c87e0066f7d1cf8f7dad4ac8c9e20d558d4f5664a6b1",
+      "sha256": "3ab0df3b107ddefdb7f3f4626a47a96cfb56c310a5c82ee9a7a2b3e764032756",
       "sites": [
         {
-          "line": 75,
+          "line": 107,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 85,
+          "line": 117,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 94,
+          "line": 126,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 100,
+          "line": 132,
           "text": "uint8_t ff3_wram_copy(uint8_t bank,uint16_t offset,void *buffer,uint16_t count,uint8_t write) NONBANKED {"
         },
         {
-          "line": 102,
+          "line": 134,
           "text": "if(memory_busy||(SVBK_REG&7)!=1||bank<2||bank>7||write>1||offset>4096||count>4096-offset||address<0xc000||address>0xe000||count>0xe000u-address)return 0;"
         }
       ]

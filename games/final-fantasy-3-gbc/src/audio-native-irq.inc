@@ -69,7 +69,7 @@ static void dispatch_due(void) __naked {
  ld (_irq_flags),a
  ld de,#_native_consumed
  __endasm;
-#ifdef FF3_ITEM_WINDOW
+#if defined(FF3_ITEM_WINDOW) || defined(FF3_SCENE_LAYOUT)
  /* Fixed-size diagnostic copy: no loop overhead in the audio deadline. */
  __asm
  .rept 11
@@ -107,7 +107,7 @@ static void dispatch_due(void) __naked {
  __asm
  ld a,(_irq_write_count)
  __endasm;
-#ifdef FF3_ITEM_WINDOW
+#if defined(FF3_ITEM_WINDOW) || defined(FF3_SCENE_LAYOUT)
  /* Emit the remainder, then groups of four. Preserve APU order and values
   * with bounded loop overhead for a worst-case 23-write packet. */
  __asm
@@ -204,6 +204,49 @@ static void dispatch_due(void) __naked {
  ret
  __endasm;
 }
+#ifdef FF3_SCENE_LAYOUT
+/* AF is already saved by the raw timer vector. Use the preemptible path
+ * only while the short item/terrain STAT owner is active. Keep dense and
+ * field timer consumers on their original stack/IE path. */
+static void item_clock_irq(void) __naked {__asm
+ push hl
+ ldh a,(_IE_REG)
+ push af
+ and #2
+ ldh (_IE_REG),a
+ ei
+ ld a,#1
+ ld (_native_irq_busy),a
+ ld hl,#_native_clock
+ inc (hl)
+ jr nz,90300$
+ inc hl
+ inc (hl)
+90300$:
+ ld a,(_irq_wait)
+ or a
+ jr z,90301$
+ dec a
+ ld (_irq_wait),a
+ jr z,90301$
+ xor a
+ ld (_native_irq_busy),a
+ jr 90302$
+90301$:
+ push bc
+ push de
+ call _dispatch_due
+ pop de
+ pop bc
+90302$:
+ di
+ pop af
+ ldh (_IE_REG),a
+ pop hl
+ pop af
+ reti
+ __endasm;}
+#endif
 static void clock_irq(void) __naked {__asm
  __endasm;
 #ifdef FF3_ITEM_WINDOW
@@ -215,11 +258,19 @@ _item_audio_irq_begin:
  __asm
  push af
  __endasm;
+#ifdef FF3_SCENE_LAYOUT
+ __asm
+ ld a,(_item_video_active)
+ cp #1
+ jp z,_item_clock_irq
+ __endasm;
+#endif
 #ifndef FF3_ITEM_WINDOW
  __asm
  push hl
  __endasm;
 #endif
+
 #ifdef FF3_ITEM_WINDOW
  /* STAT may preempt the packet writer, but neither TIM nor VBL may reenter
   * it. The raster ISR preserves AF and touches no queue, bank, or WRAM. */
@@ -237,19 +288,19 @@ _item_audio_irq_begin:
  ld (_native_irq_busy),a
  ld hl,#_native_clock
  inc (hl)
- jp nz,90200$
+ jr nz,90200$
  inc hl
  inc (hl)
 90200$:
  ld a,(_irq_wait)
  or a
- jp z,90201$
+ jr z,90201$
  dec a
  ld (_irq_wait),a
- jp z,90201$
+ jr z,90201$
  xor a
  ld (_native_irq_busy),a
- jp 90202$
+ jr 90202$
 90201$:
  push bc
  push de
@@ -258,6 +309,7 @@ _item_audio_irq_begin:
  pop bc
 90202$:
  __endasm;
+
 #ifdef FF3_ITEM_WINDOW
  __asm
  di

@@ -95,6 +95,7 @@ async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-
 let s=await link();const layout=checkSceneLayout(s);await config(layout.fieldBytes,layout.battleBytes);
 await object(['scene-memory',null]);await object(['scene-layout-probe',null]);s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
+check(bytes[0x48]===0xc3&&bytes.readUInt16LE(0x49)===s._ff3_battle_lcd,'One exact shared STAT vector');
 for(const [bank,data]of relocated.banks)check(bytes.subarray(bank*16384,(bank+1)*16384).equals(data),'Linked relocated field bytes '+bank);
 checkEncounterAssets(bytes,s,data);
 // Direct cell calls are safe only while their display owner and kernels

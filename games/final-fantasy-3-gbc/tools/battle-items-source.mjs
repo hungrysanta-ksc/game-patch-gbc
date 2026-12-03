@@ -5,6 +5,18 @@ export const itemStateSize=72,itemRecordBytes=148;
 const pack=b=>Buffer.from(Array.from({length:64},(_,i)=>b[(i>>1)+(i%2)*32]));
 const unpack=b=>Buffer.from(Array.from({length:64},(_,i)=>b[(i%32)*2+(i>>5)]));
 function ret(c){c.pc=((c.pop()|(c.pop()<<8))+1)&65535;}
+/* Execute the original loop itself, including carry/nametable wrap. Only
+ * F8C5's hardware wait is intercepted; each completed increment is observed. */
+export function sourceItemScroll(rom,scroll,right){
+ const c=battleCpu(rom,0x1a),origin=(scroll*120)&255,positions=[];
+ c.m[0x66]=scroll;c.m[0x10]=origin;c.pc=right?0xb2ea:0xb3a3;
+ for(let n=0;n<1000;n++){
+  if(c.pc===(right?0xb31b:0xb3d2)){check(positions.length===6,'Original six scroll waits');return positions;}
+  if(c.pc===0xf8c5){ret(c);continue;}
+  if(c.pc===(right?0xb315:0xb3cc))positions.push((right?c.m[0x10]-origin:origin-c.m[0x10])&255);
+  c.step();
+ }throw Error('Original horizontal scroll instruction budget');
+}
 /* Run original navigation branches. Only drawing/audio/wait consumers are
  * bypassed. Horizontal endpoint arithmetic runs from B2EA/B3A3, including
  * the original six 20px increments; no GBC renderer timing is inferred. */
