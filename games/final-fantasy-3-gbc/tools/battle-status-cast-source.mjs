@@ -16,8 +16,8 @@ export function statusCastSeed(rom,spell=0x12,{actor=0,enemy=false,mask=64,item=
  for(let i=0;i<12;i++){const a=i*64;s[a+0]=37;s[a+15]=65;s[a+16]=61;s[a+17]=63;s[a+19]=2;s[a+20]=30;s[a+21]=12;}
  return Buffer.concat([s,c]);
 }
-export function validStatusCast(b){const s=b.subarray(0,828),c=b.subarray(828),a=s.subarray(s[R.actor]*64,s[R.actor]*64+64),base=a[48]&128?4:0,limit=base?8:4;
- if(s[R.actor]>=12||s[R.result]||c[C.item]>1||c[C.spell]>=115||((c[4]<4||c[4]>7)&&!(c[C.item]&&c[C.spell]===63&&c[4]===24))||(c[4]===5&&c[3]!==128)||!c[C.mask])return false;
+export function validStatusCast(b,party=false){const s=b.subarray(0,828),c=b.subarray(828),a=s.subarray(s[R.actor]*64,s[R.actor]*64+64),base=a[48]&128?4:0,limit=base?8:4;
+ if(s[R.actor]>=12||s[R.result]||c[C.item]>1||c[C.spell]>=115||((c[4]<4||c[4]>7)&&!(c[C.item]&&((c[C.spell]===63&&c[4]===24)||(c[C.spell]===64&&c[4]===20&&party))))||(c[4]===5&&c[3]!==128)||!c[C.mask]||(c[4]===20&&base))return false;
  if((a[44]&135)!==(s[R.actor]<4?s[R.actor]:s[R.actor]+124)||(a[1]&192)||(a[2]&225)||(!base&&(c[C.mask]&15)))return false;
  if(c[C.item]?(!(a[44]&8)||!c[C.itemId]||(c[C.itemId]>=87&&c[C.itemId]<152)||c[C.itemId]>=200):((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c[C.spell]>=80)))return false;
  return !Array.from({length:limit},(_,i)=>i).some(i=>(c[C.mask]&(128>>i))&&((s[(base+i)*64+44]&135)!==(base?128+i:i)||(c[4]===24&&(s[(base+i)*64+18]&128))));

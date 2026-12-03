@@ -39,7 +39,11 @@ static void undead_heal(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,const uint
  memset(&d,0,sizeof(d));d.attack=p[2];d.defense=t[21];d.multiplier=2;d.hits=hits;d.targets=count;d.attacker_flags=a[44];d.target_flags=t[44];
  ff3_physical_damage(r,&d,&n);old=word(t+3);hp=old+n;max=word(t+5);if(hp>max){hp=max;n=hp-old;}put(t+3,hp);put(f->target_number,n|0x8000);
 }
-static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCast*c,uint8_t hits,uint8_t count,uint8_t*dead){uint8_t e=c->properties[4],mask=c->properties[3],threshold;
+static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCast*c,uint8_t hits,uint8_t count,uint8_t*dead,const uint8_t*party){uint8_t e=c->properties[4],mask=c->properties[3],threshold;
+ /* 31/B5AA..B5E6: unconditional after caller target filtering. No hit/RNG
+  * roll, numeral or status cure. Read maximum MP from the canonical party,
+  * write current HP/MP to the battle owner; field commit belongs to the end. */
+ if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  if(e==24){undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
  if(e==5&&(t[18]&128)&&!(f->target_status[0]&128)){c->message_kind=4;e=4;}
  if(e==4){
@@ -58,11 +62,12 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
  else if(f->target_status[0]&128){ff3_ailment_revive(r,f,a,t,c->properties[2]);if(t[44]&128)dead[t[44]&7]=0;}
  else{hits=0;ineffective(f);}return hits;
 }
-uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c) FF3_STATE_BANKED {
+uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
- if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(c->item&&c->spell==63&&c->properties[4]==24))||
+ if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(c->item&&((c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
+ if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */
  if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&225)||(!base&&(c->mask&15)))return 0;
  if(c->item){if(!(a[44]&8)||!c->item_id||(c->item_id>=87&&c->item_id<152)||c->item_id>=200)return 0;}
  else if((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c->spell>=80))return 0;
@@ -70,11 +75,11 @@ uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c) FF3
  return 1;
 }
 uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
- if(!ff3_status_cast_valid(s,c))return 0;
+ if(!ff3_status_cast_valid(s,c,0))return 0;
  c->mask=ff3_status_targets(s,c->mask,s->records[s->actor][48]&128,c->item?c->item_id:c->spell,c->item);
- ff3_status_cast_calculate(s,rng,f,c);return 1;
+ ff3_status_cast_calculate(s,rng,f,c,0);return 1;
 }
-void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
+void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  uint8_t *a,*t,i,base,limit,ai,ti,hits,count=0,stat,chance,raw;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
  c->hit=c->mask;
@@ -103,7 +108,7 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
    hits=ff3_physical_hits(rng,1+(stat>>4)+(a[15]>>5)+(a[0]>>4),chance);
    if(((a[51]&224)>>3)&c->properties[0])hits+=hits/5;
   }
-  hits=effect(rng,f,a,t,c,hits,count,s->dead);
+  hits=effect(rng,f,a,t,c,hits,count,s->dead,party);
   if(f->target_number[1]!=255)memcpy(c->numbers+ti,f->target_number,2);
   death(t,f->target_status);death(a,f->actor_status);
   memcpy(s->actor_status+ai,f->actor_status,2);memcpy(s->target_status+ti,f->target_status,2);

@@ -5,12 +5,13 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {R} from './battle-result-source.mjs';
 import {C,statusCastSeed,statusCastTables,validStatusCast} from './battle-status-cast-source.mjs';
-export const Q={cast:828,command:897,bag:908,level:972,running:973,operation:974},COMMAND_CAST_BYTES=975;
+export const Q={cast:828,command:897,bag:908,level:972,running:973,operation:974,party:975},COMMAND_CAST_BYTES=1231;
 const bases=new WeakMap();
 export function commandCastAssets(rom){const t=statusCastTables(rom),weapons=rom.subarray(offset(0x30,0x9400),offset(0x30,0x9400)+87*8);
  return {t,weapons,header:'#include <stdint.h>\n'+Object.entries({cast_weapons:weapons,cast_items:t.itemSpells,cast_item_hits:t.itemHits,cast_properties:t.properties}).map(([n,b])=>'static const uint8_t '+n+'[]={'+[...b]+'};').join('\n')+'\n'};
 }
 export function commandCastSeed(rom,spell=18,options={}){const b=Buffer.alloc(COMMAND_CAST_BYTES);statusCastSeed(rom,spell,options).copy(b);b[Q.level]=2;b[7+2]=5;for(let i=0;i<4;i++)b[i*64+62]=b[i*64+63]=0;
+ for(let actor=0;actor<4;actor++)for(let level=0;level<8;level++)b[Q.party+actor*64+49+level*2]=(actor*17+level*7+1)%100;
  if(options.item){b[Q.bag]=options.item;b[Q.bag+32]=3;}return b;
 }
 // Capability preflight is a port boundary, not an expectation for original
@@ -21,11 +22,11 @@ export function resolvedCommandCast(rom,b){const s=b.subarray(0,828),actor=s[R.a
  if(a[44]&16)id=cmd;else if(a[44]&8){item=1;id=cmd;}else if(cmd>=200){id=cmd-200;if(actor<4&&(b[Q.level]>=8||(cmd>=206&&(cmd-206)%7===0)))return;}else return;
  if(item){if(!id||(id>=87&&id<152)||id>=200)return;if(id<87){id=weapons[id*8+4]&127;hits=1;none=id===127;}
   else{id=t.itemSpells[id-152];none=id===127||((s[R.flags]&16)&&cmd===173);if(!none){if(!b.subarray(Q.bag,Q.bag+32).includes(cmd))return;hits=cmd<166?0:t.itemHits[cmd-166];}}}
- const v=Buffer.alloc(69);v.set([id,item,item?cmd:0,hits,a[47]],8);if(!none){if(id>=115)return;v.set(t.properties.subarray(id*8,id*8+8));if(!validStatusCast(Buffer.concat([s,v])))return;}
+ const v=Buffer.alloc(69);v.set([id,item,item?cmd:0,hits,a[47]],8);if(!none){if(id>=115)return;v.set(t.properties.subarray(id*8,id*8+8));if(!validStatusCast(Buffer.concat([s,v]),true))return;}
  return {v,none};
 }
 function originalCpu(rom,b){if(!bases.has(rom))bases.set(rom,Buffer.from(initializedBattle(rom,{formation:3,back:false,rows:[0,0,0,0],terrain:0}).m.c.m));
- const c=battleCpu(rom,0x1a);c.m.set(bases.get(rom));c.call(0x8213);c.m.set(b.subarray(0,768),0x7575);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
+ const c=battleCpu(rom,0x1a);c.m.set(bases.get(rom));c.call(0x8213);c.m.set(b.subarray(0,768),0x7575);c.m.set(b.subarray(Q.party,Q.party+256),0x6100);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
  for(let i=0;i<32;i++){c.m[0x60c0+i*2]=b[Q.bag+i];c.m[0x60c1+i*2]=b[Q.bag+32+i];}return c;
 }
 export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(rom)){check(b.length===COMMAND_CAST_BYTES,'Command cast ABI');const out=Buffer.from(b),resolved=b[Q.operation]?null:resolvedCommandCast(rom,b);
@@ -45,6 +46,13 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(const actor of [0,1,2,3])for(const mask of [16,32,64,128,240])for(const status of [0,2,8,16,32,64,128,192])for(const mp of [0,1,99,255]){
+  const b=commandCastSeed(rom,64,{item:168,actor,mask});b[actor*64+1]=48;
+  for(let i=0;i<4;i++){b.writeUInt16LE(i+1,i*64+3);b.writeUInt16LE(1000+i*93,i*64+5);b.fill(mp,i*64+7,i*64+15);if(i!==actor)b[i*64+1]=status;
+   for(let level=0;level<8;level++)b[Q.party+i*64+49+level*2]=(mp+i+level)&255;}
+  b[Q.bag+32]=mp;add('elixir-canonical-mp-status-targets',b);
+ }
+ {const b=commandCastSeed(rom,64,{item:168,enemy:true});add('elixir-enemy-alias-reject',b);}
  for(const item of [166,167])for(const mask of [64,192,240])for(const hp of [0,1,31,99,65535])for(const status of [0,2,64,128]){
   const b=commandCastSeed(rom,63,{item,mask});for(let i=0;i<4;i++){b.writeUInt16LE(hp,i*64+3);b.writeUInt16LE(100,i*64+5);}b[65]=status;add('potion-original-heal-cap-status',b);
  }

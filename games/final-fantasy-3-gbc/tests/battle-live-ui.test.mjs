@@ -4,6 +4,18 @@ import {hash} from '../tools/source.mjs';
 import {hpGlyphs,hpGlyphIndex,hpAdvance,hpTextX} from '../tools/battle-hp-font.mjs';
 import {originalActionFlow} from '../tools/battle-action-source.mjs';
 import {liveStatusMagic} from '../tools/live-command-assets.mjs';
+import {sourceMessage} from '../tools/battle-message-source.mjs';
+
+test('supported live medicines also have the Korean action-name message required by the original caller',async()=>{
+ const {data,local}=await input(),a=await liveUiAssets(data,local.text,{items:true});
+ for(const item of [166,167,168,170,174,175]){
+  const source=sourceMessage(data,[6,item,1,255,1,0,0,0,0,255]);
+  assert.equal(source.sourceId,0x400+item);let entry;
+  for(let i=0;i<a.message_index.length;i+=5)if(a.message_index.readUInt16LE(i)===source.sourceId)entry=a.message_index.subarray(i,i+5);
+  assert.ok(entry,'Original item action message '+item);assert.ok(entry[4]>0);
+  const words=a.message_words.subarray(entry.readUInt16LE(2),entry.readUInt16LE(2)+entry[4]);assert.equal(words.length,entry[4]);assert.ok(words.every(v=>v<a.glyphCount));
+ }
+});
 
 test('live status casts require complete messages and preserve original spell-school tiles',async()=>{
  const {data,local}=await input(),a=await liveUiAssets(data,local.text),source=originalActionFlow(data,{enemy:true});
