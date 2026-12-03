@@ -11,7 +11,7 @@ end,emu.callbackType.write,sym.menu_enabled,sym.menu_enabled,emu.cpuType.gameboy
 emu.addMemoryCallback(function(_,v)
  if v==0 and motionRead(sym.party_pending)~=0 and motionRead(sym.menu_enabled)==4 then
   local clock=motionRead(sym.native_clock)+motionRead(sym.native_clock+1)*256
-  motionRows[#motionRows+1]='menu-motion:F:'..motionHex(sym.party_motion,39)..':'..motionHex(0xfe00,160)..':'..clock..':'..motionHex(sym.status_state,35)..':'..motionHex(sym.status_source,64)
+  motionRows[#motionRows+1]='menu-motion:F:'..motionHex(sym.party_motion,39)..':'..motionHex(0xfe00,160)..':'..clock..':'..motionHex(sym.status_state,35)..':'..motionHex(sym.status_source,64)..':'..motionHex(0x8d40,32)
  end
 end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
 emu.addMemoryCallback(function() if motionRead(sym.menu_enabled)==4 then motionVramWrites=motionVramWrites+1 end end,emu.callbackType.write,0x8000,0x9fff,emu.cpuType.gameboy)

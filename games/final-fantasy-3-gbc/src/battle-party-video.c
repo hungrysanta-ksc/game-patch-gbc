@@ -129,17 +129,20 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
 }
 #ifdef FF3_SCENE_LAYOUT
 static uint8_t menu_motion_oam(uint8_t*target){
- uint8_t i,mask=(party_motion.frame==1||stone_live)?15:0,back=party_state.battle_type==0x88;
+ uint8_t i,mask=party_motion.frame==1?15:0,back=party_state.battle_type==0x88;
  if(status_stage!=2||party_motion.ticket<2)return 0;
  /* 33/BE89 -> 32/90D8 uses a persistent OAM shadow. Start each selection
-  * with all actors, then retain the unchanged six-record groups. Stone
-  * may borrow hidden party slots, so it keeps the complete projection. */
+  * with all actors, then retain the unchanged six-record groups. */
  for(i=0;i<4;i++){
   if(party_state.x[i]!=party_motion.x[i]||party_state.y[i]!=party_motion.y[i]||party_state.pose[i]!=party_motion.pose[i])mask|=1<<i;
   party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];
  }
  party_state.mirror=1; /* The command-selection owner is status stage 2. */
  memcpy(target,party_page?party_oam1:party_oam0,160);
+ /* stone_live is a VRAM lifetime, including after cure, not proof of OBJ
+  * borrowing. Only actual tagged slots require a complete projection.
+  * Icons/party own 0..31; retained enemy residuals own 32..39. */
+ if(stone_live)for(i=0;i<32;i++)if(target[i*4+3]&16){mask=15;break;}
  if(mask==15){if(!ff3_party_oam(&party_state,party_source))return 0;}
  else for(i=0;i<4;i++)if(mask&(1<<i))if(!ff3_party_actor_oam(&party_state,i,party_source+i*24))return 0;
  ff3_native_service();

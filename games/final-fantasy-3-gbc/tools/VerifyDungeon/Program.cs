@@ -19,6 +19,7 @@ class Program {
  bool itemMode=c.TryGetProperty("items",out var itemOption)&&itemOption.GetBoolean();
  bool itemStone=c.TryGetProperty("itemStone",out var itemStoneOption)&&itemStoneOption.GetBoolean();
  bool menuGuard=c.TryGetProperty("menuGuard",out var menuGuardOption)&&menuGuardOption.GetBoolean();
+ bool menuStoneHead=c.TryGetProperty("menuStoneHead",out var menuHeadOption)&&menuHeadOption.GetBoolean();
  bool menuStone=c.TryGetProperty("menuStone",out var menuStoneOption)&&menuStoneOption.GetBoolean();
  bool menuAuto=c.TryGetProperty("menuAuto",out var menuAutoOption)&&menuAutoOption.GetBoolean();
  bool menuMode=c.TryGetProperty("menu",out var menuOption)&&menuOption.GetBoolean();var menuShots=new List<object>();object? menuBase=null;
@@ -131,7 +132,7 @@ class Program {
     for(uint k=0;k<12;k++){Core.SetMemoryValue(39,0x5000+k*64+40,0);for(uint j=0;j<4;j++)Core.SetMemoryValue(39,0x5000+k*64+3+j,(byte)((j&1)==0?0xd0:7));}
     if(statusActions){byte[] states={136,80,136,0,72,136,80};for(uint k=0;k<7;k++){Core.SetMemoryValue(39,0x5000+k*64+2,states[k]);Core.SetMemoryValue(39,0x5000+k*64+(k<4?43u:0u),(byte)(k==2||k==5?206:205));}}
     if(itemMode){uint bag=Addr("ff3_game_state")+192;for(uint k=0;k<64;k++)Core.SetMemoryValue(7,bag+k,0);byte[] itemIds={166,31,168,175,171};for(uint k=0;k<5;k++){Core.SetMemoryValue(7,bag+k,itemIds[k]);Core.SetMemoryValue(7,bag+32+k,(byte)(k==1?1:3));}Core.SetMemoryValue(39,0x5000+3,20);Core.SetMemoryValue(39,0x5000+4,0);}
-    if(menuAuto){Core.SetMemoryValue(39,0x5000+66,32);Core.SetMemoryValue(39,0x5000+129,(byte)(menuStone?64:0));Core.SetMemoryValue(39,0x5000+130,(byte)(menuStone?32:80));
+    if(menuAuto){if(menuStoneHead)Core.SetMemoryValue(39,0x5000+1,64);Core.SetMemoryValue(39,0x5000+66,(byte)(menuStoneHead?0:32));Core.SetMemoryValue(39,0x5000+129,(byte)(menuStone?64:0));Core.SetMemoryValue(39,0x5000+130,(byte)(menuStone?32:80));
      var refresh=c.GetProperty("menuAutoRefresh");Write("animation_state",refresh.GetProperty("animation").GetString()!);Write("action_script",refresh.GetProperty("script").GetString()!);for(uint k=0;k<8;k++){Core.SetMemoryValue(7,Addr("animation_state")+40+k,Core.GetMemoryValue(39,0x5000+808+k));Core.SetMemoryValue(7,Addr("animation_state")+32+k,Core.GetMemoryValue(39,0x5000+800+k));}
      Put("action_request",1);Until(()=>Num("action_request")==0&&Num("action_enabled")==0||Num("action_blocked")!=0,"Automatic selection status projection");Assert(Num("action_blocked")==0,"Automatic selection projection block="+Num("action_blocked")+" animation="+Num("animation_video_error"));
     }
@@ -155,7 +156,8 @@ class Program {
       ItemOpen();Button("A");Button("A");Button("A");
       for(int k=0;k<(itemStone?1:2);k++){Button("A");Button("A");}
       Assert(Core.GetMemoryValue(7,Addr("ff3_game_state")+224)==3,"Confirmation returns before execution debit");returnParty=Bytes("ff3_game_state",1024);
-     }else{MenuShot("open");Button("AB");Button("D");Button("B");Button("D");Button("A");if(!menuGuard)Button("B");
+     }else if(menuStoneHead){MenuShot("open");Button("A");Button("B");Button("A");Button("A");Button("A");Button("A");}
+     else{MenuShot("open");Button("AB");Button("D");Button("B");Button("D");Button("A");if(!menuGuard)Button("B");
      for(int k=0;k<4&&Num("menu_enabled")!=3;k++){Button(menuGuard?"D":"A");Button("A");}
      }
      Assert(Num("menu_enabled")==3&&Core.GetMemoryValue(39,0x5000+1441)==5,"Buttons confirm four actions");
@@ -194,12 +196,12 @@ class Program {
     }
     if(itemMode)returnParty=Bytes("ff3_game_state",1024);
    if(menuStone){
-     byte oldWeapon=Core.GetMemoryValue(7,Addr("ff3_game_state")+579);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,255);
+     if(!menuStoneHead){byte oldWeapon=Core.GetMemoryValue(7,Addr("ff3_game_state")+579);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,255);
      var pending=Mem(39,0x5000,828);var beforeFight=Mem(39,0x5000+832,175);var beforeRng=Bytes("battle_rng_cursor",4);var serialBefore=Num("command_serial",2);
-     Put("command_request",2);Until(()=>Num("command_error")!=0,"Unsupported confused weapon caller");Assert(Num("command_error")==8&&Mem(39,0x5000,828)==pending&&Mem(39,0x5000+832,175)==beforeFight&&Bytes("battle_rng_cursor",4)==beforeRng&&Num("command_serial",2)==serialBefore&&Num("action_request")==0,"Confused weapon rejects before calculation or animation");Put("command_request",0);Put("command_error",0);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,oldWeapon);
+     Put("command_request",2);Until(()=>Num("command_error")!=0,"Unsupported confused weapon caller");Assert(Num("command_error")==8&&Mem(39,0x5000,828)==pending&&Mem(39,0x5000+832,175)==beforeFight&&Bytes("battle_rng_cursor",4)==beforeRng&&Num("command_serial",2)==serialBefore&&Num("action_request")==0,"Confused weapon rejects before calculation or animation");Put("command_request",0);Put("command_error",0);Core.SetMemoryValue(7,Addr("ff3_game_state")+579,oldWeapon);}
      while(count<12&&ids[count]!=255)count++; // order observed; no action is falsely counted as executed
     }else{Put("turn_request",3);Until(()=>Num("turn_request")==0||Num("turn_error")!=0,"Explicit turn-end boundary");Assert(Num("turn_phase")==4&&Num("turn_error")==0,"Poison/next selection not silently skipped");}
-    turnRun=new{fightBefore,recordsBefore,rngBefore,enemies,rngEnemies,selected,order,rngOrdered,count,executed=commands.Count,rejectedConfused=menuStone,enemyMs=menuMode?(double?)null:(prepared.clock-prep.clock)*1000.0/prep.rate,menuStartMs=menuMode?(prepared.clock-prep.clock)*1000.0/prep.rate:(double?)null,orderMs=(orderedAt.clock-orderStart.clock)*1000.0/orderStart.rate};
+    turnRun=new{fightBefore,recordsBefore,rngBefore,enemies,rngEnemies,selected,order,rngOrdered,count,executed=commands.Count,rejectedConfused=menuStone&&!menuStoneHead,enemyMs=menuMode?(double?)null:(prepared.clock-prep.clock)*1000.0/prep.rate,menuStartMs=menuMode?(prepared.clock-prep.clock)*1000.0/prep.rate:(double?)null,orderMs=(orderedAt.clock-orderStart.clock)*1000.0/orderStart.rate};
    }
    if(castMode&&cycle==0){
     // Unsupported party precast must reject before canonical cost or RNG.
@@ -286,7 +288,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }
