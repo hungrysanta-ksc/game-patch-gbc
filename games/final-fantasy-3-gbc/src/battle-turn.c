@@ -26,7 +26,14 @@ uint8_t ff3_turn_rows(Ff3BattleResult*s,uint8_t layout) FF3_STATE_BANKED {
  for(;i;i--)if(s->types[i-1]!=255){row=(rows>>((8-i)*2))&3;if(row==back)break;mask|=128>>(i-1);}
  for(i=0;i<8;i++)s->records[i+4][51]=(s->records[i+4][51]&254)|!(mask&(128>>i));return 1;
 }
-static uint8_t roll(FF3BattleRng*r,uint8_t selector,uint8_t high){uint8_t n;ff3_battle_random(r,selector,0,high,&n);return n;}
+static uint8_t roll(FF3BattleRng*r,uint8_t selector,uint8_t high){uint8_t n;
+#ifdef FF3_SCENE_LAYOUT
+ /* NES sound continues through NMI while 9777/8F57 calculate the order.
+  * Our timer only consumes prepared packets: yield between original draws
+  * so a long sort/AI call cannot leave the foreground producer starved. */
+ extern void ff3_native_service(void) NONBANKED;ff3_native_service();
+#endif
+ ff3_battle_random(r,selector,0,high,&n);return n;}
 static uint8_t eligible(const uint8_t*r){return !(r[1]&192)&&!(r[2]&1);}
 uint8_t ff3_turn_auto(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t actor) FF3_STATE_BANKED {
  uint8_t target,*r;if(actor>=4||s->result)return 0;r=s->records[actor];

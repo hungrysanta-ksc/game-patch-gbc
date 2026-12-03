@@ -8,6 +8,7 @@ import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
 import {liveCommandAssets} from './live-command-assets.mjs';
 import {liveUiAssets} from './battle-live-ui.mjs';
+import {liveItemAssets} from './live-item-assets.mjs';
 import {stoneSurfaces,stoneSurfaceContract} from './battle-stone-surface.mjs';
 import {liveStoneAssets} from './live-stone-assets.mjs';
 import {dungeonEntry} from './dungeon-source.mjs';
@@ -38,6 +39,7 @@ if(dungeon){
 const counts=array('asset_counts'),offsets=array('asset_offsets'),present=array('asset_present');check(counts&&offsets&&present,'Field catalog syntax');
 const original=await fs.readFile(field+'/ff3-exploration.gbc'),banks=new Map();present.forEach((v,i)=>{if(v)banks.set(i,original.subarray(i*16384,(i+1)*16384));});
 const relocated=relocateField(banks,counts,offsets),generated=[];
+generated.push(...await liveItemAssets(data,local.text,gen));
 generated.push(await restartAssets(data,local.text,gen));
 generated.push(await liveStoneAssets(data,gen));
 for(const [bank,bytes]of relocated.banks){const file=gen+'/field-bank'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t field_bank'+bank+'[]={'+[...bytes]+'};\n');generated.push(file);}
@@ -52,7 +54,7 @@ generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
-const ui=await liveUiAssets(data,local.text),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
+const ui=await liveUiAssets(data,local.text,{items:true}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
 for(const id of [0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x118,0x119])check(messageIds.has(id),'Live status cast needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
@@ -84,8 +86,12 @@ async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?
  await compile([...flags,...extra,'-c','-o',obj,ROOT+'/src/'+name+'.c'],name);return obj;
 }
 for(let i=0;i<entries.length;i+=4){const r=await Promise.allSettled(entries.slice(i,i+4).map(object));for(const v of r){if(v.status!=='fulfilled')throw v.reason;objects.push(v.value);}}
+// Asset translation units do not depend on the DATA sizing pass. Compile
+// once, then link the same checked objects in both layout passes.
+const assetObjects=[];
+for(let i=0;i<generated.length;i+=4){const r=await Promise.allSettled(generated.slice(i,i+4).map(async(file,j)=>{const name='asset-'+(i+j),obj=out+'/'+name+'.o';await compile([...flags,'-c','-o',obj,file],name);return obj;}));for(const v of r){if(v.status!=='fulfilled')throw v.reason;assetObjects.push(v.value);}}
 const rom=out+'/ff3-scene-layout.gbc';
-async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...objects,...generated],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
+async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...objects,...assetObjects],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
 let s=await link();const layout=checkSceneLayout(s);await config(layout.fieldBytes,layout.battleBytes);
 await object(['scene-memory',null]);await object(['scene-layout-probe',null]);s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);

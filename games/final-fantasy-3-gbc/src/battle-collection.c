@@ -40,3 +40,19 @@ uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint
  for(i=0;i<4;i++){uint8_t*r=s->records[i];r[35]=p.defense[i];r[44]=p.flags[i];r[63]=p.used[i];memcpy(r+46,p.action+i*3,3);f->defending[i]=p.saved[i];}
  memcpy(ui,&p,sizeof(p));return 1;
 }
+/* 35/B5BA..B5FF -> 34/986F. Reserve during selection, return at 8374,
+ * debit only in A3BB's executor. Equipment uses never debit the bag. */
+uint8_t ff3_collection_item(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,const uint8_t*equipment,Ff3Party*ui,uint8_t slot,uint8_t mask,uint8_t flags) FF3_STATE_BANKED {
+ Ff3Party p;uint8_t staged[64],actor=ui->actor,id,i,equipped,returned=255;
+ if(s->result||actor>=4||ui->phase!=FF3_PARTY_SELECT||ui->command[actor]!=20||slot>33||(flags&63)||(!(flags&128)&&(mask&15)))return 0;
+ id=slot<32?bag[slot]:equipment[3+(slot-32)*2];
+ if(!id||id>=200||(id>=87&&id<152)||s->records[actor][63])return 0;
+ memcpy(&p,ui,sizeof(p));project(s,f,&p);memcpy(staged,bag,64);
+ if(slot<32){if(!ff3_inventory_reserve(staged,slot,p.used+actor))return 0;}else p.used[actor]=id;
+ p.flags[actor]|=8;p.action[actor*3]=id;p.action[actor*3+1]=mask;p.action[actor*3+2]=flags;
+ p.actor++;ff3_party_enter(&p);
+ if(p.phase==FF3_PARTY_RETURN_ITEM){i=p.actor;equipped=s->records[i][62];if(!ff3_inventory_return(staged,p.used+i,&equipped))return 0;returned=i;p.phase=FF3_PARTY_SELECT;}
+ memcpy(bag,staged,64);s->records[actor][62]=slot>=32;if(returned!=255)s->records[returned][62]=0;
+ for(i=0;i<4;i++){uint8_t*r=s->records[i];r[35]=p.defense[i];r[44]=p.flags[i];r[63]=p.used[i];memcpy(r+46,p.action+i*3,3);f->defending[i]=p.saved[i];}
+ memcpy(ui,&p,sizeof(p));return 1;
+}

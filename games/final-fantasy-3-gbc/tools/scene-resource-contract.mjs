@@ -16,6 +16,8 @@ export const storageClaims=[
  claim('live-collection',5,1440,1495,['scene-layout'],'src/battle-live-command.c'),
  claim('live-collection-mailbox',5,1496,1500,['scene-layout'],'src/battle-live-command.c'),
  claim('live-command-menu',5,1504,1518,['scene-layout'],'src/battle-live-menu.c'),
+ claim('live-item-cursor',5,1520,1534,['scene-layout'],'src/battle-live-items.c'),
+ claim('live-item-columns',5,1600,4000,['scene-layout'],'src/battle-live-items.c'),
  claim('live-enemy-residuals',6,0,192,['scene-layout'],'src/battle-death-video.c'),
  claim('live-stone-residuals',6,1056,1312,['scene-layout'],'src/battle-live-stone.c'),
  claim('live-cell-directory',6,192,1056,['scene-layout'],'src/battle-cell-pool.c'),
@@ -80,6 +82,7 @@ export function checkResourceSources(actual,reviewed){
 // Non-address ownership is just as important as free bytes. Each row states
 // the required transition and its current limitation, not an implemented API.
 export const lifecycleOwners=[
+ {id:'live-item-selection',lifetime:'item/equipment selection until command handoff',sources:['src/battle-live-items.c','src/battle-live-menu.c','src/battle-collection.c','src/battle-live-command.c'],rule:'Canonical inventory/equipment belongs to GameState. WRAM5 1520..1533 holds cursor state; 1600..3999 holds three reusable columns only during selection. D600 scratch and the existing 100 UI patterns are borrowed synchronously; restore the live HP owner before execution. Keep physical hands through scroll, then reposition. Return reservations before ordered execution and debit at the original item consumer.',status:'Live buttons, equipment eligibility/swap/stat rebuild, cancellation/reservation and supported medicine execution are connected. Automatic turn dispatch has no input-local stack frame. Software six-position scroll retains all pixels but has a measured multi-second transfer cost; shared raster/VRAM optimization and remaining item bodies are pending.'},
  {id:'encounter-entropy',lifetime:'settled field boundary through battle entry',sources:['src/exploration-viewer.c','src/battle-context.c','src/battle-encounter.c','src/scene-loop.c'],rule:'Sample main-thread field/audio owners once before field suspension; keep IRQ output running. Only the one-byte seed crosses the arena boundary. Re-arm after return; do not consume field RNG.',status:'Approved 223-byte semantic stream folds without a shadow DP or persistent allocation; ready 2 -> 1 -> 0 and return -> 2. Exact-seed diagnostic hold remains available.'},
  {id:'game-state',lifetime:'boot/session',sources:['src/platform.c','src/game-state.c','src/inventory.c'],rule:'One canonical 1024-byte state. Commit battle changes; never restore the field entry snapshot over HP, inventory, equipment or event flags.',status:'Mode 4 preserves canonical state across controlled display returns; mode 5 additionally imports live party records and commits original equipment-derived stats. Battle result updates remain pending.'},
  {id:'audio',lifetime:'boot/session',sources:['src/audio-native.c'],rule:'Initialize once; preserve timer/queue/producer across display changes. Use original song, fade and SFX requests.',status:'Mode 4 initializes native audio once, then requests source battle/map music without resetting the queue, producer or timer; standalone cold diagnostics remain separate.'},

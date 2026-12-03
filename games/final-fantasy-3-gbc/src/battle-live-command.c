@@ -46,6 +46,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
 static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
+ if(a<4&&(r[44]&24)==8){id=r[46];return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&(id==166||id==167||id==170||id==174||id==175);}
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
 }
@@ -192,7 +193,8 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
    if(!ff3_turn_auto(battle_result,rng,collection->actor)){turn_error=8;goto done;}
    collection->actor++;collection->phase=FF3_PARTY_SELECT;
   }
-  if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0]==7?1:args[0],args+1)){turn_error=8;goto done;}
+  if(args[0]==8){if(!ff3_collection_item(battle_result,fight,ff3_game_state+192,ff3_game_state+512+(uint16_t)collection->actor*64,collection,args[1],args[2],args[3])){turn_error=8;goto done;}}
+  else if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0]==7?1:args[0],args+1)){turn_error=8;goto done;}
   if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1440,collection,55,1))goto memory_error;
   if(args[0]==7)memcpy(battle_rng_cursor.counter,rng->counter,3);
   turn_request=0;goto done;

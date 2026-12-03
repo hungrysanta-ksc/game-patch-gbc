@@ -11,6 +11,7 @@ uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t ope
 void ff3_live_ui_party_hp(void) BANKED;
 void ff3_live_ui_records(const uint8_t*records) BANKED;
 void ff3_live_ui_stone(void) BANKED;
+void ff3_live_ui_restore(void) BANKED;
 #endif
 void ff3_live_ui_prime(void) BANKED;
 void ff3_live_ui_update(void) BANKED;

@@ -40,6 +40,7 @@ static void undead_heal(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,const uint
  ff3_physical_damage(r,&d,&n);old=word(t+3);hp=old+n;max=word(t+5);if(hp>max){hp=max;n=hp-old;}put(t+3,hp);put(f->target_number,n|0x8000);
 }
 static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCast*c,uint8_t hits,uint8_t count,uint8_t*dead){uint8_t e=c->properties[4],mask=c->properties[3],threshold;
+ if(e==24){undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
  if(e==5&&(t[18]&128)&&!(f->target_status[0]&128)){c->message_kind=4;e=4;}
  if(e==4){
   if((t[18]&128)&&c->spell==1){c->message_kind=5;undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
@@ -59,13 +60,13 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
 }
 uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
- if(s->actor>=12||s->result||c->item>1||c->spell>=115||c->properties[4]<4||c->properties[4]>7||
+ if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(c->item&&c->spell==63&&c->properties[4]==24))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&225)||(!base&&(c->mask&15)))return 0;
  if(c->item){if(!(a[44]&8)||!c->item_id||(c->item_id>=87&&c->item_id<152)||c->item_id>=200)return 0;}
  else if((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c->spell>=80))return 0;
- for(i=0;i<limit;i++)if((c->mask&(128>>i))&&((s->records[base+i][44]&135)!=(base?128+i:i)))return 0;
+ for(i=0;i<limit;i++)if(c->mask&(128>>i)){if((s->records[base+i][44]&135)!=(base?128+i:i))return 0;if(c->properties[4]==24&&(s->records[base+i][18]&128))return 0;}
  return 1;
 }
 uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {

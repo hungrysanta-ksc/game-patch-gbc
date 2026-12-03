@@ -9,4 +9,5 @@
  * 6 begin turn: 81A0 restores all saved defense before collector entry.
  * AUTO/CALLER are explicit unresolved consumers, never auto-accepted. */
 uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint8_t op,const uint8_t*args) FF3_STATE_BANKED;
+uint8_t ff3_collection_item(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,const uint8_t*equipment,Ff3Party*ui,uint8_t slot,uint8_t mask,uint8_t flags) FF3_STATE_BANKED;
 #endif

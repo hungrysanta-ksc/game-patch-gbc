@@ -108,6 +108,8 @@ uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t ope
  if(full)render(31);else{compose(dirty_commands,0,7);compose(dirty_hp,12,20);}return 1;
 }
 void ff3_live_ui_stone(void) BANKED {if(primed)render(1);}
+/* Item columns borrow only these same 100 UI patterns. */
+void ff3_live_ui_restore(void) BANKED {render(31);}
 extern uint8_t ff3_game_state[1024];
 /* 32/95E1: four displayed decimal positions (low four of the original
  * five-digit conversion), blank leading zeroes, visible units zero. */
