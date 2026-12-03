@@ -15,4 +15,5 @@ uint8_t ff3_party_oam(const Ff3PartyOam*s,uint8_t*out) FF3_STATE_BANKED;
 uint8_t ff3_party_oam_v6(const uint8_t*source,uint8_t back,uint8_t*out) FF3_STATE_BANKED;
 /* 32/90EA: one changed actor, six original records, same tables as 90D8. */
 uint8_t ff3_party_actor_oam(const Ff3PartyOam*s,uint8_t actor,uint8_t*out) FF3_STATE_BANKED;
+uint8_t ff3_party_actor_oam_v6(const uint8_t*source,uint8_t back,uint8_t actor,uint8_t*out) FF3_STATE_BANKED;
 #endif

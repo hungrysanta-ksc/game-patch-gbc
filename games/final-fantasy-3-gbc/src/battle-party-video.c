@@ -127,6 +127,32 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
  if(!party_pause){gap=sys_time-last_vblank;if(last_vblank&&gap>1){party_missed++;if(gap>party_max_gap)party_max_gap=gap;}last_vblank=sys_time;}
  __asm di __endasm;
 }
+#ifdef FF3_SCENE_LAYOUT
+static uint8_t menu_motion_oam(uint8_t*target){
+ uint8_t i,mask=(party_motion.frame==1||stone_live)?15:0,back=party_state.battle_type==0x88;
+ if(status_stage!=2||party_motion.ticket<2)return 0;
+ /* 33/BE89 -> 32/90D8 uses a persistent OAM shadow. Start each selection
+  * with all actors, then retain the unchanged six-record groups. Stone
+  * may borrow hidden party slots, so it keeps the complete projection. */
+ for(i=0;i<4;i++){
+  if(party_state.x[i]!=party_motion.x[i]||party_state.y[i]!=party_motion.y[i]||party_state.pose[i]!=party_motion.pose[i])mask|=1<<i;
+  party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];
+ }
+ party_state.mirror=1; /* The command-selection owner is status stage 2. */
+ memcpy(target,party_page?party_oam1:party_oam0,160);
+ if(mask==15){if(!ff3_party_oam(&party_state,party_source))return 0;}
+ else for(i=0;i<4;i++)if(mask&(1<<i))if(!ff3_party_actor_oam(&party_state,i,party_source+i*24))return 0;
+ ff3_native_service();
+ if(mask==15){if(!ff3_party_oam_v6(party_source,back,target+32))return 0;}
+ else for(i=0;i<4;i++)if(mask&(1<<i))if(!ff3_party_actor_oam_v6(party_source+i*24,back,i,target+32+i*24))return 0;
+ ff3_native_service();
+ if(!ff3_status_video_move_objects(target,mask))return 0;
+ /* The first complete projection also removes a hand in a hidden actor's
+  * slots. The remaining eight slots are retained enemy/stone residuals. */
+ for(i=32;i<40;i++)if(target[i*4+2]>=89&&target[i*4+2]<=92&&target[i*4+3]==3)target[i*4]=0;
+ ff3_live_stone_objects(target,1);return !stone_error;
+}
+#endif
 static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8_t *target;
 #if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
  /* Service the original OAM/status preparation boundaries in both builds.
@@ -145,6 +171,9 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  )next_page=resident_page^1;
 #endif
  target=next_page?party_oam1:party_oam0;
+#ifdef FF3_SCENE_LAYOUT
+ if(menu_enabled==4){if(!menu_motion_oam(target)){party_error=35;return;}goto oam_ready;}
+#endif
  for(i=0;i<4;i++){party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];}
  party_state.mirror=0; /* B46E keeps $98 clear throughout this prefix. */
 #ifdef FF3_STATUS_VIDEO
@@ -170,17 +199,6 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  ff3_native_service();
 #endif
 #ifdef FF3_RESIDENT_BG
-#ifdef FF3_SCENE_LAYOUT
- if(menu_enabled==4){
-  /* BE9A updates OAM, not the settled terrain/enemy map. Preserve the
-   * visible page's residual objects; the old hand has no movement owner.
-   * Status insertion below shifts these eight slots back to 32..39. */
-  memcpy(target+96,(party_page?party_oam1:party_oam0)+128,32);
-  memset(target+128,0,32);
-  for(i=24;i<32;i++)if(target[i*4+2]>=89&&target[i*4+2]<=92&&target[i*4+3]==3)target[i*4]=0;
-  goto resident_ready;
- }
-#endif
  ff3_resident_prepare(&party_motion,next_page,target);if(resident_error){party_error=10+resident_error;return;}
 #ifdef FF3_BOSS
  party_work=1;ff3_boss_prepare(next_page,target);if(boss_error){party_error=50+boss_error;return;}
@@ -189,9 +207,6 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #endif
  #ifdef FF3_TERRAIN
  ff3_terrain_prepare(resident_page);
-#endif
-#ifdef FF3_SCENE_LAYOUT
- resident_ready:
 #endif
 #ifdef FF3_STATUS_VIDEO
  if(!ff3_status_video_objects(target)){party_error=35;return;}
@@ -208,6 +223,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #endif
 
 #ifdef FF3_SCENE_LAYOUT
+ oam_ready:
  ff3_live_menu_objects(target);
 #endif
  elapsed=ff3_clock_now()-begin;if(elapsed>party_max_prepare)party_max_prepare=elapsed;party_prepared++;party_work=0;party_pending=1;

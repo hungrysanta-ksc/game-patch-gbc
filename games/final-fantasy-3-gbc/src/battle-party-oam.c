@@ -5,6 +5,15 @@
 #include "battle-party-oam-assets.h"
 typedef char party_oam_abi[(sizeof(Ff3PartyOam)==26)?1:-1];
 #ifdef FF3_EFFECTS
+uint8_t ff3_party_actor_oam_v6(const uint8_t*source,uint8_t back,uint8_t actor,uint8_t*out) FF3_STATE_BANKED {
+ uint8_t j,a,x,y,dy=17+actor*4,dx=back?8:72;const uint8_t*q=source;
+ if(actor>=4)return 0;
+ for(j=0;j<6;j++,q+=4)if(q[0]<239&&(q[2]&0x3c))return 0;
+ for(j=0;j<6;j++,source+=4){x=source[3]-dx;y=source[0]-dy;a=source[2];
+  *out++=(!x||x>=168||y<=8||y>=160)?0:y;
+  *out++=x;*out++=source[1];*out++=(a&3)|((a&64)>>1)|((a&128)>>1);
+ }return 1;
+}
 uint8_t ff3_party_actor_oam(const Ff3PartyOam*s,uint8_t i,uint8_t*out) FF3_STATE_BANKED {
  uint8_t j,p,id,t,a,x;const uint8_t*shape,*tiles;
  if(i>=4||(s->pose[i]&127)>=21)return 0;

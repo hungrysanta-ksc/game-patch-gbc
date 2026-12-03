@@ -2,6 +2,7 @@ import {check} from './source.mjs';
 import {presentationMachine} from './battle-transition-source.mjs';
 import {entryState} from './battle-entry-source.mjs';
 import {v6PartyOam} from './battle-party-oam-source.mjs';
+import {statusOamReference} from './battle-status-oam-source.mjs';
 
 // Original B3C7/B3CD execute the real movement, pose and OAM consumers.
 // Only NMI waits/PPU timing are intercepted by the existing reference.
@@ -18,14 +19,22 @@ export function menuMotionReference(rom,seed,second,party,actor,back){
 export function auditMenuMotion(rom,log){
  const count=Number([...log.matchAll(/menu-motion-count:(\d+)/g)].at(-1)?.[1]),vramWrites=Number([...log.matchAll(/menu-motion-vram:(\d+)/g)].at(-1)?.[1]);
  check(count>0&&vramWrites===0,'Movement retains settled VRAM');
- const lines=[...log.matchAll(/menu-motion:([SEF]):([^\r\n]+)/g)].slice(-count);check(lines.length===count,'Complete motion observations');let active,groups=0,frames=0,maxGap=0;
- for(const [,kind,raw]of lines){const a=raw.split(':');if(kind==='S'){check(!active,'No nested motion');active={seed:Buffer.from(a[0],'hex'),second:Buffer.from(a[1],'hex'),party:Buffer.from(a[2],'hex'),frames:[]};}
-  else if(kind==='F'){check(active,'Motion publication owner');active.frames.push({motion:Buffer.from(a[0],'hex'),oam:Buffer.from(a[1],'hex'),clock:Number(a[2])});}
+ const lines=[...log.matchAll(/menu-motion:([SEF]):([^\r\n]+)/g)].slice(-count);check(lines.length===count,'Complete motion observations');let active,groups=0,frames=0,maxGap=0,minGap=Infinity;
+ for(const [,kind,raw]of lines){const a=raw.split(':');if(kind==='S'){check(!active,'No nested motion');active={seed:Buffer.from(a[0],'hex'),second:Buffer.from(a[1],'hex'),party:Buffer.from(a[2],'hex'),status:Buffer.from(a[3]||'','hex'),statusSource:Buffer.from(a[4]||'','hex'),frames:[]};}
+  else if(kind==='F'){check(active,'Motion publication owner');active.frames.push({motion:Buffer.from(a[0],'hex'),oam:Buffer.from(a[1],'hex'),clock:Number(a[2]),status:Buffer.from(a[3]||'','hex'),statusSource:Buffer.from(a[4]||'','hex')});}
   else {check(active&&active.frames.length,'Complete motion');const first=active.frames[0].motion;let actor=-1;for(let i=0;i<4;i++)if(first[21+i]!==active.seed[21+i]){check(actor===-1,'Single selected actor');actor=i;}check(actor>=0,'Changed destination');
    const delta=(first[21+actor]-active.seed[21+actor])&255,back=(active.seed[5+actor]&8)?delta===240:delta===16||delta===32;
    const expected=menuMotionReference(rom,active.seed,active.second,active.party,actor,back);check(expected.length===active.frames.length,'All original movement waits');
-   for(const [i,f]of active.frames.entries()){check(f.motion.subarray(0,35).equals(expected[i].motion),'Original menu movement state '+groups+'/'+i);check(f.oam.subarray(32,128).equals(expected[i].native),'Original moving party dots '+groups+'/'+i);for(let y=0;y<144;y++){let n=0;for(let j=0;j<40;j++)if(f.oam[j*4]&&y>=f.oam[j*4]-16&&y<f.oam[j*4]-8)n++;check(n<=10,'Motion scanline capacity');}if(i)maxGap=Math.max(maxGap,((f.clock-active.frames[i-1].clock)&65535)/4096*1000);}
+   check(active.status.length===35&&active.statusSource.length===64,'Complete initial status shadow');
+   let previousStatus=active.status,previousSource=active.statusSource;
+   for(const f of active.frames){
+    check(f.status.length===35&&f.statusSource.length===64,'Complete movement status shadow');const before=Buffer.from(f.status);before[34]=previousStatus[34];
+    const original=statusOamReference(rom,before,previousSource);check(original.counter===f.status[34]&&original.oam.equals(f.statusSource),'Original per-picture status counter and all 64 OAM bytes');
+    const back=f.status[32]===136;for(let actor=0;actor<4;actor++)for(let j=0;j<2;j++){const at=(actor*2+j)*4,q=f.statusSource.subarray(at,at+4),x=(q[3]-(back?8:72))&255,y=(q[0]-17-actor*4)&255,a=q[2],want=Buffer.from([q[0]>=239||!x||x>=168||y<=8||y>=160?0:y,x,q[1],(a&3)|((a&64)>>1)|((a&128)>>1)]);if(f.oam[at+3]&16)check(!want[0]||!want[2],'Stone does not replace a visible status icon');else check(f.oam.subarray(at,at+4).equals(want),'Original moving status icon pixels');}
+    previousStatus=f.status;previousSource=f.statusSource;
+   }
+   for(const [i,f]of active.frames.entries()){check(f.motion.subarray(0,35).equals(expected[i].motion),'Original menu movement state '+groups+'/'+i);check(f.oam.subarray(32,128).equals(expected[i].native),'Original moving party dots '+groups+'/'+i);for(let y=0;y<144;y++){let n=0;for(let j=0;j<40;j++)if(f.oam[j*4]&&y>=f.oam[j*4]-16&&y<f.oam[j*4]-8)n++;check(n<=10,'Motion scanline capacity');}if(i){const gap=((f.clock-active.frames[i-1].clock)&65535)/4096*1000;check(gap>=15,'No movement faster than one VBlank');maxGap=Math.max(maxGap,gap);minGap=Math.min(minGap,gap);}}
    frames+=expected.length;groups++;active=null;
   }
- }check(!active&&groups>0,'Complete recorded menu motion');return {groups,frames,maxGapMs:maxGap,vramWrites};
+ }check(!active&&groups>0,'Complete recorded menu motion');return {groups,frames,maxGapMs:maxGap,minGapMs:minGap,statusFrames:frames,vramWrites};
 }
