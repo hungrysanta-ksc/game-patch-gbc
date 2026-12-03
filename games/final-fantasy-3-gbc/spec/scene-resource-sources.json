@@ -459,7 +459,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "4e3f9c8b3a4d95990ab4b053685b4818c22b31f07e442241b58a7837f4667d59",
+      "sha256": "73b2f3ba00defca086f61c560bf543219b45ab34a40aaececd0ea1f108b4897b",
       "sites": [
         {
           "line": 65,

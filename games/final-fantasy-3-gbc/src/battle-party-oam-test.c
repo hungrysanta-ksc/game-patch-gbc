@@ -28,10 +28,17 @@ void main(void){uint8_t i,p;cpu_fast();state_ready=0xa5;while(!state_start)wait_
   for(p=0;p<4;p++){
    memset(single,0xa5,26);
    if(!ff3_party_actor_oam(&s,p,single+1)||memcmp(single+1,source+p*24,24)||single[0]!=0xa5||single[25]!=0xa5)state_failure=7;
+   memset(single,0xa5,26);
+   if(!ff3_party_actor_oam_v6(source+p*24,s.battle_type==0x88,p,single+1)||memcmp(single+1,native+p*24,24)||single[0]!=0xa5||single[25]!=0xa5)state_failure=10;
   }
   memset(single,0xa5,26);p=s.pose[0];s.pose[0]=21;
   if(ff3_party_actor_oam(&s,0,single+1)||ff3_party_actor_oam(&s,4,single+1))state_failure=8;
   for(i=0;i<26;i++)if(single[i]!=0xa5)state_failure=9;s.pose[0]=p;
+  p=source[2];source[0]=40;source[2]|=32;memset(single,0xa5,26);
+  if(ff3_party_actor_oam_v6(source,0,0,single+1)||ff3_party_actor_oam_v6(source,0,4,single+1))state_failure=11;
+  for(i=0;i<26;i++)if(single[i]!=0xa5)state_failure=12;source[2]=p;
+  /* Restore the fixture source before its exact 6502 byte comparison. */
+  if(!ff3_party_oam(&s,source))state_failure=13;
 #endif
   for(i=0;i<96;i++)if(byte()!=source[i]&&!state_failure){state_failure=1;state_index=i;}
   for(i=0;i<96;i++)if(byte()!=native[i]&&!state_failure){state_failure=1;state_index=96+i;}

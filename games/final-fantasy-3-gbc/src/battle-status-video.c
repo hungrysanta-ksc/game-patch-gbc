@@ -165,3 +165,20 @@ uint8_t ff3_status_video_objects(uint8_t*out) BANKED {
  for(i=32;i<40;i++)if(out[i*4])return 0;
  memmove(out+32,out,128);memcpy(out,native,32);return 1;
 }
+#ifdef FF3_SCENE_LAYOUT
+uint8_t ff3_status_video_move_objects(uint8_t*out,uint8_t mask) BANKED {
+ uint8_t i,j,y,x,a,dy=17,dx=party_state.battle_type==0x88?8:72;
+ if(status_stage!=2)return 0;
+ for(i=0;i<4;i++)if(status_state.targets[i])return 0;
+ if(!(status_state.counter&7))mask=15;
+ if(mask==15){if(!ff3_status_oam(&status_state,status_source))return 0;}
+ else if(!ff3_status_oam_move(&status_state,status_source,mask))return 0;
+ /* BE9A's status counter still advances once per original picture. Write
+  * directly to the retained prefix instead of shifting all 32 objects. */
+ for(i=0;i<4;i++,dy+=4)if(mask&(1<<i))for(j=0;j<2;j++){
+  const uint8_t*s=status_source+(i*2+j)*4;uint8_t*d=out+(i*2+j)*4;
+  x=s[3]-dx;y=s[0]-dy;a=s[2];
+  d[0]=s[0]>=239||!x||x>=168||y<=8||y>=160?0:y;d[1]=x;d[2]=s[1];d[3]=(a&3)|((a&64)>>1)|((a&128)>>1);
+ }return 1;
+}
+#endif

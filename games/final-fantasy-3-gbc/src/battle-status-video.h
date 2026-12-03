@@ -7,4 +7,5 @@ uint8_t ff3_status_video_advance(void) BANKED;
 uint8_t ff3_status_video_hold(void) BANKED;
 void ff3_status_video_source(void) BANKED;
 uint8_t ff3_status_video_objects(uint8_t*out) BANKED;
+uint8_t ff3_status_video_move_objects(uint8_t*out,uint8_t mask) BANKED;
 #endif

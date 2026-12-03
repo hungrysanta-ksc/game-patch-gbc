@@ -8,6 +8,7 @@ import {sourceTurn,turnSeed,TURN,OP} from './battle-turn-source.mjs';
 import {Q,COMMAND_CAST_BYTES,sourceCommandCast} from './battle-command-cast-source.mjs';
 import {C} from './battle-status-cast-source.mjs';
 import {freezeMembershipAudit,freezeMembershipResult,restoreDmaAudit,restoreDmaResult} from './battle-freeze-membership-audit.mjs';
+import {menuMotionCost,readMenuMotionCosts} from './menu-motion-cost.mjs';
 import {itemRestoreAudit,readItemRestoreCosts,checkItemRestoreCache} from './item-restore-audit.mjs';
 import {cellCallAudit} from './battle-cell-call-profile.mjs';
 import {magicSource,magicSourcePixels} from './battle-magic-source.mjs';
@@ -53,7 +54,7 @@ if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(conf
 else{
  home=await fs.mkdtemp(ROOT+'/.local/mesen-dungeon-');const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
  const audit='local sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=0xffff).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+'\nlocal encounterPc='+(symbols.ff3_field_encounter&65535)+'\nlocal encounterBank='+(symbols.ff3_field_encounter>>>16)+'\n'+await fs.readFile(ROOT+'/tools/dungeon-audit.lua','utf8')+'\nlocal memoryDmaBegin='+symbols.ff3_text_wram_dma_begin+'\nlocal memoryDmaEnd='+symbols.ff3_text_wram_dma_end+'\n'+await memoryAudit()+(death?freezeMembershipAudit(symbols,stone?stoneSurfaces(data).map(s=>s.occupied):undefined)+restoreDmaAudit(symbols,stone?stoneSurfaces(data).map(s=>s.occupied):undefined):'');
- const motionAudit=(menu||rounds||coverMode||confusedMode)?(await fs.readFile(ROOT+'/tools/menu-motion-audit.lua','utf8'))+'\nlocal gcAllHits='+(coverMode||confusedMode)+'\n'+await fs.readFile(ROOT+'/tools/guard-confused-audit.lua','utf8'):'';
+ const motionAudit=(menu||rounds||coverMode||confusedMode)?(await fs.readFile(ROOT+'/tools/menu-motion-audit.lua','utf8'))+await menuMotionCost(dir,symbols,bytes)+'\nlocal gcAllHits='+(coverMode||confusedMode)+'\n'+await fs.readFile(ROOT+'/tools/guard-confused-audit.lua','utf8'):'';
  const cycleAudit=(rounds||coverMode||confusedMode)?'\nlocal tcCover='+(coverMode||confusedMode)+'\nlocal tcAllNumbers='+(stockMode||roundsRetarget||coverMode||confusedMode)+'\nlocal tcCommand='+symbols.ff3_live_command_update+'\nlocal tcTurn='+symbols.ff3_live_turn_update+'\nlocal tcScript='+symbols.ff3_script_video+'\nlocal tcNumberStart='+symbols.ff3_numerals_start+'\nlocal tcNumberAck='+symbols.ff3_animation_ack+'\n'+await fs.readFile(ROOT+'/tools/turn-cycle-audit.lua','utf8'):'';
  const costs=deathAutomatic?await cellCallAudit(dir+'/battle-death-video.lst',symbols,bytes):'';
  const retargetMasks=roundsRetarget?Array.from({length:5120},(_,i)=>{const mask=i%256,layout=Math.floor(i/256)%10,back=i>=2560;try{return sourceTarget(data,targetEnvironment(data,layout,mask,back),Buffer.alloc(11),0,{begin:true})[0];}catch(e){if(e.message==='No targetable monster')return 0;throw e;}}):[];
@@ -97,6 +98,7 @@ const guardCalls=(menu||rounds||coverMode||confusedMode)?auditGuardConfused(data
 if(menuGuard)check(guardCalls.guard===4,'Actual guard execution observed');
 if(menuAuto&&!menuStone)check(guardCalls.confused===1,'Actual confused attack observed');
 const motion=menu?auditMenuMotion(data,detailedLog):null;
+if(menu)motion.costs=readMenuMotionCosts(detailedLog);
 const itemPose=items?auditItemPose(data,detailedLog):null;
 const menuAudit=items?await auditLiveItems(data,local,actual):menu?await auditLiveMenu(data,local,actual):null;
 if(items){menuAudit.restoreCosts=readItemRestoreCosts(detailedLog);menuAudit.restoreCache=checkItemRestoreCache(detailedLog);}
