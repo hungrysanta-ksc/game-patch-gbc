@@ -46,7 +46,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
 static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
- if(a<4&&(r[44]&24)==8){id=r[46];return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&(id==166||id==167||id==170||id==174||id==175);}
+ if(a<4&&(r[44]&24)==8){id=r[46];return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&(id==166||id==167||id==168||id==170||id==174||id==175);}
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
 }
@@ -114,7 +114,7 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  }
  fight->boss=battle_result->flags;
  hit_cover[0]=hit_cover[1]=0;
- if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0)){command_error=5;goto done;}
+ if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0,ff3_game_state+256)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
  }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover,a<4?loadout:0)){command_error=5;goto done;}
  /* A300 may replace a dead/stone/jumping party reservation. Validate the

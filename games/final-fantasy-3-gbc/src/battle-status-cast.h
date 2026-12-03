@@ -17,9 +17,10 @@ uint8_t ff3_status_targets(const Ff3BattleResult*s,uint8_t mask,uint8_t enemy,ui
  * Returns 0 before mutation/RNG for unsupported or unresolved callers.
  * scratch is caller-owned temporary storage; no persistent/global state. */
 uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*scratch,Ff3StatusCast*c) FF3_STATE_BANKED;
-uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c) FF3_STATE_BANKED;
+/* Optional canonical party enables Elixir's external maximum-MP reference. */
+uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED;
 /* Internal AF77 boundary: caller MUST validate the original nonempty request
  * and replace mask with ff3_status_targets before calling. A filtered empty
  * mask is valid here. Never expose this as an unchecked menu entry point. */
-void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*scratch,Ff3StatusCast*c) FF3_STATE_BANKED;
+void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*scratch,Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED;
 #endif

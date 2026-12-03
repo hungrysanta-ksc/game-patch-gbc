@@ -3,6 +3,23 @@ import {input} from '../tools/source.mjs';
 import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
+test('original Elixir reads each target maximum MP from canonical party without curing status or rolling RNG',async()=>{
+ const {data}=await input();for(const actor of [0,1,2,3])for(const target of [0,1,2,3]){
+  const b=commandCastSeed(data,64,{item:168,actor,mask:128>>target}),at=target*64;
+  b[actor*64+1]=48;b[at+1]=2;b[at+2]=6;b.writeUInt16LE(7,at+3);b.writeUInt16LE(9999,at+5);b.fill(255,at+7,at+15);
+  const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state.readUInt16LE(at+3),9999);
+  assert.deepEqual([...r.state.subarray(at+7,at+15)],Array.from({length:8},(_,n)=>b[Q.party+target*64+49+n*2]));
+  assert.deepEqual(r.state.subarray(at+1,at+3),b.subarray(at+1,at+3));assert.deepEqual(r.state.subarray(Q.party),b.subarray(Q.party));
+  assert.ok(r.state.subarray(Q.cast+C.numbers,Q.cast+C.numbers+32).every(n=>n===255));assert.equal(r.state[Q.bag+32],2);assert.deepEqual([...r.counters],[17,0,239]);
+ }
+});
+test('Elixir retains original dead, stone and jumping filters and one consumption for a mixed mask',async()=>{
+ const {data}=await input(),b=commandCastSeed(data,64,{item:168,mask:240});b[65]=64;b[129]=128;b[194]=1;b.fill(0,7,15);b[Q.bag+32]=1;
+ const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[Q.cast+C.mask],128);assert.equal(r.state[Q.bag],0);assert.equal(r.state[Q.bag+32],0);
+ for(const at of [64,128,192])assert.deepEqual(r.state.subarray(at+3,at+15),b.subarray(at+3,at+15));
+ for(const status of [64,128]){const x=commandCastSeed(data,64,{item:168});x[65]=status;const q=sourceCommandCast(data,x);assert.equal(q.state[Q.cast+C.mask],0);assert.equal(q.state[Q.bag+32],2);assert.deepEqual(q.state.subarray(67,79),x.subarray(67,79));}
+ const enemy=commandCastSeed(data,64,{item:168,enemy:true}),q=sourceCommandCast(data,enemy);assert.equal(q.ok,0);assert.deepEqual(q.state,enemy);
+});
 test('original potion multipliers share one restorative RNG draw and display effective healing',async()=>{
  const {data}=await input();for(const [item,healed]of [[166,90],[167,360]]){
   const b=commandCastSeed(data,63,{item});b.writeUInt16LE(10,67);b.writeUInt16LE(2000,69);

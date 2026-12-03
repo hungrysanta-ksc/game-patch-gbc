@@ -1,6 +1,7 @@
 // Explicit publication allowlist. Never enumerate build/evidence/private inputs.
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
+ 'docs/battle-live-elixir.md',
  'tools/menu-stone-borrowed.mjs','docs/battle-stone-menu-residency.md',
  'tools/menu-motion-cost.mjs','tools/menu-motion-cost.lua','tests/menu-motion-cost.test.mjs','docs/battle-menu-motion-residency.md',
  'tests/item-restore-audit.test.mjs',

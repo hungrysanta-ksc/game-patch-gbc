@@ -16,7 +16,7 @@ uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) 
  memcpy(bag,pending,64);for(i=0;i<4;i++)if(s->records[i][63])s->records[i][62]=s->records[i][63]=0;
  *running=count;return 1;
 }
-uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,uint8_t*bag,uint8_t level) FF3_STATE_BANKED {
+uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,uint8_t*bag,uint8_t level,const uint8_t*party) FF3_STATE_BANKED {
  uint8_t*a,cmd,item,id,hits=0,slot=255,i,t,none=0,debit=0,mask,flags;
  Ff3StatusCast candidate;
  if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
@@ -33,7 +33,7 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  }
  memset(&candidate,0,sizeof(candidate));candidate.spell=id;candidate.item=item;candidate.item_id=item?cmd:0;candidate.item_hits=hits;candidate.mask=mask;
  if(!none){if(id>=115)return 0;memcpy(candidate.properties,cast_properties+(uint16_t)id*8,8);
-  if(!ff3_status_cast_valid(s,&candidate))return 0;
+  if(!ff3_status_cast_valid(s,&candidate,party))return 0;
  }
  memcpy(v,&candidate,sizeof(*v));
  /* 9F33 -> A367/A3BB -> A65E -> AF77. Validate once, then preserve
@@ -46,7 +46,7 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  memset(s->actor_status,0,32);s->target=flags;s->escape=0;s->script=1;
  memset(f,0,sizeof(*f));memset(f->messages,255,20);memset(f->target_number,255,4);f->split_id=f->status_message=255;
  if(none){v->hit=c->mask=c->hit=v->mask;v->effect=c->effect=24;v->status_message=255;memset(v->numbers,255,32);memset(v->messages,255,20);v->messages[0]=f->messages[0]=81;return 1;}
- ff3_status_cast_calculate(s,rng,f,v);
+ ff3_status_cast_calculate(s,rng,f,v,party);
  c->effect=v->effect;c->mask=v->mask;c->hit=v->hit;c->sub_name=v->status_message;
  memcpy(f->messages,v->messages,20);f->split_id=255;f->critical=0;return 1;
 }
