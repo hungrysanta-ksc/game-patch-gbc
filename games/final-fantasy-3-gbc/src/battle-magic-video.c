@@ -3,6 +3,7 @@
 #include <string.h>
 #include "battle-magic-video.h"
 #include "battle-magic-frames.h"
+#include "battle-strike-video.h"
 #include "battle-animation-video.h"
 #include "battle-party-oam.h"
 #include "battle-effect-freeze.h"
@@ -128,10 +129,12 @@ static void commit(void){magic_prepare_stage=5;memcpy(animation_source,future_so
 static uint8_t clear(void){magic_prepare_ahead=0;magic_prepare_stage=1;prepared_page=party_page^1;prepared_kind=0;memset(future_source,240,160);magic_prepare_stage=2;if(!project()||!capacity())return 0;commit();return 1;}
 void ff3_magic_reset(void) BANKED {phase=magic_error=magic_tall=magic_prepare_stage=magic_prepare_ahead=effect_keep_head=0;}
 uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
+ if(phase==6){uint8_t result=ff3_item_pose_video(1);if(result==1)phase=0;return result;}
  if(!phase){
   /* First live consumer: the complete enemy-cast ordinary body. Party
    * precast/projectiles, reflection and bespoke bodies require their owners. */
-  if(animation_state.magic||!(animation_state.flags&128)||(animation_state.flags&64)||animation_state.spell>=88||magic_reflect_mask||(animation_state.hit&15)||effect_signed)return 2;
+  if(animation_state.magic||(!(animation_state.flags&128)&&!animation_state.item)||(animation_state.flags&64)||animation_state.spell>=88||magic_reflect_mask||(animation_state.hit&15)||effect_signed)return 2;
+  if(!(animation_state.flags&128)){uint8_t result=ff3_item_pose_video(0);if(result!=1)return result;}
   mask=animation_state.hit;party_work=2;
   /* An empty hit mask still has the original two waits and FF stop, but no
    * picture can reference the pool, so do not borrow display resources. */
@@ -146,7 +149,7 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
  }
  party_work=2;ff3_native_service();
  if(phase==4){publish(party_page);phase=5;goto pending;}
- if(phase==5){phase=0;party_work=0;return 1;}
+ if(phase==5){phase=0;party_work=0;if(!(animation_state.flags&128)){phase=6;return 0;}return 1;}
  if(held){
   /* B7A9's remaining three waits publish the CURRENT shadow. Prepare one
    * future stage while waiting for each VBlank; never change its source OAM,
@@ -171,7 +174,7 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
   if(!prepared_kind){target++;phase=1;goto pending;}
   held=3;goto pending;
  }
- if(phase==3){if(!release()){magic_error=8;goto fault;}phase=0;party_work=0;return 1;}
+ if(phase==3){if(!release()){magic_error=8;goto fault;}phase=0;party_work=0;if(!(animation_state.flags&128)){phase=6;return 0;}return 1;}
  pending:party_work=0;return 0;
  fault:party_work=0;return 3;
 }

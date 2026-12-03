@@ -3,6 +3,17 @@ import {input} from '../tools/source.mjs';
 import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
+test('original potion multipliers share one restorative RNG draw and display effective healing',async()=>{
+ const {data}=await input();for(const [item,healed]of [[166,90],[167,360]]){
+  const b=commandCastSeed(data,63,{item});b.writeUInt16LE(10,67);b.writeUInt16LE(2000,69);
+  const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state.readUInt16LE(67),10+healed);assert.equal(r.state.readUInt16LE(Q.cast+C.numbers+2),0x8000|healed);assert.deepEqual([...r.counters],[17,1,239]);
+  b.writeUInt16LE(20,69);const capped=sourceCommandCast(data,b);assert.equal(capped.state.readUInt16LE(67),20);assert.equal(capped.state.readUInt16LE(Q.cast+C.numbers+2),0x800a);assert.equal(capped.state[Q.bag+32],2);
+ }
+});
+test('excluded potion targets consume once without healing RNG; undead damage remains an explicit boundary',async()=>{
+ const {data}=await input();for(const status of [64,128]){const b=commandCastSeed(data,63,{item:166});b[65]=status;const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[Q.bag+32],2);assert.equal(r.state[Q.cast+C.mask],0);assert.deepEqual([...r.counters],[17,0,239]);}
+ const b=commandCastSeed(data,63,{item:166});b[82]=128;const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);
+});
 test('original selected level, not spell properties, owns MP debit before silence/target rejection',async()=>{
  const {data}=await input();for(const silence of [0,16])for(const target of [0,128]){const b=commandCastSeed(data);b[1]=silence;b[65]=target;b[Q.level]=7;b[14]=3;
   const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[14],2);assert.equal(r.state[9],5);

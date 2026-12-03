@@ -4,6 +4,7 @@
 #include "battle-live-menu.h"
 #include "battle-live-command.h"
 #include "battle-live-ui.h"
+#include "battle-live-items.h"
 #include "battle-live-party.h"
 #include "battle-select.h"
 #include "battle-party.h"
@@ -69,25 +70,26 @@ static void environment(void){uint8_t i,raw[2];
 }
 static void cursor(const Menu*m){uint8_t id=0,mask,xy[2];
  if(menu_enabled==1){hand_x=4;hand_y=104+m->row*8;}
- else if(menu_enabled==2){mask=m->target.ad?m->target.ad:m->target.ae;while(id<8&&!(mask&(128>>id)))id++;if(id==8){menu_error=4;return;}if(!m->target.ad)id+=8;
+ else if(menu_enabled==2||menu_enabled==6){mask=m->target.ad?m->target.ad:m->target.ae;while(id<8&&!(mask&(128>>id)))id++;if(id==8){menu_error=4;return;}if(!m->target.ad)id+=8;
   ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);hand_x=xy[0];hand_y=xy[1];
   if(id>=8){uint8_t slot=id-8,delta=party_motion.x[slot]-((party_motion.rows[slot]&1)?224:208);hand_x+=encounter_type==0x88?(uint8_t)-delta:delta;}
  }
  ff3_party_refresh_present();
 }
-void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0;if(menu_enabled!=1&&menu_enabled!=2)return;
- for(i=0;i<40;i++)if(out[i*4])n=i+1;if(n>36){menu_error=5;return;}
+void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0;if(menu_enabled!=1&&menu_enabled!=2&&menu_enabled!=5&&menu_enabled!=6)return;
+ for(i=0;i<40;i++)if(out[i*4])n=i+1;
+ if(menu_enabled==5){ff3_live_items_objects(out,n);return;}
+ if(n>36){menu_error=5;return;}
  for(i=0;i<4;i++){uint8_t*p=out+(n+i)*4;p[0]=hand_y+16+(i>>1)*8;p[1]=hand_x+8+(i&1)*8;p[2]=89+i;p[3]=3;}
 }
-void ff3_live_menu_poll(void) BANKED {Menu m;uint8_t key,held,gb,cmd,actor,commands[4],now=(uint8_t)sys_time;
- if(menu_error||(!menu_request&&!menu_enabled)||command_phase||action_request||action_enabled)return;
- /* Normal confirmation owns the whole ordered turn. Request 2 is an
-  * explicit diagnostic hold, retained as 3 without allocating more RAM. */
- if(menu_enabled==3&&menu_request!=3){
-  turn_request=turn_phase==1?2:turn_phase==2?3:5;ff3_live_turn_update();
-  if(turn_error){menu_error=2;return;}
-  if(!turn_phase){menu_enabled=0;menu_request=1;}return;
- }
+static uint8_t item_finish(Menu*m,uint8_t actor,uint8_t accept){Ff3LiveItems s;uint8_t slot;
+ if(!ff3_live_items_read(&s)){menu_error=12;return 0;}
+ if(!ff3_live_items_equipment(actor)){menu_error=12;return 0;}
+ slot=s.cursor.column?(s.cursor.column-1)*4+s.cursor.row:32+(s.cursor.row>>1);
+ if(!collect(accept?8:1,accept?slot:0,accept?m->target.b4:0,accept?m->target.b5:0))return 0;
+ menu_enabled=1;m->row=0;ff3_live_ui_restore();step(actor,1);show();return 1;
+}
+static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,actor,event,i,raw,waits=1,commands[4],now=(uint8_t)sys_time;
  if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
   memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
   ff3_live_party_command();if(live_party_error){menu_error=11;return;}
@@ -99,18 +101,50 @@ void ff3_live_menu_poll(void) BANKED {Menu m;uint8_t key,held,gb,cmd,actor,comma
  if(native_request){ff3_native_service();if(native_request)return;}
  menu_clock=now;
  if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
- key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);return;}
- native_argument=(key&1)?5:24;native_request=7;
+ key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
+ native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
   if(key==2){if(!collect(2,0,0,0))return;m.row=0;step(actor,1);show();}
-  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
+  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=20){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
    if(cmd==4){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
+   else if(cmd==20){menu_enabled=7;ff3_party_refresh_present();if(!ff3_live_items_open(actor)){menu_error=12;goto done;}menu_enabled=5;}
    else {if(!collect(4,cmd,0,0))return;m.row=0;step(actor,1);show();}
   }else if(key&192){menu_error=7;goto done;} /* row caller is not silently treated as a cursor move */
+ }else if(menu_enabled==5){
+  if(!ff3_live_items_read(&item)){menu_error=12;goto done;}
+  /* B301/B3xx scroll with the current physical hands still displayed;
+   * B4D4 repositions them after the six waits. Do not blank their OAM. */
+  menu_enabled=7;event=ff3_live_items_key(key);menu_enabled=5;
+  if(event==255){menu_error=12;goto done;}
+  /* 35/AF4C..AF76 pins the second hand, confirms and waits 16 frames. */
+  if(key==1&&!item.cursor.selected&&!event){native_argument=5;native_request=7;waits=16;}
+  if(event==FF3_ITEM_ERROR){native_argument=6;native_request=7;}
+  else if(event==FF3_ITEM_CLOSE||event==FF3_ITEM_EQUIP){if(!item_finish(&m,actor,0))goto done;}
+  else if(event==FF3_ITEM_USE){
+   if(!ff3_live_items_read(&item)){menu_error=12;goto done;}memset(&m.target,0,sizeof(m.target));
+   if(!(item.property&24)){if(!item_finish(&m,actor,1))goto done;}
+   else if(item.property&64){for(i=0;i<8;i++){if(!move((uint16_t)(i+4)*64+1,&raw,1,0))goto done;if(!(raw&192))m.target.b4|=128>>i;}m.target.b5=192;if(!item_finish(&m,actor,1))goto done;}
+   else{environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}ff3_target_begin(&m.target,env,((item.property&32)?0:1)|((item.property&128)?2:0));menu_enabled=6;if(item.id>=166&&item.id<=168)ff3_live_ui_restore();}
+  }
  }else{
   environment();ff3_target_input(&m.target,env,key);
-  if(!m.target.ad&&!m.target.ae){menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}
+  if(!m.target.ad&&!m.target.ae){if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
+   else{menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}}
  }
- done:move(1504,&m,sizeof(m),1);cursor(&m);party_work=0;
+ done:move(1504,&m,sizeof(m),1);do{cursor(&m);}while(--waits);party_work=0;
+}
+
+/* Ordered execution needs no menu/input frame on the stack. Keep its
+ * automatic caller separate from the temporary item/target selection state. */
+void ff3_live_menu_poll(void) BANKED {
+ if(menu_error||(!menu_request&&!menu_enabled)||command_phase||action_request||action_enabled)return;
+ /* Normal confirmation owns the whole ordered turn. Request 2 is an
+  * explicit diagnostic hold, retained as 3 without allocating more RAM. */
+ if(menu_enabled==3&&menu_request!=3){
+  turn_request=turn_phase==1?2:turn_phase==2?3:5;ff3_live_turn_update();
+  if(turn_error){menu_error=2;return;}
+  if(!turn_phase){menu_enabled=0;menu_request=1;}return;
+ }
+ input_poll();
 }

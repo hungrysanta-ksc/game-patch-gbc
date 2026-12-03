@@ -4,7 +4,7 @@ import {fontMap,glyphFor,parseTsv} from './korean-text.mjs';
 import {compactOriginalBox,battleTextAdvance} from './battle-action-ui.mjs';
 import {encodeTile} from './npc-composition.mjs';
 import {compiledItemUseTables} from './battle-item-use-source.mjs';
-export async function itemAssets(rom,text,tiles,config){
+export async function itemAssets(rom,text,tiles,config,{live=false}={}){
  check(config.itemNames,'Configure private text.itemNames (source-hashed Korean item bindings)');
  const bytes=await fs.readFile(config.itemNames),bindings=JSON.parse(bytes),map=fontMap(await fs.readFile(config.font)),system=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8')),names=[],widths=[],origins=[];
  const labels=['MSG_SYSTEM_288','MSG_SYSTEM_289'].map(key=>{check(system.has(key),'Missing equipment label '+key);return system.get(key);});
@@ -18,9 +18,9 @@ export async function itemAssets(rom,text,tiles,config){
   names.push(b);widths.push(width);origins.push(id<256?{id,sourceSha256:e.sourceSha256,origin:e.origin??'supplied translation binding',translationSha256:hash(Buffer.from(e.ko))}:{id,origin:'system right/left labels'});
  }
  const base=[];for(let kind=0;kind<4;kind++){
-  const p=new Uint8Array(80*48),box=compactOriginalBox(tiles,80,41),middle=compactOriginalBox(tiles,240,41);p.set(box,5*80);
-  for(let y=0;y<41;y++)for(let x=0;x<80;x++)if((x<4&&kind!==0&&kind!==1)||(x>=76&&kind!==0&&kind!==3))p[(y+5)*80+x]=middle[y*240+80+x];
-  for(let y=0;y<48;y+=8)for(let x=0;x<80;x+=8){const a=[];for(let yy=0;yy<8;yy++)for(let xx=0;xx<8;xx++)a.push(p[(y+yy)*80+x+xx]);base.push(encodeTile(a));}
+  const height=live?40:48,top=live?2:5,h=live?38:41,p=new Uint8Array(80*height),box=compactOriginalBox(tiles,80,h),middle=compactOriginalBox(tiles,240,h);p.set(box,top*80);
+  for(let y=0;y<h;y++)for(let x=0;x<80;x++)if((x<4&&kind!==0&&kind!==1)||(x>=76&&kind!==0&&kind!==3))p[(y+top)*80+x]=middle[y*240+80+x];
+  for(let y=0;y<height;y+=8)for(let x=0;x<80;x+=8){const a=[];for(let yy=0;yy<8;yy++)for(let xx=0;xx<8;xx++)a.push(p[(y+yy)*80+x+xx]);base.push(encodeTile(a));}
  }
  const use=compiledItemUseTables(rom);return {names:Buffer.concat(names),widths:Buffer.from(widths),base:Buffer.concat(base),digits:Buffer.concat([...Array.from({length:10},(_,i)=>0x80+i),0xc8,0x73].map(id=>tiles.subarray(id*16,id*16+16))),...use,report:{bindingsSha256:hash(bytes),names:origins,useChecks:use.checks,provenance:use.provenance,viewport:36,fullNameCapacity:128,columnWidth:80,rows:4,scrollFrames:6}};
 }

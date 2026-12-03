@@ -97,6 +97,38 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
  ready:next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
 }
 void ff3_strike_reset(void) BANKED {phase=strike_error=strike_picture=0;strike_prepares=strike_reuses=0;}
+/* 2F/B15E -> B38E; 33/B0BC..B0D1, AC35; then 2F/B25B.
+ * The CC item caller owns 32 casting waits, no spell bubbles/projectile.
+ * Reuse the resident job poses and the weapon owner's exclusive workspace. */
+uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
+ if(!phase){actor=animation_state.actor;if(actor>=4||status_tail.jobs[actor]>=22||party_motion.status[actor]&~0x17)return 2;
+  party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;goto fault;}
+  home=party_state.x[actor];memcpy(saved,party_state.pose,4);memcpy(party_motion.x,party_state.x,4);memcpy(party_motion.y,party_state.y,4);memcpy(party_motion.pose,party_state.pose,4);memcpy(party_motion.destination,party_state.x,4);
+  ff3_entry_step(&party_motion,actor,0);phase=10;frame=0;
+ }
+ party_work=2;
+ if(closing&&phase==12){party_motion.destination[actor]=home;party_motion.frame=0;phase=13;
+  if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;goto fault;}}
+ if(phase==10||phase==13){
+  if(party_motion.x[actor]!=party_motion.destination[actor]){ff3_entry_motion_direction(&party_motion,phase==13);memcpy(party_state.x,party_motion.x,4);memcpy(party_state.y,party_motion.y,4);memcpy(party_state.pose,party_motion.pose,4);if(!publish(255,255))goto fault;goto pending;}
+  memcpy(party_state.pose,saved,4);
+  if(phase==13){
+   /* The item's job tiles stop before the status icon reservation. Keep
+    * prior icons until the script's status-commit boundary. */
+   if(!publish(255,255))goto fault;phase=0;party_work=0;return 1;}
+  ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);phase=11;
+ }
+ if(phase==11){
+  if(frame<32){party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;if(!publish(255,255))goto fault;frame++;goto pending;}
+  sound(255);memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;
+  /* The body retains the actor at the advanced position, not the entry
+   * shadow. It restores this exact snapshot before backward movement. */
+  memcpy(animation_base,party_page?party_oam1:party_oam0,160);phase=12;
+ }
+ party_work=0;return 1;
+ pending:party_work=0;return 0;
+ fault:party_work=0;return 3;
+}
 uint8_t ff3_strike_party_ready(uint8_t right,uint8_t left) BANKED {uint8_t r,l;
  if(right>=88||left>=88)return 0;
  ff3_party_copy(53,strike_props+(uint16_t)right*3,&r,1);ff3_party_copy(53,strike_props+(uint16_t)left*3,&l,1);

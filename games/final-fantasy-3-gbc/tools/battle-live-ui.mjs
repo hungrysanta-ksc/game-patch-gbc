@@ -11,7 +11,7 @@ import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config){
+export async function liveUiAssets(rom,config,{items=false}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -24,6 +24,7 @@ export async function liveUiAssets(rom,config){
  // The source spell label owns its white/black-school glyph. Korean markup
  // supplies text only; retain the original menu tile without redrawing it.
  for(const [id,words] of messages)if(id>=0x4c8&&id<0x520){const first=text.analysis.entries[id].tokens[0];if(first?.kind==='glyph'&&(first.code===0x74||first.code===0x75))words.unshift(first.code);}
+ if(items){const bindings=JSON.parse(await fs.readFile(config.itemNames));for(const id of [166,167,170,174,175]){const e=bindings.entries[id];check(e?.reviewed&&e.sourceSha256===text.analysis.entries[0x400+id].sha256,'Reviewed live item name '+id);messages.set(0x400+id,[...e.ko].map(ch=>glyphFor(ch,font)));}}
  const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages.values()].flat()])].filter((v,i,a)=>a.indexOf(v)===i);
  check(ids.length<256,'Live UI glyph dictionary');const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
  const glyphs=Buffer.concat(ids.map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));

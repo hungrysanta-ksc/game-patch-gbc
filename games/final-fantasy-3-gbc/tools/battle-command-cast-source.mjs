@@ -45,6 +45,9 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(const item of [166,167])for(const mask of [64,192,240])for(const hp of [0,1,31,99,65535])for(const status of [0,2,64,128]){
+  const b=commandCastSeed(rom,63,{item,mask});for(let i=0;i<4;i++){b.writeUInt16LE(hp,i*64+3);b.writeUInt16LE(100,i*64+5);}b[65]=status;add('potion-original-heal-cap-status',b);
+ }
  for(const spell of t.ids)for(const actor of [0,3,4,11])for(const status of [0,16,32,48])for(const target of [0,64,128]){const b=commandCastSeed(rom,spell,{actor,mask:64});b[actor*64+44]|=16;b[actor*64+46]=spell;b[actor*64+1]=status;b[65]=target;if(actor===0)b[Q.level]=255;add('normalized-command-status',b);}
  for(const spell of t.ids.filter(x=>x<56))for(const mp of [0,1,255])for(const target of [0,64,128]){const b=commandCastSeed(rom,spell);b[9]=mp;b[65]=target;add('selected-level-debit',b);}
  for(const actor of [0,1,2,3])for(let level=0;level<8;level++)for(const spell of [1,18,46,51]){const b=commandCastSeed(rom,spell,{actor});b[Q.level]=level;b[actor*64+7+level]=1;add('all-actors-selected-levels',b);}
