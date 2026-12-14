@@ -1,6 +1,8 @@
 // Explicit publication allowlist. Never enumerate build/evidence/private inputs.
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
+ 'tools/rpg-catalog.mjs','tools/build-rpg-database.mjs','tools/maker-project.mjs','tools/rpg-browser.html',
+ 'tools/verify-ff6tools.mjs','tests/rpg-catalog.test.mjs','docs/maker-database.md',
  'docs/battle-live-elixir.md',
  'tools/menu-stone-borrowed.mjs','docs/battle-stone-menu-residency.md',
  'tools/menu-motion-cost.mjs','tools/menu-motion-cost.lua','tests/menu-motion-cost.test.mjs','docs/battle-menu-motion-residency.md',

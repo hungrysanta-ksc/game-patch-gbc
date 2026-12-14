@@ -46,7 +46,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
 static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
- if(a<4&&(r[44]&24)==8){id=r[46];return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&(id==166||id==167||id==168||id==170||id==174||id==175);}
+ if(a<4&&(r[44]&24)==8){id=r[46];return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&LIVE_PARTY_ITEM(id);}
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
 }
