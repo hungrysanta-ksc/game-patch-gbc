@@ -2890,14 +2890,14 @@
     },
     {
       "path": "AGENTS.md",
-      "bytes": 4929,
-      "sha256": "0627e29d7917a9d3608284feee95eb219bce4c0144ca928430a87ea8facda2e2",
+      "bytes": 5766,
+      "sha256": "a544563b7b3c005de2a25d2b15410c62295f5288241bd0a2f1eec4d949cf493e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "README.md",
-      "bytes": 34125,
-      "sha256": "58e839bb9ce3bd9f4f137eb4043492f0309399506ddc6906fae1891738773828",
+      "bytes": 34537,
+      "sha256": "ec8f3b59207ddf384e236456edccf127253b6e550328d523e08ad95a9ff87be2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -2920,8 +2920,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 117161,
-      "sha256": "75975b6e82503288bc5b630bcda78b2241b8654e03fdbe6fb27374dcc11d3cc2",
+      "bytes": 129349,
+      "sha256": "9f3a6793d8ea7f6b5d0500fb7713b4e414b33eb1e58f7f6e77044cfcb9bef0d8",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -2932,8 +2932,8 @@
     },
     {
       "path": "docs/progress.md",
-      "bytes": 71858,
-      "sha256": "543763f6ee9653e1e738c334bb207f6c841b92b44e04e42b8502b3e961893122",
+      "bytes": 73165,
+      "sha256": "bbf7c92cfa613f8c90b49a8d266dc8ebea1bed4150f552c37e93003eb0333196",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

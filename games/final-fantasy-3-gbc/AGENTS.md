@@ -1,5 +1,7 @@
 # FF3 GBC project workflow
 
+- The final goal is to author and play a new homebrew story set after the NES FF3 ending on GBC. Deliver the near-faithful Korean base campaign and a reusable PC maker with a shared native GBC runtime. Track base fidelity, tool usability and the playable follow-up separately. The base ending alone does not finish the project.
+- Import from the supported private NES ROM first. Preserve provenance, unresolved references and user edits across reimport. Keep base corrections and new content separate. Never substitute fan content for missing original behavior. For each feature identify what imports automatically, what authors can create or repair in the tool, and what needs a shared runtime capability. Exercise authoring early without baking episode-specific logic into C. See the opening section of docs/implementation-roadmap.md.
 - Work on a feature branch. Never push changes directly to `main`.
 - Publish through a pull request into `main`. Inspect the exact PR head, changed files and checks before merging. The user requested this workflow, including merging the current work through a PR. Do not bypass protection, failed checks or unresolved merge conflicts.
 - Current implementation order and acceptance gates: `docs/implementation-roadmap.md`. `docs/port-plan.md` preserves the original scope and older planning history.
