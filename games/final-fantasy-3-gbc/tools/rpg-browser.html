@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>GBC RPG Studio · 전투 데이터</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#17283b;background:#f1f4f8;font:14px/1.55 "Malgun Gothic",sans-serif}
+header,nav,.line,footer{display:flex;align-items:center;gap:10px}header{padding:16px 3%;background:#12243b;color:white}
+header strong{font-size:19px}header span{color:#9cd8ca}header button{background:#243d59;color:white;border-color:#45607a}
+.push{margin-left:auto}main{max-width:1500px;margin:auto;padding:16px 3%}h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 12px}
+p{color:#53667b;margin:5px 0 13px}input,select,button{font:inherit;color:inherit;border:1px solid #c6d0db;border-radius:6px;padding:8px 10px;background:white}
+button{cursor:pointer;font-weight:bold}button:hover{border-color:#05856c}button:disabled{opacity:.55;cursor:default}
+.primary{background:#006e60;color:white;border-color:#006e60}nav{flex-wrap:wrap;margin:14px 0}nav input{flex:1;min-width:180px}
+.grid{display:grid;grid-template-columns:minmax(490px,1.65fr) minmax(310px,1fr);gap:16px;align-items:start}
+section,aside{background:white;border:1px solid #dbe3ed;border-radius:10px;overflow:hidden}aside{padding:18px}
+.scroll{max-height:66vh;overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{text-align:left;padding:10px 12px;border-bottom:1px solid #e4eaf1}th{background:#e9eff6;position:sticky;top:0}
+td:first-child{color:#57708c;font-variant-numeric:tabular-nums}td button{padding:0;border:0;background:transparent}
+tr:hover,tr.chosen{background:#e7f6f3}tr.chosen{box-shadow:inset 3px 0 #04826d}
+b{color:#006958}.tag{color:#53667b;background:#edf1f6;padding:3px 7px;font-size:12px;border-radius:5px}
+dl{display:grid;grid-template-columns:105px 1fr;gap:7px;margin:12px 0}dt{color:#53667b}dd{margin:0;overflow-wrap:anywhere}
+form{border-top:1px solid #dbe3ed;padding-top:14px;margin-top:14px}label{display:block;margin-bottom:8px}
+form input,form select{width:100%;margin-top:4px}footer{padding:10px 14px;color:#53667b}
+#notice{color:#8c3613;white-space:pre-wrap}#drafts .line{margin:8px 0;flex-wrap:wrap;overflow-wrap:anywhere}
+@media(max-width:910px){.grid{display:block}aside{margin-top:12px}.scroll{max-height:40vh}header{flex-wrap:wrap}}
+</style></head>
+<body>
+<header><strong>GBC RPG Studio</strong><span>FF3 · 로컬 프로젝트</span>
+<button id="open" class="push">변경분 열기</button><input type="file" accept=".json" id="file" hidden>
+<button id="save">변경분 저장 (0)</button></header>
+<main>
+<h1>전투 데이터</h1><p id="stats"></p>
+<nav><input type="search" id="search" placeholder="이름 또는 ID 검색" aria-label="검색">
+<select id="type" aria-label="종류"><option value="">모든 종류</option><option value="item">아이템</option><option value="weapon">무기</option></select>
+<select id="filter" aria-label="연결 상태"><option value="">모든 상태</option><option value="live">아군 표시 연결</option><option value="missing">표시 미연결 · 주문 있음</option><option value="none">주문 없음</option></select>
+<select id="effect" aria-label="효과"><option value="">모든 효과</option></select></nav>
+<div id="notice" role="status"></div>
+<div class="grid"><section><div class="scroll"><table><thead><tr><th>ID</th><th>이름</th><th>주문</th><th>효과</th><th>아군 표시</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer><span id="count"></span><span class="push">표시 연결과 정상 플레이 검증은 별도입니다.</span></footer></section>
+<aside><div id="details"></div>
+<form id="clone">
+<h2>후일담 아이템 초안</h2>
+<label>새 이름<input id="name" required maxlength="64"></label>
+<label>효과를 가져올 아이템<select id="preset" required></select></label>
+<button class="primary" type="submit">초안에 추가</button>
+<p>아군 표시가 연결된 효과를 참조합니다. 초안에는 게임 슬롯이 배정되지 않습니다. 창을 닫기 전에 변경분을 저장하세요.</p>
+</form>
+<div id="drafts"></div></aside></div></main>
+<script type="application/json" id="data"><!-- DATA --></script>
+<script>
+/* PROJECT_API */
+const el=id=>document.getElementById(id);
+const {db,edits}=JSON.parse(el('data').textContent), api=makerProject(db);
+let selection, drafts=edits, dirty=false;
+const ordered=[...db.items].sort((a,b)=>Number(b.partyRenderer)-Number(a.partyRenderer)||a.id-b.id);
+const label=i=>i.name||i.key;
+function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+function hex(n){return n.toString(16).toUpperCase().padStart(2,'0')}
+const s=db.summary;
+el('stats').textContent='무기 '+s.weapons+' · 아이템 '+s.itemSlots+'  /  주문 참조 '+s.references+'건 · 주문 '+s.linkedSpells+'종 · 효과 '+s.effects+'종';
+for(const g of db.effects)el('effect').add(new Option('효과 '+g.id+' ('+g.users.length+')',g.id));
+for(const i of api.presets)el('preset').add(new Option(label(i)+' · 주문 '+i.spell,i.key));
+function show(){
+ const q=el('search').value.trim().toLowerCase(), filter=el('filter').value, effect=el('effect').value;
+ const list=el('rows');list.replaceChildren();let first,visible=false;
+ for(const i of ordered){
+  const spell=db.spells[i.spell];
+  if(!i.key.startsWith(el('type').value)||!(i.key+' '+label(i)).toLowerCase().includes(q))continue;
+  if(effect!=='' && spell?.effect!==Number(effect))continue;
+  if(filter==='live'&&!i.partyRenderer||filter==='missing'&&(!spell||i.partyRenderer)||filter==='none'&&spell)continue;
+  first??=i;visible||=selection===i;
+  const tr=document.createElement('tr'),title=node('button',label(i)),cell=node('td','');
+  cell.append(title);tr.append(node('td',i.id),cell,node('td',i.spell??'—'),node('td',spell?.effect??'—'));
+  const status=node('td','');status.append(node(i.partyRenderer?'b':'span',i.partyRenderer?'연결':spell?'미연결':'해당 없음'));tr.append(status);
+  tr.classList.toggle('chosen',i===selection);tr.onclick=()=>select(i);list.append(tr);
+ }
+ el('count').textContent=list.childElementCount+' / '+db.items.length+'개';
+ if(!visible&&first)return select(first);
+ if(!first){el('details').textContent='검색 결과가 없습니다.';el('clone').hidden=true;selection=null}
+}
+function select(i){
+ selection=i;show();
+ const spell=db.spells[i.spell],t=i.target,details=el('details'),dl=node('dl','');
+ details.replaceChildren(node('h2',label(i)+' · '+i.id),dl);
+ const add=(k,v)=>dl.append(node('dt',k),node('dd',v));
+ add('원본',hex(i.source.bank)+'/'+hex(i.source.cpu)+' · '+i.key);
+ add('이름 검수',i.reviewed?'원문 일치':'미확인');
+ add('가방 허용 직업',i.jobs.length===22?'전체 22개':i.jobs.join(', ')||'없음');
+ add('대상 입력',t.input==='automatic-enemies'?'적 자동 선택':t.input==='no-cursor'?'선택 없음':(t.initial==='party'?'아군':'적')+'에서 시작 · '+(t.selectorFlags&1?'그룹 선택 허용':'단일 선택'));
+ add('메뉴 속성','0x'+hex(i.menuProperty)+' · 원본 참조 0x'+hex(i.raw));
+ if(spell){
+  add('주문 / 효과',spell.id+' / '+spell.effect+' · 연출 '+spell.body);
+  add('계산 경로',({status:'상태',healing:'회복','party-restore':'파티 회복'})[spell.itemKernel]||'미연결');
+  add('주문 공유',spell.users.map(key=>label(db.items.find(x=>x.key===key))).join(', '));
+ }
+ add('아군 표시',i.partyRenderer?'연결 · 조건부':'미연결');
+ el('clone').hidden=i.id<152||!api.presets.length;
+ el('name').value=label(i)+' 복제';
+ el('preset').selectedIndex=Math.max(0,api.presets.indexOf(i));
+}
+function refresh(){
+ el('save').textContent='변경분 저장 ('+drafts.length+')';
+ const box=el('drafts');box.replaceChildren();
+ for(const row of drafts){
+  const d=api.preview(row),line=node('div',''),remove=node('button','삭제');
+  line.className='line';remove.className='push';
+  remove.onclick=()=>{drafts=drafts.filter(v=>v!==row);dirty=true;refresh()};
+  line.append(node('b',row.name),node('span','주문 '+d.spell+' · 효과 '+d.effect),remove);box.append(line);
+ }
+}
+el('clone').onsubmit=e=>{
+ e.preventDefault();
+ try{
+  const key='draft:'+crypto.randomUUID();
+  drafts.push(api.edit(key,selection.key,el('preset').value,el('name').value));
+  dirty=true;refresh();el('notice').textContent='';
+ }catch(err){el('notice').textContent=err.message}
+};
+el('save').onclick=()=>{
+ const file=new Blob([JSON.stringify(api.save(drafts),null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='ff3.drafts.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000);dirty=false;
+};
+el('open').onclick=()=>el('file').click();
+el('file').onchange=async e=>{
+ try{
+  const file=e.target.files[0];if(!file)return;
+  const next=api.restore(JSON.parse(await file.text()));
+  if(dirty&&!confirm('저장하지 않은 변경분을 교체할까요?'))return;
+  drafts=next;dirty=false;refresh();el('notice').textContent='';
+ }catch(err){el('notice').textContent=err.message}finally{e.target.value=''}
+};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};
+for(const id of ['search','type','filter','effect'])el(id).oninput=show;
+select(ordered[0]);refresh();
+</script></body></html>

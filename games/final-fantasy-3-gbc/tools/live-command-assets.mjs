@@ -3,6 +3,7 @@ import {check,hash} from './source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {sourceInitialState} from './state-source.mjs';
 import {statusCastTables} from './battle-status-cast-source.mjs';
+import {liveItemMacro} from './rpg-catalog.mjs';
 // Integration capability, not source spell eligibility: these three paths
 // have complete ordinary-body rendering and privately bound Korean messages.
 // Keep other callers explicit errors until their presentation is implemented.
@@ -24,6 +25,6 @@ export async function liveCommandAssets(rom,gen,profiles){
  }
  const files=[];for(const [bank,rows]of groups){const file=gen+'/live-command'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+rows.map(({name,records})=>'const uint8_t '+name+'[]={'+[...records]+'};').join('\n'));files.push(file);}
  await fs.writeFile(gen+'/live-command-assets.h','#include <stdint.h>\ntypedef struct {const uint8_t *records;uint8_t bank,flags;} LiveCommandAsset;\n#define LIVE_COMMAND_PROFILES '+profiles.length+'\n'+descriptors.map(d=>'extern const uint8_t '+d.name+'[];').join('\n')+'\nstatic const LiveCommandAsset live_command_assets[]={'+descriptors.map(d=>'{'+[d.name,d.bank,d.flags]+'}').join(',')+'};\n');
- await fs.appendFile(gen+'/live-command-assets.h','static const uint8_t live_status_magic[]={'+[...liveStatusMagic(rom)]+'};\n');
+ await fs.appendFile(gen+'/live-command-assets.h',liveItemMacro(rom)+'static const uint8_t live_status_magic[]={'+[...liveStatusMagic(rom)]+'};\n');
  await fs.writeFile(gen+'/../live-command-resources.json',JSON.stringify({scope:'Original initial enemy properties; live party and all action results are runtime state',profiles:proof,statusMagic:{source:'30/98C0+id*8 effect/animation; renderer enemy-to-party ordinary body',ids:[...liveStatusMagic(rom)].flatMap((v,i)=>v?[i]:[])}},null,2));return files;
 }
