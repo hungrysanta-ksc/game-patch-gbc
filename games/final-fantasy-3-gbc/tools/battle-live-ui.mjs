@@ -1,6 +1,6 @@
-import {check} from './source.mjs';
-import {liveItemIds} from './rpg-catalog.mjs';
-import {addTextAssets,fontMap,glyphFor} from './korean-text.mjs';
+import {check,hash} from './source.mjs';
+import {liveItemIds,sharedCalls} from './rpg-catalog.mjs';
+import {addTextAssets,fontMap,glyphFor,parseTsv} from './korean-text.mjs';
 import {originalActionFlow} from './battle-action-source.mjs';
 import {actionUi} from './battle-action-assets.mjs';
 import {compactOriginalBox,originalActionUi,uiPixels,projectMessageWindows} from './battle-action-ui.mjs';
@@ -20,12 +20,32 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
  const resolve=words=>words[0]>=128&&words[0]<132&&words.slice(1).every(v=>v===255)?names[words[0]-128]:words;
  const profiles=flows.map(flow=>{const ui=actionUi(text,flow);ui.hp.forEach((r,i)=>r.name=names[i]);ui.windows=ui.windows.map(resolve);return {flow,ui};});
  const rectangles=[{x:48,y:2,w:112,h:38},...projectMessageWindows(flows[0].windowDescriptors).map(r=>({...r,y:r.y-6}))];
+ // Keep the HP edge fixed. Extend only a long Korean action name to
+ // the left of the standard box, leaving all three actor glyphs visible.
+ if(items)rectangles.push({...rectangles[2],x:32,w:72});
  const boxes=Buffer.concat(rectangles.map(r=>{const pixels=compactOriginalBox(flows[0].menuTiles,r.w,r.h),packed=Buffer.alloc(r.w*r.h/4);for(let y=0;y<r.h;y++)for(let x=0;x<r.w;x++){const at=y*r.w/4+(x>>3)*2,v=pixels[y*r.w+x];if(v&1)packed[at]|=128>>(x&7);if(v&2)packed[at+1]|=128>>(x&7);}return packed;}));
  const messages=new Map();for(const [i,id]of text.sourceIds.entries()){if(id<256)continue;const words=[];let literal=true;for(let p=0;p<text.messages[i].length;p+=2){const w=text.messages[i].readUInt16LE(p);if(!w)break;if(w<0x8000){literal=false;break;}words.push(w-0x8000);}if(literal)messages.set(id,words);}
  // The source spell label owns its white/black-school glyph. Korean markup
  // supplies text only; retain the original menu tile without redrawing it.
  for(const [id,words] of messages)if(id>=0x4c8&&id<0x520){const first=text.analysis.entries[id].tokens[0];if(first?.kind==='glyph'&&(first.code===0x74||first.code===0x75))words.unshift(first.code);}
- if(items){const bindings=JSON.parse(await fs.readFile(config.itemNames));for(const id of liveItemIds(rom)){const e=bindings.entries[id];check(e?.id===id&&e.reviewed&&e.sourceSha256===text.analysis.entries[0x400+id].sha256,'Reviewed live item name '+id);messages.set(0x400+id,[...e.ko].map(ch=>glyphFor(ch,font)));}}
+ if(items){const bindings=JSON.parse(await fs.readFile(config.itemNames));for(const id of [...liveItemIds(rom),...sharedCalls(rom).map(c=>c.id)]){const e=bindings.entries[id];check(e?.id===id&&e.reviewed&&e.sourceSha256===text.analysis.entries[0x400+id].sha256,'Reviewed live item name '+id);const first=text.analysis.entries[0x400+id].raw[0],words=[...e.ko].map(ch=>glyphFor(ch,font));
+  if(first>=0x60&&first<0x80)words.unshift(first);
+  messages.set(0x400+id,words);}}
+ // BBF3 status 14 and subsequent recovery 4 both call op 8. Keep text local.
+ if(items)for(const [id,source,category,key,ja,ko] of [
+  [0x11a,'b9be96a226ddbbdc35ca8bd6d225d00650b9b2b63821d520ae5d7d77d5bec415','system','MSG_SYSTEM_236',
+   'ff839e93c6e6212564517094f974b1cedc4dcc9cba3a08bc120da0f6db1e9437','d720ebe09857e59e1df91af84f89e99031ba165011ec11230fc6d5c0023dc275'],
+  [0x110,'ac8f488120dc1045f46e04c96ca6e156d77d59bc2b08bcda2cbeaa79652f751d','supplement','FF3_BATTLE_CONFUSION_RECOVERY',
+   '278f6c81bc1103e2fac8605946734d287e3b09a8f51f80c55c881010ca4bbe33','ca24891785989d17d830390231525422ddfa7684f3e4f7aee22f1a52a9c1e45f']
+ ]){
+  if(messages.has(id))continue;
+  check(text.analysis.entries[id].sha256===source,'Confusion source changed');
+  for(const [locale,signature] of [['ja',ja],['ko',ko]]){
+   const label=parseTsv(await fs.readFile(config.translationDir+'/'+category+'_'+locale+'.txt','utf8')).get(key);
+   check(label&&hash(Buffer.from(label))===signature,'Review '+key+' '+locale);
+   if(locale==='ko')messages.set(id,[...label].map(ch=>glyphFor(ch,font)));
+  }
+ }
  if(episode){
   check(items && episode.width<=rectangles[2].w-7,'Episode action window size');
   messages.set(0x400+episode.slot,episode.words);
@@ -66,7 +86,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
    if(s.sourceId===65535){const name=names[semantic[1]];words=[...name,...Array(6-name.length).fill(255)];}
    else if(!messages.has(s.sourceId))error=3;
    else words=[...(semantic[0]===6&&semantic[2]===0&&semantic[1]>0&&semantic[1]<33?[...s.raw.subarray(0,2)]:[]),...messages.get(s.sourceId)];
-   if(!error&&(words.length>14||words.reduce((n,w)=>n+(w===255?3:8),0)>rectangles[s.window+1].w-7))error=4;
+   if(!error&&(words.length>14||words.reduce((n,w)=>n+(w===255?3:8),0)>rectangles[items&&s.window===1?6:s.window+1].w-7))error=4;
   }
   const draw=!error&&['open','close','hp'].includes(s.kind);let request=[],patternBytes=0;
   if(draw){if(s.kind==='open'){state.windows[s.window]=words;live|=1<<s.window;request=[1,s.window,words.length,...words.map(index)];}

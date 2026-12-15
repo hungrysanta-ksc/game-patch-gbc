@@ -1,5 +1,10 @@
 import {check} from './source.mjs';
-import {addTextAssets} from './korean-text.mjs';
+import fs from 'node:fs/promises';
+import {originalSelectionView} from './battle-select-view-source.mjs';
+import {sourceTarget,sourceMagicTargetMode} from './battle-select-source.mjs';
+import {sourceItemUse} from './battle-item-use-source.mjs';
+import {sharedCalls} from './rpg-catalog.mjs';
+import {addTextAssets,fontMap,glyphFor} from './korean-text.mjs';
 import {itemAssets} from './battle-item-assets.mjs';
 import {originalActionFlow} from './battle-action-source.mjs';
 import {sourceItemCursor,sourceInventory,sourceItemScroll} from './battle-items-source.mjs';
@@ -18,13 +23,22 @@ export function auditItemPose(rom,log){
  for(const [,job,p,o,chr]of rows){const state=buf(p),source=runPartyOam(m.c,state);check(v6PartyOam(source,state[24]===136).equals(buf(o)),'Original complete item-use party dots');m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=+job;m.c.x=0;m.call(0xa9cf);check(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490)).equals(buf(chr)),'Original current-job item-use tiles');}
  return {rasterSplits:+bus[1],badSplits:+bus[2],movingVramWrites:+bus[3],frames:count,retainedHands:+hands[1],source:'33/B0BC..B0D1; 32/90D8; 2F/A9CF',completePartyOam:true,completeJobTiles:true};
 }
-export async function auditLiveItems(rom,local,actual,episode=null){
+export async function auditLiveItems(rom,local,actual,episode=null,sharedItem=0){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},local.text,{verify:false}),flow=originalActionFlow(rom),a=await itemAssets(rom,text,flow.menuTiles,local.text,{live:true,episode});
- let actionFrame;
- if(episode){
-  const box=projectMessageWindows(flow.windowDescriptors)[1],{w,h}=box;
+ let actionFrame,words=episode?.words,selection;
+ if(sharedItem){
+  const e=actual.entries[0],names=JSON.parse(await fs.readFile(local.text.itemNames));
+  const font=fontMap(await fs.readFile(local.text.font)),icon=text.analysis.entries[0x400+sharedItem].raw[0];
+  words=[...names.entries[sharedItem].ko].map(ch=>glyphFor(ch,font));
+  if(icon>=0x60&&icon<0x80)words.unshift(icon);
+  selection=checkTargets(rom,e,actual.menuShots,sharedItem);
+ }
+ if(words){
+  const box=projectMessageWindows(flow.windowDescriptors)[1];
+  if(words.reduce((w,id)=>w+(id===255?3:8),0)>box.w-7){box.x=32;box.w=72;}
+  const {w,h}=box;
   const pixels=compactOriginalBox(flow.menuTiles,w,h);
-  drawOriginalUiText(pixels,w,flow.menuTiles,episode.words,4,3,{hangul:text.glyphs});
+  drawOriginalUiText(pixels,w,flow.menuTiles,words,4,3,{hangul:text.glyphs});
   actionFrame=actual.commands.flatMap(c=>c.episodeWindows).findIndex(frame=>{
    const bg=screen({...frame,oam:'00'.repeat(160)});
    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -34,7 +48,7 @@ export async function auditLiveItems(rom,local,actual,episode=null){
    }
    return true;
   });
-  check(actionFrame>=0,'Complete episode name and original action box');
+  check(actionFrame>=0,'Complete Korean item name and original action box');
  }
  const shots=actual.menuShots;let columns=0,navigation=0,swaps=0,reservations=0,maxObjects=0,maxLine=0;
  function pixels(s,count=2,first=buf(s.item)[2]){const c=buf(s.item),state=buf(s.canonical),actor=c[6],stride=count*80,p=Buffer.alloc(stride*40);
@@ -43,7 +57,7 @@ export async function auditLiveItems(rom,local,actual,episode=null){
    for(let row=0;row<4;row++){const at=col?192+(col-1)*4+row:515+actor*64+(row>=2?2:0),id=state[at],qty=state[at+(col?32:1)],label=!col&&!(row&1),name=label?256+(row>>1):id,shift=col===c[1]&&row===c[0]?c[7]:0;
     if(label||id)for(let y=0;y<8;y++)for(let x=0;x<36;x++){const xx=x+shift;if(xx<128&&(a.names[name*128+y*16+(xx>>3)]&(128>>(xx&7))))p[(5+row*8+y)*stride+left+16+x]=3;}
     if(label)continue;const q=sourceItemQuantity(rom,qty),glyphs=[0xc8,...q];if(col&&!sourceItemEligibility(rom,id===episode?.slot?episode.presetId:id,state[256+actor*64]))glyphs.push(0x73);
-    glyphs.forEach((id,i)=>{if(id===255)return;for(let y=0;y<8;y++)for(let x=0;x<8;x++){const at=id*16+y*2;if((flow.menuTiles[at]&flow.menuTiles[at+1])&(128>>x))p[(5+row*8+y)*stride+left+(i===3?4:52+i*8)+x]=3;}});
+    glyphs.forEach((id,i)=>{if(id===255)return;for(let y=0;y<8;y++)for(let x=0;x<8;x++){const at=id*16+y*2;if((i===3?flow.menuTiles[at]:flow.menuTiles[at]&flow.menuTiles[at+1])&(128>>x))p[(5+row*8+y)*stride+left+(i===3?4:52+i*8)+x]=3;}});
    }
   }return p;
  }
@@ -76,5 +90,38 @@ export async function auditLiveItems(rom,local,actual,episode=null){
   }scrollTimes.push({input:i,direction:right?'right':'left',inputMs:s.inputMs,pictures:rows.length,frameSpan:rows.at(-1).frame-rows[0].frame+1});
  }
  check(scrollInputs===groups.size&&scrolls.length===scrollInputs*6&&scrollInputs>0,'All and only source horizontal shifts captured');
- return {actionFrame,scrolls:scrollTimes,scrollPictures:scrolls.length,columns,navigation,swaps,reservations,maxObjects,maxLine,maximumInputMs:Math.max(...shots.map(s=>s.inputMs)),scope:'Actual buttons, source cursor/equipment/stat/reservation calls, complete private Korean names and original frame/quantity pixels. Item execution audited separately against 6502.'};
+ return {actionFrame,selection,scrolls:scrollTimes,scrollPictures:scrolls.length,columns,navigation,swaps,reservations,maxObjects,maxLine,maximumInputMs:Math.max(...shots.map(s=>s.inputMs)),scope:'Actual buttons, source cursor/equipment/stat/reservation calls, complete private Korean names and original frame/quantity pixels. Item execution audited separately against 6502.'};
+}
+
+function checkTargets(rom,e,shots,id){
+ const back=e.type===136,view=originalSelectionView(rom,{formation:e.formation,counts:[...buf(e.counts)],back});
+ const spell=sharedCalls(rom).find(row=>row.id===id).spell;
+ const mode=sourceMagicTargetMode(rom,spell),keys={A:1,B:2,U:16,D:32,L:64,R:128};
+ let state,steps=0,accepts=0,cancels=0,all=0;
+ for(let i=1;i<shots.length;i++){
+  const s=shots[i],prior=shots[i-1];
+  if(prior.mode===5&&s.mode===6){
+   const item=buf(s.item),job=buf(s.canonical)[256+item[6]*64],original=sourceItemUse(rom,id,job);
+   check(original.valid&&original.property===mode.property&&item[10]===id&&item[11]===mode.property,'Source job and spell target property');
+   state=sourceTarget(rom,view.env,Buffer.alloc(11),mode.flags,{begin:true});
+  }else if(prior.mode===6){
+   state=sourceTarget(rom,view.env,state,keys[s.label]);steps++;
+   if(s.label==='A')accepts++;
+   if(s.label==='B')cancels++;
+  }else continue;
+  check(buf(s.menu).subarray(0,11).equals(state),'Original selection state after '+s.label+' at '+i);
+  if(s.mode!==6)continue;
+  if(state[4]===5||state[4]===1)all++;
+  const o=buf(s.screen.oam),v=buf(s.screen.vram),motion=buf(s.motion),expected=[],found=[];
+  for(let j=0;j<(state[0]?8:4);j++)if((state[0]||state[1])&(128>>j)){
+   const parts=view.cursors[state[0]?j:j+8];
+   let x=Math.min(...parts.map(p=>p.x)),y=Math.min(...parts.map(p=>p.y));
+   if(!state[0])x+=(back?-1:1)*(motion[13+j]-208-(motion[1+j]&1)*16);
+   for(let k=0;k<4;k++)expected.push([y+16+(k>>1)*8,x+8+(k&1)*8,89+k,3].join());
+  }
+  for(let j=0;j<160;j+=4)if(o[j]&&o[j+2]>=89&&o[j+2]<=92&&o[j+3]===3)found.push([...o.subarray(j,j+4)].join());
+  check(expected.sort().join('|')===found.sort().join('|')&&v.subarray(89*16,93*16).equals(view.menuTiles.subarray(89*16,93*16)),'All selected hands and dots at '+i);
+ }
+ check(accepts===2&&cancels===1&&all>=3,'Whole-side cancel, reserve, rollback and reselect');
+ return {id,spell,steps,all,accepts,cancels};
 }

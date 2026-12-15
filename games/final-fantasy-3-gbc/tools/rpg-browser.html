@@ -33,10 +33,10 @@ form input,form select{width:100%;margin-top:4px}footer{padding:10px 14px;color:
 <h1>전투 데이터</h1><p id="stats"></p>
 <nav><input type="search" id="search" placeholder="이름 또는 ID 검색" aria-label="검색">
 <select id="type" aria-label="종류"><option value="">모든 종류</option><option value="item">아이템</option><option value="weapon">무기</option></select>
-<select id="filter" aria-label="연결 상태"><option value="">모든 상태</option><option value="live">아군 표시 연결</option><option value="missing">표시 미연결 · 주문 있음</option><option value="none">주문 없음</option></select>
+<select id="filter" aria-label="연결 상태"><option value="">모든 상태</option><option value="live">전투 표시 연결</option><option value="missing">표시 미연결 · 주문 있음</option><option value="none">주문 없음</option></select>
 <select id="effect" aria-label="효과"><option value="">모든 효과</option></select></nav>
 <div id="notice" role="status"></div>
-<div class="grid"><section><div class="scroll"><table><thead><tr><th>ID</th><th>이름</th><th>주문</th><th>효과</th><th>아군 표시</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="grid"><section><div class="scroll"><table><thead><tr><th>ID</th><th>이름</th><th>주문</th><th>효과</th><th>전투 표시</th></tr></thead><tbody id="rows"></tbody></table></div>
 <footer><span id="count"></span><span class="push">표시 연결과 정상 플레이 검증은 별도입니다.</span></footer></section>
 <aside><div id="details"></div>
 <form id="clone">
@@ -59,7 +59,8 @@ form input,form select{width:100%;margin-top:4px}footer{padding:10px 14px;color:
 const el=id=>document.getElementById(id);
 const {db,edits}=JSON.parse(el('data').textContent), api=makerProject(db);
 let selection, drafts=edits, dirty=false;
-const ordered=[...db.items].sort((a,b)=>Number(b.partyRenderer)-Number(a.partyRenderer)||a.id-b.id);
+const connected=i=>i.partyRenderer||!!i.sharedTarget;
+const ordered=[...db.items].sort((a,b)=>Number(connected(b))-Number(connected(a))||a.id-b.id);
 const label=i=>i.name||i.key;
 function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
 function hex(n){return n.toString(16).toUpperCase().padStart(2,'0')}
@@ -74,11 +75,11 @@ function show(){
   const spell=db.spells[i.spell];
   if(!i.key.startsWith(el('type').value)||!(i.key+' '+label(i)).toLowerCase().includes(q))continue;
   if(effect!=='' && spell?.effect!==Number(effect))continue;
-  if(filter==='live'&&!i.partyRenderer||filter==='missing'&&(!spell||i.partyRenderer)||filter==='none'&&spell)continue;
+  if(filter==='live'&&!connected(i)||filter==='missing'&&(!spell||connected(i))||filter==='none'&&spell)continue;
   first??=i;visible||=selection===i;
   const tr=document.createElement('tr'),title=node('button',label(i)),cell=node('td','');
   cell.append(title);tr.append(node('td',i.id),cell,node('td',i.spell??'—'),node('td',spell?.effect??'—'));
-  const status=node('td','');status.append(node(i.partyRenderer?'b':'span',i.partyRenderer?'연결':spell?'미연결':'해당 없음'));tr.append(status);
+  const status=node('td','');status.append(node(connected(i)?'b':'span',connected(i)?'연결':spell?'미연결':'해당 없음'));tr.append(status);
   tr.classList.toggle('chosen',i===selection);tr.onclick=()=>select(i);list.append(tr);
  }
  el('count').textContent=list.childElementCount+' / '+db.items.length+'개';
@@ -93,14 +94,19 @@ function select(i){
  add('원본',hex(i.source.bank)+'/'+hex(i.source.cpu)+' · '+i.key);
  add('이름 검수',i.reviewed?'원문 일치':'미확인');
  add('가방 허용 직업',i.jobs.length===22?'전체 22개':i.jobs.join(', ')||'없음');
- add('대상 입력',t.input==='automatic-enemies'?'적 자동 선택':t.input==='no-cursor'?'선택 없음':(t.initial==='party'?'아군':'적')+'에서 시작 · '+(t.selectorFlags&1?'그룹 선택 허용':'단일 선택'));
+ add('대상 입력',t.input==='automatic-enemies'?'적 자동 선택':t.input==='no-cursor'?'선택 없음':(t.initial==='party'?'아군':'적')+'에서 시작 · '+(t.selectorFlags&1?'그룹·전체 허용':'단일 선택'));
  add('메뉴 속성','0x'+hex(i.menuProperty)+' · 원본 참조 0x'+hex(i.raw));
  if(spell){
   add('주문 / 효과',spell.id+' / '+spell.effect+' · 연출 '+spell.body);
-  add('계산 경로',({status:'상태',healing:'회복','party-restore':'파티 회복'})[spell.itemKernel]||'미연결');
+  add('계산 경로',({status:'상태',healing:'회복','living-heal':'생존 대상 회복','party-restore':'파티 회복'})[spell.itemKernel]||'미연결');
   add('주문 공유',spell.users.map(key=>label(db.items.find(x=>x.key===key))).join(', '));
  }
- add('아군 표시',i.partyRenderer?'연결 · 조건부':'미연결');
+ add('전투 표시',i.sharedTarget==='both'?'아군·적 · 조건부':connected(i)?'아군 · 조건부':'미연결');
+ if(i.sharedTarget){
+  add('전체 선택','대상 쪽 바깥 방향 · 백어택은 좌우 반전');
+  add('사용 비용',i.id<87?'무기 유지':'실행할 때 1개 소모');
+  add('기본 횟수',i.hits+'회');
+ }
  el('clone').hidden=i.id<152||!api.presets.length;
  el('name').value=label(i)+' 복제';
  el('preset').selectedIndex=Math.max(0,api.presets.indexOf(i));

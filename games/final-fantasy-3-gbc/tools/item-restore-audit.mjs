@@ -36,10 +36,12 @@ export function readItemRestoreCosts(log){
  return Object.fromEntries([...new Set(unique.map(r=>r.name))].map(name=>{const calls=unique.filter(r=>r.name===name);return [name,{calls:calls.length,ms:calls.map(r=>r.cycles*1000/r.rate),modes:calls.map(r=>r.mode)}];}));
 }
 
-export function checkItemRestoreCache(log){
+export function checkItemRestoreCache(log,showHp=true){
  const m=[...log.matchAll(/item-restore-cache:(\d+),(\d+),(\d+),(\d+)/g)].at(-1);
  check(m,'Missing live item UI backup observations');
  const [opens,restores,repeated,faults]=m.slice(1).map(Number);
- check(opens===5&&restores===opens&&repeated===3&&!faults,'Exact live UI snapshot/restore and duplicate close '+m[0]);
+ // B4F7 asks for an early HP restore only for 166..168. The three
+ // subsequent exits repeat it for medicine, never for other targets.
+ check(opens===5&&restores===opens&&repeated===(showHp?3:0)&&!faults,'Exact live UI snapshot/restore and duplicate close '+m[0]);
  return {opens,restores,repeated,faults,bytesPerOpen:1280};
 }

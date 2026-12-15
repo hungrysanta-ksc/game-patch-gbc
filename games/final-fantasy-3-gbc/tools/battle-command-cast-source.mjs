@@ -46,6 +46,14 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(const item of [4,184,193,194,195,20])for(const enemy of (item===20?[false]:[false,true]))
+ for(const mask of (enemy?[128,192,85,255]:[128,160,240]))for(const status of [0,64,128,256]){
+  const b=commandCastSeed(rom,item===20?52:32,{item,mask,enemy});
+  if(mask!==128)b[48]|=64;
+  for(let i=0;i<12;i++){b.writeUInt16LE(5,i*64+3);b.writeUInt16LE(200,i*64+5);}
+  b.writeUInt16LE(status,(enemy?5:1)*64+1);
+  add(item===20?'staff-living-restore':'shared-status-targets',b);
+ }
  for(const actor of [0,1,2,3])for(const mask of [16,32,64,128,240])for(const status of [0,2,8,16,32,64,128,192])for(const mp of [0,1,99,255]){
   const b=commandCastSeed(rom,64,{item:168,actor,mask});b[actor*64+1]=48;
   for(let i=0;i<4;i++){b.writeUInt16LE(i+1,i*64+3);b.writeUInt16LE(1000+i*93,i*64+5);b.fill(mp,i*64+7,i*64+15);if(i!==actor)b[i*64+1]=status;

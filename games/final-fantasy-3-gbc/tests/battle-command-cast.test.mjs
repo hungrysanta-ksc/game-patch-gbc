@@ -3,6 +3,27 @@ import {input} from '../tools/source.mjs';
 import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
+test('shared item callers keep their own multipliers, names, filters and costs',async()=>{
+ const {data}=await input();
+ for(const item of [4,184,193,194,195,20]){
+  const enemy=item!==20,mask=enemy?255:240;
+  const b=commandCastSeed(data,enemy?32:52,{item,mask,enemy});
+  b[48]|=64;
+  for(let i=0;i<12;i++){b.writeUInt16LE(5,i*64+3);b.writeUInt16LE(200,i*64+5);b[i*64+19]=0;}
+  const first=(enemy?4:0)*64;
+  b[first+65]=64;b[first+129]=128;b[first+194]=1;
+  const r=sourceCommandCast(data,b),s=r.state;
+  assert.equal(r.ok,1);assert.equal(s[Q.cast+C.mask],mask&143);
+  assert.equal(s[Q.command+6],item);assert.equal(s[Q.cast+C.itemHits],item<87?1:3);
+  assert.equal(s[Q.bag+32],item<87?3:2);
+  if(item===4||item===184)assert.equal(s[Q.cast+C.spell],32);
+  if(!enemy){
+   assert.equal(s[Q.cast+C.spell],52);assert.ok(s.readUInt16LE(3)>5);
+   assert.equal(s.readUInt16LE(Q.cast+C.numbers),0x8000|(s.readUInt16LE(3)-5));
+   for(const n of [1,2,3])assert.equal(s.readUInt16LE(n*64+3),5);
+  }
+ }
+});
 test('original Elixir reads each target maximum MP from canonical party without curing status or rolling RNG',async()=>{
  const {data}=await input();for(const actor of [0,1,2,3])for(const target of [0,1,2,3]){
   const b=commandCastSeed(data,64,{item:168,actor,mask:128>>target}),at=target*64;
