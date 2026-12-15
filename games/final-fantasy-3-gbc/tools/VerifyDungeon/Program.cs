@@ -19,6 +19,7 @@ class Program {
  bool itemMode=c.TryGetProperty("items",out var itemOption)&&itemOption.GetBoolean();
  bool itemStone=c.TryGetProperty("itemStone",out var itemStoneOption)&&itemStoneOption.GetBoolean();
  bool itemElixir=c.TryGetProperty("itemElixir",out var itemElixirOption)&&itemElixirOption.GetBoolean();
+ byte episodeSlot=c.TryGetProperty("episodeSlot",out var episodeOption)?episodeOption.GetByte():(byte)0;
  bool itemBodyProbe=c.TryGetProperty("itemBodyProbe",out var itemBodyOption)&&itemBodyOption.GetBoolean();
  bool menuGuard=c.TryGetProperty("menuGuard",out var menuGuardOption)&&menuGuardOption.GetBoolean();
  bool menuStoneHead=c.TryGetProperty("menuStoneHead",out var menuHeadOption)&&menuHeadOption.GetBoolean();
@@ -136,7 +137,10 @@ class Program {
     // Controlled nonlethal verification inputs, NOT a normal-play command UI.
     for(uint k=0;k<12;k++){Core.SetMemoryValue(39,0x5000+k*64+40,0);for(uint j=0;j<4;j++)Core.SetMemoryValue(39,0x5000+k*64+3+j,(byte)((j&1)==0?0xd0:7));}
     if(statusActions){byte[] states={136,80,136,0,72,136,80};for(uint k=0;k<7;k++){Core.SetMemoryValue(39,0x5000+k*64+2,states[k]);Core.SetMemoryValue(39,0x5000+k*64+(k<4?43u:0u),(byte)(k==2||k==5?206:205));}}
-    if(itemMode){uint bag=Addr("ff3_game_state")+192;for(uint k=0;k<64;k++)Core.SetMemoryValue(7,bag+k,0);byte[] itemIds={(byte)(itemElixir?168:166),31,(byte)(itemElixir?166:168),175,171};for(uint k=0;k<5;k++){Core.SetMemoryValue(7,bag+k,itemIds[k]);Core.SetMemoryValue(7,bag+32+k,(byte)(k==1?1:3));}Core.SetMemoryValue(39,0x5000+3,20);Core.SetMemoryValue(39,0x5000+4,0);
+    if(itemMode){uint bag=Addr("ff3_game_state")+192;
+     if(episodeSlot!=0)Assert(Core.GetMemoryValue(7,bag)==episodeSlot&&Core.GetMemoryValue(7,bag+32)==3,"Episode boot inventory before fixtures");
+     else for(uint k=0;k<64;k++)Core.SetMemoryValue(7,bag+k,0);
+     byte[] itemIds={(byte)(itemElixir?168:166),31,(byte)(itemElixir?166:168),175,171};for(uint k=episodeSlot!=0?1u:0u;k<5;k++){Core.SetMemoryValue(7,bag+k,itemIds[k]);Core.SetMemoryValue(7,bag+32+k,(byte)(k==1?1:3));}Core.SetMemoryValue(39,0x5000+3,20);Core.SetMemoryValue(39,0x5000+4,0);
      if(itemElixir)for(uint k=0;k<4;k++)for(uint level=0;level<8;level++)Core.SetMemoryValue(39,0x5000+k*64+7+level,0);
     }
     if(menuAuto){if(menuStoneHead)Core.SetMemoryValue(39,0x5000+1,64);Core.SetMemoryValue(39,0x5000+66,(byte)(menuStoneHead?0:32));Core.SetMemoryValue(39,0x5000+129,(byte)(menuStone?64:0));Core.SetMemoryValue(39,0x5000+130,(byte)(menuStone?32:80));
@@ -192,9 +196,11 @@ class Program {
     for(;!menuStone&&count<12&&ids[count]!=255;count++){
      int actor=(ids[count]&128)!=0?(ids[count]&7)+4:ids[count];string records=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),cursor=Bytes("battle_rng_cursor",4);string selectedCanonical=Bytes("ff3_game_state",1024);int beginFrame=frames;var beginCommand=Core.GetTimingInfo(7);
      bool capturedMessage=false,capturedSpecial=false;int stableSpecial=0;string priorSpecial="";uint scriptBefore=Num("action_serial",2);var itemPictures=new List<object>();
-     if(itemBodyProbe&&Core.GetMemoryValue(39,0x5000+(uint)actor*64+46)==168)Put("animation_video_probe",1);
+     var episodeWindows=new List<object>();
+     if(itemBodyProbe&&Core.GetMemoryValue(39,0x5000+(uint)actor*64+46)==(episodeSlot!=0?episodeSlot:168))Put("animation_video_probe",1);
      Put("turn_request",3);Until(()=>Num("command_serial",2)==count+1||Num("turn_error")!=0,"Ordered action dispatch");Assert(Num("turn_error")==0&&Num("command_error")==0,"Ordered dispatch capability");
      while(Num("command_phase")!=0||Num("action_request")!=0||Num("action_enabled")!=0){Assert(Num("command_error")+Num("action_blocked")==0&&frames-beginFrame<3000,"Ordered action completes");Frame();
+      if(episodeSlot!=0&&episodeWindows.Count<20&&(Num("message_source",2)==0x400+episodeSlot||episodeWindows.Count>0))episodeWindows.Add(ItemScreen());
       if(!capturedSpecial&&Num("animation_video_frames",2)>=9&&(Num("animation_video_owner")==21||(itemMode&&Num("animation_video_owner")==29&&Core.GetMemoryValue(7,Addr("party_state")+8+(uint)actor)==8)||(Num("animation_video_owner")==18&&Core.GetMemoryValue(7,Addr("animation_state")+100)!=0))){string picture=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64);stableSpecial=picture==priorSpecial?stableSpecial+1:0;priorSpecial=picture;if(stableSpecial>=2){capturedSpecial=true;Audit.TakeScreenshot();specialShots.Add(new{index=count,owner=Num("animation_video_owner"),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}
       if(itemBodyProbe&&Num("animation_video_gate")!=0){Frame();if(Num("animation_video_owner")==29&&Num("magic_tall")!=0)itemPictures.Add(new{source=Bytes("animation_source",160),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});Put("animation_video_gate",0);}
       if(statusActions&&!capturedMessage&&Num("action_enabled")!=0&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Core.GetMemoryValue(39,0x5000+1008)==1){capturedMessage=true;Audit.TakeScreenshot();statusMessages.Add(new{index=count,message=Core.GetMemoryValue(39,0x5000+1014),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}
@@ -202,7 +208,7 @@ class Program {
      if(itemBodyProbe)Put("animation_video_probe",0);
      if(statusActions&&actor==3)Assert(Num("action_serial",2)==scriptBefore&&Core.GetMemoryValue(39,0x5000+3*64+9)==5,"Stone spell has no script or MP cost");
      Assert(Core.GetMemoryValue(39,0x5000+1425)==count+1,"Advance exactly once");Frame();Frame();Audit.TakeScreenshot();var endCommand=Core.GetTimingInfo(7);
-     commands.Add(new{actor,before=records,fightBefore=fight,rngBefore=cursor,after=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),call=Mem(39,0x5000+1008,11),rngAfter=Bytes("battle_rng_cursor",4),canonical=selectedCanonical,canonicalAfter=Bytes("ff3_game_state",1024),cast=Mem(39,0x5000+1280,69),itemPictures,frames=frames-beginFrame,milliseconds=(endCommand.clock-beginCommand.clock)*1000.0/beginCommand.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
+     commands.Add(new{actor,before=records,fightBefore=fight,rngBefore=cursor,after=Mem(39,0x5000,828),fight=Mem(39,0x5000+832,175),call=Mem(39,0x5000+1008,11),rngAfter=Bytes("battle_rng_cursor",4),canonical=selectedCanonical,canonicalAfter=Bytes("ff3_game_state",1024),cast=Mem(39,0x5000+1280,69),itemPictures,episodeWindows,frames=frames-beginFrame,milliseconds=(endCommand.clock-beginCommand.clock)*1000.0/beginCommand.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
     }
     if(itemMode)returnParty=Bytes("ff3_game_state",1024);
    if(menuStone){

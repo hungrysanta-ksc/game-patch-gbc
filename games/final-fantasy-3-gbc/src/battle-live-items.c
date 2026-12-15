@@ -9,6 +9,7 @@
 #include "memory.h"
 #include "text-vblank.h"
 #include "live-item-assets.h"
+#include "episode-item.h"
 extern uint8_t ff3_game_state[1024],menu_error;
 extern volatile uint8_t native_request,native_argument;
 void ff3_native_service(void) NONBANKED;
@@ -50,9 +51,12 @@ uint8_t ff3_live_items_equipment(uint8_t actor) BANKED {uint8_t*e=ff3_game_state
 uint8_t ff3_live_items_key(uint8_t key) BANKED {Ff3LiveItems s;Ff3ItemCursor old;uint8_t event,id,col,row,offset,spare,right;
  if(!ff3_live_items_read(&s))return 255;old=s.cursor;offset=s.offset;event=ff3_item_input(&s.cursor,key);
  if(event==FF3_ITEM_EQUIP){col=s.cursor.column?s.cursor.column:s.cursor.saved_column;row=s.cursor.column?s.cursor.row:s.cursor.saved_row;id=byte(col,row,s.actor,0);
+#ifdef FF3_EPISODE_SLOT
+  if(id==FF3_EPISODE_SLOT)return FF3_ITEM_ERROR;
+#endif
   if(!ff3_equipment_swap(ff3_game_state+192,ff3_game_state+512+(uint16_t)s.actor*64,&s.cursor,eligible(id,s.actor)))return FF3_ITEM_ERROR;
  }else if(event==FF3_ITEM_USE){s.id=byte(s.cursor.column,s.cursor.row,s.actor,0);
-  if(!s.id||s.id>=200||(s.id>=87&&s.id<152)||(s.cursor.column&&!eligible(s.id,s.actor)))return FF3_ITEM_ERROR;
+  if(!s.id||s.id>=200||(s.id>=87&&s.id<152&&(!s.cursor.column||FF3_ITEM_EFFECT(s.id)==s.id))||(s.cursor.column&&!eligible(s.id,s.actor)))return FF3_ITEM_ERROR;
   ff3_party_copy(202,live_item_properties+s.id,&s.property,1);
  }
  if(old.row!=s.cursor.row||old.column!=s.cursor.column){s.offset=s.reverse=0;s.wait=24;}

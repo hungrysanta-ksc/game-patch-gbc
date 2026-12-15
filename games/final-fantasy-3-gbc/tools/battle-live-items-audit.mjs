@@ -6,6 +6,7 @@ import {sourceItemCursor,sourceInventory,sourceItemScroll} from './battle-items-
 import {sourceItemEligibility,sourceItemQuantity} from './battle-item-use-source.mjs';
 import {sourceEquipmentSwap,sourceEquipmentStats} from './battle-equipment-source.mjs';
 import {screen} from './battle-screen.mjs';
+import {compactOriginalBox,drawOriginalUiText,projectMessageWindows} from './battle-action-ui.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {runPartyOam,v6PartyOam,nativePartyTiles} from './battle-party-oam-source.mjs';
 const buf=s=>Buffer.from(s,'hex');
@@ -17,15 +18,31 @@ export function auditItemPose(rom,log){
  for(const [,job,p,o,chr]of rows){const state=buf(p),source=runPartyOam(m.c,state);check(v6PartyOam(source,state[24]===136).equals(buf(o)),'Original complete item-use party dots');m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=+job;m.c.x=0;m.call(0xa9cf);check(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490)).equals(buf(chr)),'Original current-job item-use tiles');}
  return {rasterSplits:+bus[1],badSplits:+bus[2],movingVramWrites:+bus[3],frames:count,retainedHands:+hands[1],source:'33/B0BC..B0D1; 32/90D8; 2F/A9CF',completePartyOam:true,completeJobTiles:true};
 }
-export async function auditLiveItems(rom,local,actual){
- const {text}=await addTextAssets(rom,{groups:{},provenance:[]},local.text,{verify:false}),flow=originalActionFlow(rom),a=await itemAssets(rom,text,flow.menuTiles,local.text,{live:true});
+export async function auditLiveItems(rom,local,actual,episode=null){
+ const {text}=await addTextAssets(rom,{groups:{},provenance:[]},local.text,{verify:false}),flow=originalActionFlow(rom),a=await itemAssets(rom,text,flow.menuTiles,local.text,{live:true,episode});
+ let actionFrame;
+ if(episode){
+  const box=projectMessageWindows(flow.windowDescriptors)[1],{w,h}=box;
+  const pixels=compactOriginalBox(flow.menuTiles,w,h);
+  drawOriginalUiText(pixels,w,flow.menuTiles,episode.words,4,3,{hangul:text.glyphs});
+  actionFrame=actual.commands.flatMap(c=>c.episodeWindows).findIndex(frame=>{
+   const bg=screen({...frame,oam:'00'.repeat(160)});
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const color=flow.menuPalette.readUInt16LE(pixels[y*w+x]*2);
+    const r=color&31,g=color>>5&31,b=color>>10,at=((104+box.y-6+y)*160+box.x+x)*3;
+    if(bg[at]!==Math.min(240,(r*26+g*4+b*2)>>2)||bg[at+1]!==Math.min(240,(g*24+b*8)>>2)||bg[at+2]!==Math.min(240,(r*6+g*4+b*22)>>2))return false;
+   }
+   return true;
+  });
+  check(actionFrame>=0,'Complete episode name and original action box');
+ }
  const shots=actual.menuShots;let columns=0,navigation=0,swaps=0,reservations=0,maxObjects=0,maxLine=0;
  function pixels(s,count=2,first=buf(s.item)[2]){const c=buf(s.item),state=buf(s.canonical),actor=c[6],stride=count*80,p=Buffer.alloc(stride*40);
   for(let col=first;col<first+count;col++){const left=(col-first)*80,kind=!col?0:col===1?1:col===8?3:2;
    for(let y=0;y<40;y++)for(let x=0;x<80;x++){const at=kind*800+((y>>3)*10+(x>>3))*16+(y&7)*2,bit=128>>(x&7);p[y*stride+left+x]=+!!(a.base[at]&bit)+2*+!!(a.base[at+1]&bit);}
    for(let row=0;row<4;row++){const at=col?192+(col-1)*4+row:515+actor*64+(row>=2?2:0),id=state[at],qty=state[at+(col?32:1)],label=!col&&!(row&1),name=label?256+(row>>1):id,shift=col===c[1]&&row===c[0]?c[7]:0;
     if(label||id)for(let y=0;y<8;y++)for(let x=0;x<36;x++){const xx=x+shift;if(xx<128&&(a.names[name*128+y*16+(xx>>3)]&(128>>(xx&7))))p[(5+row*8+y)*stride+left+16+x]=3;}
-    if(label)continue;const q=sourceItemQuantity(rom,qty),glyphs=[0xc8,...q];if(col&&!sourceItemEligibility(rom,id,state[256+actor*64]))glyphs.push(0x73);
+    if(label)continue;const q=sourceItemQuantity(rom,qty),glyphs=[0xc8,...q];if(col&&!sourceItemEligibility(rom,id===episode?.slot?episode.presetId:id,state[256+actor*64]))glyphs.push(0x73);
     glyphs.forEach((id,i)=>{if(id===255)return;for(let y=0;y<8;y++)for(let x=0;x<8;x++){const at=id*16+y*2;if((flow.menuTiles[at]&flow.menuTiles[at+1])&(128>>x))p[(5+row*8+y)*stride+left+(i===3?4:52+i*8)+x]=3;}});
    }
   }return p;
@@ -59,5 +76,5 @@ export async function auditLiveItems(rom,local,actual){
   }scrollTimes.push({input:i,direction:right?'right':'left',inputMs:s.inputMs,pictures:rows.length,frameSpan:rows.at(-1).frame-rows[0].frame+1});
  }
  check(scrollInputs===groups.size&&scrolls.length===scrollInputs*6&&scrollInputs>0,'All and only source horizontal shifts captured');
- return {scrolls:scrollTimes,scrollPictures:scrolls.length,columns,navigation,swaps,reservations,maxObjects,maxLine,maximumInputMs:Math.max(...shots.map(s=>s.inputMs)),scope:'Actual buttons, source cursor/equipment/stat/reservation calls, complete private Korean names and original frame/quantity pixels. Potion execution audited separately against 6502.'};
+ return {actionFrame,scrolls:scrollTimes,scrollPictures:scrolls.length,columns,navigation,swaps,reservations,maxObjects,maxLine,maximumInputMs:Math.max(...shots.map(s=>s.inputMs)),scope:'Actual buttons, source cursor/equipment/stat/reservation calls, complete private Korean names and original frame/quantity pixels. Item execution audited separately against 6502.'};
 }

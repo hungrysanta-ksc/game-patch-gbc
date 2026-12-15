@@ -22,6 +22,7 @@
 #include "scene-loop.h"
 #include "memory.h"
 #include "live-command-assets.h"
+#include "episode-item.h"
 uint8_t command_request,command_error,command_phase,command_ready;
 uint16_t command_serial;
 uint8_t turn_request,turn_phase,turn_error;
@@ -46,7 +47,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
 static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->records[a];
- if(a<4&&(r[44]&24)==8){id=r[46];return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&LIVE_PARTY_ITEM(id);}
+ if(a<4&&(r[44]&24)==8){id=FF3_ITEM_EFFECT(r[46]);return !(r[48]&128)&&!(party_motion.status[a]&~0x17)&&LIVE_PARTY_ITEM(id);}
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
 }
