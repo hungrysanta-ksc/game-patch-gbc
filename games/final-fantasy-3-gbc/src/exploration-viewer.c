@@ -46,6 +46,11 @@ BANKED
  ff3_memory_init();
  memset((void*)0xd7f0,0xa7,16);memset((void*)0xd940,0xa7,16);memset((void*)0xdb60,0xa7,16);memset((void*)0xdca0,0xa7,16);
  ff3_state_init(ff3_game_state);memcpy(dialogue_name_state,dialogue_names,sizeof(dialogue_name_state));
+#ifdef FF3_EPISODE_SLOT
+ /* Only the initial field boot, never reissue on battle return. */
+ if(ff3_game_state[192]||ff3_game_state[224]){scene_fault=6;return;}
+ ff3_game_state[192]=FF3_EPISODE_SLOT;ff3_game_state[224]=FF3_EPISODE_QTY;
+#endif
  text_context.state=ff3_game_state;text_context.names=dialogue_name_state;text_context.item=0xa6;
 #ifndef FIELD_NATIVE_ENCOUNTERS
  ff3_npc_select(DIALOGUE_WORLD,DIALOGUE_NPC,ff3_game_state);

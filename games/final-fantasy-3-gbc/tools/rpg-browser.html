@@ -44,7 +44,13 @@ form input,form select{width:100%;margin-top:4px}footer{padding:10px 14px;color:
 <label>새 이름<input id="name" required maxlength="64"></label>
 <label>효과를 가져올 아이템<select id="preset" required></select></label>
 <button class="primary" type="submit">초안에 추가</button>
-<p>아군 표시가 연결된 효과를 참조합니다. 초안에는 게임 슬롯이 배정되지 않습니다. 창을 닫기 전에 변경분을 저장하세요.</p>
+<p>창을 닫기 전에 변경분을 저장하세요. 후일담 시험 빌드는 초안 1개와 이름 폭 49px까지 지원합니다. 한 글자는 8px, 공백은 3px입니다.</p>
+<details><summary>GBC 전투에서 시험하기</summary>
+<p>프로젝트 폴더에서 아래 명령을 실행하세요. 파일명은 저장한 변경분의 경로로 바꾸세요. 시험판의 첫 가방 칸에 3개가 들어갑니다.</p>
+<code>npm run build:episode -- ff3.drafts.json</code>
+<p>전투 검증용 빌드입니다. 엘릭서 효과를 골랐다면 다음 명령으로 자동 검증할 수 있습니다.</p>
+<code>npm run verify:episode-elixir -- ff3.drafts.json</code>
+</details>
 </form>
 <div id="drafts"></div></aside></div></main>
 <script type="application/json" id="data"><!-- DATA --></script>

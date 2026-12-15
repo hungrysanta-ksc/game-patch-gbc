@@ -6,6 +6,7 @@
 #include "battle-context.h"
 #include "battle-command-cast.h"
 #include "inventory.h"
+#include "episode-item.h"
 static void project(const Ff3BattleResult*s,const Ff3Fight*f,Ff3Party*p){uint8_t i,view[2];
  for(i=0;i<4;i++){const uint8_t*r=s->records[i];p->status1[i]=r[1];p->status2[i]=r[2];
   ff3_status_normalize(r[1],r[2],view);p->display[i]=view[0];p->defense[i]=r[35];p->saved[i]=f->defending[i];
@@ -46,7 +47,7 @@ uint8_t ff3_collection_item(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,const uint8
  Ff3Party p;uint8_t staged[64],actor=ui->actor,id,i,equipped,returned=255;
  if(s->result||actor>=4||ui->phase!=FF3_PARTY_SELECT||ui->command[actor]!=20||slot>33||(flags&63)||(!(flags&128)&&(mask&15)))return 0;
  id=slot<32?bag[slot]:equipment[3+(slot-32)*2];
- if(!id||id>=200||(id>=87&&id<152)||s->records[actor][63])return 0;
+ if(!id||id>=200||(id>=87&&id<152&&(slot>=32||FF3_ITEM_EFFECT(id)==id))||s->records[actor][63])return 0;
  memcpy(&p,ui,sizeof(p));project(s,f,&p);memcpy(staged,bag,64);
  if(slot<32){if(!ff3_inventory_reserve(staged,slot,p.used+actor))return 0;}else p.used[actor]=id;
  p.flags[actor]|=8;p.action[actor*3]=id;p.action[actor*3+1]=mask;p.action[actor*3+2]=flags;

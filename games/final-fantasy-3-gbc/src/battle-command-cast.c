@@ -5,6 +5,7 @@
 #include "battle-command-cast.h"
 #include "command-cast-assets.h"
 #include "inventory.h"
+#include "episode-item.h"
 uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) FF3_STATE_BANKED {
  uint8_t i,used,equipped,count=0,pending[64];memcpy(pending,bag,64);
  /* Reuse selection's original return owner. Stage the 64-byte canonical
@@ -22,16 +23,16 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
  if((a[1]&192)||(a[2]&225)||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
  if(a[44]&16){item=0;id=cmd;}
- else if(a[44]&8){item=1;id=cmd;}
+ else if(a[44]&8){item=1;id=FF3_ITEM_EFFECT(cmd);}
  else if(cmd>=200){item=0;id=cmd-200;if(s->actor<4){if(level>=8||((cmd-206)%7==0&&cmd>=206))return 0;debit=1;}}
  else return 0;
  if(item){
   if(!id||(id>=87&&id<152)||id>=200)return 0;
   if(id<87){id=cast_weapons[(uint16_t)id*8+4]&127;hits=1;none=id==127;}
   else{id=cast_items[id-152];none=id==127||((s->flags&16)&&cmd==173);
-   if(!none){for(i=0;i<32;i++)if(bag[i]==cmd){slot=i;break;}if(slot==255)return 0;hits=cmd<166?0:cast_item_hits[cmd-166];}}
+   if(!none){for(i=0;i<32;i++)if(bag[i]==cmd){slot=i;break;}if(slot==255)return 0;hits=FF3_ITEM_EFFECT(cmd)<166?0:cast_item_hits[FF3_ITEM_EFFECT(cmd)-166];}}
  }
- memset(&candidate,0,sizeof(candidate));candidate.spell=id;candidate.item=item;candidate.item_id=item?cmd:0;candidate.item_hits=hits;candidate.mask=mask;
+ memset(&candidate,0,sizeof(candidate));candidate.spell=id;candidate.item=item;candidate.item_id=item?FF3_ITEM_EFFECT(cmd):0;candidate.item_hits=hits;candidate.mask=mask;
  if(!none){if(id>=115)return 0;memcpy(candidate.properties,cast_properties+(uint16_t)id*8,8);
   if(!ff3_status_cast_valid(s,&candidate,party))return 0;
  }
@@ -39,7 +40,7 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  /* 9F33 -> A367/A3BB -> A65E -> AF77. Validate once, then preserve
   * original MP-before-filter / inventory-after-filter ordering. */
  if(debit)a[7+level]--;
- v->mask=ff3_status_targets(s,mask,flags&128,item?cmd:id,item);
+ v->mask=ff3_status_targets(s,mask,flags&128,item?FF3_ITEM_EFFECT(cmd):id,item);
  if(slot!=255){if(!--bag[slot+32])bag[slot]=0;}
  memset(c,0,sizeof(*c));c->effect=20;c->attacker=s->actor<4?s->actor:s->actor+124;c->flags=(s->actor>=4?128:0)|((flags&128)?64:0);
  for(t=0;!(mask&(128>>t));t++);c->target=(flags&64)?136:((flags&128)?128+t:t);c->name=item?cmd:id|128;c->sub_name=255;c->mask=c->hit=mask;

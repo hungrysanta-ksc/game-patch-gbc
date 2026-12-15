@@ -2,6 +2,7 @@
 build/
 evidence/
 local.json
+*.drafts.json
 *.nes
 *.gbc
 *.gb

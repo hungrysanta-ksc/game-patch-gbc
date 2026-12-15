@@ -5,6 +5,7 @@
 #include "battle-live-command.h"
 #include "battle-live-ui.h"
 #include "battle-live-items.h"
+#include "episode-item.h"
 #include "battle-live-party.h"
 #include "battle-select.h"
 #include "battle-party.h"
@@ -125,7 +126,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
    if(!ff3_live_items_read(&item)){menu_error=12;goto done;}memset(&m.target,0,sizeof(m.target));
    if(!(item.property&24)){if(!item_finish(&m,actor,1))goto done;}
    else if(item.property&64){for(i=0;i<8;i++){if(!move((uint16_t)(i+4)*64+1,&raw,1,0))goto done;if(!(raw&192))m.target.b4|=128>>i;}m.target.b5=192;if(!item_finish(&m,actor,1))goto done;}
-   else{environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}ff3_target_begin(&m.target,env,((item.property&32)?0:1)|((item.property&128)?2:0));menu_enabled=6;if(item.id>=166&&item.id<=168)ff3_live_ui_restore();}
+   else{environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}ff3_target_begin(&m.target,env,((item.property&32)?0:1)|((item.property&128)?2:0));menu_enabled=6;if(FF3_ITEM_EFFECT(item.id)>=166&&FF3_ITEM_EFFECT(item.id)<=168)ff3_live_ui_restore();}
   }
  }else{
   environment();ff3_target_input(&m.target,env,key);
