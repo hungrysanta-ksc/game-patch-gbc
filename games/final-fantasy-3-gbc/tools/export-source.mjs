@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
  'tools/rpg-catalog.mjs','tools/build-rpg-database.mjs','tools/maker-project.mjs','tools/rpg-browser.html',
- 'tools/episode-item.mjs','src/episode-item.h','tests/episode-item.test.mjs','docs/episode-item.md',
+ 'tools/episode-item.mjs','src/episode-item.h','tests/episode-item.test.mjs','docs/episode-item.md','docs/shared-item-targets.md',
  'tools/verify-ff6tools.mjs','tests/rpg-catalog.test.mjs','docs/maker-database.md',
  'docs/battle-live-elixir.md',
  'tools/menu-stone-borrowed.mjs','docs/battle-stone-menu-residency.md',

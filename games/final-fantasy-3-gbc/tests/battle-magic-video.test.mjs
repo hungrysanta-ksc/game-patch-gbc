@@ -2,6 +2,17 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';import {offset} from '../tools/render-budget-source.mjs';
 import {magicAssets,magicResidentAssets} from '../tools/battle-magic-assets.mjs';import {magicSource,magicSourcePixels} from '../tools/battle-magic-source.mjs';
 import {magicFrameReference} from '../tools/battle-magic-frames.mjs';
+import {effectsAssets} from '../tools/battle-effects-assets.mjs';
+import {nativePartyTiles} from '../tools/battle-party-oam-source.mjs';
+
+test('set 06 contributes both MISS tiles and all ten green numerals after magic',async()=>{
+ const {data}=await input(),start=offset(0x0d,0xb4c0);
+ const expected=nativePartyTiles(data.subarray(start,start+12*16));
+ for(const back of [false,true]){
+  const {tiles}=effectsAssets(data,[{formation:3,back}]).values;
+  assert.deepEqual(tiles.subarray(14*16,26*16),expected);
+ }
+});
 test('live fixture spells select ordinary animation in the original attack-property consumer',async()=>{
  const {data}=await input();for(const id of [0,1,29,36,50])assert.equal(data[offset(0x30,0x98c0+id*8+6)],0);
  const a=magicAssets(data);assert.equal(a.records.length,88);assert.ok(a.records.every(r=>r.length===523));

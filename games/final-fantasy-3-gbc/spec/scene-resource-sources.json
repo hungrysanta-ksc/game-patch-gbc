@@ -324,10 +324,10 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "91875f7b3c8455e7f91b45d765b161ceb14b04ffa1e23fe5cc8e56e7f5476018",
+      "sha256": "67c99ffdc56d34dcc9791f7c431ce0035b59c60bcb2a8add489f0134fc5f86b1",
       "sites": [
         {
-          "line": 55,
+          "line": 57,
           "text": "while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;"
         }
       ]
@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "ee377033d69b80871f59e8ddf60f829c53407944eaa1f3fe2438c740946240e9",
+      "sha256": "cff6e53f4bccb49de0ea02d1d4d9e0887111a4bd67ee423ab7fc1f1bc26b5461",
       "sites": [
         {
           "line": 36,
@@ -418,31 +418,31 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "205b0e42ff6e31f15c04a5566886f7bd1ff2161a210097a1cae2853a5852aadd",
+      "sha256": "b687f77e404c5bf01beac0fd518195bebbfad694b279710398ee60e778ed43bd",
       "sites": []
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "74546a4c2fab56bd8c1282a84e25f4d84035814f70c3e97c7e11dce379166e1b",
+      "sha256": "5ead135e8f9bda1bdc2b2ad12d2c5a746863a31e288b8c7776cebd1b1415b59d",
       "sites": [
         {
-          "line": 27,
+          "line": 35,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 28,
+          "line": 36,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 29,
+          "line": 37,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 30,
+          "line": 38,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 59,
+          "line": 66,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]

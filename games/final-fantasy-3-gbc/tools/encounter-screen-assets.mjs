@@ -61,7 +61,15 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
   effects.values.anchors[j*16+slot*2+1]+=dy;
  }
  for(const [file,prefix,values,names]of [['strike54','strike',strikes,['centers','impact_centers','arrow_centers','angles']],['effects','effect',effects.values,['seeds','anchors']]]){
-  let s=await fs.readFile(battle+'/generated/'+file+'.c','utf8');for(const n of names)s=s.replace(new RegExp('(const uint8_t '+prefix+'_'+n+'\\[\\]=\\{)([0-9,]*)(\\};)'),(_,a,b,c)=>a+b+','+[...values[n]]+c);const path=gen+'/'+file+'.c';await fs.writeFile(path,s);generated.push(path);
+  let s=await fs.readFile(battle+'/generated/'+file+'.c','utf8');
+  // Keep the fixed CHR block in sync with the ROM loader even when the
+  // diagnostic used for the initial four profiles predates a loader fix.
+  if(file==='effects'){
+   const tileArray=/const uint8_t effect_tiles\[\]=\{([0-9,]+)\};/;
+   check(s.match(tileArray)?.[1].split(',').length===values.tiles.length,'Numeral CHR layout');
+   s=s.replace(tileArray,'const uint8_t effect_tiles[]={'+[...values.tiles]+'};');
+  }
+  for(const n of names)s=s.replace(new RegExp('(const uint8_t '+prefix+'_'+n+'\\[\\]=\\{)([0-9,]*)(\\};)'),(_,a,b,c)=>a+b+','+[...values[n]]+c);const path=gen+'/'+file+'.c';await fs.writeFile(path,s);generated.push(path);
  }
  const keyRows=keys.map((k,j)=>'{'+[...k,4+j]+'}').join(',');
  await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint8_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\nstatic const uint8_t encounter_keys[][7]={'+keyRows+'};\nstatic const uint8_t encounter_bounds[][14]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');

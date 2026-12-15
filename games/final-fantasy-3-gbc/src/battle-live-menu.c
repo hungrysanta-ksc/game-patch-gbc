@@ -69,19 +69,42 @@ static void environment(void){uint8_t i,raw[2];
  for(i=0;i<4;i++){env->party[i]=i;if(!move(i*64+1,raw,2,0))return;env->excluded[i]=raw[1]&1;}
  env->back=encounter_type==0x88;
 }
-static void cursor(const Menu*m){uint8_t id=0,mask,xy[2];
+/* $AD/$AE are the selection, never a substitute first-target index.
+ * Use the two command cursor bytes for a mask and page during targeting. */
+static void cursor(const Menu*m){
  if(menu_enabled==1){hand_x=4;hand_y=104+m->row*8;}
- else if(menu_enabled==2||menu_enabled==6){mask=m->target.ad?m->target.ad:m->target.ae;while(id<8&&!(mask&(128>>id)))id++;if(id==8){menu_error=4;return;}if(!m->target.ad)id+=8;
-  ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);hand_x=xy[0];hand_y=xy[1];
-  if(id>=8){uint8_t slot=id-8,delta=party_motion.x[slot]-((party_motion.rows[slot]&1)?224:208);hand_x+=encounter_type==0x88?(uint8_t)-delta:delta;}
- }
+ /* 9DCC duplicates a single party bit in both nibbles. 9AF2 only
+  * consumes the upper four and 9B8C masks the same nibble on accept. */
+ else if(menu_enabled==2||menu_enabled==6){hand_x=m->target.ad?m->target.ad:(m->target.ae&240);hand_y=m->target.ad?0:8;}
  ff3_party_refresh_present();
 }
-void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0;if(menu_enabled!=1&&menu_enabled!=2&&menu_enabled!=5&&menu_enabled!=6)return;
+static void hand(uint8_t*out,uint8_t x,uint8_t y){uint8_t i;
+ for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+(i&1)*8;out[2]=89+i;out[3]=3;}
+}
+void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first,room,count=0,shown=0;
+ if(menu_enabled!=1&&menu_enabled!=2&&menu_enabled!=5&&menu_enabled!=6)return;
  for(i=0;i<40;i++)if(out[i*4])n=i+1;
  if(menu_enabled==5){ff3_live_items_objects(out,n);return;}
- if(n>36){menu_error=5;return;}
- for(i=0;i<4;i++){uint8_t*p=out+(n+i)*4;p[0]=hand_y+16+(i>>1)*8;p[1]=hand_x+8+(i&1)*8;p[2]=89+i;p[3]=3;}
+ if(menu_enabled==1){if(n>36){menu_error=5;return;}hand(out+n*4,hand_x,hand_y);return;}
+ /* 32/9A69..9B36 alternates two sets of four enemy hands. Reclaim
+  * transparent status tile zero only. Leave party slots 8..31 fixed so
+  * BE89 can still update one actor after an accept or cancel. */
+ if(n>36||!hand_x){menu_error=5;return;}
+ if(n<32)n=32;
+ room=(40-n)>>2;
+ for(i=0;i<8;i++)if(out[i*4]&&(out[i*4+2]||(out[i*4+3]&8)))break;
+ if(i==8)room+=2;
+ for(i=0;i<8;i++)if(hand_x&(128>>i))count++;
+ first=hand_y&7;if(first>=count)first=0;
+ for(i=0;i<8&&shown<room;i++)if(hand_x&(128>>i)){
+  if(first){first--;continue;}
+  id=(hand_y&8)+i;
+  ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
+  if(id>=8){delta=party_motion.x[i]-((party_motion.rows[i]&1)?224:208);xy[0]+=encounter_type==0x88?(uint8_t)-delta:delta;}
+  if(xy[0]>144||xy[1]>128){menu_error=4;return;}
+  if(n>36)n=0;hand(out+n*4,xy[0],xy[1]);n+=4;shown++;
+ }
+ if(count>room){first=(hand_y&7)+shown;hand_y=(hand_y&8)|16|(first>=count?0:first);}
 }
 static uint8_t item_finish(Menu*m,uint8_t actor,uint8_t accept){Ff3LiveItems s;uint8_t slot;
  if(!ff3_live_items_read(&s)){menu_error=12;return 0;}
@@ -102,7 +125,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  if(native_request){ff3_native_service();if(native_request)return;}
  menu_clock=now;
  if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
- key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
+ key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if((menu_enabled==2||menu_enabled==6)&&(hand_y&16))ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
  native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);

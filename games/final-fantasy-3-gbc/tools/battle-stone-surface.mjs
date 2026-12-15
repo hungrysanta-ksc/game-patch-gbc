@@ -41,9 +41,14 @@ export function stoneSurfaces(rom){return [false,true].map(back=>{
 });}
 
 export function stoneSurfaceContract(surfaces,ui){
- check(ui.palette.length===8&&ui.rect.length===36,'Live UI surface ABI');
+ check(ui.palette.length===8&&(ui.rect.length===36||ui.rect.length===42),'Live UI surface ABI');
+ if(ui.rect.length===42){
+  const long=ui.rect.subarray(36);
+  check(long[0]===32&&long[1]===ui.rect[13]&&long[2]===72&&long[3]===14&&
+   long[0]+long[2]===ui.rect[12]+ui.rect[14]&&long.readUInt16LE(4)+72*14/4===ui.boxes.length,'Long action shares HP edge and footer');
+ }
  for(const s of surfaces)check(s.palette.equals(ui.palette),'Stone and live UI palette bytes must agree');
- for(let i=0;i<6;i++)check(ui.rect[i*6+1]>=2,'Live UI frame must start below stone feet');
+ for(let i=0;i<ui.rect.length/6;i++)check(ui.rect[i*6+1]>=2,'Live UI frame must start below stone feet');
  const views=[ui.initial,...ui.cases.filter(c=>c.pixels).map(c=>Buffer.from(c.pixels,'hex'))].map(v=>{
   // The UI oracle marks unowned pixels with FF; render() initializes the
   // corresponding native tile bytes to zero. Do not treat FF as a color.

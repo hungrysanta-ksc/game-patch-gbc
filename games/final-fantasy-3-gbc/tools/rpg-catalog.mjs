@@ -19,8 +19,23 @@ export function liveItemIds(rom) {
     return id;
   });
 }
+// Additional original callers. Keep these out of the episode preset list:
+// weapon identity changes A65E's hit count and the bag return semantics.
+export function sharedCalls(rom) {
+  const {tables:t}=itemUseTables(rom);
+  return [[4,32],[184,32],[193,30],[194,33],[195,51],[20,52]].map(([id,spell])=>{
+    const actual=id<87?t.weapons[id*8+4]&127:t.itemSpells[id-152];
+    const p=t.spells.subarray(spell*8,spell*8+8),heal=spell===52;
+    check(actual===spell&&p[4]===(heal?1:4)&&p[6]===0&&
+      sourceMagicTargetMode(rom,spell).flags===(heal?3:1),'Shared item caller '+id);
+    return {id,spell,side:heal?'party':'both'};
+  });
+}
 export function liveItemMacro(rom) {
-  return '#define LIVE_PARTY_ITEM(id) ('+liveItemIds(rom).map(id=>'(id)=='+id).join('||')+')\n';
+  const calls=sharedCalls(rom),ids=calls.map(c=>c.id);
+  const macro=(name,list)=>'#define '+name+'(id) ('+list.map(id=>'(id)=='+id).join('||')+')\n';
+  return macro('LIVE_PARTY_ITEM',liveItemIds(rom))+macro('LIVE_SHARED_ITEM',ids)+
+    macro('LIVE_ENEMY_ITEM',calls.filter(c=>c.side==='both').map(c=>c.id));
 }
 
 export function itemTarget(property) {
@@ -39,6 +54,7 @@ function ref(rom,bank,cpu,length) {
 function kernel(id,bytes) {
   const effect=bytes[4];
   if(effect===24 && id===63)return 'healing';
+  if(effect===1 && id===52)return 'living-heal';
   if(effect===20 && id===64)return 'party-restore';
   if(effect>=4 && effect<=7 && (effect!==5||bytes[3]===128))return 'status';
   return null;
@@ -47,6 +63,7 @@ export function itemCatalog(rom,bindings,entries) {
   const {tables:t}=itemUseTables(rom),{properties,itemHits}=statusCastTables(rom);
   const {usable,flags,checks,provenance}=compiledItemUseTables(rom);
   const live=new Set(liveItemIds(rom));
+  const shared=new Map(sharedCalls(rom).map(c=>[c.id,c.side]));
   const spells=Array.from({length:properties.length/8},(_,id)=>{
     const bytes=properties.subarray(id*8,id*8+8);
     const original=sourceMagicTargetMode(rom,id),target=itemTarget(bytes[5]);
@@ -88,7 +105,8 @@ export function itemCatalog(rom,bindings,entries) {
     if(!reviewed)item.blockers.push('name');
     if(!spell)item.blockers.push('no-spell');
     else if(!spell.itemKernel)item.blockers.push('kernel');
-    if(!item.partyRenderer)item.blockers.push('presentation');
+    item.sharedTarget=shared.get(id)??null;
+    if(!item.partyRenderer&&!item.sharedTarget)item.blockers.push('presentation');
     item.revision=hash(JSON.stringify([item.source.sha256,spell?.source.sha256,jobs,hits,flags[id],item.name]));
     items.push(item);
   }

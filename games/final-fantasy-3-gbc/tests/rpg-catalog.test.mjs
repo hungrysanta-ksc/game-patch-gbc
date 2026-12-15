@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input,hash} from '../tools/source.mjs';
-import {itemCatalog,liveItemIds,liveItemMacro,itemTarget} from '../tools/rpg-catalog.mjs';
+import {itemCatalog,sharedCalls,liveItemIds,liveItemMacro,itemTarget} from '../tools/rpg-catalog.mjs';
+import {sourceTarget,targetEnvironment,sourceMagicTargetMode} from '../tools/battle-select-source.mjs';
 import {makerProject} from '../tools/maker-project.mjs';
 
 const {data}=await input(),digest=hash(data),db=itemCatalog(data);
@@ -21,6 +22,20 @@ test('complete item-use populations and reverse references without private names
   assert.ok(db.effects.find(g=>g.id===0).users.includes('item:196'));
   assert.equal(hash(data),digest);
 });
+test('original outer edge selects only permitted sides, mirrored on back attack',()=>{
+  const calls=sharedCalls(data);
+  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,20,184,193,194,195]);
+  for(const back of [false,true])for(const {id,spell} of [...calls,{id:166,spell:63}]){
+    const party=id===20||id===166,env=targetEnvironment(data,0,255,back);
+    const flags=sourceMagicTargetMode(data,spell).flags;
+    let t=sourceTarget(data,env,Buffer.alloc(11),flags,{begin:true});
+    if(party)assert.equal(t[1],0x88);
+    for(let i=0;i<4;i++)t=sourceTarget(data,env,t,party!==back?128:64);
+    const accepted=sourceTarget(data,env,t,1),cancelled=sourceTarget(data,env,t,2);
+    assert.deepEqual([...accepted.subarray(7,9)],id===166?[128,0]:party?[240,64]:[255,192]);
+    assert.deepEqual([...cancelled.subarray(7,9)],[0,0]);
+  }
+});
 test('menu FF is indexed before weapon mask; 7F is not an executable spell',()=>{
   const ff=db.items.filter(i=>i.raw===255);
   assert.equal(ff.length,9);
@@ -37,7 +52,7 @@ test('generated C and UI share a fail-closed capability list',()=>{
   const ids=liveItemIds(data);
   assert.deepEqual(ids,[166,167,168,170,174,175]);
   assert.deepEqual(db.items.filter(i=>i.partyRenderer).map(i=>i.id),ids);
-  assert.deepEqual([...liveItemMacro(data).matchAll(/==(\d+)/g)].map(m=>Number(m[1])),ids);
+  assert.deepEqual([...liveItemMacro(data).split('\n')[0].matchAll(/==(\d+)/g)].map(m=>Number(m[1])),ids);
   const bad=Buffer.from(data);
   bad[db.spells[64].source.offset+6]^=1;
   assert.throws(()=>liveItemIds(bad),/linkage/);
