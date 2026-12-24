@@ -7,7 +7,7 @@ import {auditMenuMotion} from './battle-menu-motion.mjs';
 import {auditLiveMenu} from './battle-live-menu-audit.mjs';
 import {sourceTurn,turnSeed,TURN,OP} from './battle-turn-source.mjs';
 import {Q,COMMAND_CAST_BYTES,sourceCommandCast} from './battle-command-cast-source.mjs';
-import {C} from './battle-status-cast-source.mjs';
+import {C,statusCastTables} from './battle-status-cast-source.mjs';
 import {freezeMembershipAudit,freezeMembershipResult,restoreDmaAudit,restoreDmaResult} from './battle-freeze-membership-audit.mjs';
 import {auditMenuStoneHead} from './menu-stone-borrowed.mjs';
 import {menuMotionCost,readMenuMotionCosts} from './menu-motion-cost.mjs';
@@ -35,7 +35,7 @@ import {fieldPixels} from './exploration-pixels.mjs';import {screenshotRgb} from
 import {partyEntryOracle} from './battle-party-oam-source.mjs';import {residentEnemy} from './battle-resident-bg.mjs';import {terrainAssets,terrainApply,terrainColor} from './battle-terrain.mjs';
 import {stoneSurfaces} from './battle-stone-surface.mjs';import {stoneTop} from './battle-stone.mjs';
 const sharedArgs=process.argv.filter(s=>s.startsWith('--shared-item='));
-check(!sharedArgs.length||(sharedArgs.length===1&&/^--shared-item=(4|20|184|193|194|195)$/.test(sharedArgs[0])),'Unknown shared item');
+check(!sharedArgs.length||(sharedArgs.length===1&&/^--shared-item=(4|20|22|26|17[789]|18[01234]|193|194|195)$/.test(sharedArgs[0])),'Unknown shared item');
 const sharedItem=Number(sharedArgs[0]?.split('=')[1]??0);
 const itemBodyProbe=process.argv.includes('--items-elixir-pixels')||!!(sharedItem&&process.argv.includes('--pixels')),itemElixir=process.argv.includes('--items-elixir-pixels')||process.argv.includes('--items-elixir'),itemStone=process.argv.includes('--items-stone'),items=!!sharedItem||itemElixir||itemStone||process.argv.includes('--items');
 const stockMode=process.argv.includes('--stock');
@@ -126,7 +126,7 @@ if(menuAuto&&!menuStone)check(guardCalls.confused===1,'Actual confused attack ob
 const motion=menu?auditMenuMotion(data,detailedLog):null;
 if(menu)motion.costs=readMenuMotionCosts(detailedLog);
 if(menuStoneHead)motion.borrowed= auditMenuStoneHead(data,detailedLog,actual);
-const itemPose=items?auditItemPose(data,detailedLog):null;
+const itemPose=items?auditItemPose(data,detailedLog,sharedItem===183):null;
 const menuAudit=items?await auditLiveItems(data,local,actual,episode,sharedItem):menu?await auditLiveMenu(data,local,actual):null;
 if(items){menuAudit.restoreCosts=readItemRestoreCosts(detailedLog);menuAudit.restoreCache=checkItemRestoreCache(detailedLog,!!sourceItemUse(data,sharedItem||(itemElixir?168:166),sharedItem?21:0).showHp);}
 if(collection){
@@ -152,6 +152,7 @@ if(casts){
  }
 }
 let coverNumbers=null;const coverInputs=[];
+let earthquake;
 if(commands||turns){
  check(actual.commands.length===(confusedMode?12:coverMode?6:menuStone?0:turns?actual.turnRun.count:death||ailments?2:1),'Actual resolved commands');
  for(const v of actual.commands){const s=Buffer.from(v.before,'hex'),f=Buffer.from(v.fightBefore,'hex'),canonical=Buffer.from(v.canonical,'hex'),cursor=Buffer.from(v.rngBefore,'hex'),e=actual.entries[v.cycle??0];
@@ -167,6 +168,10 @@ if(commands||turns){
  const values=Buffer.alloc(16,255),empty=Buffer.alloc(16,255);r.f.copy(values,r.f[138]*2,169,171);r.f.copy(empty,(v.actor&3)*2,171,173);const common={types:s.subarray(R.types,R.types+8),attacker:128>>(v.actor&3),targets:r.call[4],hit:r.call[5]};coverInputs.push({...common,enemy:0,values},{...common,enemy:+(v.actor>=4),values:empty});
  }
  check((r.cast||r.f.toString('hex')===v.fight)&&r.call.toString('hex')===v.call,'Original arithmetic/numerals/messages/visual inputs');
+ if(sharedItem===183&&r.cast){
+  earthquake=magicSource(data,{profile:e.type===136?2:0,spell:7,mask:r.call[5],enemy:true,itemActor:v.actor,formation:e.formation,counts:original.counts,rows:Array.from({length:4},(_,i)=>canonical[527+i*64]&1),quake:{table:original.table,counters:r.counters}});
+  r.counters=earthquake.counters;
+ }
  const rendered=v.actor<4&&r.call[0]===4?sourceCommandStrike(data,{formation:e.formation,counts:original.counts,back:e.type===136,actor:v.actor,target:r.call[2]&7,partyTarget:!(r.call[3]&64),confused:!!(s[v.actor*64+2]&32),form:s[v.actor*64+1]&40,weapons:r.call.subarray(8,10),hits:r.f.subarray(167,169),table:original.table,counters:r.counters}):r.counters;
  check(Buffer.concat([cursor.subarray(0,1),rendered]).toString('hex')===v.rngAfter,'Shared calculation/animation RNG cursor');
  }}
@@ -198,7 +203,7 @@ if(sharedItem){
  check(uses.length===1,'One shared item execution');
  const v=uses[0],cast=Buffer.from(v.cast,'hex'),prior=Buffer.from(v.canonical,'hex'),after=Buffer.from(v.canonicalAfter,'hex');
  const enemy=sharedItem!==20,spell=menuAudit.selection.spell;
- check(cast[C.spell]===spell&&cast[C.itemId]===sharedItem&&cast[C.itemHits]===(sharedItem<87?1:3),'Selected original spell identity and hits');
+ check(cast[C.spell]===spell&&cast[C.itemId]===sharedItem&&cast[C.itemHits]===(sharedItem<87?1:statusCastTables(data).itemHits[sharedItem-166]),'Selected original spell identity and hits');
  check(cast[C.mask]===(enemy?192:240)&&cast[C.hit]!==0,'Whole selected side reached the effect');
  check(prior[192]===sharedItem&&prior[224]===3&&after[224]===(sharedItem<87?3:2),'Weapon retained or consumable spent exactly once');
  const nums=[];
@@ -208,19 +213,48 @@ if(sharedItem){
   check(number===(0x8000|(end-start)),'Per-target restored HP and original numeral');
   nums.push(end-start);
  }
- const whole=actual.menuShots.find(s=>s.mode===6&&Buffer.from(s.menu,'hex')[4]===(enemy?1:5));
+ if(enemy&&!cast[4])for(let i=4;i<6;i++){
+  const start=Buffer.from(v.before,'hex').readUInt16LE(i*64+3),end=Buffer.from(v.after,'hex').readUInt16LE(i*64+3);
+  const number=cast.readUInt16LE(C.numbers+(i-4)*2);
+  check(number>0&&number<10000&&end===Math.max(0,start-number),'Enemy damage numeral and HP '+i);
+  nums.push(number);
+ }
+ const whole=earthquake?actual.menuShots.findLast(s=>s.mode===5):actual.menuShots.find(s=>s.mode===6&&Buffer.from(s.menu,'hex')[4]===(enemy?1:5));
  await fs.writeFile(out+'/targets.png',png(screen(whole.screen)));
  await fs.writeFile(out+'/action.png',png(screen(v.episodeWindows[menuAudit.actionFrame])));
  menuAudit.execution={mask:cast[C.mask],hit:cast[C.hit],hits:cast[C.itemHits],quantity:after[224],nums};
- const ms=magicSource(data,{profile:e.type===136?2:0,spell,mask:cast[C.hit],enemy,itemActor:v.actor,formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>prior[527+i*64]&1)});
- // First ordered action in this fixture. B15E issues the stop, then one sound per hit target.
+ const ms=earthquake??magicSource(data,{profile:e.type===136?2:0,spell,mask:cast[C.hit],enemy,itemActor:v.actor,formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>prior[527+i*64]&1)});
+ // B954 owns its first stop. Ordinary B68D has an extra body stop.
  const sounds=ms.sounds.map(value=>[value===255?8:7,value&127]);
  const start=actual.requests.findLastIndex(r=>r.op===7&&r.arg===5)+1;
- const requests=actual.requests.slice(start+1,start+1+sounds.length);
+ const from=earthquake?start:start+1;
+ const requests=actual.requests.slice(from,from+sounds.length);
  check(actual.requests[start]?.op===8&&requests.length===sounds.length&&requests.every(({op,arg},i)=>op===sounds[i][0]&&arg===sounds[i][1]),'Original item pose stop and body sounds');
- menuAudit.execution.sounds=sounds.length-1;
+ menuAudit.execution.sounds=ms.sounds.filter(v=>v!==255).length;
+ if(earthquake){
+  const raster=[...detailedLog.matchAll(/quake-scroll:(\d+):(\d+):(\d+)/g)].at(-1);
+  check(raster&&+raster[1]>=ms.scroll.filter(Boolean).length&&raster[1]===raster[2]&&+raster[3]===0,'Quake field and fixed footer SCX writes');
+  menuAudit.execution.rasterPairs=+raster[1];
+ }
  if(itemBodyProbe){
   const pics=v.itemPictures;
+  if(earthquake){
+   const frame=ms.frames.find(f=>f.pc===0x8c8d);
+   check(frame&&ms.scroll.length===81&&pics.length===81,'Every Quake wait '+pics.length);
+   const tiles=nativePartyTiles(frame.chr.subarray(0x490,0x550));
+   for(const [i,p] of pics.entries()){
+    const oam=Buffer.from(p.screen.oam,'hex'),vram=Buffer.from(p.screen.vram,'hex');
+    check(p.shake===ms.scroll[i],'Original Quake SCX '+i+' '+p.shake+'/'+ms.scroll[i]);
+    check(p.source.slice(48,144)===frame.raw.subarray(24,72).toString('hex'),'Original 5C..5E OAM '+i);
+    check(vram.subarray(0x390,0x450).equals(tiles)&&Buffer.from(p.screen.objPalette,'hex').subarray(24,32).equals(frame.palette),'All Quake tiles and palette');
+    for(let j=24;j<72;j+=4){
+     const [y,t,a,x]=frame.raw.subarray(j,j+4);
+     check(oam.subarray(j,j+4).equals(Buffer.from([y-17-v.actor*4,x-(e.type===136?8:72),t-16,3|((a&192)>>1)])),'Physical Quake OAM '+i+'/'+j);
+    }
+   }
+   await fs.writeFile(out+'/effect.png',png(screen(pics[0].screen)));
+   menuAudit.execution.pictures=pics.length;
+  }else{
   check(pics.length===ms.frames.length,'Every original magic wait '+pics.length+'/'+ms.frames.length);
   const base=screen(pics[0].screen);
   for(const [i,p]of pics.entries()){
@@ -229,6 +263,31 @@ if(sharedItem){
   }
   await fs.writeFile(out+'/effect.png',png(screen(pics[5].screen)));
   menuAudit.execution.pictures=pics.length;
+  }
+  if(enemy&&!cast[4]){
+   const linked=(name,index,n)=>{const a=symbols[name],pos=(a>>>16)*16384+(a&16383)+index;return bytes.subarray(pos,pos+n);};
+   const seed=Buffer.from(linked('effect_seeds',e.profile*96,96));
+   cast.copy(seed,0,C.numbers,C.numbers+16);
+   Buffer.from(v.before,'hex').copy(seed,16,R.types,R.types+8);
+   const trace=numeralReference(data,seed),anchors=linked('effect_anchors',e.profile*16,16);
+   check(trace.length===33&&v.itemNumbers.length===32,'All enemy numeral waits');
+   for(const [i,f]of v.itemNumbers.entries()){
+    const n=trace[i].state[91]*4,raw=trace[i].oam.subarray(0,n);
+    check(n>0&&raw.equals(Buffer.from(f.source,'hex').subarray(0,n)),'Enemy numeral OAM '+i);
+    const digits=[];
+    for(let slot=0,k=0;k<n;k+=16,slot++){
+     while(slot<8&&seed[16+slot]===255)slot++;
+     check(slot<8,'Numeral group maps to a real enemy');
+     const x=anchors[slot*2]-raw[k+3]+8;
+     const y=16+Math.max(0,Math.min(136,raw[k]+anchors[slot*2+1]-seed[32+slot]));
+     for(let j=k;j<k+16;j+=4)if(raw[j+1]&&raw[j]<239)digits.push(y,x+raw[j+3],223+raw[j+1]-0x56,3);
+    }
+    check(digits.length&&Buffer.from(f.screen.oam,'hex').subarray(0,digits.length).equals(Buffer.from(digits)),'Physical enemy damage digits '+i);
+    check(Buffer.from(f.screen.vram,'hex').subarray(0xdf0,0x1000).equals(linked('effect_tiles',0,528)),'Complete damage glyphs '+i);
+   }
+   menuAudit.execution.numberFrames=v.itemNumbers.length;
+   await fs.writeFile(out+'/numbers.png',png(screen(v.itemNumbers[16].screen)));
+  }
   if(!enemy){
    // The user has stepped back by AD2B. This diagnostic party is in the front row.
    const values=[...nums.map(n=>0x8000|n),65535,65535,65535,65535];
@@ -340,4 +399,4 @@ if(episode){
  await fs.writeFile(out+'/episode-bag.png',png(screen(bag.screen)));
  await fs.writeFile(out+'/episode-action.png',png(screen(action)));
 }
-const report={sharedItem,episode:episode??undefined,items,itemStone,itemElixir,itemBodyProbe,stockMode,confusedMode,confusedCases:confusedMode?confusedCases:undefined,rounds,roundsDeath,roundsRetarget,cycleAudit,specialShots:actual.specialShots?.map(({cycle,index,owner})=>({cycle,index,owner})),guardCalls,coverNumbers,motion,menuAudit,itemPose,menu,menuGuard,menuAuto,menuStone,menuShots:actual.menuShots?.map(({label,inputMs,uiBytes,uiUpdates,mode,menu,ui})=>({label,inputMs,uiBytes,uiUpdates,mode,menu,ui})),collection,collectionRuns:actual.collectionRuns?.map(({request,milliseconds})=>({request,milliseconds})),statusActions,statusMessages:actual.statusMessages?.map(({index,message})=>({index,message})),turns,turnRun:actual.turnRun?{count:actual.turnRun.count,executed:actual.turnRun.executed,rejectedConfused:actual.turnRun.rejectedConfused,order:actual.turnRun.order,enemyMs:actual.turnRun.enemyMs,menuStartMs:actual.turnRun.menuStartMs,orderMs:actual.turnRun.orderMs}:null,casts,castRuns:actual.castRuns?.map(({actor,spell,mask,gated,frames,milliseconds,pictures})=>({actor,spell,mask,gated,frames,milliseconds,pictures:pictures.length})),ailments,stone,stoneUpdates:actual.stoneUpdates?.length??0,stoneMagicPictures:actual.stoneMagicFrames?.length??0,effectAudit,deathAutomatic,magicPictures:actual.magicFrames?.length??0,deathPictures:actual.deathFrames?.length??0,commands:actual.commands.map(({actor,frames,milliseconds,preparations,prepareTicks,maxPrepareTicks,cellPool})=>({actor,frames,milliseconds,preparations,prepareTicks,maxPrepareTicks,cellPool})),stack:actual.stack,romSha256,coreSha256,entry,cycles:actual.entries.map(({before,party,field,screen,...e})=>e),probabilityCalls:rollsCount,screens:files.length,timerIfLost,audioTicks:end.ticks,bus,memory,timerDriftRangeUs:(max-min)*1e6,scope:sharedItem?'Original manual whole-side item or weapon, controlled inventory and job, three diagnostic returns.':itemElixir?'Actual button-selected item with Elixir effect, canonical per-level maximum MP, original HP/MP restoration and consumption, complete item pose and body, no invented numerals, continuous audio and three same-boot diagnostic returns. Controlled depleted HP/MP; normal outcome/field HP-MP commit remains pending.':items?'Actual item/equipment buttons, original job masks/swap/stat rebuild, target cancellation and reservation return, selected-item execution, complete 32-wait job pose and numerals, continuous audio and three same-boot diagnostic returns. Controlled inventory and HP; remaining item bodies, multi-target display and normal outcome/field HP commit remain pending.':stockMode?'Two button-confirmed attack turns with diagnostic job/equipment/HP/poison seeds, original last-ammunition consumption and equipment stats, retained final-shot weapon IDs, next attacks without depleted gear, continuous audio and three same-boot diagnostic returns. Normal equipment selection, command usage counters and result/reward commit remain pending.':confusedMode?'Twelve resolved party attacks across three same-boot encounters with diagnostic equipment/forms/confusion/HP and explicit requests; original frames, RNG, damage, numbers, continuous audio and diagnostic returns. Normal item/equipment menu and rewards remain pending; ammunition is validated by the separate stock route.':coverMode?'Three same-boot natural encounters; diagnostic near-fatal HP and enemy reservations, resident real Knight job on second entry. Original cover/no-cover arithmetic, movement, messages, numerals, next action, audio and field return; not a normal playthrough.':roundsRetarget?'Two button-confirmed attack turns, mid-turn lethal target removal and original execution-time retarget, source records/RNG, poison, next selection, continuous audio and three same-boot diagnostic returns. Controlled HP/hit inputs; normal victory/reward/field result commit remain pending.':rounds?'Two automatic button-confirmed guard turns with original enemy actions, poison numerals/deaths and next selection; diagnostic HP/poison inputs and explicit initial menu start, continuous audio and three same-boot diagnostic field returns. Normal victory/rewards and other commands remain pending.':menuStoneHead?'Two source stone actors, including terrain-boundary head objects borrowing hidden party slots; source target/cancel/confirm and diagnostic field returns. No actions executed.':menuStone?'Mixed confused/stone reservation and atomic rejection of invalid weapon ID execution; no actions executed.':menuGuard?'Four live guard reservations, source self-target/defense, all 132 guard frames and original ordered enemy attacks; explicit action requests and turn-end boundary.':menuAuto?'Live mixed-status reservation, confused sword and party-hit execution, recovery and all ordered actions; explicit action requests and turn-end boundary.':menu?'Live joypad command/target selection, cancel/reselect, canonical collector and original ordered attacks. Explicit menu-start probe; unsupported item/magic/row consumers and automatic next turn remain pending.':collection?'Canonical collector/reservation handoff before original ordered physical actions, three same-boot encounters/diagnostic returns and audio. API requests, not live menu buttons; prior item reservation injected. Normal menu drawing, automatic actions and turn-end remain pending.':statusActions?'Same-boot original ordered actions with diagnostic sleep/paralysis counters and post-order stone. Original execution-time override, recovery messages, source records/RNG, zero-script cancellation and preserved MP, sprites and continuous audio; not natural infliction or normal command collection.':turns?'Three same-boot natural encounters; ordinary enemy preparation before diagnostic four-command collection, original RNG/order, every ordered physical action through existing live renderer, explicit stop before poison/end-turn. Nonlethal HP/critical interventions; normal menu, special AI and turn-end remain pending.':casts?'Three same-boot natural encounters; explicitly submitted original enemy status commands, controlled hit stats, full source calculation/commit, magic pictures and original icons, continuous audio, rejected unsupported party cast and diagnostic field returns. Normal menu/turn and party casting remain pending.':ailments?'Three same-boot encounters with two resolved physical commands and diagnostic canonical poison add/remove on another actor. Source icon IDs/patterns refreshed from current records, continuous audio and diagnostic field returns; not a poison spell or turn-end integration.':stone?'Three natural encounters in one boot with explicit canonical stone states; two original resolved commands, 37 enemy death pictures, survivor flash, two 27-picture magic sequences, diagnostic original effect-22 cure/re-stone/death-priority refresh and field returns. Not a cure/stone spell calculation, normal turn scheduler, confused stone or dense eight-target numeral claim.':death?'Natural dungeon encounters, two explicitly submitted resolved commands with lethal/nonlethal HP and critical interventions; all 37 death pictures, survivor flash/hit, source result records, continuous audio and diagnostic field returns. Gate-held display captures are not automatic action timing. Normal turn collection, rewards, party death/gameover/title and victory return remain separate.':commands?'Natural dungeon encounter plus one explicitly submitted resolved attack: original command/result records, displayed attack/numerals, status commit and audio; diagnostic HP/critical intervention. Same-boot diagnostic returns, not normal turn collection, death/rewards/gameover or victory/escape return.':'Observed reachable post-opening dungeon anchor; unmodified map properties, original rate/RNG/formation/count/entry, live party, cave terrain, same-boot diagnostic return and movement. No title/opening event, combat decisions/results/rewards, or other encounter groups.'};await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+const report={sharedItem,episode:episode??undefined,items,itemStone,itemElixir,itemBodyProbe,stockMode,confusedMode,confusedCases:confusedMode?confusedCases:undefined,rounds,roundsDeath,roundsRetarget,cycleAudit,specialShots:actual.specialShots?.map(({cycle,index,owner})=>({cycle,index,owner})),guardCalls,coverNumbers,motion,menuAudit,itemPose,menu,menuGuard,menuAuto,menuStone,menuShots:actual.menuShots?.map(({label,inputMs,uiBytes,uiUpdates,mode,menu,ui})=>({label,inputMs,uiBytes,uiUpdates,mode,menu,ui})),collection,collectionRuns:actual.collectionRuns?.map(({request,milliseconds})=>({request,milliseconds})),statusActions,statusMessages:actual.statusMessages?.map(({index,message})=>({index,message})),turns,turnRun:actual.turnRun?{count:actual.turnRun.count,executed:actual.turnRun.executed,rejectedConfused:actual.turnRun.rejectedConfused,order:actual.turnRun.order,enemyMs:actual.turnRun.enemyMs,menuStartMs:actual.turnRun.menuStartMs,orderMs:actual.turnRun.orderMs}:null,casts,castRuns:actual.castRuns?.map(({actor,spell,mask,gated,frames,milliseconds,pictures})=>({actor,spell,mask,gated,frames,milliseconds,pictures:pictures.length})),ailments,stone,stoneUpdates:actual.stoneUpdates?.length??0,stoneMagicPictures:actual.stoneMagicFrames?.length??0,effectAudit,deathAutomatic,magicPictures:actual.magicFrames?.length??0,deathPictures:actual.deathFrames?.length??0,commands:actual.commands.map(({actor,frames,milliseconds,preparations,prepareTicks,maxPrepareTicks,cellPool})=>({actor,frames,milliseconds,preparations,prepareTicks,maxPrepareTicks,cellPool})),stack:actual.stack,romSha256,coreSha256,entry,cycles:actual.entries.map(({before,party,field,screen,...e})=>e),probabilityCalls:rollsCount,screens:files.length,timerIfLost,audioTicks:end.ticks,bus,memory,timerDriftRangeUs:(max-min)*1e6,scope:sharedItem?'Original whole-side item or weapon, controlled inventory and job, three diagnostic returns.':itemElixir?'Actual button-selected item with Elixir effect, canonical per-level maximum MP, original HP/MP restoration and consumption, complete item pose and body, no invented numerals, continuous audio and three same-boot diagnostic returns. Controlled depleted HP/MP; normal outcome/field HP-MP commit remains pending.':items?'Actual item/equipment buttons, original job masks/swap/stat rebuild, target cancellation and reservation return, selected-item execution, complete 32-wait job pose and numerals, continuous audio and three same-boot diagnostic returns. Controlled inventory and HP; remaining item bodies, multi-target display and normal outcome/field HP commit remain pending.':stockMode?'Two button-confirmed attack turns with diagnostic job/equipment/HP/poison seeds, original last-ammunition consumption and equipment stats, retained final-shot weapon IDs, next attacks without depleted gear, continuous audio and three same-boot diagnostic returns. Normal equipment selection, command usage counters and result/reward commit remain pending.':confusedMode?'Twelve resolved party attacks across three same-boot encounters with diagnostic equipment/forms/confusion/HP and explicit requests; original frames, RNG, damage, numbers, continuous audio and diagnostic returns. Normal item/equipment menu and rewards remain pending; ammunition is validated by the separate stock route.':coverMode?'Three same-boot natural encounters; diagnostic near-fatal HP and enemy reservations, resident real Knight job on second entry. Original cover/no-cover arithmetic, movement, messages, numerals, next action, audio and field return; not a normal playthrough.':roundsRetarget?'Two button-confirmed attack turns, mid-turn lethal target removal and original execution-time retarget, source records/RNG, poison, next selection, continuous audio and three same-boot diagnostic returns. Controlled HP/hit inputs; normal victory/reward/field result commit remain pending.':rounds?'Two automatic button-confirmed guard turns with original enemy actions, poison numerals/deaths and next selection; diagnostic HP/poison inputs and explicit initial menu start, continuous audio and three same-boot diagnostic field returns. Normal victory/rewards and other commands remain pending.':menuStoneHead?'Two source stone actors, including terrain-boundary head objects borrowing hidden party slots; source target/cancel/confirm and diagnostic field returns. No actions executed.':menuStone?'Mixed confused/stone reservation and atomic rejection of invalid weapon ID execution; no actions executed.':menuGuard?'Four live guard reservations, source self-target/defense, all 132 guard frames and original ordered enemy attacks; explicit action requests and turn-end boundary.':menuAuto?'Live mixed-status reservation, confused sword and party-hit execution, recovery and all ordered actions; explicit action requests and turn-end boundary.':menu?'Live joypad command/target selection, cancel/reselect, canonical collector and original ordered attacks. Explicit menu-start probe; unsupported item/magic/row consumers and automatic next turn remain pending.':collection?'Canonical collector/reservation handoff before original ordered physical actions, three same-boot encounters/diagnostic returns and audio. API requests, not live menu buttons; prior item reservation injected. Normal menu drawing, automatic actions and turn-end remain pending.':statusActions?'Same-boot original ordered actions with diagnostic sleep/paralysis counters and post-order stone. Original execution-time override, recovery messages, source records/RNG, zero-script cancellation and preserved MP, sprites and continuous audio; not natural infliction or normal command collection.':turns?'Three same-boot natural encounters; ordinary enemy preparation before diagnostic four-command collection, original RNG/order, every ordered physical action through existing live renderer, explicit stop before poison/end-turn. Nonlethal HP/critical interventions; normal menu, special AI and turn-end remain pending.':casts?'Three same-boot natural encounters; explicitly submitted original enemy status commands, controlled hit stats, full source calculation/commit, magic pictures and original icons, continuous audio, rejected unsupported party cast and diagnostic field returns. Normal menu/turn and party casting remain pending.':ailments?'Three same-boot encounters with two resolved physical commands and diagnostic canonical poison add/remove on another actor. Source icon IDs/patterns refreshed from current records, continuous audio and diagnostic field returns; not a poison spell or turn-end integration.':stone?'Three natural encounters in one boot with explicit canonical stone states; two original resolved commands, 37 enemy death pictures, survivor flash, two 27-picture magic sequences, diagnostic original effect-22 cure/re-stone/death-priority refresh and field returns. Not a cure/stone spell calculation, normal turn scheduler, confused stone or dense eight-target numeral claim.':death?'Natural dungeon encounters, two explicitly submitted resolved commands with lethal/nonlethal HP and critical interventions; all 37 death pictures, survivor flash/hit, source result records, continuous audio and diagnostic field returns. Gate-held display captures are not automatic action timing. Normal turn collection, rewards, party death/gameover/title and victory return remain separate.':commands?'Natural dungeon encounter plus one explicitly submitted resolved attack: original command/result records, displayed attack/numerals, status commit and audio; diagnostic HP/critical intervention. Same-boot diagnostic returns, not normal turn collection, death/rewards/gameover or victory/escape return.':'Observed reachable post-opening dungeon anchor; unmodified map properties, original rate/RNG/formation/count/entry, live party, cave terrain, same-boot diagnostic return and movement. No title/opening event, combat decisions/results/rewards, or other encounter groups.'};await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));

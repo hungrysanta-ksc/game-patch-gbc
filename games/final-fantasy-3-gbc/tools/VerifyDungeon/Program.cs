@@ -143,6 +143,9 @@ class Program {
      if(episodeSlot!=0)Assert(Core.GetMemoryValue(7,bag)==episodeSlot&&Core.GetMemoryValue(7,bag+32)==3,"Episode boot inventory before fixtures");
      else for(uint k=0;k<64;k++)Core.SetMemoryValue(7,bag+k,0);
      byte[] itemIds={(byte)(sharedItem!=0?sharedItem:itemElixir?168:166),31,(byte)(itemElixir?166:168),175,171};for(uint k=episodeSlot!=0?1u:0u;k<5;k++){Core.SetMemoryValue(7,bag+k,itemIds[k]);Core.SetMemoryValue(7,bag+32+k,(byte)(k==1?1:3));}Core.SetMemoryValue(39,0x5000+3,20);Core.SetMemoryValue(39,0x5000+4,0);
+     // Keep both targets alive through the damage and numeral probes.
+     if(sharedItem==22||sharedItem==26||(sharedItem>=177&&sharedItem<=183))
+      for(uint k=4;k<6;k++)for(uint j=3;j<=5;j+=2){Core.SetMemoryValue(39,0x5000+k*64+j,208);Core.SetMemoryValue(39,0x5000+k*64+j+1,7);}
      if(sharedItem==20)for(uint k=0;k<4;k++){Core.SetMemoryValue(39,0x5000+k*64+3,5);Core.SetMemoryValue(39,0x5000+k*64+4,0);}
      if(itemElixir)for(uint k=0;k<4;k++)for(uint level=0;level<8;level++)Core.SetMemoryValue(39,0x5000+k*64+7+level,0);
     }
@@ -165,9 +168,10 @@ class Program {
       MenuShot("open");ItemOpen();Button("R");Button("R");Button("L");for(int k=0;k<6;k++)Button("R");for(int k=0;k<8;k++)Button("L");for(int k=0;k<3;k++)Button("R");Button("L");Button("U");Until(()=>Core.GetMemoryValue(39,0x5000+1527)>0&&Num("party_work")==0,"Selected long-name marquee");MenuShot("marquee");Button("B");
       ItemOpen();Button("D");Button("A");Button("L");Button("A");Assert(Num("menu_enabled")==1&&Core.GetMemoryValue(7,Addr("ff3_game_state")+515)==31,"Actual equipment swap");
       Button("A");Button("A");Assert(Core.GetMemoryValue(39,0x5000+1440)==1,"Actor 1 after equipped attack reservation");
+      bool automatic=sharedItem==183;
       void ChooseTargets(){
        ItemOpen();Button("A");Button("A");
-       if(sharedItem==0)return;
+       if(sharedItem==0||automatic)return;
        bool back=Num("encounter_type")==136;
        string direction=(sharedItem==20)^back?"R":"L";
        for(int move=0;move<5;move++){
@@ -177,9 +181,10 @@ class Program {
        }
        throw new Exception("Original direction did not reach whole side");
       }
-      ChooseTargets();Assert(Num("menu_enabled")==6,"Item targets from original property");Button("B");
-      ChooseTargets();Button("A");Assert(Core.GetMemoryValue(39,0x5000+1440)==2,"Item reservation advances actor");Button("B");Assert(Core.GetMemoryValue(7,Addr("ff3_game_state")+224)==3,"Cancel returns reserved potion once");
-      ChooseTargets();Button("A");
+      if(automatic){ItemOpen();Button("A");Button("B");Button("B");}
+      else{ChooseTargets();Assert(Num("menu_enabled")==6,"Item targets from original property");Button("B");}
+      ChooseTargets();if(!automatic)Button("A");Assert(Core.GetMemoryValue(39,0x5000+1440)==2,"Item reservation advances actor");Button("B");Assert(Core.GetMemoryValue(7,Addr("ff3_game_state")+224)==3,"Cancel returns reserved potion once");
+      ChooseTargets();if(!automatic)Button("A");
       for(int k=0;k<(itemStone?1:2);k++){Button("A");Button("A");}
       Assert(Core.GetMemoryValue(7,Addr("ff3_game_state")+224)==3,"Confirmation returns before execution debit");returnParty=Bytes("ff3_game_state",1024);
      }else if(menuStoneHead){MenuShot("open");Button("A");Button("B");Button("A");Button("A");Button("A");Button("A");}
@@ -217,7 +222,7 @@ class Program {
      while(Num("command_phase")!=0||Num("action_request")!=0||Num("action_enabled")!=0){Assert(Num("command_error")+Num("action_blocked")==0&&frames-beginFrame<3000,$"Ordered action completes actor={actor} message={Num("message_source",2):x4} input={Bytes("message_input",10)} blocked={Num("action_blocked")}");Frame();
       if((episodeSlot!=0||sharedItem!=0)&&episodeWindows.Count<28&&(Num("message_source",2)==0x400+(sharedItem!=0?sharedItem:episodeSlot)||episodeWindows.Count>0))episodeWindows.Add(ItemScreen());
       if(!capturedSpecial&&Num("animation_video_frames",2)>=9&&(Num("animation_video_owner")==21||(itemMode&&Num("animation_video_owner")==29&&Core.GetMemoryValue(7,Addr("party_state")+8+(uint)actor)==8)||(Num("animation_video_owner")==18&&Core.GetMemoryValue(7,Addr("animation_state")+100)!=0))){string picture=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64);stableSpecial=picture==priorSpecial?stableSpecial+1:0;priorSpecial=picture;if(stableSpecial>=2){capturedSpecial=true;Audit.TakeScreenshot();specialShots.Add(new{index=count,owner=Num("animation_video_owner"),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}
-      if(itemBodyProbe&&Num("animation_video_gate")!=0){Frame();if(sharedItem==20&&Num("animation_video_owner")==28)itemNumbers.Add(new{source=Bytes("animation_source",160),screen=ItemScreen()});if(Num("animation_video_owner")==29&&Num("magic_tall")!=0)itemPictures.Add(new{source=Bytes("animation_source",160),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});Put("animation_video_gate",0);}
+      if(itemBodyProbe&&Num("animation_video_gate")!=0){Frame();if(sharedItem!=0&&Num("animation_video_owner")==28)itemNumbers.Add(new{source=Bytes("animation_source",160),screen=ItemScreen()});if(Num("animation_video_owner")==29&&(Num("magic_tall")!=0||(sharedItem==183&&Core.GetMemoryValue(44,26)==57)))itemPictures.Add(new{shake=Num("quake_scroll"),step=itemPictures.Count+1,source=Bytes("animation_source",160),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});Put("animation_video_gate",0);}
       if(statusActions&&!capturedMessage&&Num("action_enabled")!=0&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Core.GetMemoryValue(39,0x5000+1008)==1){capturedMessage=true;Audit.TakeScreenshot();statusMessages.Add(new{index=count,message=Core.GetMemoryValue(39,0x5000+1014),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}
      }
      if(itemBodyProbe)Put("animation_video_probe",0);

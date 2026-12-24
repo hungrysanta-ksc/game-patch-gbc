@@ -423,7 +423,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "5ead135e8f9bda1bdc2b2ad12d2c5a746863a31e288b8c7776cebd1b1415b59d",
+      "sha256": "3431fe2cb6c38978b432ae5046ef2a90dd14737317a457df33dc813c268d8cad",
       "sites": [
         {
           "line": 35,
@@ -459,7 +459,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "5e6b3f1b031e73c4beeb7957841603d4534de0041949536e0024ee22c11cbd0f",
+      "sha256": "06217307d7781689aaa22fb27f81bda15e2f999632d9b420fd307d4c38584ece",
       "sites": [
         {
           "line": 65,
@@ -523,26 +523,26 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "6a3f732602388cf3ff445e7c49e95c0fd535b3a51569592ab5b94fc45ee01c45",
+      "sha256": "bbc1c3caf3547b4ad8637e0b317a5d9f0b100045fbcd0ce9d7f2bdecd6f3242f",
       "sites": [
         {
-          "line": 33,
+          "line": 38,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 34,
+          "line": 39,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 35,
+          "line": 40,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 36,
+          "line": 41,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 37,
+          "line": 42,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]
@@ -559,18 +559,18 @@
     },
     {
       "path": "src/battle-terrain.c",
-      "sha256": "f7b58eb044f1a9dbb1c4605f8f75e76157b4a894d05af9a7544158b198732398",
+      "sha256": "27dfdc101aafe97a38e33b85bd8184e13d1f0e05eab2e88fae7769ae4de6ca76",
       "sites": [
         {
-          "line": 15,
+          "line": 16,
           "text": "uint8_t __at(0xd0c0) terrain_masked[64];"
         },
         {
-          "line": 16,
+          "line": 17,
           "text": "uint8_t __at(0xd100) terrain_source[256];"
         },
         {
-          "line": 17,
+          "line": 18,
           "text": "uint8_t __at(0xd500) terrain_pixels[160];"
         }
       ]

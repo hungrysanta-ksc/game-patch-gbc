@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input,hash} from '../tools/source.mjs';
 import {itemCatalog,sharedCalls,liveItemIds,liveItemMacro,itemTarget} from '../tools/rpg-catalog.mjs';
-import {sourceTarget,targetEnvironment,sourceMagicTargetMode} from '../tools/battle-select-source.mjs';
+import {sourceAutoTargets,sourceTarget,targetEnvironment,sourceMagicTargetMode} from '../tools/battle-select-source.mjs';
 import {makerProject} from '../tools/maker-project.mjs';
 
 const {data}=await input(),digest=hash(data),db=itemCatalog(data);
@@ -24,8 +24,8 @@ test('complete item-use populations and reverse references without private names
 });
 test('original outer edge selects only permitted sides, mirrored on back attack',()=>{
   const calls=sharedCalls(data);
-  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,20,184,193,194,195]);
-  for(const back of [false,true])for(const {id,spell} of [...calls,{id:166,spell:63}]){
+  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,20,22,26,177,178,179,180,181,182,183,184,193,194,195]);
+  for(const back of [false,true])for(const {id,spell} of [...calls.filter(c=>c.side!=='enemy'),{id:166,spell:63}]){
     const party=id===20||id===166,env=targetEnvironment(data,0,255,back);
     const flags=sourceMagicTargetMode(data,spell).flags;
     let t=sourceTarget(data,env,Buffer.alloc(11),flags,{begin:true});
@@ -35,6 +35,17 @@ test('original outer edge selects only permitted sides, mirrored on back attack'
     assert.deepEqual([...accepted.subarray(7,9)],id===166?[128,0]:party?[240,64]:[255,192]);
     assert.deepEqual([...cancelled.subarray(7,9)],[0,0]);
   }
+});
+test('B9F0 chooses all living enemies, including jumping slots, before execution',()=>{
+ const records=Buffer.alloc(768);
+ for(let mask=0;mask<256;mask++){
+  for(let i=0;i<8;i++){
+   records[257+i*64]=mask&(128>>i)?0:i%2?64:128;
+   records[258+i*64]=1;
+  }
+  assert.deepEqual([...sourceAutoTargets(data,records)],[mask,192]);
+ }
+ assert.deepEqual(db.items.filter(i=>i.target.input==='automatic-enemies').map(i=>[i.id,i.sharedTarget]),[[183,'enemy'],[187,null]]);
 });
 test('menu FF is indexed before weapon mask; 7F is not an executable spell',()=>{
   const ff=db.items.filter(i=>i.raw===255);

@@ -5,6 +5,22 @@ import {magicFrameReference} from '../tools/battle-magic-frames.mjs';
 import {effectsAssets} from '../tools/battle-effects-assets.mjs';
 import {nativePartyTiles} from '../tools/battle-party-oam-source.mjs';
 
+test('B954 uses 12 resident patterns and 64 random draws only on a hit',async()=>{
+ const {data}=await input(),record=magicAssets(data).records[7];
+ const table=Buffer.from(Array.from({length:256},(_,i)=>i)),counters=[239,17,73];
+ for(const profile of [0,2])for(const mask of [0,192]){
+  const result=magicSource(data,{profile,spell:7,mask,enemy:true,itemActor:1,quake:{table,counters}});
+  assert.deepEqual([...result.counters],mask?[47,17,73]:counters);
+  assert.equal(result.scroll.length,mask?81:0);
+  const quake=result.frames.find(f=>f.pc===0x8c8d);
+  if(!mask){assert.equal(quake,undefined);assert.deepEqual(result.sounds,[255]);continue;}
+  assert.deepEqual(result.sounds,[255,194,194,255]);
+  assert.deepEqual(result.scroll,[...Array(17).fill(0),...Array.from({length:63},(_,i)=>(239+i)&3),0]);
+  assert.deepEqual(nativePartyTiles(quake.chr.subarray(0x490,0x550)),record.subarray(0,192));
+  assert.deepEqual(quake.palette,record.subarray(512,520));
+ }
+});
+
 test('set 06 contributes both MISS tiles and all ten green numerals after magic',async()=>{
  const {data}=await input(),start=offset(0x0d,0xb4c0);
  const expected=nativePartyTiles(data.subarray(start,start+12*16));

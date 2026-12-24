@@ -46,6 +46,21 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(const item of [22,26,177,178,179,180,181,182,183,187])for(const kind of ['plain','weak','strong','absorb','small','evade','lost','empty','reflect']){
+  const spell=item<87?weapons[item*8+4]&127:t.itemSpells[item-152],element=t.properties[spell*8];
+  const b=commandCastSeed(rom,spell,{enemy:true,item,mask:0xd5});b[48]|=64;
+  for(let i=4;i<12;i++){
+   const v=b.subarray(i*64);v.writeUInt16LE(i===5?2:2000,3);v.writeUInt16LE(3000,5);
+   if(kind==='weak')v[18]=element;
+   if(kind==='strong'||kind==='absorb')v[32]=element;
+   if(kind==='absorb')v[36]=1;
+   if(kind==='small')v[1]=i%2?8:32;
+   if(kind==='evade'&&i===5){v[19]=1;v[20]=100;}
+   if(kind==='reflect'&&i===5)v[38]=1;
+   if(kind==='empty'||(kind==='lost'&&i<7)){if(i%3===0)v[2]=1;else v[1]=i%3===1?128:64;}
+  }
+  add('shared-'+item+'-'+kind,b);
+ }
  for(const item of [4,184,193,194,195,20])for(const enemy of (item===20?[false]:[false,true]))
  for(const mask of (enemy?[128,192,85,255]:[128,160,240]))for(const status of [0,64,128,256]){
   const b=commandCastSeed(rom,item===20?52:32,{item,mask,enemy});

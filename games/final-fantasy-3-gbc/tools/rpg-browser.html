@@ -98,12 +98,13 @@ function select(i){
  add('메뉴 속성','0x'+hex(i.menuProperty)+' · 원본 참조 0x'+hex(i.raw));
  if(spell){
   add('주문 / 효과',spell.id+' / '+spell.effect+' · 연출 '+spell.body);
-  add('계산 경로',({status:'상태',healing:'회복','living-heal':'생존 대상 회복','party-restore':'파티 회복'})[spell.itemKernel]||'미연결');
+  add('계산 경로',({elemental:'속성 피해',status:'상태',healing:'회복','living-heal':'생존 대상 회복','party-restore':'파티 회복'})[spell.itemKernel]||'미연결');
   add('주문 공유',spell.users.map(key=>label(db.items.find(x=>x.key===key))).join(', '));
  }
- add('전투 표시',i.sharedTarget==='both'?'아군·적 · 조건부':connected(i)?'아군 · 조건부':'미연결');
+ add('전투 표시',i.sharedTarget==='enemy'?'적 전체 · 자동':i.sharedTarget==='both'?'아군·적 · 조건부':connected(i)?'아군 · 조건부':'미연결');
  if(i.sharedTarget){
-  add('전체 선택','대상 쪽 바깥 방향 · 백어택은 좌우 반전');
+  add('실행 대상','선택 후 사망·석화·점프한 대상은 제외');
+  add('전체 선택',i.sharedTarget==='enemy'?'커서 없이 즉시 확정':'대상 쪽 바깥 방향 · 백어택은 좌우 반전');
   add('사용 비용',i.id<87?'무기 유지':'실행할 때 1개 소모');
   add('기본 횟수',i.hits+'회');
  }

@@ -7,6 +7,7 @@
 #include "platform.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-dense-oam.h"
+volatile uint8_t quake_scroll,quake_next;
 #include "battle-live-item-video.h"
 #endif
 void ff3_native_service(void) NONBANKED;
@@ -99,6 +100,41 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  pop af
  reti
 94402$:
+ ld a,(_quake_scroll)
+ or a
+ jr z,94403$
+ ; Arm one line early to absorb timer IRQ latency. Write only after
+ ; the last terrain / monster pixel. Two lines fit one timer period.
+ ldh a,(_LYC_REG)
+ cp #10
+ jr nz,94404$
+ ld a,#104
+ ldh (_LYC_REG),a
+94405$:
+ ldh a,(_LY_REG)
+ cp #11
+ jr c,94405$
+ jr nz,94406$
+ ldh a,(_STAT_REG)
+ and #3
+ jr nz,94405$
+94406$:
+ ld a,(_quake_scroll)
+ ldh (_SCX_REG),a
+ pop af
+ reti
+94404$:
+ ld a,#10
+ ldh (_LYC_REG),a
+94407$:
+ ldh a,(_LY_REG)
+ cp #105
+ jr c,94407$
+ jr nz,94403$
+ ldh a,(_STAT_REG)
+ and #3
+ jr nz,94407$
+94403$:
  ld a,(_terrain_scroll)
  ldh (_SCX_REG),a
  pop af
@@ -106,7 +142,7 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  __endasm;
 }
 void ff3_terrain_init(void) NONBANKED {CRITICAL{LYC_REG=11;STAT_REG=0x40;IE_REG|=LCD_IFLAG;}}
-void ff3_terrain_shutdown(void) NONBANKED {ff3_scene_lcd_stop();item_video_active=0;}
+void ff3_terrain_shutdown(void) NONBANKED {ff3_scene_lcd_stop();item_video_active=quake_scroll=quake_next=0;}
 #else
 static void raster(void) NONBANKED {SCX_REG=terrain_scroll;}
 static uint8_t terrain_registered;

@@ -102,6 +102,9 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
 #endif
 #ifdef FF3_RESIDENT_BG
 #ifdef FF3_TERRAIN
+#ifdef FF3_SCENE_LAYOUT
+ {extern volatile uint8_t quake_scroll,quake_next;if(quake_scroll||quake_next)LYC_REG=quake_next?10:11;quake_scroll=quake_next;}
+#endif
  terrain_scroll=resident_scroll;ff3_terrain_publish();
  if(terrain_fault){party_error=20+terrain_fault;party_pending=0;return;}
  LCDC_REG=(LCDC_REG&0xf7)|(resident_page?8:0);

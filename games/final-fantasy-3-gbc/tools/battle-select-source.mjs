@@ -14,6 +14,14 @@ export function sourceMagicTargetMode(rom,id){
   c.step();
  }throw Error('Magic target policy instruction budget');
 }
+// Run B9F0's eight slot scan including the actual B4/B5 stores. Jump
+// belongs to A3BB at execution, so it remains selectable here.
+export function sourceAutoTargets(rom,records){
+ check(records.length>=768,'Full battle records required');
+ const c=battleCpu(rom,0x1a);c.m.set(records.subarray(256,768),0x7675);
+ c.m[0x5b]=0x75;c.m[0x5c]=0x75;c.m[0x5f]=0;c.call(0xb9f0);
+ return Buffer.from(c.m.subarray(0x7575+47,0x7575+49));
+}
 export function selectionTables(rom){const regions=[['ff3_target_bits',0x32,0x9a61,8,16055],['ff3_party_bits',0x32,0x9dcc,4,16525],['ff3_target_layouts',0x32,0x9ead,80,16668],['ff3_job_commands',0x34,0x9b21,88,24812]];
  const tables={},provenance=[];for(const [name,bank,cpu,bytes,line]of regions){const at=offset(bank,cpu),data=rom.subarray(at,at+bytes);tables[name]=Buffer.from(data);provenance.push({name,bank,cpu,offset:at,bytes,disassembly:'ff3j.asm',line,sha256:hash(data)});}
  return {tables,provenance,header:Object.entries(tables).map(([k,v])=>'static const uint8_t '+k+'[]={'+[...v]+'};').join('\n')+'\n'};
