@@ -3,6 +3,22 @@ import {input} from '../tools/source.mjs';
 import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
+test('A3BB filters only selected slots and charges an empty cast without redirecting',async()=>{
+ const {data}=await input();
+ for(const item of [22,179,183,187])for(const lost of [0,64,128,256]){
+  const b=commandCastSeed(data,item===183?7:item===187?22:37,{item,enemy:true,mask:192});
+  b[48]|=64;b[257]=128;b.writeUInt16LE(lost,321);
+  const r=sourceCommandCast(data,b);
+  assert.equal(r.ok,1);assert.equal(r.state[Q.cast+C.mask],lost?0:64);
+  assert.equal(r.state[Q.bag+32],item<87?3:2);
+  assert.equal(r.state.readUInt16LE(Q.cast+C.numbers),65535);
+  if(lost){
+   assert.deepEqual([...r.counters],[17,0,239]);
+   assert.equal(r.state[Q.cast+C.hit],0);
+   assert.ok(r.state.subarray(Q.cast+C.numbers,Q.cast+C.numbers+32).every(n=>n===255));
+  }
+ }
+});
 test('shared item callers keep their own multipliers, names, filters and costs',async()=>{
  const {data}=await input();
  for(const item of [4,184,193,194,195,20]){

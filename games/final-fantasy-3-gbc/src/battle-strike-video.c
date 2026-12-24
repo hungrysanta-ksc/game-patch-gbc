@@ -2,6 +2,11 @@
 #include <string.h>
 #ifdef FF3_SCENE_LAYOUT
 #include "scene-loop.h"
+#include <gb/cgb.h>
+#include "quake-assets.h"
+#include "battle-workspace.h"
+extern volatile uint8_t quake_next;
+/* Phase 15 reuses the item cast frame counter. */
 #include "battle-live-party.h"
 #include "battle-live-command.h"
 extern uint8_t ff3_game_state[1024];
@@ -97,10 +102,36 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
  ready:next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
 }
 void ff3_strike_reset(void) BANKED {phase=strike_error=strike_picture=0;strike_prepares=strike_reuses=0;}
+#ifdef FF3_SCENE_LAYOUT
+/* 33/B994. After pose 8 releases the 16 job patterns at 39..48, pose
+ * 3/12 uses resident cells. Map the 12 new patterns there, keeping the
+ * party in OBJ so that only monsters move when the BG scroll changes. */
+static uint8_t quake_begin(void){
+ uint8_t i,ok,page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88;
+ int16_t dy=-33-actor*4;
+ party_state.pose[actor]=(party_motion.status[actor]&5)?12:3;
+ memset(animation_source,240,160);
+ if(!ff3_party_actor_oam(&party_state,actor,animation_source))return 0;
+ for(i=0;i<3;i++)if(!ff3_motion_sprite(92+i,party_state.x[actor],party_state.y[actor],0,back,3,animation_source+24+i*16))return 0;
+ if(project(out,0,0,6,back?-16:-80,dy)!=6)return 0;
+ /* Keep the lowest user's wave above the fixed V6 footer. */
+ if(animation_source[24]+dy>90)dy=90-animation_source[24];
+ if(project(out,6,6,18,back?-16:-80,dy)!=18)return 0;
+ for(i=6;i<18;i++)out[i*4+2]-=16;
+ if(!ff3_action_oam_finish(out,0,18,1))return 0;
+ for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;battle_workspace.map[64+i]=OCPD_REG;ok=1;}}}}
+ memcpy(text_staging,quake_tiles,192);ff3_text_copy(0,0x8390,text_staging,192);
+ memcpy(text_staging,quake_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+ next_page=page;return 1;
+}
+#endif
 /* 2F/B15E -> B38E; 33/B0BC..B0D1, AC35; then 2F/B25B.
  * The CC item caller owns 32 casting waits, no spell bubbles/projectile.
  * Reuse the resident job poses and the weapon owner's exclusive workspace. */
 uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
+#ifdef FF3_SCENE_LAYOUT
+ uint8_t i;
+#endif
  if(!phase){actor=animation_state.actor;if(actor>=4||status_tail.jobs[actor]>=22||party_motion.status[actor]&~0x17)return 2;
   party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;goto fault;}
   home=party_state.x[actor];memcpy(saved,party_state.pose,4);memcpy(party_motion.x,party_state.x,4);memcpy(party_motion.y,party_state.y,4);memcpy(party_motion.pose,party_state.pose,4);memcpy(party_motion.destination,party_state.x,4);
@@ -124,7 +155,36 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
   /* The body retains the actor at the advanced position, not the entry
    * shadow. It restores this exact snapshot before backward movement. */
   memcpy(animation_base,party_page?party_oam1:party_oam0,160);phase=12;
+#ifdef FF3_SCENE_LAYOUT
+  if(animation_state.magic==2){if(animation_state.hit)phase=14;goto pending;}
+#endif
  }
+#ifdef FF3_SCENE_LAYOUT
+ if(phase==14){
+  if(!quake_begin()){strike_error=6;goto fault;}sound(animation_state.sound);phase=15;frame=0;
+ }
+ if(phase==15){
+  /* 32/8C8D. Sixteen waits, 64 wait-then-draw iterations, zero scroll
+   * and one final wait. The last draw is consumed but never displayed. */
+  if(frame==16)sound(animation_state.sound);
+  if(frame==80)quake_next=0;
+  frame++;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
+  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+  if(frame>16&&frame<=80){
+   i=battle_rng_cursor.counter[0]++;
+   if(frame==17||!(i&63))ff3_motion_rng_copy(battle_rng_cursor.variant,i&192,battle_workspace.map);
+   if(frame<80)quake_next=battle_workspace.map[i&63]&3;
+  }
+  if(frame==81)phase=16;
+  goto pending;
+ }
+ if(phase==16){
+  frame=0;sound(255);memcpy(party_state.pose,saved,4);
+  if(!publish(255,255))goto fault;
+  memcpy(text_staging,battle_workspace.map+64,8);ff3_text_palette_range(0,3,1,text_staging);
+  phase=12;goto pending;
+ }
+#endif
  party_work=0;return 1;
  pending:party_work=0;return 0;
  fault:party_work=0;return 3;

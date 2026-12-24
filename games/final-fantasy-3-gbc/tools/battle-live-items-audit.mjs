@@ -1,7 +1,7 @@
 import {check} from './source.mjs';
 import fs from 'node:fs/promises';
 import {originalSelectionView} from './battle-select-view-source.mjs';
-import {sourceTarget,sourceMagicTargetMode} from './battle-select-source.mjs';
+import {sourceTarget,sourceMagicTargetMode,sourceAutoTargets} from './battle-select-source.mjs';
 import {sourceItemUse} from './battle-item-use-source.mjs';
 import {sharedCalls} from './rpg-catalog.mjs';
 import {addTextAssets,fontMap,glyphFor} from './korean-text.mjs';
@@ -15,9 +15,9 @@ import {compactOriginalBox,drawOriginalUiText,projectMessageWindows} from './bat
 import {initializedBattle} from './battle-transition-source.mjs';
 import {runPartyOam,v6PartyOam,nativePartyTiles} from './battle-party-oam-source.mjs';
 const buf=s=>Buffer.from(s,'hex');
-export function auditItemPose(rom,log){
+export function auditItemPose(rom,log,automatic=false){
  const bus=[...log.matchAll(/item-scroll-bus:(\d+):(\d+):(\d+)/g)].at(-1);check(bus&&+bus[1]>0&&+bus[2]===0&&+bus[3]===0,'Bounded hardware splits and zero VRAM writes during six-step movement');
- const hands=[...log.matchAll(/item-hand-retained:(\d+):(\d+)/g)].at(-1);check(hands&&+hands[1]===33&&+hands[2]===0,'Every item input retains physical hands while preparing');
+ const hands=[...log.matchAll(/item-hand-retained:(\d+):(\d+)/g)].at(-1);check(hands&&+hands[1]===(automatic?34:33)&&+hands[2]===0,'Every item input retains physical hands while preparing');
  const count=Number([...log.matchAll(/item-pose-count:(\d+)/g)].at(-1)?.[1]);check(count===32,'All 32 original item pose publications');
  const rows=[...log.matchAll(/item-pose:(\d+):([a-f0-9]+):([a-f0-9]+):([a-f0-9]+)/g)].slice(-count),{m}=initializedBattle(rom,{formation:3,back:false,rows:[0,1,0,1],terrain:0});check(rows.length===count,'Complete item pose observations');
  for(const [,job,p,o,chr]of rows){const state=buf(p),source=runPartyOam(m.c,state);check(v6PartyOam(source,state[24]===136).equals(buf(o)),'Original complete item-use party dots');m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=+job;m.c.x=0;m.call(0xa9cf);check(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490)).equals(buf(chr)),'Original current-job item-use tiles');}
@@ -77,8 +77,8 @@ export async function auditLiveItems(rom,local,actual,episode=null,sharedItem=0)
    check(after.subarray(256+actor*64,320+actor*64).equals(stats.subarray(0,64))&&after.subarray(512+actor*64,576+actor*64).equals(stats.subarray(64,128)),'Original rebuilt equipment properties');swaps++;
   }else check(buf(s.item).subarray(0,6).equals(r.state),'Original item cursor '+i);
  }
- for(let i=1;i<shots.length;i++){const before=shots[i-1],s=shots[i];if(before.mode!==6||s.label!=='A'||s.mode!==1)continue;const item=buf(before.item),actor=item[6],bag=buf(before.bag),seed=Buffer.alloc(72);seed.set(bag);const slot=(item[1]-1)*4+item[0],r=sourceInventory(rom,seed,3,Buffer.from([slot,actor]));check(buf(s.bag).equals(r.state.subarray(0,64)),'Original selected-item reservation');check(buf(s.records)[actor*64+63]===r.state[64],'Original reserved item record');reservations++;}
- check(swaps===1&&reservations===2&&navigation===33,'Equipment, cancel/reselect and item ownership covered');check(shots.some(s=>s.label==='marquee'&&buf(s.item)[7]>0),'Only selected long-name marquee exercised');
+ for(let i=1;i<shots.length;i++){const before=shots[i-1],s=shots[i];if(before.mode!==(selection?.automatic?5:6)||s.label!=='A'||s.mode!==1)continue;const item=buf(before.item),actor=item[6],bag=buf(before.bag),seed=Buffer.alloc(72);if(selection?.automatic&&sourceItemCursor(rom,item.subarray(0,6),1).event===2)continue;seed.set(bag);const slot=(item[1]-1)*4+item[0],r=sourceInventory(rom,seed,3,Buffer.from([slot,actor]));check(buf(s.bag).equals(r.state.subarray(0,64)),'Original selected-item reservation');check(buf(s.records)[actor*64+63]===r.state[64],'Original reserved item record');reservations++;}
+ check(swaps===1&&reservations===2&&navigation===(selection?.automatic?34:33),'Equipment, cancel/reselect and item ownership covered');check(shots.some(s=>s.label==='marquee'&&buf(s.item)[7]>0),'Only selected long-name marquee exercised');
  const scrolls=actual.itemScrollShots??[],groups=new Map();
  for(const v of scrolls){if(!groups.has(v.before))groups.set(v.before,[]);groups.get(v.before).push(v);}
  let scrollInputs=0;const scrollTimes=[];
@@ -97,6 +97,20 @@ function checkTargets(rom,e,shots,id){
  const back=e.type===136,view=originalSelectionView(rom,{formation:e.formation,counts:[...buf(e.counts)],back});
  const spell=sharedCalls(rom).find(row=>row.id===id).spell;
  const mode=sourceMagicTargetMode(rom,spell),keys={A:1,B:2,U:16,D:32,L:64,R:128};
+ if(mode.kind==='automatic-enemies'){
+  let accepted=0;
+  check(!shots.some(s=>s.mode===6),'No manual cursor for forced group');
+  for(const [i,s] of shots.entries()){
+   const prev=shots[i-1];if(prev?.mode!==5||s.mode!==1||s.label!=='A')continue;
+   if(sourceItemCursor(rom,buf(prev.item).subarray(0,6),1).event===2)continue; // equipment swap
+   const actor=buf(prev.item)[6],record=buf(s.records).subarray(actor*64);
+   const ref=sourceItemUse(rom,id,buf(prev.canonical)[256+actor*64]);
+   check(ref.valid&&ref.property===mode.property&&record[46]===id&&record.subarray(47,49).equals(sourceAutoTargets(rom,buf(prev.records))),'Original automatic enemy mask');
+   accepted++;
+  }
+  check(accepted===2,'Forced confirmation and reselection');
+  return {spell,automatic:true,accepted};
+ }
  let state,steps=0,accepts=0,cancels=0,all=0;
  for(let i=1;i<shots.length;i++){
   const s=shots[i],prior=shots[i-1];

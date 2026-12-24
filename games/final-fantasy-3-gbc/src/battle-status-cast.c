@@ -39,10 +39,25 @@ static void undead_heal(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,const uint
  memset(&d,0,sizeof(d));d.attack=p[2];d.defense=t[21];d.multiplier=2;d.hits=hits;d.targets=count;d.attacker_flags=a[44];d.target_flags=t[44];
  ff3_physical_damage(r,&d,&n);old=word(t+3);hp=old+n;max=word(t+5);if(hp>max){hp=max;n=hp-old;}put(t+3,hp);put(f->target_number,n|0x8000);
 }
+/* 31/B17C, B88F. Absorption jumps to B23F before evasion. B6DD resets
+ * its multiplier to two. The source's B8C0 ASL3 clears the boost bits. */
+static uint8_t elemental(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCast*c,uint8_t hits,uint8_t count){
+ const uint8_t*p=c->properties;Ff3Physical d;uint16_t power,hp,n;
+ if((t[36]&1)&&(t[32]&p[0])){c->message_kind=2;undead_heal(r,f,a,t,p,hits,count);return hits;}
+ hits=evade(r,f,a,t,hits);if(!hits)return 0;
+ memset(&d,0,sizeof(d));d.multiplier=(t[18]&p[0])?4:((t[32]&p[0])||t[32]==2)?1:2;
+ power=(uint16_t)p[2]+(a[(p[5]&16)?17:16]>>1);d.defense=t[21];
+ if((t[1]&40)||t[39]){power<<=1;d.defense=0;}
+ d.attack=(uint8_t)power;d.attack_high=power>>8;d.hits=hits;d.targets=(p[5]&64)?1:count;
+ d.attacker_flags=a[44];d.target_flags=t[44];ff3_physical_damage(r,&d,&n);
+ if(!n)n=1;put(f->target_number,n);hp=word(t+3);put(t+3,hp>n?hp-n:0);
+ return hits;
+}
 static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCast*c,uint8_t hits,uint8_t count,uint8_t*dead,const uint8_t*party){uint8_t e=c->properties[4],mask=c->properties[3],threshold;
  /* 31/B5AA..B5E6: unconditional after caller target filtering. No hit/RNG
   * roll, numeral or status cure. Read maximum MP from the canonical party,
   * write current HP/MP to the battle owner; field commit belongs to the end. */
+ if(!e)return elemental(r,f,a,t,c,hits,count);
  if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  /* 31/B233 branches to the same B23F restorative routine on living targets. */
  if(e==24||e==1){undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
@@ -65,14 +80,14 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
 }
 uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
- if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
+ if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(c->item&&((!c->properties[4]&&!c->properties[3])||(c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */
  if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&225)||(!base&&(c->mask&15)))return 0;
  if(c->item){if(!(a[44]&8)||!c->item_id||(c->item_id>=87&&c->item_id<152)||c->item_id>=200)return 0;}
  else if((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c->spell>=80))return 0;
- for(i=0;i<limit;i++)if(c->mask&(128>>i)){if((s->records[base+i][44]&135)!=(base?128+i:i))return 0;if((c->properties[4]==24||c->properties[4]==1)&&(s->records[base+i][18]&128))return 0;}
+ for(i=0;i<limit;i++)if(c->mask&(128>>i)){if((s->records[base+i][44]&135)!=(base?128+i:i))return 0;if(!c->properties[4]&&s->records[base+i][38]&&!(s->records[base+i][1]&192)&&!(s->records[base+i][2]&1))return 0;if((c->properties[4]==24||c->properties[4]==1)&&(s->records[base+i][18]&128))return 0;}
  return 1;
 }
 uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
