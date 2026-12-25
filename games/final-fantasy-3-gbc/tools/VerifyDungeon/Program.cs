@@ -12,6 +12,7 @@ class Program {
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
  bool denseCast=c.TryGetProperty("denseCast",out var cast8)&&cast8.GetBoolean();
+ bool mixed=denseCast&&c.TryGetProperty("mixed",out var mixedFlag)&&mixedFlag.GetBoolean();
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
@@ -90,7 +91,7 @@ class Program {
     for(uint i=0;i<4;i++){
      uint a=game+256+i*64;
      Core.SetMemoryValue(7,a+2,(byte)(cycle==2||i%2==0?0:16));
-     for(uint j=12;j<=14;j+=2){Core.SetMemoryValue(7,a+j,208);Core.SetMemoryValue(7,a+j+1,(byte)(cycle<2&&i%2==0&&j==12?0:7));}
+     for(uint j=12;j<=14;j+=2){Core.SetMemoryValue(7,a+j,(byte)(mixed&&cycle==0&&i==2&&j==12?12:208));Core.SetMemoryValue(7,a+j+1,(byte)(cycle<2&&i%2==0&&j==12?0:7));}
     }
    }
    if(stoneMode){byte[] statuses=denseMode?new byte[]{64,64,64,64}:cycle==0?new byte[]{64,0,96,72}:cycle==1?new byte[]{72,0,96,64}:new byte[]{0,0,0,0};for(uint k=0;k<4;k++)Core.SetMemoryValue(7,Addr("ff3_game_state")+256+k*64+2,statuses[k]);}
@@ -125,10 +126,11 @@ class Program {
      Frame();Frame();Frame();Shot(label);
     }
     if(denseCast){
-     // Controlled HP only. One victim, seven survivors. No changes to
+     // Controlled HP and initial Reflect flags only. No changes to
      // target bits, turn order, damage, animation requests or RNG.
      for(uint i=0;i<8;i++){
       uint address=0x5000+64*(4+i);
+      if(mixed&&(i&1)!=0)Core.SetMemoryValue(39,address+38,2);
       Core.SetMemoryValue(39,address+3,(byte)(i==0?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0?0:7));
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
@@ -155,7 +157,10 @@ class Program {
       uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
       if(casting&&picture!=frame){
        frame=picture;
-       if(picture!=0&&(owner==29||owner==28||owner==10||owner==13)){
+       // 34/8478 can enter party refresh before the debugger samples
+       // the last enemy publication. Keep that physical frame as well.
+       if(picture!=0&&(owner==29||owner==28||owner==10||owner==13||
+          (owner==7&&Num("death_video_picture")==36&&Num("resident_dead")!=0))){
         Audit.TakeScreenshot();castRuns.Add(new{cycle,command,owner,picture,frames,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),screen=ItemScreen()});
        }
       }
@@ -163,7 +168,7 @@ class Program {
      Frame();Frame();Until(()=>Num("menu_enabled")==1&&Enumerable.Range(0,40).Any(i=>Core.GetMemoryValue(44,(uint)(i*4))!=0&&Core.GetMemoryValue(44,(uint)(i*4+2))==89),"Restored command hand");
      Frame();Shot("next");Press("A","retarget");Press("B","cancel");
      Put("menu_request",3);
-     for(int i=0;i<4;i++)Guard();
+     for(int i=0;i<4&&Num("menu_enabled")!=3;i++)Guard();
      Until(()=>Num("menu_enabled")==3&&Num("party_pending")==0&&Num("dense_state")==0&&Num("party_work")==0,"Release next menu");
      returnParty=Bytes("ff3_game_state",1024);
     }else{

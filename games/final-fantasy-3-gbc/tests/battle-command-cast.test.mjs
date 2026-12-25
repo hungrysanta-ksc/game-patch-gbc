@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {Q,commandCastCases,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
-import {R} from '../tools/battle-result-source.mjs';
+import {R,sourceResult} from '../tools/battle-result-source.mjs';
 test('Kill uses separately truncated level terms, resistance and boss guards before status commit',async()=>{
  const {data}=await input();
  for(const level of [3,4,7,99])for(const boss of [false,true]){
@@ -124,6 +124,25 @@ test('return prioritizes existing stack and preserves original byte wrapping',as
 test('unsupported summon, damage effect, unresolved actor and missing item fail before mutations',async()=>{
  const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=200,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
  const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
+});
+test('Mixed group accumulates repeated returns and commits both sides without marking the reflectors dead',async()=>{
+ const {data}=await input();
+ const {state:b,counters}=commandCastCases(data).find(x=>x.tag==='elemental-179-reflect'&&x.state[48]===192);
+ b.writeUInt16LE(1,4*64+3);
+ for(let i=1;i<4;i++)b.writeUInt16LE(1,64*i+3);
+ const q=sourceCommandCast(data,b,counters),numbers=Q.cast+C.numbers;
+ const committed=sourceResult(data,q.state.subarray(0,828),0,q.counters).state;
+ assert.deepEqual([...q.reflect],[85,0,16,0,64,0,128,0,128]);
+ for(let i=0;i<8;i++){
+  const k=(4+i)*64;
+  assert.equal(q.state.readUInt16LE(numbers+i*2)===65535,!!(i&1));
+  assert.equal(committed[k+38],0);
+  assert.equal(!!(committed[R.dead+i]&128),i===0);
+  if(i&1)assert.equal(committed.readUInt16LE(k+3),b.readUInt16LE(k+3));
+ }
+ assert.equal(q.state.readUInt16LE(numbers+16),b.readUInt16LE(3)-committed.readUInt16LE(3));
+ assert.equal(q.state.readUInt16LE(numbers+20),65535);
+ assert.deepEqual([0,1,2,3].map(i=>!!(committed[i*64+1]&128)),[false,true,false,true]);
 });
 test('AF77 rebounding hits share a numeral, while BE43 needs survival and susceptibility',async()=>{
  const {data}=await input(),rows=commandCastCases(data);

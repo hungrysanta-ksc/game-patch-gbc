@@ -427,7 +427,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "bcf72be6bcd57481b5d1e680299b71d84cb608bb9e558f25803bc76502f00cc3",
+      "sha256": "956637566ed511f9e5cc08bcad6deef9b839709f4117b3a5bbc0f35ecce0a85a",
       "sites": [
         {
           "line": 36,
