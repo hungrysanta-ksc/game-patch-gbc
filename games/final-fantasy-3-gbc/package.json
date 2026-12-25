@@ -189,6 +189,7 @@
     "verify:reflect-defeat": "node tools/verify-stone-dense.mjs --cast --reflect --last-hero && node tools/verify-stone-dense.mjs --cast --reflect --last-hero --back",
     "verify:cast-reflect": "node tools/verify-stone-dense.mjs --cast --reflect && node tools/verify-stone-dense.mjs --cast --reflect --back",
     "verify:cast-matrix": "node tools/verify-cast-matrix.mjs",
+    "verify:spell-matrix": "node tools/verify-cast-matrix.mjs --group=35 && node tools/verify-cast-matrix.mjs --group=45",
     "verify:cast-dense": "node tools/verify-stone-dense.mjs --cast",
     "verify:menu-dense": "node tools/verify-stone-dense.mjs --menu",
     "verify:stone-dense": "node tools/verify-stone-dense.mjs",

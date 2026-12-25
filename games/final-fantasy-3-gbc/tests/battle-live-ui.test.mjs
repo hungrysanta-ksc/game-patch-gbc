@@ -3,7 +3,10 @@ import {input} from '../tools/source.mjs';import {liveUiAssets} from '../tools/b
 import {hash} from '../tools/source.mjs';
 import {hpGlyphs,hpGlyphIndex,hpAdvance,hpTextX} from '../tools/battle-hp-font.mjs';
 import {originalActionFlow} from '../tools/battle-action-source.mjs';
-import {liveStatusMagic,learnedSpellAssets,precastAssets} from '../tools/live-command-assets.mjs';
+import {liveSpellIds,liveStatusMagic,learnedSpellAssets,precastAssets} from '../tools/live-command-assets.mjs';
+import {magicSource} from '../tools/battle-magic-source.mjs';
+import {ordinaryDamageIds} from '../tools/battle-status-cast-source.mjs';
+import {sourceMagicTargetMode} from '../tools/battle-select-source.mjs';
 import {sourceMessage} from '../tools/battle-message-source.mjs';
 
 test('supported live medicines also have the Korean action-name message required by the original caller',async()=>{
@@ -19,13 +22,31 @@ test('supported live medicines also have the Korean action-name message required
 
 test('live status casts require complete messages and preserve original spell-school tiles',async()=>{
  const {data,local}=await input(),a=await liveUiAssets(data,local.text,{items:true}),source=originalActionFlow(data,{enemy:true});
- assert.deepEqual([...liveStatusMagic(data)].flatMap((v,i)=>v?[i]:[]),[28,33,37,40,43,44]);
- for(const [spell,tile] of [[28,0x75],[33,0x74],[37,0x75],[40,0x74],[43,0x75],[44,0x75]]){
+ assert.deepEqual([...liveStatusMagic(data)].flatMap((v,i)=>v?[i]:[]),liveSpellIds);
+ for(const spell of liveSpellIds){
+  const tile=[5,17,33,40,45].includes(spell)?0x74:0x75;
   const c=a.cases.find(c=>c.profile===2&&c.semantic[0]===6&&c.semantic[1]===128+spell);
   assert.equal(c.error,0);assert.equal(c.sourceId,0x4c8+spell);
   const glyph=c.request[3];assert.deepEqual(a.glyphs.subarray(glyph*16,glyph*16+16),source.menuTiles.subarray(tile*16,tile*16+16));
  }
  for(const id of [0x636,0x11f,0x11e,0x11c,0x114,0x670,0x672,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
+});
+
+test('B308 has one common origin and preserves independent arrivals for every enabled attack',async()=>{
+ const {data}=await input();
+ for(const spell of ordinaryDamageIds){
+  const group=!!(sourceMagicTargetMode(data,spell).flags&1),count=group?8:1,pre=[];
+  const {frames}=magicSource(data,{spell,mask:group?255:128,profile:0,counts:[2,3,3,0],enemy:true,itemActor:1,traceCast:f=>pre.push(f)});
+  assert.equal(pre.findIndex(f=>f.pc===0xb288),[5,17,45].includes(spell)?64:44);
+  const first=pre.find(f=>f.pc===0xb308).raw;
+  for(let i=1;i<count;i++)assert.deepEqual(first.subarray(24+4*i,28+4*i),first.subarray(24,28));
+  const hold=pre.filter(f=>f.pc===0xb31b);
+  assert.equal(hold.length,10);
+  const arrivals=raw=>Array.from({length:count},(_,i)=>raw[24+i*4]*256+raw[27+i*4]);
+  assert.equal(new Set(arrivals(hold[0].raw)).size,count);
+  for(const f of hold.slice(1))assert.deepEqual(arrivals(f.raw),arrivals(hold[0].raw));
+  assert.equal(new Set(frames.filter(f=>f.pc===0xb7ad).map(f=>f.target)).size,count);
+ }
 });
 
 test('ordinary spell rows fit with all three learned slots and retain both school pages',async()=>{
@@ -35,21 +56,29 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
  assert.equal(tiles.length,512);assert.equal(stars.length,256);
  assert.deepEqual(stars.subarray(0,16),tiles.subarray(256,272));
  assert.deepEqual(stars.subarray(224),tiles.subarray(480));
+ assert.equal(liveSpellIds.length,19);
  const labels=new Map();
  for(let i=0;i<learned.length;i+=5){
-  const id=learned[i];assert.equal(school[id],Number(id===33||id===40));
+  const id=learned[i];assert.equal(school[id],Number([5,17,33,40,45].includes(id)));
+  const {kind,flags}=sourceMagicTargetMode(data,id),property=learned[i+1];
+  assert.equal(kind,'manual');
+  assert.equal(flags,((property&32)?0:1)|((property&128)?2:0));
   const entry=ui.cases.find(c=>c.profile===2&&c.sourceId===0x4c8+id);
   assert.ok(entry&&!entry.error);
   for(let k=0;k<ui.message_index.length;k+=5)if(ui.message_index.readUInt16LE(k)===entry.sourceId)labels.set(id,ui.message_index[k+4]);
-  assert.equal(labels.get(id),[37,43,44].includes(id)?4:5);
+  assert.ok(labels.get(id)>=3&&labels.get(id)<=5);
+  for(let k=0;k<ui.message_index.length;k+=5)if(ui.message_index.readUInt16LE(k)===entry.sourceId){
+   const start=ui.message_index.readUInt16LE(k+2);
+   for(const glyph of ui.message_words.subarray(start+1,start+labels.get(id)))
+    assert.ok(ui.glyphs.subarray(glyph*16,glyph*16+16).every(b=>!(b&1)),'Seven ink columns '+id);
+  }
  }
  for(let tier=0;tier<8;tier++)for(let bits=1;bits<128;bits++){
   const slots=Array.from({length:7},(_,j)=>j).filter(j=>bits&(1<<j)).slice(0,3);
-  let x=39;
-  for(const j of slots){
+  for(let focus=0;focus<3;focus++)for(const [col,j] of slots.entries()){
    const length=labels.get(tier*7+j);
-   if(length)assert.ok(x+16+length*8<=158,'Label and pointer inside frame');
-   x+=length?16+length*8:6;
+   const x=34+36*col+(col>=focus?16:0),end=x+(length?8+7*(length-1):5);
+   assert.ok(end<=158&&(end<=34+36*focus||x>=50+36*focus),'Label outside hand lane');
   }
  }
 });

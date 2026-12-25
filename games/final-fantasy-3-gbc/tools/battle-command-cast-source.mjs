@@ -4,7 +4,7 @@ import {battleCpu} from './battle-placement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {R} from './battle-result-source.mjs';
-import {C,statusCastSeed,statusCastTables,validStatusCast} from './battle-status-cast-source.mjs';
+import {C,ordinaryDamageIds,statusCastSeed,statusCastTables,validStatusCast} from './battle-status-cast-source.mjs';
 export const Q={cast:828,command:897,bag:908,level:972,running:973,operation:974,party:975},COMMAND_CAST_BYTES=1231;
 const bases=new WeakMap();
 export function commandCastAssets(rom){const t=statusCastTables(rom),weapons=rom.subarray(offset(0x30,0x9400),offset(0x30,0x9400)+87*8);
@@ -47,6 +47,16 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ // B877 resolves the tier before 9DE4 spends one MP. Only B979
+ // group-capable rows can carry the all-target flag.
+ for(const spell of ordinaryDamageIds){
+  for(const mask of (t.properties[8*spell+5]&32)?[128]:[128,255]){
+   const b=commandCastSeed(rom,spell,{enemy:true,mask});
+   if(mask===255)b[48]|=64;
+   b[Q.level]=7-Math.floor(spell/7);b[7+b[Q.level]]=5;
+   add('ordinary-learned',b);
+  }
+ }
  // B131 checks the attacker after each target. B04C returns before
  // the next hit without erasing the selected mask or pending numerals.
  for(let actor=0;actor<4;actor++)for(const gate of [1,3,5,7])for(const item of [0,179]){
@@ -144,7 +154,7 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
  for(let item=1;item<200;item++){if(item>=87&&item<152)continue;const id=item<87?weapons[item*8+4]&127:t.itemSpells[item-152];if(id!==127&&!t.ids.includes(id))continue;
   for(const qty of [0,1,2,255])for(const status of [0,64,128]){const b=commandCastSeed(rom,18,{item});b[1]=48;b[65]=status;b[Q.bag+32]=qty;add(item<87?'weapon-no-consumption':'consumable-before-effect',b);}}
  for(const flags of [0,16]){const b=commandCastSeed(rom,47,{item:173});b[R.flags]=flags;add('mallet-boss-before-debit',b);}
- for(const edit of [b=>b[Q.level]=8,b=>b[46]=206,b=>b[46]=200,b=>b[1]=64,b=>b[2]=32,b=>b[47]=0]){const b=commandCastSeed(rom,18);edit(b);add('preflight-boundary',b);}
+ for(const edit of [b=>b[Q.level]=8,b=>b[46]=206,b=>b[46]=202,b=>b[1]=64,b=>b[2]=32,b=>b[47]=0]){const b=commandCastSeed(rom,18);edit(b);add('preflight-boundary',b);}
  {const b=commandCastSeed(rom,18,{item:170});b[Q.bag]=0;add('preflight-boundary',b);}
  for(const equipped of [0,1])for(const qty of [0,1,254,255])for(const empty of [0,1]){const b=commandCastSeed(rom);b[Q.operation]=1;b[Q.bag+7]=empty?0:170;b[Q.bag+39]=qty;
   for(let i=0;i<4;i++){b[i*64+62]=equipped;b[i*64+63]=170;b[i*64+46]=[4,6,7,5][i];}add('confirm-returns-all-reservations',b);}

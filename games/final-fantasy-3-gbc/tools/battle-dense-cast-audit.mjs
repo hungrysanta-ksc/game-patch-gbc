@@ -167,20 +167,71 @@ function originalList(data,party,actor,records,chosen){
  segment(c,0xb877,0xb8c0);
  return {top,slots,id:c.a,level:c.m[0x7ac7+actor]};
 }
+// A page can move the 16px hand lane between three occupied cells.
+// Verify every school/letter against the linked, unscaled glyphs.
+function listLabels(pic,linked,slots,focus){
+ for(let col=0;col<3;col++){
+  const left=34+36*col+(col>=focus?16:0),id=0x4c8+slots[col];
+  let label;
+  for(let i=0;i<256;i++){
+   const record=linked('live_ui_message_index',5*i,5);
+   if(record.readUInt16LE()!==id)continue;
+   label=linked('live_ui_message_words',record.readUInt16LE(2),record[4]);break;
+  }
+  check(label?.length>=3&&label.length<=5,'School and label '+col);
+  let at=left;
+  for(const [j,g] of label.entries()){
+   const glyph=linked('live_ui_glyphs',16*g,16),width=j?7:8;
+   for(let y=0;y<8;y++)for(let x=0;x<width;x++){
+    const ink=glyph[y*2]&glyph[y*2+1]&(128>>x);
+    check((pic[((109+y)*160+at+x)*3]>160)===!!ink,'List text '+[focus,col,j,x,y]);
+   }
+   at+=width;
+  }
+ }
+}
 function listInk(pic,top,scroll,mp,party,actor){
  for(let i=0;i<4;i++){
-  const tier=top-scroll-i,current=mp[tier],max=party[305+actor*64+2*tier];
+  const tier=top-scroll-i;if(tier<0)break;
+  const current=mp[tier],max=party[305+actor*64+2*tier];
   const digits=n=>[n<10?0:1+Math.floor(n/10),1+n%10];
   const glyphs=[tier+2,...digits(current),11,...digits(max)];
   for(const [j,g]of glyphs.entries())for(let y=0;y<7;y++)for(let x=0;x<5;x++){
    const ink=hpGlyphs[g*16+y*2]&(128>>x);
-   check((pic[((109+i*8+y)*160+4+j*6+x)*3]>160)===!!ink,'MP row '+tier+' glyph '+j);
+   check((pic[((109+i*8+y)*160+(j?4+j*5:3)+x)*3]>160)===!!ink,'MP row '+tier+' glyph '+j);
   }
  }
 }
 // The captured foreground can already be preparing the next shadow.
 // Compare the physical scanout against the original, unlimited logical
 // sprite list. This also proves that B129's 8 -> 4 -> 1 fold is lossless.
+async function auditCharge({actor,back=false,pose,pre,charge,job,read}){
+ const fixed=objects(buf(pose.screen.oam).fill(0,32+24*actor,56+24*actor));
+ let peak=0;
+ for(const [i,f] of pre.entries()){
+  const {raw,chr,palette,pc}=charge[i],vram=buf(f.screen.vram);
+  check(vram.subarray(0x390,0x490).equals(job)&&buf(f.screen.objPalette).subarray(24,32).equals(palette),'Original job and magic palette '+i);
+  const projected=[];
+  for(let k=0;k<160;k+=4){
+   let [y,t,a,x]=raw.subarray(k,k+4);if(y>=239||!t)continue;
+   const shot=k>=24&&(pc===0xb308||pc===0xb31b);
+   if(shot&&back)x=247-x;
+   const px=x<160?x>>1:x>232?152:x-80;
+   projected.push(Buffer.from([shot?16+(y<44?y>>2:11+((y-44)*7>>3)):y-17-actor*4,shot?8+(back?152-px:px):x-(back?8:72),t,(a&3)|((a&192)>>1)]));
+  }
+  const page=buf(f.screen.oam),cells=objects(page.subarray(0,104)),plan=buf(f.plan),moving=[...objects(page.subarray(104,128)),...objects(buf(f.initial))];
+  denseSchedule(buf(f.initial),plan,f.count);
+  for(let j=0;j<f.count;j++)moving.push(plan.subarray(j*6+2,j*6+6));
+  check(moving.length===fixed.length&&fixed.every(dot=>moving.some(o=>o.equals(dot))),'Retained party and enemy cells '+i);
+  for(let y=0;y<144;y++)peak=Math.max(peak,[...cells,...moving].filter(q=>y>=q[0]-16&&y<q[0]-8).length);
+  check(peak<=10,'No scanline omission');
+  nativePartyTiles(chr).copy(vram,0x490);
+  const expected=screen({...f.screen,vram:vram.toString('hex'),oam:Buffer.concat([...projected,...fixed]).toString('hex')},true);
+  const pic=await read(f);
+  check(pic.equals(expected),'Original school dots '+i+' byte '+pic.findIndex((x,k)=>x!==expected[k]));
+ }
+ return peak;
+}
 async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalog,linked,rgb}){
  const e=actual.entries[0],party=buf(e.party),enemy=learned===37;
  const options={formation:3,counts:[2,3,3,0],back:false};
@@ -198,7 +249,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
   if(s.mode!==9)continue;
   const [top,row,col,scroll]=buf(s.menu);
   const third=['third-slot','reject-zero'].includes(s.label),middle=['disabled','reject-disabled','middle'].includes(s.label);
-  const x=third?101:middle?95:s.label.endsWith('white')?87:39;
+  const x=34+36*col;
   check(top===list.top&&scroll===(row===4?1:0)&&col===(third?2:middle||s.label.endsWith('white')?1:0),'B655 scroll and column '+s.label);
   const hand=objects(buf(s.screen.oam)).filter(q=>q[2]>=89&&q[2]<=92);
   check(hand.length===4&&hand.every((q,i)=>q.equals(Buffer.from([120+(row-scroll)*8+(i>>1)*8,8+x+(i&1)*8,89+i,3]))),'All spell cursor cells '+s.label);
@@ -206,7 +257,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
   listInk(pic,list.top,scroll,initial,party,actor);
   check(pic.subarray(106*480).equals(screen(s.screen).subarray(106*480)),'Actual spell list scanout '+s.label);
  }
- if(cure)check(list.slots.subarray(9,12).equals(Buffer.from([28,29,33]))&&shot('reject-disabled').mode===9&&shot('reject-zero').mode===9&&!initial[3],'Third column and exhausted MP');
+ if(cure)check(list.slots.subarray(9,12).equals(Buffer.from([28,30,33]))&&shot('reject-disabled').mode===9&&shot('reject-zero').mode===9&&!initial[3],'Third column and exhausted MP');
  check(shot('empty').mode===9&&shot('close').mode===1&&shot('cancel-target').mode===1&&buf(shot('cancel-target').ui)[0]===actor,'Reject empty, cancel list and target');
  for(const s of [shot('first-target'),selected])check(s.mode===6&&buf(s.menu).subarray(0,11).equals(target),'Original B8CD target');
  const chosen=buf(shot('all').records);
@@ -236,28 +287,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
  const {m}=initializedBattle(data,{...options,rows:[0,0,0,0],terrain:0});
  m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=party[256+actor*64];m.c.x=0;m.call(0xa9cf);
  const job=nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490));
- const fixed=objects(buf(pose.screen.oam).fill(0,32+24*actor,56+24*actor));
- let peak=0;
- for(const [i,f] of pre.entries()){
-  const {raw,chr,palette,pc}=charge[i],vram=buf(f.screen.vram);
-  check(vram.subarray(0x390,0x490).equals(job)&&buf(f.screen.objPalette).subarray(24,32).equals(palette),'Original job and magic palette '+i);
-  const projected=[];
-  for(let k=0;k<160;k+=4){
-   let [y,t,a,x]=raw.subarray(k,k+4);if(y>=239||!t)continue;
-   const shot=k>=24&&(pc===0xb308||pc===0xb31b);
-   projected.push(Buffer.from([shot?16+(y<44?y>>2:11+((y-44)*7>>3)):y-17-actor*4,shot?8+(x<160?x>>1:x-80):x-72,t,(a&3)|((a&192)>>1)]));
-  }
-  const cells=objects(buf(f.screen.oam).subarray(0,128)),plan=buf(f.plan),moving=objects(buf(f.initial));
-  denseSchedule(buf(f.initial),plan,f.count);
-  for(let j=0;j<f.count;j++)moving.push(plan.subarray(j*6+2,j*6+6));
-  check(moving.length===fixed.length&&fixed.every(dot=>moving.some(o=>o.equals(dot))),'Retained party and enemy cells '+i);
-  for(let y=0;y<144;y++)peak=Math.max(peak,[...cells,...moving].filter(q=>y>=q[0]-16&&y<q[0]-8).length);
-  check(peak<=10,'No scanline omission');
-  nativePartyTiles(chr).copy(vram,0x490);
-  const expected=screen({...f.screen,vram:vram.toString('hex'),oam:Buffer.concat([...projected,...fixed]).toString('hex')},true);
-  const pic=await read(f);
-  check(pic.equals(expected),'Original school dots '+i+' byte '+pic.findIndex((x,k)=>x!==expected[k]));
- }
+ const peak=await auditCharge({actor,pose,pre,charge,job,read});
  const base=await read(pose);
  for(const f of frames.filter(f=>!f.tall&&f.owner===29&&!pre.includes(f)))check((await read(f)).equals(screen(f.screen)),'Advance and retreat '+f.picture);
  const ink=screen({...pose.screen,bgPalette:'00'.repeat(64),objPalette:'ff'.repeat(64),oam:pose.screen.oam.slice(0,256)+'00'.repeat(32)});
@@ -277,7 +307,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
  return {timingMs,actor,spell:learned,level:3,mp:[initial[2],spent[2]],peak,steps,charge:enemy?44:64,travel:enemy?charge.length-44:0,magic:magic.length,numbers:waits,requests:sounds.length,actions:actual.commands.length};
 }
 
-export async function auditDenseCast({actor,learned,cure,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
+export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
  if(learned)return auditLearned({actor,learned,cure,actual,data,log,read,save,catalog,linked,rgb});
  const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
  check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');
@@ -300,21 +330,44 @@ export async function auditDenseCast({actor,learned,cure,back,mixed=false,caster
    }
   }
  }
- let selection=sourceTarget(data,view.env,Buffer.alloc(11),sourceMagicTargetMode(data,37).flags,{begin:true});
+ const spell=group||37;
+ let selection=sourceTarget(data,view.env,Buffer.alloc(11),sourceMagicTargetMode(data,spell).flags,{begin:true});
  for(const s of actual.menuShots.filter(s=>s.label==='single'||s.label==='outward')){
   if(s.label==='outward')selection=sourceTarget(data,view.env,selection,back?128:64);
   check(buf(s.ui)[0]===actor&&s.mode===6&&buf(s.menu).subarray(0,11).equals(selection),'Original directed selection by caster');
  }
  check(selection[0]===255&&selection[4]===1,'Original whole-group choice');
  const all=shot('all'),next=shot(lastHero?'defeat':'next'),retarget=shot('retarget');
- check(buf(all.records).subarray(actor*64+46,actor*64+49).equals(Buffer.from([179,255,192]))&&buf(all.ui)[22+actor]===255,'Real item and all eight reservations');
+ check(buf(all.records).subarray(actor*64+46,actor*64+49).equals(Buffer.from([group?200+spell:179,255,192]))&&buf(all.ui)[22+actor]===255,'Real command and all eight reservations');
  const [before,after,rows]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
  const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),party=buf(e.party);
  const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);
+ if(group){
+  const start=shot('start'),chosen=shot(group===35?'book':'third'),level=7-Math.floor(spell/7);
+  const list=originalList(data,party,actor,buf(start.records),buf(chosen.menu));
+  check(list.top===level&&list.id===spell&&list.level===level&&list.slots.subarray(0,3).equals(Buffer.from(group===35?[35,36,37]:[42,43,45])),'Original three-slot selection '+JSON.stringify(list));
+  b[Q.level]=level;
+  const mp=s=>buf(s.records).subarray(actor*64+7,actor*64+15);
+  const initial=mp(start),spent=Buffer.from(initial);spent[level]--;
+  for(const s of actual.menuShots.slice(0,actual.menuShots.indexOf(all)+1)){
+   check(mp(s).equals(initial)&&s.bag===start.bag,'No early debit '+s.label);
+   if(s.mode!==9)continue;
+   const col=['book','middle','third'].indexOf(s.label);
+   check(col>=0&&buf(s.menu)[2]===col,'Selected spell column');
+   const hand=objects(buf(s.screen.oam)).filter(q=>q[2]>=89&&q[2]<=92);
+   check(hand.length===4&&hand.every((q,i)=>q.equals(Buffer.from([120+(i>>1)*8,42+36*col+(i&1)*8,89+i,3]))),'Full list hand '+s.label);
+   const pic=await read(s);
+   listInk(pic,list.top,0,initial,party,actor);
+   listLabels(pic,linked,list.slots,col);
+   check(pic.subarray(106*480).equals(screen(s.screen).subarray(106*480)),'Full list pixels');
+  }
+  check(initial[level]===3&&mp(before).equals(initial)&&mp(v).equals(spent)&&mp(next).equals(spent)&&before.bag.equals(after.bag),'Single tier debit only on execution');
+  await save('list',chosen);
+ }
  const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=q.state.subarray(Q.cast,Q.cast+69);
- check(q.ok&&cast[C.mask]===255&&cast[C.hit]===255&&cast[C.spell]===37&&buf(v.cast).equals(cast),'Original item spell and eight selection bits');
+ check(q.ok&&cast[C.mask]===255&&cast[C.hit]===255&&cast[C.spell]===spell&&buf(v.cast).equals(cast),'Original spell and eight selection bits');
  check(buf(v.call).equals(q.state.subarray(Q.command,Q.command+11))&&buf(v.records).equals(q.state.subarray(0,828))&&buf(v.rng).subarray(1).equals(q.counters),'Original script, records and RNG');
- check(after.bag.equals(q.state.subarray(Q.bag,Q.bag+64))&&before.bag[32]===3&&after.bag[32]===2,'One consumed item');
+ check(after.bag.equals(q.state.subarray(Q.bag,Q.bag+64))&&before.bag[32]===3&&after.bag[32]===(group?3:2),'Exact item debit');
  const committed=sourceResult(data,q.state.subarray(0,828),0,q.counters,original.table).state;
  let mask=0;for(let i=0;i<8;i++)if(committed[R.dead+i]&128)mask|=128>>i;
  const removed=sourceDeath(data,back,mask,1,[...committed.subarray(R.types,R.types+8)],[...before.credit]);
@@ -374,18 +427,18 @@ export async function auditDenseCast({actor,learned,cure,back,mixed=false,caster
  const frames=actual.castRuns.slice(first),magic=frames.filter(x=>x.owner===29&&x.tall),numbers=frames.filter(x=>x.owner===28),death=frames.filter(x=>x.owner===10||(mixed&&x.owner===7&&x.death===36&&x.dead===mask));
  const walk=[],use=[];
  const traceParty=c=>(c.pc===0xbea0?walk:use).push(partyOamInput(c));
- const ms=magicSource(data,{...options,traceParty,jobs:Array.from({length:4},(_,i)=>party[256+64*i]),profile:back?2:0,spell:cast[C.spell],mask:cast[C.hit],reflect:q.reflect,enemy:true,itemActor:actor,offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>(party[527+i*64]&1)^Number(back))});
+ const ms=magicSource(data,{...options,traceParty,traceCast:group?f=>use.push(f):undefined,targets:cast[C.mask],jobs:Array.from({length:4},(_,i)=>party[256+64*i]),profile:back?2:0,spell:cast[C.spell],mask:cast[C.hit],reflect:q.reflect,enemy:true,itemActor:actor,offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>(party[527+i*64]&1)^Number(back))});
  const steps=walk.length/2,numberWaits=mixed?64:32;
  if(mixed)check(magic.every(f=>buf(f.state).subarray(80,88).equals(q.reflect.subarray(1))),'Live destination masks retained across the magic lease');
  check(frames.length===walk.length+use.length+2+ms.frames.length+numberWaits+74&&frames.every(f=>f.command===v.command),'Exact caster frame sequence');
- check(steps===(back?16:8)&&use.length===32,'Original BEA0 and B0C7 waits');
+ check(steps===(back?16:8)&&(group?use.length>(group===35?44:64):use.length===32),'Original approach and preparation waits');
  // Bind requests to this action. A matching sound elsewhere in the
  // encounter cannot stand in for a missing spell or death request.
  const tick=f=>buf(actual.audio.find(a=>a.frame===f.frames).consumed).readUInt32LE();
  const begin=tick(frames[0]),end=tick(frames.at(-1));
  const audio=actual.requests.filter(r=>r.tick>=begin&&r.tick<=end);
  const sounds=ms.sounds.map(value=>[value===255?8:7,value&127]);
- const expectedAudio=[[8,127],...sounds,[7,49]];
+ const expectedAudio=group?[sounds[0],[8,127],...sounds.slice(1),[7,49]]:[[8,127],...sounds,[7,49]];
  check(audio.length===expectedAudio.length&&expectedAudio.every(([op,arg],i)=>audio[i].op===op&&audio[i].arg===arg),'Item stop, original ordered spell sounds and death SFX');
  check(magic.length===ms.frames.length&&numbers.length===numberWaits&&death.length===74,'Every original wait '+[magic.length,numbers.length,death.length]);
  check(magic.at(-1).frames<numbers[0].frames&&numbers.at(-1).frames<death[0].frames&&death.at(-1).frames<next.frames,'Presentation order');
@@ -393,7 +446,7 @@ export async function auditDenseCast({actor,learned,cure,back,mixed=false,caster
  // borrowed tile. The party, unlike residual enemy BG cells, owns
  // priority above the spell (33/B7B5). Build its ink mask separately.
  const pose=frames[frames.indexOf(magic[0])-1],base=await read(pose);
- check(base.equals(screen(pose.screen))&&pose.picture===steps+use.length+1,'Original advance and 32 item pose waits');
+ check(base.equals(screen(pose.screen))&&pose.picture===steps+use.length+1,'Original advance and preparation waits');
  const {m}=initializedBattle(data,{...options,rows:[0,0,0,0],terrain:0});
  m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=party[256+actor*64];m.c.x=0;m.call(0xa9cf);
  const idle=input=>{
@@ -406,8 +459,12 @@ export async function auditDenseCast({actor,learned,cure,back,mixed=false,caster
  const motion=new Map(approach.map((s,i)=>[i,s]));
  retreat.forEach((s,i)=>motion.set(approach.length+ms.frames.length+i,s));
  const chr=nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490));
+ const pre=frames.slice(steps,steps+use.length);
+ const chargePeak=group?await auditCharge({actor,back,pose,pre,charge:use,job:chr,read}):undefined;
+ if(group){await save('charge',pre[20]);await save('release',pre[group===35?48:68]);}
  for(const [i,f]of frames.entries()){
   check(f.picture===i+1,'Uninterrupted original publication sequence '+i);
+  if(group&&i>=steps&&i<steps+use.length)continue;
   if(f.owner!==29||f.tall)continue;
   check((await read(f)).equals(screen(f.screen)),'Item advance, pose and retreat pixels '+i);
   const start=32+actor*24,stance=buf(f.screen.oam).subarray(start,start+24);
@@ -552,6 +609,6 @@ export async function auditDenseCast({actor,learned,cure,back,mixed=false,caster
  const clock=new Map(actual.audio.map(t=>[t.frame,t.master]));
  const msBetween=(first,last)=>Math.round((clock.get(last.frames)-clock.get(first.frames))*1000/actual.audio[0].rate);
  const span=group=>msBetween(group[0],group.at(-1));
- const elapsedMs={magic:span(magic),numbers:span(numbers),death:span(death),firstPoseToLastDeath:span(frames),[lastHero?'firstPoseToDefeat':'firstPoseToNextCommand']:msBetween(frames[0],next)};
- return {reservation,partialCopies,peak,elapsedMs,...(casterKO?{casterHP:before.records.readUInt16LE(offset+3),cancelledActions:cancelled.length,untouchedTargets:8-2*redirects,result:buf(next.records)[R.result]}:{}),actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:179,spell:37,mask:cast[C.hit],damage,digitCount,...(mixed?{reflect:q.reflect[0],routes:[...q.reflect.subarray(1)],rebound,allyDigits:countDigits(rebound),partyKO:fallen}:{}),removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:lastHero?null:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
+ const elapsedMs={preparation:span(pre),magic:span(magic),numbers:span(numbers),death:span(death),firstPoseToLastDeath:span(frames),[lastHero?'firstPoseToDefeat':'firstPoseToNextCommand']:msBetween(frames[0],next)};
+ return {reservation,partialCopies,peak,elapsedMs,...(casterKO?{casterHP:before.records.readUInt16LE(offset+3),cancelledActions:cancelled.length,untouchedTargets:8-2*redirects,result:buf(next.records)[R.result]}:{}),actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:group?null:179,spell,chargePeak,...(group?{preparation:use.length,mp:[3,2]}:{}),mask:cast[C.hit],damage,digitCount,...(mixed?{reflect:q.reflect[0],routes:[...q.reflect.subarray(1)],rebound,allyDigits:countDigits(rebound),partyKO:fallen}:{}),removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:lastHero?null:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
 }

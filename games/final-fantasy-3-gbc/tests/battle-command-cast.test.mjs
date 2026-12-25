@@ -121,8 +121,20 @@ test('return prioritizes existing stack and preserves original byte wrapping',as
  const {data}=await input(),b=commandCastSeed(data);b[Q.operation]=1;b[63]=170;b[Q.bag+7]=170;b[Q.bag+39]=255;b[46]=6;b[64+46]=7;
  const r=sourceCommandCast(data,b);assert.equal(r.state[Q.bag],0);assert.equal(r.state[Q.bag+7],170);assert.equal(r.state[Q.bag+39],0);assert.equal(r.state[Q.running],2);
 });
+test('ordinary attacks on one or eight targets spend one MP at the selected tier',async()=>{
+ const {data}=await input();
+ const rows=commandCastCases(data).filter(row=>row.tag==='ordinary-learned');
+ assert.equal(rows.length,30);
+ for(const {state:b,counters} of rows){
+  const r=sourceCommandCast(data,b,counters),level=b[Q.level];
+  assert.equal(r.ok,1);assert.equal(r.state[7+level],4);
+  assert.equal(r.state[Q.cast+C.spell],b[46]-200);
+  assert.equal(r.state[Q.cast+C.mask],b[47]);
+  assert.deepEqual(r.state.subarray(Q.bag,Q.bag+64),b.subarray(Q.bag,Q.bag+64));
+ }
+});
 test('unsupported summon, damage effect, unresolved actor and missing item fail before mutations',async()=>{
- const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=200,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
+ const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=202,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
  const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
 });
 test('B04C stops on lethal recoil, preserving costs, masks and both numeral pages until A458',async()=>{

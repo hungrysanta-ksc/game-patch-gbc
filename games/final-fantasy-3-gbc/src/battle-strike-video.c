@@ -124,12 +124,20 @@ static uint8_t component(uint8_t angle,uint8_t distance){
  * Static actors and monster fragments use the numeral HBlank scheduler. */
 extern uint8_t __at(0xd7d0) animation_linework[144];
 static uint8_t pre_begin(uint8_t white){
- uint8_t i,n=0,*fixed=battle_workspace.map+160;
+ uint8_t i,j,n=0,*fixed=battle_workspace.map+160;
+ /* The largest B0D8 page takes 26 slots. Pin the next six in
+  * source order, leaving only the tail for HBlank replacement. */
+ memset(fixed,0,24);
  for(i=0;i<40;i++)if(animation_base[i*4]&&(i<8+actor*6||i>=14+actor*6)){
   if(n==32)return 0;
   memcpy(fixed+4*n++,animation_base+4*i,4);
  }
- if(!ff3_dense_begin(fixed,n))return 0;
+ if(!ff3_dense_begin(fixed+24,n>6?n-6:0))return 0;
+ for(i=0;i<6&&i<n;i++){
+  uint8_t y=fixed[i*4];
+  if(y<16||y>152||!fixed[i*4+2])return 0;
+  for(j=0;j<8;j++)if(++animation_lines[y-16+j]>10)return 0;
+ }
  party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;
  ff3_effect_read(0,0x8490,battle_workspace.map+320,256);
  memcpy(text_staging,pre_tiles+(uint16_t)white*256,256);
@@ -176,6 +184,10 @@ static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
    if(q[3]<=center[0])*active&=~bit;
    if(back)mirror(q);
   }
+  /* B308, distance zero. Every selected slot has the identical tile,
+   * flip and origin. Keep all eight logical positions and arrival
+   * checks, but publish their common ink once instead of eight times. */
+  if(!t&&n>6)continue;
   x=back?247-q[3]:q[3];y=q[0];
   x=x<160?x>>1:x>232?152:x-80;
   y=y<44?y>>2:11+(((y-44)*7)>>3);
@@ -221,6 +233,7 @@ static uint8_t precast(void){
   if(!*active)active[1]--;
   n=pre_shot(out,back,frame-limit-1,n);if(!n)return 0;
  }
+ memcpy(out+104,battle_workspace.map+160,24);
  memcpy(animation_linework,animation_lines,144);
  for(i=0;i<n;i++){
   if(!(i&3))ff3_native_service();
