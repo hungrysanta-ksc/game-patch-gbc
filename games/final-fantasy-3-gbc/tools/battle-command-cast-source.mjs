@@ -46,6 +46,21 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ // B35E performs two independent shifts. Include thresholds for odd
+ // levels, sparse resistance, complete immunity and a full eight-slot hit.
+ for(const level of [1,3,4,7,8,31,50,99])for(const kind of ['edge','boss','resist','all','evade','above']){
+  const b=commandCastSeed(rom,22,{enemy:true,item:187,mask:255});b[48]|=64;b[0]=level;
+  b[R.flags]=kind==='boss'?128:0;
+  const cutoff=(level>>1)+(level>>2);
+  for(let i=0;i<8;i++){
+   const target=b.subarray((4+i)*64);
+   target[0]=kind==='above'?cutoff+1:kind==='edge'&&i%2?cutoff:Math.max(0,cutoff-1);
+   target[1]=target[2]=0;target[36]=kind==='resist'&&i%2===0?128:0;
+   target[19]=kind==='evade'&&i===2?3:0;target[20]=100;
+   target.writeUInt16LE(9999,3);target.writeUInt16LE(9999,5);
+  }
+  add('kill-'+kind,b);
+ }
  for(const item of [22,26,177,178,179,180,181,182,183,187])for(const kind of ['plain','weak','strong','absorb','small','evade','lost','empty','reflect']){
   const spell=item<87?weapons[item*8+4]&127:t.itemSpells[item-152],element=t.properties[spell*8];
   const b=commandCastSeed(rom,spell,{enemy:true,item,mask:0xd5});b[48]|=64;

@@ -152,7 +152,8 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
  if(!phase){
   /* Item and enemy ordinary bodies share B68D, not the precast. */
 #ifdef FF3_SCENE_LAYOUT
-  if(animation_state.magic==2&&animation_state.item&&animation_state.spell==7&&(animation_state.flags&192)==64)
+  if(animation_state.item&&(animation_state.flags&192)==64&&
+     ((animation_state.magic==2&&animation_state.spell==7)||(animation_state.magic==1&&animation_state.spell==22)))
    return ff3_item_pose_video(1);
   picture.enemy=!!(animation_state.flags&64);
   if(picture.enemy&&!animation_state.item)return 2;

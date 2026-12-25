@@ -56,7 +56,10 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,uint8_t back) NONBANKED {uin
  }SWITCH_ROM(saved);
 }
 static uint8_t changed(void){const DeathAsset*a=death_assets+party_profile-4;uint8_t slot,row,dirty=0,cursor,old,lo,hi;
- for(slot=0;slot<8;slot++)if((animation_state.mask&~resident_dead)&(128>>slot)){
+ /* BB0A includes empty slots in the death mask. They have no stencil.
+  * Keep the caller mask intact for credit, but only inspect visible owners. */
+ for(slot=0;slot<8;slot++)if((a->present&animation_state.mask&~resident_dead)&(128>>slot)){
+  ff3_native_service();
   ff3_party_copy(a->bank,a->bounds+(uint16_t)slot*26,cell,26);
   for(row=0;row<13;row++){lo=cell[row*2];hi=cell[row*2+1];if(lo==255)continue;cursor=death->x[row];old=previous_x[row];
    if(!death->frame){if(a->back?lo<=cursor+3:hi+3>=cursor)dirty=1;}
@@ -87,7 +90,9 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  }
  for(i=next_cell(a->bank,a->cells,0,a->count,affected);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,affected)){
   ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);mask_cell(d,mask,a->back);bits=0;for(j=0;j<8;j++)bits|=erase[j];
-  if(!bits)continue;at=(uint16_t)cell[1]*32+cell[0];map[at]=pattern(b,map[at]);
+  /* Several enemies can precede the moving edge. A cell with no erase
+   * bits still spent scan time and must yield to the audio producer. */
+  if(!bits){ff3_native_service();continue;}at=(uint16_t)cell[1]*32+cell[0];map[at]=pattern(b,map[at]);
   for(j=0;j<16;j++)if(residual[j*4]==32+cell[1]*8&&residual[j*4+1]==8+cell[0]*8){id=pattern(b,residual[j*4+2]);if(id)residual[j*4+2]=id;else residual[j*4]=0;break;}
   if(death_video_error)return 0;ff3_native_service();
  }

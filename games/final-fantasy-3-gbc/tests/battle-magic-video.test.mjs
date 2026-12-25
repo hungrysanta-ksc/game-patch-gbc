@@ -5,6 +5,29 @@ import {magicFrameReference} from '../tools/battle-magic-frames.mjs';
 import {effectsAssets} from '../tools/battle-effects-assets.mjs';
 import {nativePartyTiles} from '../tools/battle-party-oam-source.mjs';
 
+test('B385 keeps eight vectors for each caster, mirrors on back attack and skips the orbit on immunity',async()=>{
+ const {data}=await input(),assets=magicAssets(data).records[22];
+ for(let itemActor=0;itemActor<4;itemActor++){
+  const play=(profile,mask)=>magicSource(data,{profile,spell:22,mask,enemy:true,itemActor,spiral:true});
+  const miss=play(0,0),front=play(0,128),back=play(2,255);
+  assert.deepEqual(miss.frames.map(f=>f.pc),[0xac40,0xbb12]);
+  assert.deepEqual(miss.sounds,[255]);
+  for(const r of [front,back]){
+   assert.deepEqual(r.sounds,[141,255]);
+   assert.deepEqual(r.frames.map(f=>f.pc),[0xb395,0xb3a0,...Array(60).fill(0xb404),...Array(48).fill(0xb471),0xac40,0xbb12]);
+   assert.deepEqual(nativePartyTiles(r.frames[2].chr.subarray(0x490,0x4b0)),assets.subarray(0,32));
+   assert.deepEqual(r.frames[2].palette,assets.subarray(512,520));
+  }
+  for(let t=0;t<108;t++){
+   const a=front.frames[2+t].raw,b=back.frames[2+t].raw;
+   for(let j=24;j<56;j+=4){
+    if(a[j]===240){assert.equal(b[j],240);continue;}
+    assert.equal(a[j+1],73+((t>>1)&1));
+    assert.deepEqual([...b.subarray(j,j+4)],[a[j],a[j+1],67,(247-a[j+3])&255]);
+   }
+  }
+ }
+});
 test('B954 uses 12 resident patterns and 64 random draws only on a hit',async()=>{
  const {data}=await input(),record=magicAssets(data).records[7];
  const table=Buffer.from(Array.from({length:256},(_,i)=>i)),counters=[239,17,73];

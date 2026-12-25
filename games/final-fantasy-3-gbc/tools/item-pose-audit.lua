@@ -39,7 +39,7 @@ end,emu.callbackType.write,sym.menu_enabled,sym.menu_enabled,emu.cpuType.gameboy
 emu.addMemoryCallback(function(_,v)
  if v~=0 or ipRead(sym.party_pending)==0 or ipRead(sym.animation_video_owner)~=29 or ipRead(sym.animation_state+15)==0 then return end
  local a=ipRead(sym.animation_state+90)
- if a<4 and ipRead(sym.party_state+8+a)==8 and ipRead(sym.magic_tall)==0 then
+ if a<4 and ipRead(sym.party_state+8+a)==8 and ipRead(sym.magic_tall)==0 and emu.read(2,44)~=67 then
   ipRows[#ipRows+1]='item-pose:'..ipRead(sym.status_tail+47+a)..':'..ipHex(sym.party_state,26)..':'..ipHex(0xfe20,96)..':'..ipHex(0x8390,256)
  end
 end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)

@@ -98,6 +98,10 @@ function select(i){
  add('메뉴 속성','0x'+hex(i.menuProperty)+' · 원본 참조 0x'+hex(i.raw));
  if(spell){
   add('주문 / 효과',spell.id+' / '+spell.effect+' · 연출 '+spell.body);
+  if(i.sharedTarget==='enemy'&&i.spell===22){
+   add('즉사 조건','적 레벨이 ⌊시전자 레벨 ÷ 2⌋ + ⌊시전자 레벨 ÷ 4⌋ 미만이어야 합니다. 보스와 즉사 내성은 제외하며 회피도 판정합니다.');
+   add('즉사 연출','한 명 이상 명중하면 회전 후 이동합니다. 피해 숫자는 뜨지 않습니다.');
+  }
   add('계산 경로',({elemental:'속성 피해',status:'상태',healing:'회복','living-heal':'생존 대상 회복','party-restore':'파티 회복'})[spell.itemKernel]||'미연결');
   add('주문 공유',spell.users.map(key=>label(db.items.find(x=>x.key===key))).join(', '));
  }
