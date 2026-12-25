@@ -192,7 +192,41 @@ static uint8_t item_finish(Menu*m,uint8_t actor,uint8_t accept){Ff3LiveItems s;u
  if(!collect(accept?8:1,accept?slot:0,accept?m->target.b4:0,accept?m->target.b5:0))return 0;
  menu_enabled=1;m->row=0;ff3_live_ui_restore();step(actor,1);show();return 1;
 }
+/* B881..B9A4. Request 4 resumes at a selected spell-list cell.
+ * The selector supplies zero-based level/column, never a raw command,
+ * target, cost or outcome. Reuse the collector mailbox before collect(). */
+static uint8_t spell_target(Menu*m){
+ uint8_t pick[2],actor,job,commands[4],bits,id,i,property,mp;
+ uint16_t offset;
+ if(menu_enabled!=1||!move(1440,ui,55,0)||!move(1496,pick,2,0))return 0;
+ actor=ui->actor;
+ if(actor>=4||m->row>=4||pick[0]>=8||pick[1]>=3)return 0;
+ offset=(uint16_t)actor*64;job=ff3_game_state[256+offset];
+ if(job>=22||!move(offset+7+pick[0],&mp,1,0)||!mp)return 0;
+ ff3_party_copy(43,live_menu_jobs+(uint16_t)job*4,commands,4);
+ if(commands[m->row]!=21)return 0;
+ bits=ff3_game_state[512+offset+7+pick[0]]&127;
+ for(id=(7-pick[0])*7;bits;bits>>=1,id++)if(bits&1){
+  if(!pick[1])break;
+  pick[1]--;
+ }
+ if(!bits)return 0;
+ for(i=0;i<sizeof(live_learned_spells);i+=5)if(live_learned_spells[i]==id)break;
+ if(i>=sizeof(live_learned_spells)||!(live_learned_spells[i+4-(job>>3)]&(1<<(job&7))))return 0;
+ property=live_learned_spells[i+1];
+ environment();if(!ff3_target_valid(env))return 0;
+ if(!collect(3,m->row,21,0))return 0;
+ environment();memset(&m->target,0,sizeof(m->target));
+ ff3_target_begin(&m->target,env,((property&32)?0:1)|((property&128)?2:0));
+ m->row=id;menu_enabled=6;return 1;
+}
 static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,actor,event,i,raw,waits=1,commands[4],now=(uint8_t)sys_time;
+ if(menu_request==4){
+  if(native_request){ff3_native_service();return;}
+  party_work=2;menu_request=0;
+  if(!move(1504,&m,sizeof(m),0)||!spell_target(&m)){if(!menu_error){native_argument=6;native_request=7;}party_work=0;return;}
+  native_argument=5;native_request=7;goto done;
+ }
  if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
   memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
   ff3_live_party_command();if(live_party_error){menu_error=11;return;}
@@ -242,7 +276,10 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
    /* 32/9C1A,9C30 precede the action caller. Only manual enemy
     * confirmation writes $AD, never a party $B4 or an automatic group. */
    if(!move(1440+22+actor,&m.target.selected,1,1))return;
-   if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
+   if(menu_enabled==6&&ui->command[actor]==21){
+    if(!collect(m.target.b4?9:1,m.row,m.target.b4,m.target.b5))return;
+    menu_enabled=1;m.row=0;step(actor,1);show();
+   }else if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
    else{menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}}
  }
  done:move(1504,&m,sizeof(m),1);do{cursor(&m);}while(--waits);party_work=0;

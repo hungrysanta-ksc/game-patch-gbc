@@ -15,7 +15,7 @@ static void project(const Ff3BattleResult*s,const Ff3Fight*f,Ff3Party*p){uint8_t
 }
 uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint8_t op,const uint8_t*args) FF3_STATE_BANKED {
  Ff3Party p;uint8_t i,equipped;
- if(s->result||op>6||((!op||op==6)&&ui->phase!=255))return 0;
+ if(s->result||(op>6&&op!=9)||((!op||op==6)&&ui->phase!=255))return 0;
  if(op==5){
   if(ui->phase!=FF3_PARTY_READY)return 0;
   if(!ff3_command_reservations(s,bag,&f->running))return 0;
@@ -28,6 +28,16 @@ uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint
  if(op==6)for(i=0;i<4;i++)if(p.saved[i]){p.defense[i]=p.saved[i];p.saved[i]=0;}
  if(op==3){if(args[0]>=6)return 0;ff3_party_pick(&p,args[0],args[1]);}
  else{
+  /* 35/B8D1: after the learned spell and target have been checked.
+   * Neither the item reservation nor the MP owner runs here. */
+  if(op==9){
+   i=p.actor;
+   if(p.command[i]!=21||args[0]>=56||args[0]%7==6||!args[1]||
+      (args[2]&63)||(!(args[2]&128)&&(args[1]&15))||p.used[i]||
+      !s->records[i][14-args[0]/7])return 0;
+   p.action[3*i]=p.command[i]=200+args[0];
+   p.action[3*i+1]=args[1];p.action[3*i+2]=args[2];p.actor++;
+  }
   if(op==2)ff3_party_previous(&p);
   if(op==4){if(args[0]!=p.command[p.actor]||!ff3_party_accept(&p,args[0],args[1],args[2]))return 0;}
   ff3_party_enter(&p);

@@ -13,6 +13,7 @@ class Program {
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
  bool denseCast=c.TryGetProperty("denseCast",out var cast8)&&cast8.GetBoolean();
  bool mixed=denseCast&&c.TryGetProperty("mixed",out var mixedFlag)&&mixedFlag.GetBoolean();
+ string? queued=mixed&&c.TryGetProperty("queued",out var queueFlag)?queueFlag.GetString():null;
  bool casterKO=mixed&&c.TryGetProperty("casterKO",out var ko)&&ko.GetBoolean();
  bool lastHero=casterKO&&c.GetProperty("lastHero").GetBoolean();
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
@@ -90,6 +91,17 @@ class Program {
    if(denseMenu){
     uint game=Addr("ff3_game_state");
     Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+384,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
+    if(!string.IsNullOrEmpty(queued)&&cycle==0){
+     // Base agility, before entry recomputes equipment-adjusted stats.
+     bool reverse=c.GetProperty("back").GetBoolean();
+     Core.SetMemoryValue(7,game+339,(byte)(reverse?70:9));
+     Core.SetMemoryValue(7,game+403,(byte)(reverse?1:3));
+     if(queued=="spell"){
+      Core.SetMemoryValue(7,game+384,20);
+      Core.SetMemoryValue(7,game+436,3);Core.SetMemoryValue(7,game+437,5);
+      Core.SetMemoryValue(7,game+649,4);
+     }
+    }
     for(uint i=0;i<4;i++){
      uint a=game+256+i*64;
      Core.SetMemoryValue(7,a+2,(byte)(cycle==2||i%2==0?0:16));
@@ -122,7 +134,7 @@ class Program {
     void Shot(string label){
      Healthy(label);
      Audit.TakeScreenshot();
-     menuShots.Add(new{cycle,label,frames,mode=Num("menu_enabled"),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),records=Mem(39,0x5000,828),item=Mem(39,0x5000+1520,14),icons=Bytes("status_state",35),party=Bytes("party_state",26),plan=Bytes("dense_records",144),count=Num("dense_count"),state=Num("dense_state"),initial=Bytes("dense_initial",32),screen=ItemScreen()});
+     menuShots.Add(new{cycle,label,frames,bag=Mem(7,Addr("ff3_game_state")+192,64),mode=Num("menu_enabled"),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),records=Mem(39,0x5000,828),item=Mem(39,0x5000+1520,14),icons=Bytes("status_state",35),party=Bytes("party_state",26),plan=Bytes("dense_records",144),count=Num("dense_count"),state=Num("dense_state"),initial=Bytes("dense_initial",32),screen=ItemScreen()});
     }
     void Press(string key,string label){
      Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(key=="A"?1:0),B=(byte)(key=="B"?1:0),Down=(byte)(key=="D"?1:0),Left=(byte)(key=="L"?1:0),Right=(byte)(key=="R"?1:0)});
@@ -136,11 +148,11 @@ class Program {
      Frame();Frame();Frame();Shot(label);
     }
     if(denseCast){
-     // Controlled HP and initial Reflect flags only. No changes to
+     // Controlled party inputs, HP and initial Reflect flags. No changes to
      // target bits, turn order, damage, animation requests or RNG.
      for(uint i=0;i<8;i++){
       uint address=0x5000+64*(4+i);
-      if(mixed&&(i&1)!=0)Core.SetMemoryValue(39,address+38,2);
+      if(mixed&&((!string.IsNullOrEmpty(queued)&&!c.GetProperty("back").GetBoolean()?0x27:0x55)&(128>>(int)i))!=0)Core.SetMemoryValue(39,address+38,2);
       Core.SetMemoryValue(39,address+3,(byte)(i==0?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0?0:7));
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
@@ -152,7 +164,22 @@ class Program {
      Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
      for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(Num("encounter_type")==136?"R":"L","outward");
      Assert(Core.GetMemoryValue(39,0x5000+1504)==255,"Eight live targets");
-     Press("A","all");if(!lastHero)for(int i=castSlot+1;i<4;i++)Guard();
+     Press("A","all");
+     if(!lastHero)for(int i=castSlot+1;i<4;i++){
+      if(i!=2||string.IsNullOrEmpty(queued)){Guard();continue;}
+      Press("D","pending-row");
+      if(queued=="spell"){
+       // Spell-list return only. The game resolves the learned bit, class,
+       // MP, target cursor and action, without writing a battle record here.
+       Core.SetMemoryValue(39,0x5000+1496,2);Core.SetMemoryValue(39,0x5000+1497,0);
+       Put("menu_request",4);
+       Until(()=>{Healthy("spell");return Num("menu_request")==0&&Num("menu_enabled")==6&&Num("party_work")==0;},"Learned spell",180);
+       Frame();Frame();Shot("pending-target");
+      }else{
+       Press("D","pending-row2");Press("D","pending-row3");Press("A","pending-bag");Press("A","pending-pin");Press("A","pending-target");
+      }
+      Press("A","pending");
+     }
      Assert(Num("menu_enabled")==3,"Turn submitted");
      uint command=0,frame=0;int start=frames;bool casting=false;
      while(Num("menu_enabled")!=1||Num("turn_phase")!=1||Num("command_serial",2)==0||Num("party_pending")!=0||Num("party_work")!=0||Core.GetMemoryValue(39,keyAddress+1)!=8){

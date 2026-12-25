@@ -95,6 +95,20 @@ static void decimal(uint16_t n,uint8_t*out){uint8_t j,d,seen=0;uint16_t div=1000
  while(n>=10000)n-=10000;
  for(j=0;j<4;j++){d=0;while(n>=div){n-=div;d++;}if(d||j==3)seen=1;out[j]=seen?d+1:0;div=j==0?100:j==1?10:1;}
 }
+/* $78CF changes from Magic to $C8+spell at B8DA. Use the same
+ * school glyph and Korean name as the action message. */
+static uint8_t queued_label(uint8_t cmd,uint8_t*label){
+ uint8_t i,record[5];
+ if(cmd<32){ff3_party_copy(43,live_ui_menu_labels+(uint16_t)cmd*5,label,5);return label[0]<=4;}
+ if(cmd<200)return 0;
+ for(i=0;i<LIVE_MESSAGE_COUNT;i++){
+  ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);
+  if(record[0]==cmd&&record[1]==4&&record[4]<=4){
+   label[0]=record[4];ff3_party_copy(43,live_ui_message_words+record[2]+((uint16_t)record[3]<<8),label+1,label[0]);return 1;
+  }
+ }
+ return 0;
+}
 uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t open,const uint8_t*records) BANKED {
  uint8_t i,label[5],next[9],dirty_hp=0,dirty_commands=0,new_queued=0,full=(menu_open!=open)||mask;
  for(i=0;i<4;i++){
@@ -104,7 +118,7 @@ uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t ope
    if(commands[i]>=32)return 0;ff3_party_copy(43,live_ui_menu_labels+(uint16_t)commands[i]*5,label,5);if(label[0]>4)return 0;
    if(lengths[i]!=label[0]||memcmp(words[i],label+1,label[0]))dirty_commands|=3<<i;
    lengths[i]=label[0];memcpy(words[i],label+1,label[0]);
-   if(queued[i]!=255){if(queued[i]>=32)return 0;ff3_party_copy(43,live_ui_menu_labels+(uint16_t)queued[i]*5,label,5);if(label[0]>4)return 0;memset(next+5,0,4);memcpy(next+5,label+1,label[0]);new_queued|=1<<i;}
+   if(queued[i]!=255){if(!queued_label(queued[i],label))return 0;memset(next+5,0,4);memcpy(next+5,label+1,label[0]);new_queued|=1<<i;}
   }
   if(memcmp(hp+i*15+6,next,9)||((menu_queued^new_queued)&(1<<i)))dirty_hp|=3<<i;
   memcpy(hp+i*15+6,next,9);ff3_native_service();

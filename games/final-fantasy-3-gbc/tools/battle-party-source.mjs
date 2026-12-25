@@ -18,6 +18,21 @@ export function sourceParty(rom,state,op,args=Buffer.alloc(4)){const c=machine(r
  if(op===3){check(state[0]<4&&args[0]<6,'Pick domain');c.m[0x23]=args[0];c.m[0x7400+args[0]]=args[1];segment(c,0x99d0,0x99e1);return output(c,state);}
  if(op===4){check(state[0]<4&&[4,5,6].includes(args[0]),'Accept domain');if(args[0]===4){c.m[0xb4]=args[1];c.m[0xb5]=args[2];c.m[0x54]=4;segment(c,0xa853,0xa86c);}else segment(c,args[0]===5?0xa877:0xa8ab,0xaa58);return output(c,state);}
  if(op===5){check(state[0]===0,'Turn defense starts at actor zero');c.call(0x81a0);return output(c,state);}
+ if(op===9){
+  const actor=state[0],base=64*actor,[id,mask,flags]=args,level=7-Math.floor(id/7);
+  // Run the original list construction and choose its first equipped cell.
+  // Target input is a separate oracle. Resume with its two result bytes.
+  c.m.set([0,0x61,0,0x62],0x57);
+  c.m[0x6131+base+level*2]=1;c.m[0x6207+base+level]=1<<(id%7);
+  c.m[0x7575+base+7+level]=1;
+  segment(c,0xb655,0xb6cc);
+  c.m[0x24]=c.m[0x26]=0;
+  segment(c,0xb877,0xb8c0);
+  check(c.a===id&&c.m[0x7ac7+actor]===level,'Original learned spell and MP level');
+  c.m.set([mask,flags],0x7575+base+47);
+  segment(c,0xb8d1,0xb8ee);
+  return output(c,state);
+ }
  throw Error('Unknown party operation');
 }
 export function emptyParty(){const s=Buffer.alloc(partySize);s.fill(255,2,6);return s;}

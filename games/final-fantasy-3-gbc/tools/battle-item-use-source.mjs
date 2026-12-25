@@ -4,6 +4,11 @@ export function itemUseTables(rom){const regions=[['weapons',0x30,0x9400,0x62*8]
  for(const [name,bank,cpu,bytes]of regions){const at=offset(bank,cpu),b=Buffer.from(rom.subarray(at,at+bytes));tables[name]=b;provenance.push({name,bank,cpu,offset:at,bytes,sha256:hash(b)});}return {tables,provenance};}
 export function itemEligibility(rom,id,job){check(job<22,'Item job');if(id>=0xc8)return 0;if(id>=0x98)return 1;if(id>=0x62)return 0;const {tables:t}=itemUseTables(rom),type=t.weapons[id*8+7]&127,index=(type*3)&255,byte=t.equipment[(index+2-(job>>3))&255];return +(!!(byte&(1<<(job&7))));}
 export function sourceItemEligibility(rom,id,job){if(id>=0xc8)return 0;if(id>=0x98)return 1;if(id>=0x62)return 0;const c=machine(rom);c.m[0x6100]=job;c.m[0x18]=id;c.m[0x20]=0;c.m[0x21]=0x94;c.call(0xb8fd);return c.m[0x1c];}
+export function sourceSpellEligibility(rom,id,job){
+ const c=machine(rom);c.m[0x6100]=job;c.m[0x18]=id;
+ c.m[0x20]=0xc0;c.m[0x21]=0x98;c.call(0xb8fd);
+ return c.m[0x1c];
+}
 export function sourceItemUse(rom,id,job,{equipped=false}={}){const c=machine(rom);c.m[0x6100]=job;c.m[0x63]=equipped?0:1;c.m[0x62]=equipped?1:0;c.m[equipped?0x7af7:0x7afd]=id;c.m[equipped?0x7b3e:0x7b41]=equipped?1:sourceItemEligibility(rom,id,job);c.pc=0xb4f7;
  for(let n=0;n<50000;n++){if(c.pc===0xaeaa)return {valid:0,item:0,actionFlags:c.m[0x75a1],showHp:c.m[0x7ce8]===255?1:0,property:0};if(c.pc===0xb5ba)return {valid:1,item:c.m[0x75a3],actionFlags:c.m[0x75a1],showHp:c.m[0x7ce8]===255?1:0,property:c.m[0x747d]};c.step();}throw Error('Item use source budget');}
 export function sourceItemAutoTargets(rom,status){check(status.length===8,'Eight enemy status records');const c=machine(rom);for(let i=0;i<8;i++)c.m[0x7676+i*64]=status[i];c.call(0xb9f0);return {mask:c.m[0x75a4],flags:c.m[0x75a5]};}
