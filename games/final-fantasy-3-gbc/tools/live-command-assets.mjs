@@ -4,13 +4,14 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {sourceInitialState} from './state-source.mjs';
 import {statusCastTables} from './battle-status-cast-source.mjs';
 import {liveItemMacro} from './rpg-catalog.mjs';
-// Integration capability, not source spell eligibility: these three paths
+// Integration capability, not source spell eligibility: these paths
 // have complete ordinary-body rendering and privately bound Korean messages.
 // Keep other callers explicit errors until their presentation is implemented.
-export function liveStatusMagic(rom){const {properties}=statusCastTables(rom);return Buffer.from(Array.from({length:88},(_,i)=>+([33,40,44].includes(i)&&properties[i*8+4]>=4&&properties[i*8+4]<=7&&properties[i*8+6]===0)));}
+export function liveStatusMagic(rom){const {properties}=statusCastTables(rom);return Buffer.from(Array.from({length:88},(_,i)=>+((([33,40,44].includes(i)&&properties[i*8+4]>=4&&properties[i*8+4]<=7)||([28,37,43].includes(i)&&properties[i*8+4]===0))&&properties[i*8+6]===0)));}
 // A400's enemy records are immutable initial properties (no chosen actions,
 // RNG outcomes or presentation frames). The native battle owns every later
 // HP/status/action write. Canonical party data is never taken from this probe.
+import {cgbPalette} from './field-source.mjs';
 import {offset} from './render-budget-source.mjs';
 import {magicAssets} from './battle-magic-assets.mjs';
 export async function liveCommandAssets(rom,gen,profiles){
@@ -36,6 +37,15 @@ export async function liveCommandAssets(rom,gen,profiles){
  const sine=Array.from({length:256},(_,i)=>{m.c.x=i;m.call(0x7ee3);return m.c.a;});
  const at=offset(0x33,0xb413),angles=rom.subarray(at,at+4);
  check(sine[64]===127&&sine[192]===129&&angles[0]===115,'Original sine and vector tables');
+ // 33/B5BB and A440. Two original 8x8 columns become two native
+ // 8x16 tiles. The inverted bottom reuses them with vertical flip.
+ m.c.banks=[0x32,0x33,0x3e,0x3f];m.c.m[0x7cf6]=0x19;m.c.a=0xb1;m.call(0xa440);
+ const shield=records[37].subarray(384,448);
+ check(records.every(b=>shield.equals(b.subarray(384,448))),'B589 shared reflect patterns');
+ const start=offset(0x32,0x9453);
+ const reflect={reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
+  reflect_tiles:Buffer.concat([0,2,1,3].map(i=>shield.subarray(i*16,i*16+16)))};
+ await fs.writeFile(gen+'/reflect-assets.h',Object.entries(reflect).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  const arrays={spiral_sine:sine,spiral_angles:angles,spiral_tiles:spiral.subarray(0,32),spiral_palette:spiral.subarray(512,520)};
  await fs.writeFile(gen+'/spiral-assets.h',Object.entries(arrays).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  await fs.writeFile(gen+'/quake-assets.h','static const uint8_t quake_tiles[]={'+[...quake.subarray(0,192)]+'};\nstatic const uint8_t quake_palette[]={'+[...quake.subarray(512,520)]+'};\n');

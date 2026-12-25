@@ -33,6 +33,14 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
   messages.set(0x400+id,words);}}
  // BBF3 status 14 and subsequent recovery 4 both call op 8. Keep text local.
  if(items)for(const [id,source,category,key,ja,ko] of [
+  [0x4e4,'e5fe331c35f63d8fbadbe6cf19e75e76230cfd65922cefb4fae5c7830389f027','system','MSG_MAGIC_NAME_34',
+   '6b1c40ad8139cd324b6996b90dec26ce89a51ad34a7504afb7d603e85972dbe5','6e34d2facb26f8a86cd13f0ff7c873aaa7f75c5d3675e009efd744e83054802c'],
+  [0x4ed,'b235d621cb981dfc8f166c8e043146837fa6358af2d9729b67cfa44ecf778bbf','system','MSG_MAGIC_NAME_33',
+   '8b3cc7d8d467bc3de925a3bc32a378c1297980c64fd81a2fd06742bbb8983593','0be05aadfab5ac0d94bd50caa35f7e7359e5f632a6da1a8514f64ee064694528'],
+  [0x4f3,'d4f7d79656b1501f71b7d1f2ab2e43ddd680e77beb097446aa05f5e3f0773340','system','MSG_MAGIC_NAME_29',
+   'd1d69e8f8d58fa2594087dfee9ec343ba1d0a0e9bc58b485f8253a5c85784823','0570a80c99a8dfa6fb7bfd053e260ac19a41f1c3f0f885030c8a3c421cee5ccf'],
+  [0x11f,'f8a9668b8014c059951f30bca21c73c843ad92f219b215a19ffbf7f6c18d3486','system','MSG_SYSTEM_242',
+   '3a5608f2697821a0126aa9ea52027ca53f762b81bf153bc029ad834045dc9c81','78e2cb418c99763182db68cd5beec5692a56be752a98a11c3cf9b0f0dd5aa514'],
   // 34/9070, 9114, 919E -> 95BD. Formation 3 uses all three
   // additional name slots, even before the first party member acts.
   [0x521,'83251422ae33b2f42be778e5fb4b5ce803c235da51824ab458d3f8bd286dc7d9','system','MSG_MON_NAME_02',
@@ -56,7 +64,12 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
   for(const [locale,signature] of [['ja',ja],['ko',ko]]){
    const label=parseTsv(await fs.readFile(config.translationDir+'/'+category+'_'+locale+'.txt','utf8')).get(key);
    check(label&&hash(Buffer.from(label))===signature,'Review '+key+' '+locale);
-   if(locale==='ko')messages.set(id,[...label].map(ch=>glyphFor(ch,font)));
+   if(locale==='ko'){
+    const school=label.startsWith('<IC_BMGC>');
+    const words=[...label.replace(/^<IC_BMGC>/,'')].map(ch=>glyphFor(ch,font));
+    if(school)words.unshift(text.analysis.entries[id].raw[0]);
+    messages.set(id,words);
+   }
   }
  }
  if(episode){

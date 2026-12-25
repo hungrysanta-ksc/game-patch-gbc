@@ -24,7 +24,7 @@ test('complete item-use populations and reverse references without private names
 });
 test('original outer edge selects only permitted sides, mirrored on back attack',()=>{
   const calls=sharedCalls(data);
-  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,20,22,26,177,178,179,180,181,182,183,184,187,193,194,195]);
+  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,18,20,22,26,177,178,179,180,181,182,183,184,187,193,194,195]);
   for(const back of [false,true])for(const {id,spell} of [...calls.filter(c=>c.side!=='enemy'),{id:166,spell:63}]){
     const party=id===20||id===166,env=targetEnvironment(data,0,255,back);
     const flags=sourceMagicTargetMode(data,spell).flags;
@@ -32,7 +32,7 @@ test('original outer edge selects only permitted sides, mirrored on back attack'
     if(party)assert.equal(t[1],0x88);
     for(let i=0;i<4;i++)t=sourceTarget(data,env,t,party!==back?128:64);
     const accepted=sourceTarget(data,env,t,1),cancelled=sourceTarget(data,env,t,2);
-    assert.deepEqual([...accepted.subarray(7,9)],id===166?[128,0]:party?[240,64]:[255,192]);
+    assert.deepEqual([...accepted.subarray(7,9)],id===166?[128,0]:id===18?[64,128]:party?[240,64]:[255,192]);
     assert.deepEqual([...cancelled.subarray(7,9)],[0,0]);
   }
 });

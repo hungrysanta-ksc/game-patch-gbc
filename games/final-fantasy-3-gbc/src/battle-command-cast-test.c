@@ -19,6 +19,7 @@ void main(void){uint16_t i;uint8_t ok;cpu_fast();state_ready=0xa5;while(!state_s
   delta((uint8_t*)&s);for(i=0;i<sizeof(s);i++)expected[i]=((uint8_t*)&s)[i];for(i=0;i<3;i++)rng.counter[i]=byte();ok=byte();delta(expected);
   if((s.operation?ff3_command_reservations(&s.result,s.bag,&s.running):ff3_command_cast(&s.result,&rng,&scratch,&s.command,&s.cast,s.bag,s.level,s.party))!=ok){state_failure=3;break;}
   for(i=0;i<sizeof(s);i++)if(((uint8_t*)&s)[i]!=expected[i]&&!state_failure){state_failure=1;state_index=i;}
-  for(i=0;i<3;i++)if(rng.counter[i]!=byte()&&!state_failure){state_failure=1;state_index=sizeof(s)+i;}if(state_failure)break;
+  for(i=0;i<3;i++)if(rng.counter[i]!=byte()&&!state_failure){state_failure=1;state_index=sizeof(s)+i;}if(ok&&!s.operation)for(i=0;i<9;i++)if(scratch.actor[i]!=byte()&&!state_failure){state_failure=4;state_index=i;}
+  if(state_failure)break;
  }state_status=state_failure?2:1;while(1)wait_vbl_done();
 }

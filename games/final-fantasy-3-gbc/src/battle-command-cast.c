@@ -48,6 +48,12 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  memset(f,0,sizeof(*f));memset(f->messages,255,20);memset(f->target_number,255,4);f->split_id=f->status_message=255;
  if(none){v->hit=c->mask=c->hit=v->mask;v->effect=c->effect=24;v->status_message=255;memset(v->numbers,255,32);memset(v->messages,255,20);v->messages[0]=f->messages[0]=81;return 1;}
  ff3_status_cast_calculate(s,rng,f,v,party);
+ if(v->effect==255){
+  /* Records and RNG are local to the caller until publication. The bag
+   * alone points into the live game state. Roll back its debit on failure. */
+  if(slot!=255){bag[slot]=cmd;bag[slot+32]++;}
+  return 0;
+ }
  c->effect=v->effect;c->mask=v->mask;c->hit=v->hit;c->sub_name=v->status_message;
  memcpy(f->messages,v->messages,20);f->split_id=255;f->critical=0;return 1;
 }
