@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "src/audio-native-irq.inc",
-      "sha256": "a9ceb2039b856cb1922965b219159bf31fb2e47acdc58234997fd2a2be758fa4",
+      "sha256": "2fa0c67505317b459bf8a2c3d4cf00823de8a73569495105d8a40b12a9104f08",
       "sites": []
     },
     {
@@ -215,7 +215,7 @@
     },
     {
       "path": "src/battle-dense-oam.c",
-      "sha256": "345120a84abeb11e00c176a20ba1de6658b296fb12f4426c2c0eb40becd3d24a",
+      "sha256": "1940a831173ac6dbcff0082dd6383519fa1d4c5eca5d743995ab248ca9d43f93",
       "sites": [
         {
           "line": 13,
@@ -362,20 +362,24 @@
     },
     {
       "path": "src/battle-live-items.c",
-      "sha256": "d58fd96edafebeca9fa211362c37f0184366c9863576e60927ccabfb4139862d",
+      "sha256": "b8a8fea61ac453f90a69fa059eb2fa90643a0b08745837e02a2be5909d7419ae",
       "sites": [
         {
-          "line": 20,
+          "line": 21,
           "text": "static uint8_t memory(uint16_t at,void*p,uint16_t n,uint8_t write){uint8_t ok=ff3_wram_copy(5,at,p,n,write);ff3_native_service();return ok;}"
         }
       ]
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "cff6e53f4bccb49de0ea02d1d4d9e0887111a4bd67ee423ab7fc1f1bc26b5461",
+      "sha256": "e0ccbf4d86dcbde458271433003639c9829072478323747c1a554f165b5932af",
       "sites": [
         {
-          "line": 36,
+          "line": 16,
+          "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
+        },
+        {
+          "line": 38,
           "text": "static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}"
         }
       ]
@@ -459,7 +463,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "06217307d7781689aaa22fb27f81bda15e2f999632d9b420fd307d4c38584ece",
+      "sha256": "98269308a57e7312546928d1d3642230d13a2ea401aea14af172c815f2073a9a",
       "sites": [
         {
           "line": 65,
@@ -559,7 +563,7 @@
     },
     {
       "path": "src/battle-terrain.c",
-      "sha256": "27dfdc101aafe97a38e33b85bd8184e13d1f0e05eab2e88fae7769ae4de6ca76",
+      "sha256": "bfd69056c9eddd91fa94dbaea91cdb0e48e38a6c4c309a869e3e04347af4dbd4",
       "sites": [
         {
           "line": 16,

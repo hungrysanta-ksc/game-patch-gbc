@@ -155,7 +155,7 @@ static uint8_t menu_motion_oam(uint8_t*target){
  if(!ff3_status_video_move_objects(target,mask))return 0;
  /* The first complete projection also removes a hand in a hidden actor's
   * slots. The remaining eight slots are retained enemy/stone residuals. */
- for(i=32;i<40;i++)if(target[i*4+2]>=89&&target[i*4+2]<=92&&target[i*4+3]==3)target[i*4]=0;
+ for(i=32;i<40;i++)if(target[i*4+2]>=89&&target[i*4+2]<=92&&(target[i*4+3]&~32)==3)target[i*4]=0;
  ff3_live_stone_objects(target,1);return !stone_error;
 }
 #endif
@@ -178,7 +178,15 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #endif
  target=next_page?party_oam1:party_oam0;
 #ifdef FF3_SCENE_LAYOUT
- if(menu_enabled==4){if(!menu_motion_oam(target)){party_error=35;return;}goto oam_ready;}
+ /* 32/9A4E updates icons and hands, retaining the stationary actor
+  * plan and enemy residuals until BE89 moves the active character. */
+ if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6)){
+  memcpy(target,party_page?party_oam1:party_oam0,160);
+  memset(target+32,0,64);
+  if(!ff3_status_video_move_objects(target,0)){party_error=35;return;}
+  ff3_native_service();goto oam_ready;
+ }
+ if(menu_enabled==4&&!dense_state){if(!menu_motion_oam(target)){party_error=35;return;}goto oam_ready;}
 #endif
  for(i=0;i<4;i++){party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];}
  party_state.mirror=0; /* B46E keeps $98 clear throughout this prefix. */
@@ -290,7 +298,7 @@ static void load(void){const PartyVideoAsset*a;uint8_t page;
 }
 static uint8_t party_video_idle(void) NONBANKED {return !party_pending&&!party_work&&!party_request&&!party_step
 #ifdef FF3_SCENE_LAYOUT
- &&!command_phase&&!command_request
+ &&!command_phase&&!command_request&&!dense_state&&!item_video_active
 #endif
 #ifdef FF3_LIVE_UI
  &&!action_request&&!action_enabled&&!message_request&&!live_ui_request

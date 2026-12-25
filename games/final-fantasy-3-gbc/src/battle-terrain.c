@@ -83,6 +83,9 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  ldh a,(_LYC_REG)
  cp #105
  jp z,_ff3_live_item_lcd
+ ld a,(_dense_state)
+ cp #2
+ jr nc,94401$
  ld a,#105
  ldh (_LYC_REG),a
 94401$:

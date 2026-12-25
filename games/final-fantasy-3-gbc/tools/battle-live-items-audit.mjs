@@ -131,9 +131,9 @@ function checkTargets(rom,e,shots,id){
    const parts=view.cursors[state[0]?j:j+8];
    let x=Math.min(...parts.map(p=>p.x)),y=Math.min(...parts.map(p=>p.y));
    if(!state[0])x+=(back?-1:1)*(motion[13+j]-208-(motion[1+j]&1)*16);
-   for(let k=0;k<4;k++)expected.push([y+16+(k>>1)*8,x+8+(k&1)*8,89+k,3].join());
+   for(let k=0;k<4;k++)expected.push([y+16+(k>>1)*8,x+8+((k^Number(back))&1)*8,89+k,back?35:3].join());
   }
-  for(let j=0;j<160;j+=4)if(o[j]&&o[j+2]>=89&&o[j+2]<=92&&o[j+3]===3)found.push([...o.subarray(j,j+4)].join());
+  for(let j=0;j<160;j+=4)if(o[j]&&o[j+2]>=89&&o[j+2]<=92&&(o[j+3]&~32)===3)found.push([...o.subarray(j,j+4)].join());
   check(expected.sort().join('|')===found.sort().join('|')&&v.subarray(89*16,93*16).equals(view.menuTiles.subarray(89*16,93*16)),'All selected hands and dots at '+i);
  }
  check(accepts===2&&cancels===1&&all>=3,'Whole-side cancel, reserve, rollback and reselect');
