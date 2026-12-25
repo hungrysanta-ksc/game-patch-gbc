@@ -1,3 +1,4 @@
+import {auditDenseCast} from './battle-dense-cast-audit.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
 import {fieldPixels} from './exploration-pixels.mjs';
@@ -167,8 +168,8 @@ async function verifyInput(){
   runs.push({back,peak,peakLogical,whole,changes,numbered,allNumbers,withHands,states:shots.length});
  }
 }
-const menu=process.argv.includes('--menu');
-const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
+const denseCast=process.argv.includes('--cast'),menu=denseCast||process.argv.includes('--menu');
+const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(denseCast?'cast-release':menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
 const rom=dir+'/ff3-scene-layout.gbc',built=JSON.parse(await fs.readFile(dir+'/report.json')),romSha256=hash(await fs.readFile(rom));check(romSha256===built.romSha256,'Exact linked ROM');
 const coreSha256=hash(await fs.readFile(local.mesenCore));check(coreSha256==='1ba99d2c848e007c60cbd7fceca058440758eb44837a93a6724d29d72723c994','Pinned native core');
 const symbols=Object.fromEntries(Object.entries(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
@@ -178,7 +179,8 @@ else {
  home=await fs.mkdtemp(ROOT+'/.local/mesen-stone-dense-');
  const animation=animationSeed(23,{flags:64});for(let i=0;i<8;i++)animation.writeUInt16LE(9999,48+i*2);
  const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
- const audit='local sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+'\nlocal memoryDmaBegin='+symbols.ff3_text_wram_dma_begin+'\nlocal memoryDmaEnd='+symbols.ff3_text_wram_dma_end+'\n'+await memoryAudit()+`
+ const turnAudit=denseCast?'\nlocal tcCommand='+symbols.ff3_live_command_update+'\nlocal tcTurn='+symbols.ff3_live_turn_update+'\nlocal tcScript='+symbols.ff3_script_video+'\nlocal tcNumberStart='+symbols.ff3_numerals_start+'\nlocal tcNumberAck='+symbols.ff3_animation_ack+'\n'+await fs.readFile(ROOT+'/tools/turn-cycle-audit.lua','utf8'):'';
+ const audit='local sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+'\nlocal memoryDmaBegin='+symbols.ff3_text_wram_dma_begin+'\nlocal memoryDmaEnd='+symbols.ff3_text_wram_dma_end+'\n'+await memoryAudit()+turnAudit+`
  -- Diagnostic intervention only, before original count/selection consumers.
  local mem=emu.memType.gameboyDebug
  emu.addMemoryCallback(function()
@@ -203,14 +205,26 @@ else {
  end,emu.callbackType.write,0xfe00,0xfe9f,emu.cpuType.gameboy)
  emu.addEventCallback(function()emu.log('dense-oam:'..writes..','..bad..','..visible);if #badSamples>0 then emu.log('dense-bad:'..table.concat(badSamples,','))end;emu.log('dense-automatic:'..table.concat(automatic,','))end,emu.eventType.codeBreak)
  `;
- await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
+ await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
  const run=promisify(execFile),env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
  for(const [args,file]of [[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',out+'/verifier','--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log'],[[out+'/verifier/VerifyDungeon.dll',config],'run.log']]){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
 }
-const actual=JSON.parse(await fs.readFile(output));check(actual.done&&actual.boots===1&&actual.entries.length===3&&(menu?actual.menuShots.length>0:actual.denseRuns.length===2),'Same-boot route and two dense displays');
+const actual=JSON.parse(await fs.readFile(output));check(actual.romSha256===romSha256&&actual.home===home&&actual.done&&actual.boots===1&&actual.entries.length===3&&(menu?actual.menuShots.length>0:actual.denseRuns.length===2),'Same ROM and same-boot dense route');
 const log=await fs.readFile(output+'.audit.log','utf8'),memory=checkMemoryAudit(log),oam=[...log.matchAll(/dense-oam:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(oam&&oam[0]>0&&oam[1]===0&&oam[2]>0,'Actual safe HBlank OAM writes');
 const files=(await fs.readdir(home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),ordered=[actual.shots[0]];
-for(let i=0;i<3;i++){ordered.push(actual.entries[i]);if(menu){ordered.push(...actual.menuShots.filter(x=>x.cycle===i));}else if(i<2){const r=actual.denseRuns[i];ordered.push(r.denseBase,...r.pics,r.restored);}ordered.push(actual.shots[i+1]);}ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
+for(let i=0;i<3;i++){
+ ordered.push(actual.entries[i]);
+ if(menu){
+  for(const s of actual.menuShots.filter(x=>x.cycle===i)){
+   if(denseCast&&s.label==='next')ordered.push(...actual.castRuns.filter(x=>x.cycle===i));
+   ordered.push(s);
+  }
+ }else if(i<2){
+  const r=actual.denseRuns[i];ordered.push(r.denseBase,...r.pics,r.restored);
+ }
+ ordered.push(actual.shots[i+1]);
+}
+ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
 const mapAssets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),fieldEntry=JSON.parse(await fs.readFile(dir+'/field-entry.json'));
 for(const shot of actual.shots){const expected=fieldPixels(data,mapAssets,{exploration:fieldEntry},shot),file=files[ordered.indexOf(shot)];check(screenshotRgb(await fs.readFile(home+'/Screenshots/'+file)).equals(expected),'Original field pixels after dense release '+shot.label);}
 const rgb=c=>Buffer.from([Math.min(240,((c&31)*26+(c>>5&31)*4+(c>>10)*2)>>2),Math.min(240,((c>>5&31)*24+(c>>10)*8)>>2),Math.min(240,((c&31)*6+(c>>5&31)*4+(c>>10)*22)>>2)]);
@@ -239,13 +253,21 @@ const baseEvents=Buffer.from(actual.audioBase,'hex').readUInt32LE(4);for(const a
 const bus=[...log.matchAll(/roundtrip-bus:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(bus&&[1,3,5,8].every(i=>bus[i]===0)&&base&&bus[6]===end.gbWrites-base.gbWrites&&bus[7]===end.gbHash,'Every native video/APU write');
 // As in verify-dungeon, begin after the first consumed packet. Boot's queue
 // prefill deliberately precedes TAC start and is not elapsed audio time.
+const timerIfLost=Number([...log.matchAll(/roundtrip-timer-if:(\d+)/g)].at(-1)?.[1]);
+check(timerIfLost===0,'No pending timer interrupt lost during display');
 const timed=actual.audio.filter(a=>Buffer.from(a.consumed,'hex').readUInt32LE(4)>0);check(timed.length>0,'Active audio observations');
 let ticks=0,prior=timed[0].timer,min=0,max=0;for(const a of timed){ticks+=(a.timer-prior)&65535;prior=a.timer;const d=ticks/4096-(a.master-timed[0].master)/a.rate;min=Math.min(min,d);max=Math.max(max,d);}check(max-min<0.0005,'Continuous timer during multiplexed OAM');check(actual.stack.guard==='a7'.repeat(16)&&actual.stack.untouched>32,'Guarded stack');
 if(menu){
- await verifyInput();
+ if(denseCast){
+  const bytes=await fs.readFile(rom),catalog=JSON.parse(await fs.readFile(dir+'/encounter-resources.json'));
+  const linked=(name,index,n)=>{const a=symbols[name],pos=(a>>>16)*16384+(a&16383)+index;return bytes.subarray(pos,pos+n);};
+  const read=async s=>screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[ordered.indexOf(s)]));
+  const save=async(name,s)=>fs.writeFile(out+'/'+name+'.png',png(await read(s)));
+  runs.push(await auditDenseCast({data,actual,log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
+ }else await verifyInput();
  const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
  check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
- const report={romSha256,coreSha256,runs,oam,bus,memory,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ const report={romSha256,coreSha256,runs,oam,bus,memory,timerIfLost,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:denseCast?'Controlled group 3, seed 22, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
  await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');

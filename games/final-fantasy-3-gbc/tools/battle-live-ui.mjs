@@ -33,6 +33,17 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
   messages.set(0x400+id,words);}}
  // BBF3 status 14 and subsequent recovery 4 both call op 8. Keep text local.
  if(items)for(const [id,source,category,key,ja,ko] of [
+  // 34/9070, 9114, 919E -> 95BD. Formation 3 uses all three
+  // additional name slots, even before the first party member acts.
+  [0x521,'83251422ae33b2f42be778e5fb4b5ce803c235da51824ab458d3f8bd286dc7d9','system','MSG_MON_NAME_02',
+   'a544ac8baaf0b2b81ad5afde6208102a43fb48954dde202a00bdf53bf496b695','83b96c1bf8e59a00b5b1f4d4fea46487d2af2503b5e96e3935342e80b10f1039'],
+  [0x522,'a21654955e61cbd53a4bf0a88c588621238d4c5fd02cbad72d59fbc6401c3a41','system','MSG_MON_NAME_03',
+   'f1aa7a5878516ca9120fa7dafcc0f8749aea29c68769f23b34eefa939335a54e','fcca4beb18a815e76a84ea9bdcad1df9a1a6f68fd829f4f6099c3ba270a3f2af'],
+  [0x523,'dab5021465777044ea3a2640ab883121c483166852854e2aadef36185de49790','system','MSG_MON_NAME_04',
+   '5a53ce8328b2e4ec5aa0629251b796addfdf8feca64d5ad2003015cd0b55554d','f1b3b1966711377718bea0c3e2bf21f419a9edc74a3e6ff711d786ed8d5ea349'],
+  // 31/A09D can enqueue a critical hit on the way to 34/9DE4.
+  [0x654,'9350d2de8e05f31b8a1049c27386874d3f19937384a6bb3d0e3a70b7f893a3db','supplement','FF3_BATTLE_CRITICAL',
+   '8675f37a4d5e7b6e5118de3ef72fc78545d141863a962f5ad0113ced7b032596','ce0f7baccd8d56827cbe799f7bf29f087949b87726e8d56c07c2ad2edfb59ff2'],
   [0x116,'1656c80957a7098e3f9d27a2c99ffc718f86780451cb59bfbef3f399dc18e4a0','system','MSG_SYSTEM_243',
    '9623bd8603dd4863afe94753d92b308c08c159a573120df65a6e917d1c026f7b','15949bd498ad1c7f0dbb38c0bab611dd43a9e22a3e827f2c3b725dc856bef548'],
   [0x11a,'b9be96a226ddbbdc35ca8bd6d225d00650b9b2b63821d520ae5d7d77d5bec415','system','MSG_SYSTEM_236',
@@ -41,7 +52,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
    '278f6c81bc1103e2fac8605946734d287e3b09a8f51f80c55c881010ca4bbe33','ca24891785989d17d830390231525422ddfa7684f3e4f7aee22f1a52a9c1e45f']
  ]){
   if(messages.has(id))continue;
-  check(text.analysis.entries[id].sha256===source,'Status source changed');
+  check(text.analysis.entries[id].sha256===source,'Battle message source changed '+key);
   for(const [locale,signature] of [['ja',ja],['ko',ko]]){
    const label=parseTsv(await fs.readFile(config.translationDir+'/'+category+'_'+locale+'.txt','utf8')).get(key);
    check(label&&hash(Buffer.from(label))===signature,'Review '+key+' '+locale);

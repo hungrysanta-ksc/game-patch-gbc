@@ -11,6 +11,7 @@ class Program {
  string Bytes(string k,int n)=>Mem(7,Addr(k),n);byte F(uint i)=>Core.GetMemoryValue(7,Addr("field")+i);
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
+ bool denseCast=c.TryGetProperty("denseCast",out var cast8)&&cast8.GetBoolean();
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
  bool confusedMode=c.TryGetProperty("confusedMode",out var confusedOption)&&confusedOption.GetBoolean();
@@ -46,7 +47,7 @@ class Program {
  }
  // Confirmed numerals rotate even when no key is held. Pair the
  // just-scanned screen with its own OAM before DMA also in plain menus.
- void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&Num("menu_enabled")!=3))){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
+ void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<24000,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,"Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime");
@@ -101,7 +102,7 @@ class Program {
    string party=Bytes("ff3_game_state",1024),map=Mem(39,0x7000+c.GetProperty("fieldBytes").GetUInt32(),2031);var ready=Core.GetTimingInfo(7);string returnParty=party;
    entries.Add(new{cycle,before,party,field,steps,seed=Num("scene_rng_seed"),formation=Num("scene_formation"),background=Num("scene_background"),counts=Bytes("encounter_counts",4),type=Num("encounter_type"),first=Num("encounter_first"),rng=Bytes("battle_rng_cursor",4),profile=Num("party_profile"),screen,routeMs=(dispatched.clock-begin.clock)*1000.0/begin.rate,loadMs=(loaded.clock-dispatched.clock)*1000.0/dispatched.rate,entranceMs=(ready.clock-loaded.clock)*1000.0/loaded.rate});
 
-   if(denseMenu&&cycle<2){
+   if(denseMenu&&cycle<(denseCast?1:2)){
     uint keyAddress=0x5000+1504+12;
     void Healthy(string label){
      Assert(Num("menu_error")+Num("turn_error")+Num("dense_error")==0,$"{label} menu={Num("menu_error")} mode={Num("menu_enabled")} turn={Num("turn_error")} dense={Num("dense_error")} LY={Core.GetMemoryValue(7,0xff44)}/{Core.GetMemoryValue(7,0xff45)} frame={frames} plan={Num("dense_index")}/{Num("dense_count")} state={Num("dense_state")} targets={Mem(39,0x5000+1504,14)}");
@@ -122,6 +123,48 @@ class Program {
      if(label=="ready")Until(()=>{Healthy(label);return Num("menu_enabled")==3&&Num("party_work")==0&&Num("party_pending")==0&&Num("dense_state")==0;},"Final menu DMA",500);
      Frame();Frame();Frame();Shot(label);
     }
+    if(denseCast){
+     // Controlled HP only. One victim, seven survivors. No changes to
+     // target bits, turn order, damage, animation requests or RNG.
+     for(uint i=0;i<8;i++){
+      uint address=0x5000+64*(4+i);
+      Core.SetMemoryValue(39,address+3,(byte)(i==0?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0?0:7));
+      Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
+     }
+     Put("menu_request",1);
+     Until(()=>{Healthy("start");return Num("dense_state")==2&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
+     Shot("start");
+     void Guard(){Press("D","guard-row");Press("A","guard");}
+     Guard();Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
+     for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(cycle==0?"L":"R","outward");
+     Assert(Core.GetMemoryValue(39,0x5000+1504)==255,"Eight live targets");
+     Press("A","all");Guard();Guard();
+     Assert(Num("menu_enabled")==3,"Turn submitted");
+     uint command=0,frame=0;int start=frames;bool casting=false;
+     while(Num("menu_enabled")!=1||Num("turn_phase")!=1||Num("command_serial",2)==0||Num("party_pending")!=0||Num("party_work")!=0||Core.GetMemoryValue(39,keyAddress+1)!=8){
+      Frame();Healthy("cast");
+      if(Num("command_error")+Num("action_blocked")!=0||Num("command_phase")==3||frames-start>9000)
+       throw new Exception($"Cast blocked {frames} serial={command} phase={Num("command_phase")} cmd={Num("command_error")} block={Num("action_blocked")} message={Num("message_source",2)} owner={Num("animation_video_owner")} magic={Num("magic_error")} freeze={Num("effect_freeze_error")} hit={Num("hit_error")} death={Num("death_video_error")} anim={Num("animation_video_error")} turn={Num("turn_phase")}");
+      uint current=Num("command_serial",2);
+      if(current!=command){
+       command=current;frame=0;casting=Core.GetMemoryValue(39,0x5000+1009)==1;
+       commands.Add(new{cycle,command,frames,call=Mem(39,0x5000+1008,11),records=Mem(39,0x5000,828),cast=Mem(39,0x5000+1280,69),rng=Bytes("battle_rng_cursor",4),order=Mem(39,0x5000+1408,18),canonical=Bytes("ff3_game_state",1024)});
+      }
+      uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
+      if(casting&&picture!=frame){
+       frame=picture;
+       if(picture!=0&&(owner==29||owner==28||owner==10||owner==13)){
+        Audit.TakeScreenshot();castRuns.Add(new{cycle,command,owner,picture,frames,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),screen=ItemScreen()});
+       }
+      }
+     }
+     Frame();Frame();Until(()=>Num("menu_enabled")==1&&Enumerable.Range(0,40).Any(i=>Core.GetMemoryValue(44,(uint)(i*4))!=0&&Core.GetMemoryValue(44,(uint)(i*4+2))==89),"Restored command hand");
+     Frame();Shot("next");Press("A","retarget");Press("B","cancel");
+     Put("menu_request",3);
+     for(int i=0;i<4;i++)Guard();
+     Until(()=>Num("menu_enabled")==3&&Num("party_pending")==0&&Num("dense_state")==0&&Num("party_work")==0,"Release next menu");
+     returnParty=Bytes("ff3_game_state",1024);
+    }else{
     // A prior hit can borrow $39..$3e. Poison the four glyphs on
     // re-entry so a test cannot pass from the first entry's resident CHR.
     if(cycle==1)for(uint k=0;k<64;k++)Core.SetMemoryValue(43,0x3a0+k,0);
@@ -145,6 +188,7 @@ class Program {
     Press("A","attack4");Press("A","ready");
     Until(()=>Num("party_pending")==0&&Num("dense_state")==0,"Release dense plan");
     Assert(Num("menu_enabled")==3&&Num("item_video_active")==0&&Bytes("ff3_game_state",1024)==returnParty,"Menu confirmation releases display and reservations");
+    }
    }
    if(denseMode&&cycle<2){
     var update=c.GetProperty("denseRefresh");Write("animation_state",update.GetProperty("animation").GetString()!);Write("action_script",update.GetProperty("script").GetString()!);
@@ -404,7 +448,7 @@ class Program {
     Put("command_phase",0);
    }
    Put("scene_request",2);Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==cycle+1,"Field return");
-   Assert(F(0)==f[0]&&F(1)==f[1]&&F(2)==0&&F(3)==0&&F(10)==0&&F(16)==0&&Num("scene_rng_ready")==2,"Position and new encounter owner retained");Assert(Bytes("ff3_game_state",1024)==returnParty&&Mem(7,0xd000,2031)==map,"Canonical state and map retained");if(cycle==2&&(roundsMode||menuMode||coverMode||confusedMode)){var detailed=new StringBuilder(8000000);Wait(()=>{detailed.Clear();Audit.GetScriptLog(script,detailed,8000000);return detailed.ToString().Contains("dungeon-detail-ready")&&(!roundsMode||detailed.ToString().Contains("turn-cycle-count:"))&&(!coverMode||detailed.ToString().Contains("turn-attack-number-count:"));});File.WriteAllText(Text("output")+".detail.log",detailed.ToString());detailAuditCaptured=true;}FieldShot("return-"+cycle);
+   Assert(F(0)==f[0]&&F(1)==f[1]&&F(2)==0&&F(3)==0&&F(10)==0&&F(16)==0&&Num("scene_rng_ready")==2,"Position and new encounter owner retained");Assert(Bytes("ff3_game_state",1024)==returnParty&&Mem(7,0xd000,2031)==map,"Canonical state and map retained");if(cycle==2&&(denseCast||roundsMode||menuMode||coverMode||confusedMode)){var detailed=new StringBuilder(8000000);Wait(()=>{detailed.Clear();Audit.GetScriptLog(script,detailed,8000000);return detailed.ToString().Contains("dungeon-detail-ready")&&(!(denseCast||roundsMode)||detailed.ToString().Contains("turn-cycle-count:"))&&(!coverMode||detailed.ToString().Contains("turn-attack-number-count:"));});File.WriteAllText(Text("output")+".detail.log",detailed.ToString());detailAuditCaptured=true;}FieldShot("return-"+cycle);
   }
   uint finalSteps=(uint)(F(28)|F(29)<<8);Keys("U");Until(()=>(uint)(F(28)|F(29)<<8)>finalSteps||Num("scene_phase")!=1,"Movement after third return");Keys("");Assert(Num("scene_phase")==1,"Bounded post-return step");FieldShot("moved");done=true;
  }finally{

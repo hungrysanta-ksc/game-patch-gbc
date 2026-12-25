@@ -46,6 +46,8 @@ void ff3_native_service(void) NONBANKED;
 #define future_source (battle_workspace.map+144)
 /* Three disjoint 16px grid rows: screen Y and populated OBJ count. */
 #define rows (battle_workspace.map+304)
+/* Offset 310 follows the six census bytes until release. */
+#define residual_count battle_workspace.map[310]
 #define base (battle_workspace.map+576)
 #define glyph (battle_workspace.map+648)
 #define pairs (battle_workspace.map+648)
@@ -59,22 +61,49 @@ static void request(uint8_t page){next_page=page;party_pending=1;}
 static void complete(void){while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 static void publish(uint8_t page){request(page);complete();}
 static void sound(uint8_t v){while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=v&127;native_request=v==255?8:7;}
-static uint8_t borrow(void){uint16_t at;uint8_t i,ok,*q;int16_t y,end;
+static uint8_t borrow(void){uint16_t at;uint8_t i,ok,*q,*below,paired,*tile,*dst,residual=0;int16_t y,end;
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
- effect_keep_head=1;if(!ff3_effect_freeze())return 0;
+ effect_keep_head=1;
+#ifdef FF3_SCENE_LAYOUT
+ /* The outer column in 32/9C1A slot order reaches the front-row
+  * B38E step. Include this retention policy in the freeze cache key. */
+ if(picture.enemy&&(animation_state.types[6]!=255||animation_state.types[7]!=255))effect_keep_head=2;
+#endif
+ /* Slots 32..39 extend the enemy BG, not the party. Keep the
+  * boundary across freeze's stable compaction and native pairing. */
+ if(picture.enemy)for(i=32;i<40;i++)if(animation_base[i*4])residual++;
+ if(!ff3_effect_freeze())return 0;
+ residual_count=residual;
  /* The signed BG clone now protects background pixels during OBJ borrowing. */
  for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}
- retained=0;memset(base,0,72);memset(packed,0,144);
+ retained=paired=0;memset(base,0,72);memset(packed,0,144);
  for(i=40-effect_retained;i<40;i++){q=animation_base+i*4;if(!q[0])continue;
-  if(retained==18||(!(q[3]&8)&&q[2]>=74&&q[2]<110))return 0;if(retained&&!(retained&7))ff3_text_copy(0,0x84a0+(uint16_t)(retained-8)*32,text_staging,256);read_vram((q[3]>>3)&1,0x8000+(uint16_t)q[2]*16,glyph,16);orient(text_staging+(uint16_t)(retained&7)*32,q[3]);memset(text_staging+(uint16_t)(retained&7)*32+16,0,16);
-  memcpy(base+retained*4,q,4);base[retained*4+2]=74+retained*2;base[retained*4+3]=q[3]&7;retained++;
+  /* The six original party cells are in row-major order. An advanced
+   * actor needs all three rows above the BG. Pack its upper two into
+   * native 8x16 pairs, preserving each source flip and palette. */
+  ok=paired&1;paired>>=1;if(ok)continue;
+  if(retained==18||(!(q[3]&8)&&q[2]>=74&&q[2]<110))return 0;
+  if(retained&&!(retained&7))ff3_text_copy(0,0x84a0+(uint16_t)(retained-8)*32,text_staging,256);
+  read_vram((q[3]>>3)&1,0x8000+(uint16_t)q[2]*16,glyph,16);
+  dst=base+retained*4;tile=text_staging+(uint16_t)(retained&7)*32;
+  memcpy(dst,q,4);dst[2]=74+retained*2;dst[3]=q[3]&7;retained++;
+  if(effect_keep_head==2&&i+2<40-residual&&!(q[3]&8)&&q[2]<74&&q[8]==q[0]+8&&q[9]==q[1]&&q[10]<74&&!(q[11]&8)&&!((q[3]^q[11])&7)){
+   orient(tile,q[3]);
+   below=q+8;read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
+   orient(tile+16,below[3]);paired|=2;
+  }else if(effect_keep_head==2&&i<40-residual&&q[0]==16+10+16){
+   /* Top row feet occupy y=26..33. Put the transparent half above,
+    * not across the second actor at y=34 and the enemy residuals. */
+   dst[0]-=8;memset(tile,0,16);orient(tile+16,q[3]);
+  }else{orient(tile,q[3]);memset(tile+16,0,16);}
   /* These retained cells do not move until release(). Count their real
    * clipped 16px hardware span once for the entire magic action. */
-  y=(int16_t)q[0]-16;end=q[0];if(y<0)y=0;if(end>144)end=144;
+  y=(int16_t)dst[0]-16;end=dst[0];if(y<0)y=0;if(end>144)end=144;
   for(;y<end;y++)packed[y]++;ff3_native_service();
  }
  /* No consumer owns these pairs until clear() publishes tall OAM. Collect
   * all retained cells before the bounded transfer, not one wait per cell. */
+ if(paired||retained<residual)return 0;
  if(retained)ff3_text_copy(0,0x84a0+(uint16_t)((retained-1)&248)*32,text_staging,(uint16_t)(((retained-1)&7)+1)*32);
  /* B589 ownership: upload the dictionary once, before any effect uses it. */
  ff3_text_rom_copy(1,0x8000,bank,patterns,pool_bytes);
@@ -129,7 +158,13 @@ static uint8_t project(void){uint8_t i,j,pair=0,n=0,*out=prepared_page?party_oam
  if(n+retained>40)return 0;
  /* 33/B7B5 gives party sprites priority on enemy casts. Keep the raw
   * effect in its own shadow and order the retained cells before it. */
- if(p->enemy&&retained){memmove(out+retained*4,out,n*4);memcpy(out,base,retained*4);}
+ if(p->enemy&&retained){
+  i=(retained-residual_count)*4;
+  memmove(out+i,out,n*4);memcpy(out,base,i);
+  /* 33/B7B5 puts the party in front of magic, while NES background
+   * fragments must remain BEHIND it even when represented by OBJ. */
+  if(residual_count)memcpy(out+i+n*4,base+i,residual_count*4);
+ }
  else memcpy(out+n*4,base,retained*4);
  magic_prepare_stage=3;return 1;
 }
