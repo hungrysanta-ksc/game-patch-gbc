@@ -35,6 +35,33 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
  if(items)for(const [id,source,category,key,ja,ko] of [
   [0x635,'300eca339026345ab542744d4b6e0693a0f1be691d5f33a8f9375aed664d5c77','system','MSG_SYSTEM_212',
    'eac06b6d7b76e04a1e784cdf39e03e85ca900c08a25c3b398a1d6dab1cb8e7a9','27e3864e8da4d2c261d860a95e1e928b5f82eab949aa56b98af67df35a598902'],
+  // ROM identifiers and signatures only. Read the private paired labels at build time.
+  [0x4c8,'38a8950e87137e34431f73928d51b599fbf48018402e5ab1ef88bafbbc23c16e','system','MSG_MAGIC_NAME_46',
+   'b470232b2021dda328918f021546ac5edb9abca617fa019bdb3785378bc7cbc9','560f435bbe1e7dac605f8ab38aac253f57842f7975861a1f2a1dd5fdc9cb154e'],
+  [0x4cd,'27e53683d80503c2aaea2ef17b30a4383ece5bb029f018a9db8dbf83b79db320','system','MSG_MAGIC_NAME_24',
+   'ceaf222cf56f1adeacff75b08b1b7b9bb73f188650f96533c3b3f7d7594bb833','1e9f6ae115b0ff41e37fddbae5207ad97e0ed1e07f6bac8cd29d4f4aaa89d74e'],
+  [0x4d6,'656163bd8c3ae29d343c75253a01a0d9b88f14f432aeab5ccacf4f4c09c7d5bd','system','MSG_MAGIC_NAME_40',
+   'a7a6233abbd3a5d29230d9522573b7ea52ab04f52e0f55897ef6ff2a88b05450','fc41522db0151e40fa50f1d1a9ecb2fa42dcfbaa08421bce300303e4d04d5dd0'],
+  [0x4d7,'f2d9ce1cc94a41db1afb51705b12c880ef415519bb9a13a40c843c1be62532fc','system','MSG_MAGIC_NAME_41',
+   '7f8e424a07ab064377711cb59d1aee923a7288782178cd07de050b2a77d41a28','b2f37e59458058d7260ae8f63ff74f81525be3777165b40f160ccd838a22a725'],
+  [0x4d9,'3361266a5866c1d19789d8631ac28f52744362de6a66cbad4100e3857482539f','system','MSG_MAGIC_NAME_16',
+   'cda15863f98e0762431c6295adc91e6b7122559cddb06a17dcf9491ba76033e5','4907a01c0920de490a358f590807aa7c900bb6dab2433a070695f86841d14696'],
+  [0x4dd,'b5eb36b1e31a65eefe6fce08789b0d96bdf4d9970f1815875a7d7bfb83c6d8ec','system','MSG_MAGIC_NAME_37',
+   'dea933e9cb6f468c1ca182fe881a0be8ff63a32a8bac86b0bcc295ceeb788ca1','0538651aff799493c7f30adeb6d1ebe21d5f0eebbe86fc12b6a32e725301a7a0'],
+  [0x4e5,'a510a74a680bfdf6c08e323b51b6a1d99d913dec1c3f804973aeb845a6fcb4aa','system','MSG_MAGIC_NAME_35',
+   '08ea6c95fade1fb027461dd9e6e18f84a5088611f3b9a19ed171e3544feb2ba0','d54eca1d67394f16b8d986a9fd2d2001297fca1fe25a6cfc2d8d052a6941385f'],
+  [0x4eb,'ea9ddcc4f1f2f544c179c437239ea22e9d323f5d09a92584c29f4b988ce50ca3','system','MSG_MAGIC_NAME_31',
+   '3cbf87809ed05e9b37ab0f4d46da57c5c47ebc0ade0d41f9109aa767697e8be4','f1c3f7f5fcda25cd3367a36914c42e411e80bf747c6d90d891396c7ae0ae22f0'],
+  [0x4ec,'84135ada5b54b4cbe24ab5d72e26bc4399564a5253e0570ffb7fd44371ad55e9','system','MSG_MAGIC_NAME_32',
+   '76071800ea0eeaa19859de88d9c8b69dcc5562f17a9fa73f552c8b746448f756','7de18c5b79011e8d93edb3b274c6c8a50be639b524c67dcb0333e82e9cfe11d7'],
+  [0x4f2,'2a465304443b7250a0b1d4330aff1fdf5dfd933f04d576717f442d49189da923','system','MSG_MAGIC_NAME_28',
+   'd81e29e4ad5a8636c37c65e42bea2730889b27799dd5a040054d7a391ecba5b2','1d79d8cff3f91a7befe12ea32e799ce817b8678e3880f825756b44e5bf32f4ce'],
+  [0x4f5,'1019f131c36164c9b9bdaee96d01de295b9757a86179bd947ef4042a52d9e163','system','MSG_MAGIC_NAME_04',
+   'cacc5318e1c0522c6c6ea1f4334c4a4bd11d081b66309c027f94ede52d510d87','342104eaa5af1552fd8e7ee7a1f4893e30d973e1b3e70793724ca1c6008c47af'],
+  [0x4f9,'85039e589664b6002f019dbfcac4cc0cbd7a9d7d3d70ecad7d633bba18792c0a','system','MSG_MAGIC_NAME_25',
+   'b60b05b61deb13c148349d23f3bc5c37460636d8239623d60a862bc0b73a28a2','2743cee4e5d9d39bc6da4884bad094d358cef1ef7ebd47eee19164f76c833d55'],
+  [0x4fa,'3e5747dd1c9cdf92de0ca2edba8b8d1384dc354d85bde8b884ac53ee996dc81d','system','MSG_MAGIC_NAME_26',
+   'b695b55257bd3573f84e03785a1dc98b898d335c9974759ffbdce246d9afd701','6096e4879fd145a4b6f63f8530d4c364278f5af9a404046f1d5080d08d87d1cf'],
   [0x4e4,'e5fe331c35f63d8fbadbe6cf19e75e76230cfd65922cefb4fae5c7830389f027','system','MSG_MAGIC_NAME_34',
    '6b1c40ad8139cd324b6996b90dec26ce89a51ad34a7504afb7d603e85972dbe5','6e34d2facb26f8a86cd13f0ff7c873aaa7f75c5d3675e009efd744e83054802c'],
   [0x4ed,'b235d621cb981dfc8f166c8e043146837fa6358af2d9729b67cfa44ecf778bbf','system','MSG_MAGIC_NAME_33',
@@ -67,8 +94,9 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
    const label=parseTsv(await fs.readFile(config.translationDir+'/'+category+'_'+locale+'.txt','utf8')).get(key);
    check(label&&hash(Buffer.from(label))===signature,'Review '+key+' '+locale);
    if(locale==='ko'){
-    const school=label.startsWith('<IC_BMGC>');
-    const words=[...label.replace(/^<IC_BMGC>/,'')].map(ch=>glyphFor(ch,font));
+    const school=/^<IC_[BW]MGC>/.test(label);
+    if(school)check(text.analysis.entries[id].raw[0]===(label.startsWith('<IC_BMGC>')?0x75:0x74),'Original spell school '+key);
+    const words=[...label.replace(/^<IC_[BW]MGC>/,'')].map(ch=>glyphFor(ch,font));
     if(school)words.unshift(text.analysis.entries[id].raw[0]);
     messages.set(id,words);
    }

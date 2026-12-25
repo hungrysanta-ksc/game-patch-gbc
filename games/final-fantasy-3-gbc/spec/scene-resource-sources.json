@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "bfbc766f82bff9360140110869d4a45b7db5ef4078067d3231c0aebfb329fcc1",
+      "sha256": "0a62f3e291d66f0e0335b38ddf96417c97f0d56f5ff93f5f3a4e3d68cb45f3cb",
       "sites": [
         {
           "line": 17,
@@ -422,7 +422,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "38800d55f4081b4ac6eb9c925bc4a384fac8bc3c053bec243e30346eb6ee36ae",
+      "sha256": "0267fbd72eae1ac57a429c7c29288443c9674078267091b4795efa0013524ac1",
       "sites": []
     },
     {
@@ -532,7 +532,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "9bee6fe0baea43142b7ee6b7b84d5edcb617fb2c74459eaf719d15d5a0a7e494",
+      "sha256": "0e2586d815a3101f8383dd58121e77053256b55ba7635808d296d93574a8c269",
       "sites": [
         {
           "line": 42,

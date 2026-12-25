@@ -112,27 +112,28 @@ static uint8_t queued_label(uint8_t cmd,uint8_t*label){
 /* B6DC..B793: one level and current/max MP, then three learned
  * spells. Keep the same outer border and map lifetime as the bag. */
 extern const uint8_t live_item_base[];
-uint8_t ff3_live_ui_spells(const uint8_t*rows) BANKED {
+uint8_t ff3_live_ui_spells(const uint8_t*rows,uint8_t focus) BANKED {
  uint8_t row,i,j,k,y,label[6],v[6],id,x;
  const uint8_t*r;
  for(row=0;row<5;row++){
   ff3_party_copy(202,live_item_base+800+row*160,rowdata,160);
   ff3_party_copy(202,live_item_base+2400+row*160,rowdata+160,160);
   for(i=0;i<4;i++){
-   r=rows+9*i;y=5+i*8;
+   r=rows+6*i;y=5+i*8;
    if(r[0]==255||y>=row*8+8||y+8<=row*8)continue;
    v[0]=r[0]+1;v[3]=11;
    for(k=0;k<2;k++){
     id=r[k+1];v[1+3*k]=id<10?0:1+(id/10)%10;v[2+3*k]=1+id%10;
    }
-   text(v,6,4,y,1,row);
+   /* Share a single 16px hand lane across rows. Each column keeps
+    * the 8px school and up to four full 7px letters, including slot 3. */
+   for(k=0;k<6;k++)text(v+k,1,k?4+5*k:3,y,1,row);
    for(j=0;j<3;j++){
-    id=r[3+j];if(id==255)continue;x=r[6+j]+16;
+    id=r[3+j];if(id==255)continue;x=34+36*j+(j>=focus?16:0);
     if(queued_label(200+(id&127),label)){
-     if(x+8*label[0]>158)return 0;
-     text(label+1,label[0],x,y,0,row);
-     if(id&128)text(v+3,1,x-8,y,1,row);
-    }else text(v+3,1,x-16,y,1,row);
+     if(label[0]>5)return 0;
+     for(k=0;k<label[0];k++)text(label+k+1,1,x+(k?1+k*7:0),y,0,row);
+    }else text(v+3,1,x,y,1,row);
     ff3_native_service();
    }
   }
@@ -180,11 +181,15 @@ void ff3_live_ui_party_hp(void) BANKED {
  }
 }
 void ff3_live_ui_records(const uint8_t*records) BANKED {
- uint8_t i,k,j,d,seen,*out;uint16_t n,div;
- for(i=0;i<4;i++)for(k=0;k<2;k++){
-  const uint8_t*c=records+(uint16_t)i*64+3+k*2;n=c[0]|((uint16_t)c[1]<<8);
-  while(n>=10000)n-=10000;out=hp+i*15+6+k*5;seen=0;div=1000;
-  for(j=0;j<4;j++){d=0;while(n>=div){n-=div;d++;}if(d||j==3)seen=1;out[j]=seen?d+1:0;div/=10;}hp[i*15+10]=11;
+ uint8_t i,k;
+ /* 0D/0E refresh all four HP pairs after damage. Use 95E1's
+  * decimal places and service sound between complete pairs. */
+ for(i=0;i<4;i++){
+  for(k=0;k<2;k++){
+   const uint8_t*c=records+(uint16_t)i*64+3+k*2;
+   decimal(c[0]|((uint16_t)c[1]<<8),hp+i*15+6+k*5);
+  }
+  hp[i*15+10]=11;ff3_native_service();
  }if(live_ui_ready&&!menu_open)render(31);
 }
 #endif

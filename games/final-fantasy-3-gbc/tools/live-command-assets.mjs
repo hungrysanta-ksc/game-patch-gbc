@@ -2,13 +2,15 @@ import fs from 'node:fs/promises';
 import {check,hash} from './source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {sourceInitialState} from './state-source.mjs';
-import {statusCastTables} from './battle-status-cast-source.mjs';
+import {ordinaryDamageIds,statusCastTables} from './battle-status-cast-source.mjs';
 import {itemUseTables,sourceSpellEligibility} from './battle-item-use-source.mjs';
+const liveStatusIds=[33,40,44];
+export const liveSpellIds=Object.freeze([...ordinaryDamageIds,...liveStatusIds].sort((a,b)=>a-b));
 // B953 reads the same class mask as B8FD. Only expose ordinary casts
 // with both an action renderer and a resident Korean selection label.
 export function learnedSpellAssets(rom){
  const {tables:{spells,equipment}}=itemUseTables(rom),rows=[];
- for(const id of [28,33,37,40,43,44]){
+ for(const id of liveSpellIds){
   const p=spells.subarray(id*8,id*8+8),at=3*(p[7]&127);
   check(liveStatusMagic(rom)[id]&&(p[5]&24)&&!(p[5]&64)&&at+3<=equipment.length,'Ordinary manual spell '+id);
   for(let job=0;job<22;job++){
@@ -23,7 +25,7 @@ import {liveItemMacro} from './rpg-catalog.mjs';
 // Integration capability, not source spell eligibility: these paths
 // have complete ordinary-body rendering and privately bound Korean messages.
 // Keep other callers explicit errors until their presentation is implemented.
-export function liveStatusMagic(rom){const {properties}=statusCastTables(rom);return Buffer.from(Array.from({length:88},(_,i)=>+((([33,40,44].includes(i)&&properties[i*8+4]>=4&&properties[i*8+4]<=7)||([28,37,43].includes(i)&&properties[i*8+4]===0))&&properties[i*8+6]===0)));}
+export function liveStatusMagic(rom){const {properties}=statusCastTables(rom);return Buffer.from(Array.from({length:88},(_,i)=>+(((liveStatusIds.includes(i)&&properties[i*8+4]>=4&&properties[i*8+4]<=7)||(ordinaryDamageIds.includes(i)&&properties[i*8+4]===0))&&properties[i*8+6]===0)));}
 // A400's enemy records are immutable initial properties (no chosen actions,
 // RNG outcomes or presentation frames). The native battle owns every later
 // HP/status/action write. Canonical party data is never taken from this probe.

@@ -196,33 +196,28 @@ static uint8_t item_finish(Menu*m,uint8_t actor,uint8_t accept){Ff3LiveItems s;u
 }
 /* 35/B655..B874. The list and the target never own the cursor together.
  * The first four target bytes hold highest level, row, column and scroll. */
-uint8_t ff3_live_ui_spells(const uint8_t*rows) BANKED;
+uint8_t ff3_live_ui_spells(const uint8_t*rows,uint8_t focus) BANKED;
 static uint8_t spell_row(uint8_t actor,uint8_t level,uint8_t*row){
  uint16_t offset=(uint16_t)actor*64;
- uint8_t bits,id,i,j=3,x=39,job=ff3_game_state[256+offset];
- memset(row,255,9);
+ uint8_t bits,id,i,j=3,job=ff3_game_state[256+offset];
+ memset(row,255,6);
  if(level>=8)return 1;
  if(job>=22||!move(offset+7+level,row+1,1,0))return 0;
  row[0]=level+1;row[2]=ff3_game_state[305+offset+2*level];
  bits=ff3_game_state[519+offset+level]&127;
  for(id=(7-level)*7;bits&&j<6;bits>>=1,id++)if(bits&1){
   for(i=0;i<sizeof(live_learned_spells);i+=5)if(live_learned_spells[i]==id)break;
-  /* Reserve the whole hand before each supported Korean label.
-   * Unsupported bits still occupy their own slot and a disabled mark. */
-  row[j+3]=x>141?141:x;
-  x+=i>=sizeof(live_learned_spells)?6:(id==37||id==43||id==44)?48:56;
   row[j++]=i>=sizeof(live_learned_spells)||!(live_learned_spells[i+4-(job>>3)]&(1<<(job&7)))?id|128:id;
  }
- for(;j<6;j++,x+=24)row[j+3]=x>141?141:x;
  return 1;
 }
-static uint8_t spell_page(uint8_t actor,uint8_t top){
- uint8_t rows[36],i;
- for(i=0;i<4;i++)if(!spell_row(actor,top-i,rows+i*9))return 0;
- return ff3_live_ui_spells(rows);
+static uint8_t spell_page(uint8_t actor,uint8_t top,uint8_t focus){
+ uint8_t rows[24],i;
+ for(i=0;i<4;i++)if(!spell_row(actor,top-i,rows+i*6))return 0;
+ return ff3_live_ui_spells(rows,focus);
 }
 static void spell_key(Menu*m,uint8_t actor,uint8_t key){
- uint8_t *p=(uint8_t*)&m->target,old=p[3],row[9],id,property,i;
+ uint8_t *p=(uint8_t*)&m->target,old=p[3],col=p[2],row[6],id,property,i;
  key&=(uint8_t)(~key)+1;
  if(key==2){
   ff3_live_ui_restore();menu_enabled=1;
@@ -245,9 +240,8 @@ static void spell_key(Menu*m,uint8_t actor,uint8_t key){
  if(key==32&&p[1]<p[0]){p[1]++;if(p[1]-p[3]==4)p[3]++;}
  if(key==64&&p[2])p[2]--;
  if(key==128&&p[2]<2)p[2]++;
- if(!spell_row(actor,p[0]-p[1],row)){menu_error=15;return;}
- p[4]=row[6+p[2]];
- if(old!=p[3]&&!spell_page(actor,p[0]-p[3]))menu_error=15;
+ p[4]=34+36*p[2];
+ if((old!=p[3]||col!=p[2])&&!spell_page(actor,p[0]-p[3],p[2]))menu_error=15;
 }
 static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,actor,event,i,raw,waits=1,commands[4],now=(uint8_t)sys_time;
  if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
@@ -278,9 +272,9 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
     if(!move(819,&raw,1,0))return;
     for(i=8;i&&!ff3_game_state[303+(uint16_t)actor*64+i*2];i--);
     if(!i||(raw&64)){native_argument=6;native_request=7;if(!collect(1,0,0,0))return;goto done;}
-    memset(&m.target,0,sizeof(m.target));m.target.ad=i-1;((uint8_t*)&m.target)[4]=39;
+    memset(&m.target,0,sizeof(m.target));m.target.ad=i-1;((uint8_t*)&m.target)[4]=34;
     menu_enabled=7;ff3_party_refresh_present();
-    if(!ff3_live_item_open()||!spell_page(actor,i-1)){menu_error=15;goto done;}
+    if(!ff3_live_item_open()||!spell_page(actor,i-1,0)){menu_error=15;goto done;}
     menu_enabled=9;
    }
    else if(cmd==20){menu_enabled=7;ff3_party_refresh_present();if(!ff3_live_items_open(actor)){menu_error=12;goto done;}menu_enabled=5;}
