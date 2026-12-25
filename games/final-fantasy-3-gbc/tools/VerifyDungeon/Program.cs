@@ -44,7 +44,9 @@ class Program {
    if((stepNow!=0||itemScrollLastStep!=0)&&stepNow!=itemScrollLastStep){Audit.TakeScreenshot();var clock=Core.GetTimingInfo(7);itemScrollShots.Add(new{before=menuShots.Count,frame=frames,master=clock.clock,rate=clock.rate,video=Mem(39,0x1000+Addr("item_video")-0xd000,10),item=Mem(39,0x5000+1520,14),canonical=Bytes("ff3_game_state",1024),screen=ItemScreen()});}itemScrollLastStep=stepNow;
   }else itemScrollLastStep=0;
  }
- void Frame(){if(itemMode&&Num("scene_phase")==3&&(Num("item_video_active")==1||(denseMenu&&Num("menu_enabled")!=0))){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
+ // Confirmed numerals rotate even when no key is held. Pair the
+ // just-scanned screen with its own OAM before DMA also in plain menus.
+ void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&Num("menu_enabled")!=3))){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<24000,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,"Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime");
@@ -82,7 +84,7 @@ class Program {
    if(coverMode){Core.SetMemoryValue(7,Addr("ff3_game_state")+320,cycle==1?(byte)7:originalJob);for(uint k=0;k<4;k++){uint a=Addr("ff3_game_state")+256+k*64;Core.SetMemoryValue(7,a+12,(byte)(k==0?200:208));Core.SetMemoryValue(7,a+13,(byte)(k==0?0:7));Core.SetMemoryValue(7,a+14,208);Core.SetMemoryValue(7,a+15,7);}}
    if(denseMenu){
     uint game=Addr("ff3_game_state");
-    Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
+    Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+384,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
     for(uint i=0;i<4;i++){
      uint a=game+256+i*64;
      Core.SetMemoryValue(7,a+2,(byte)(cycle==2||i%2==0?0:16));
@@ -102,7 +104,7 @@ class Program {
    if(denseMenu&&cycle<2){
     uint keyAddress=0x5000+1504+12;
     void Healthy(string label){
-     Assert(Num("menu_error")+Num("turn_error")+Num("dense_error")==0,$"{label} menu={Num("menu_error")} mode={Num("menu_enabled")} turn={Num("turn_error")} dense={Num("dense_error")} plan={Num("dense_index")}/{Num("dense_count")} state={Num("dense_state")} targets={Mem(39,0x5000+1504,14)}");
+     Assert(Num("menu_error")+Num("turn_error")+Num("dense_error")==0,$"{label} menu={Num("menu_error")} mode={Num("menu_enabled")} turn={Num("turn_error")} dense={Num("dense_error")} LY={Core.GetMemoryValue(7,0xff44)}/{Core.GetMemoryValue(7,0xff45)} frame={frames} plan={Num("dense_index")}/{Num("dense_count")} state={Num("dense_state")} targets={Mem(39,0x5000+1504,14)}");
     }
     void Shot(string label){
      Healthy(label);
@@ -115,8 +117,14 @@ class Program {
      Until(()=>{Healthy(label);return Core.GetMemoryValue(39,keyAddress)==held;},"Consume "+label,500);
      Keys("");
      Until(()=>{Healthy(label);return Num("menu_enabled")==3||Core.GetMemoryValue(39,keyAddress)==0;},"Release "+label,500);
+     // READY is set before the HP redraw. Wait for the actual release
+     // DMA, then capture a full scanout. The game keeps running throughout.
+     if(label=="ready")Until(()=>{Healthy(label);return Num("menu_enabled")==3&&Num("party_work")==0&&Num("party_pending")==0&&Num("dense_state")==0;},"Final menu DMA",500);
      Frame();Frame();Frame();Shot(label);
     }
+    // A prior hit can borrow $39..$3e. Poison the four glyphs on
+    // re-entry so a test cannot pass from the first entry's resident CHR.
+    if(cycle==1)for(uint k=0;k<64;k++)Core.SetMemoryValue(43,0x3a0+k,0);
     Put("menu_request",2);
     Until(()=>{Healthy("open");return Num("dense_state")==2&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Dense command publication",500);
     Frame();Frame();Shot("open");
@@ -128,7 +136,13 @@ class Program {
      for(int k=0;k<24;k++){Frame();Shot(prefix);}
     }
     Whole("whole");Press("B","cancel-all");Whole("reselect");Press("A","third");
-    Press("A","attack3");Press("A","fourth");Press("A","attack4");Press("A","ready");
+    Press("B","undo-second");Whole("again");Press("A","third");
+    Whole("reserved");
+    for(int k=0;k<112;k++){Frame();Shot("reserved");}
+    Press("B","cancel-third");
+    Press("A","attack3");Press("A","fourth");
+    for(int k=0;k<112;k++){Frame();Shot("last");}
+    Press("A","attack4");Press("A","ready");
     Until(()=>Num("party_pending")==0&&Num("dense_state")==0,"Release dense plan");
     Assert(Num("menu_enabled")==3&&Num("item_video_active")==0&&Bytes("ff3_game_state",1024)==returnParty,"Menu confirmation releases display and reservations");
    }

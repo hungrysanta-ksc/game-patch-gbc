@@ -29,7 +29,7 @@ uint8_t ff3_live_item_column(uint8_t slot,uint8_t row,const uint8_t*data) BANKED
 }
 uint8_t ff3_live_item_open(void) BANKED {
  uint16_t offset;
- if(item_video_active||effect_signed||dense_state)return 0;
+ if(item_video_active||effect_signed||(dense_state&&dense_state!=2))return 0;
  memset((void*)&item_video,0,sizeof(item_video));effect_freeze_cache_valid=0;
  /* NES 34/8EB0 changes the nametable while glyph CHR remains resident.
   * Our proportional Hangul borrows 80 composed UI cells instead. Retain

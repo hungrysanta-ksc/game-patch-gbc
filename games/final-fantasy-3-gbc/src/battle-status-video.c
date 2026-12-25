@@ -150,9 +150,9 @@ uint8_t ff3_status_video_objects(uint8_t*out) BANKED {
  uint8_t i,j,n=0,y,x,a,dy=17,dx=party_state.battle_type==0x88?8:72;
  if(status_stage!=2)return 1;
  if(!ff3_status_oam(&status_state,status_source))return 0;
- // Target selection is a distinct owner; this command-entry adapter only
- // accepts the original B304-cleared masks, never silently omits numerals.
+#ifndef FF3_SCENE_LAYOUT
  for(i=0;i<4;i++)if(status_state.targets[i])return 0;
+#endif
  for(i=0;i<4;i++,dy+=4)for(j=0;j<2;j++){
   const uint8_t*s=status_source+(i*2+j)*4;x=s[3]-dx;y=s[0]-dy;a=s[2];
   native[n++]=s[0]>=239||!x||x>=168||y<=8||y>=160?0:y;native[n++]=x;native[n++]=s[1];native[n++]=(a&3)|((a&64)>>1)|((a&128)>>1);
@@ -169,8 +169,8 @@ uint8_t ff3_status_video_objects(uint8_t*out) BANKED {
 uint8_t ff3_status_video_move_objects(uint8_t*out,uint8_t mask) BANKED {
  uint8_t i,j,y,x,a,dy=17,dx=party_state.battle_type==0x88?8:72;
  if(status_stage!=2)return 0;
- for(i=0;i<4;i++)if(status_state.targets[i])return 0;
- if(!(status_state.counter&7))mask=15;
+ /* 9F11 also refreshes $0260 when a selection changes mid-phase. */
+ if(!(status_state.counter&7)||status_state.targets[0]||status_state.targets[1]||status_state.targets[2]||status_state.targets[3])mask=15;
  if(mask==15){if(!ff3_status_oam(&status_state,status_source))return 0;}
  else if(!ff3_status_oam_move(&status_state,status_source,mask))return 0;
  /* BE9A's status counter still advances once per original picture. Write
