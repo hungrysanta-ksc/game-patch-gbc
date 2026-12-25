@@ -225,7 +225,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "4381ab425716884f4dcbd0c203832932886243774a0b5d092897c2df0afa727f",
+      "sha256": "276eb9f8f947bbc7abacd8690294d3e7f23256940d5f91d08a2e4ff3f6f574e8",
       "sites": [
         {
           "line": 27,
@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "c7ed77fdb5978ac1c05e5da81c2f65d0b3793fbd7a5981ebe97cc97bfe8a1bb5",
+      "sha256": "8c172b3edd3923c832f00fd664a848c184081d13430dda29c2d579b6b452cef0",
       "sites": [
         {
           "line": 16,
@@ -427,7 +427,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "956637566ed511f9e5cc08bcad6deef9b839709f4117b3a5bbc0f35ecce0a85a",
+      "sha256": "e02f72446d14175456af1459b712a475976d1949713bdd5f1393830d9303d78a",
       "sites": [
         {
           "line": 36,
@@ -514,6 +514,11 @@
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         }
       ]
+    },
+    {
+      "path": "src/battle-status-video.c",
+      "sha256": "2f4a2f8b229b6b1eed080a4fd6402dad44e4bbe04a04bbf8043fcfb36a4b634e",
+      "sites": []
     },
     {
       "path": "src/battle-stone.c",

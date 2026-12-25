@@ -63,7 +63,7 @@ static void request(uint8_t page){next_page=page;party_pending=1;}
 static void complete(void){while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 static void publish(uint8_t page){request(page);complete();}
 static void sound(uint8_t v){while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=v&127;native_request=v==255?8:7;}
-static uint8_t borrow(void){uint16_t at;uint8_t i,ok,*q,*below,paired,*tile,*dst,residual=0;int16_t y,end;
+static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0;int16_t y,end;
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
  effect_keep_head=1;
 #ifdef FF3_SCENE_LAYOUT
@@ -89,10 +89,21 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,*q,*below,paired,*tile,*dst
   read_vram((q[3]>>3)&1,0x8000+(uint16_t)q[2]*16,glyph,16);
   dst=base+retained*4;tile=text_staging+(uint16_t)(retained&7)*32;
   memcpy(dst,q,4);dst[2]=74+retained*2;dst[3]=q[3]&7;retained++;
-  if(effect_keep_head==2&&i+2<40-residual&&!(q[3]&8)&&q[2]<74&&q[8]==q[0]+8&&q[9]==q[1]&&q[10]<74&&!(q[11]&8)&&!((q[3]^q[11])&7)){
+  /* Stable compaction leaves 1..3 columns in a prone row. Pair
+   * by actual geometry, never across the enemy residual boundary. */
+  below=0;
+  if(effect_keep_head==2&&!(q[3]&8)&&q[2]<74){
+   for(step=1;step<=3&&i+step<40-residual;step++){
+    uint8_t*b=q+4*step;
+    if(b[0]==q[0]+8&&b[1]==q[1]&&b[2]<74&&!(b[3]&8)&&!((q[3]^b[3])&7)){
+     below=b;paired|=1<<(step-1);break;
+    }
+   }
+  }
+  if(below){
    orient(tile,q[3]);
-   below=q+8;read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
-   orient(tile+16,below[3]);paired|=2;
+   read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
+   orient(tile+16,below[3]);
   }else if(effect_keep_head==2&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16)){
    /* Unpaired head and feet at y=10 and 26. Put both blank halves
     * above their ink. Otherwise the two slots overlap at y=24..25

@@ -179,6 +179,9 @@ uint8_t ff3_status_video_move_objects(uint8_t*out,uint8_t mask) BANKED {
  if(!(status_state.counter&7)||status_state.targets[0]||status_state.targets[1]||status_state.targets[2]||status_state.targets[3])mask=15;
  if(mask==15){if(!ff3_status_oam(&status_state,status_source))return 0;}
  else if(!ff3_status_oam_move(&status_state,status_source,mask))return 0;
+ /* A retained prone pair replaces only its own empty icon. Source
+  * counter and confirmation numerals above still update every time. */
+ if(out[2]==1&&out[6]==2&&party_state.pose[0]==9&&status_state.status[0]==255)mask&=254;
  /* BE9A's status counter still advances once per original picture. Write
   * directly to the retained prefix instead of shifting all 32 objects. */
  for(i=0;i<4;i++,dy+=4)if(mask&(1<<i))for(j=0;j<2;j++){

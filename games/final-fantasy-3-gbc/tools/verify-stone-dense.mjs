@@ -174,13 +174,16 @@ check((!arg&&!back)||denseCast&&(!arg||/^--caster=[1-4]$/.test(arg)),'Use --cast
 const actor=arg?Number(arg.slice(9))-1:1;
 const mixed=process.argv.includes('--reflect');
 check(!mixed||denseCast&&actor===1,'Use --cast --reflect [--back] with caster 2');
-const castDir=mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
+const lastHero=process.argv.includes('--last-hero');
+const casterKO=lastHero||process.argv.includes('--caster-ko');
+check(!casterKO||mixed,'Use --cast --reflect --caster-ko');
+const castDir=lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
 const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(denseCast?castDir:menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
 const rom=dir+'/ff3-scene-layout.gbc',built=JSON.parse(await fs.readFile(dir+'/report.json')),romSha256=hash(await fs.readFile(rom));check(romSha256===built.romSha256,'Exact linked ROM');
 const coreSha256=hash(await fs.readFile(local.mesenCore));check(coreSha256==='1ba99d2c848e007c60cbd7fceca058440758eb44837a93a6724d29d72723c994','Pinned native core');
 const symbols=Object.fromEntries(Object.entries(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
 const layout=checkSceneLayout(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))),config=out+'/config.json',output=out+'/result.json';let home;
-if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(config));check(old.romSha256===romSha256&&(!denseCast||old.caster===actor&&old.back===back&&!!old.mixed===mixed),'Fresh dense evidence');home=old.home;}
+if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(config));check(old.romSha256===romSha256&&(!denseCast||old.caster===actor&&old.back===back&&!!old.mixed===mixed&&!!old.casterKO===casterKO&&!!old.lastHero===lastHero),'Fresh dense evidence');home=old.home;}
 else {
  home=await fs.mkdtemp(ROOT+'/.local/mesen-stone-dense-');
  const animation=animationSeed(23,{flags:64});for(let i=0;i<8;i++)animation.writeUInt16LE(9999,48+i*2);
@@ -219,26 +222,26 @@ else {
  end,emu.callbackType.write,0xfe00,0xfe9f,emu.cpuType.gameboy)
  emu.addEventCallback(function()emu.log('dense-oam:'..writes..','..bad..','..visible);if #badSamples>0 then emu.log('dense-bad:'..table.concat(badSamples,','))end;emu.log('dense-automatic:'..table.concat(automatic,','))end,emu.eventType.codeBreak)
  `;
- await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,mixed,caster:actor,back,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
+ await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,mixed,casterKO,lastHero,caster:actor,back,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
  const run=promisify(execFile),env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
  for(const [args,file]of [[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',out+'/verifier','--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log'],[[out+'/verifier/VerifyDungeon.dll',config],'run.log']]){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
 }
-const actual=JSON.parse(await fs.readFile(output));check(actual.romSha256===romSha256&&actual.home===home&&actual.done&&actual.boots===1&&actual.entries.length===3&&(menu?actual.menuShots.length>0:actual.denseRuns.length===2),'Same ROM and same-boot dense route');
+const actual=JSON.parse(await fs.readFile(output));check(actual.romSha256===romSha256&&actual.home===home&&actual.done&&actual.boots===1&&actual.entries.length===(lastHero?1:3)&&(menu?actual.menuShots.length>0:actual.denseRuns.length===2),'Same ROM and same-boot dense route');
 const log=await fs.readFile(output+'.audit.log','utf8'),memory=checkMemoryAudit(log),oam=[...log.matchAll(/dense-oam:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(oam&&oam[0]>0&&oam[1]===0&&oam[2]>0,'Actual safe HBlank OAM writes');
 const files=(await fs.readdir(home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),ordered=[actual.shots[0]];
-for(let i=0;i<3;i++){
+for(let i=0;i<actual.entries.length;i++){
  ordered.push(actual.entries[i]);
  if(menu){
   for(const s of actual.menuShots.filter(x=>x.cycle===i)){
-   if(denseCast&&s.label==='next')ordered.push(...actual.castRuns.filter(x=>x.cycle===i));
+   if(denseCast&&s.label===(lastHero?'defeat':'next'))ordered.push(...actual.castRuns.filter(x=>x.cycle===i));
    ordered.push(s);
   }
  }else if(i<2){
   const r=actual.denseRuns[i];ordered.push(r.denseBase,...r.pics,r.restored);
  }
- ordered.push(actual.shots[i+1]);
+ if(!lastHero)ordered.push(actual.shots[i+1]);
 }
-ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
+if(!lastHero)ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
 const mapAssets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),fieldEntry=JSON.parse(await fs.readFile(dir+'/field-entry.json'));
 for(const shot of actual.shots){const expected=fieldPixels(data,mapAssets,{exploration:fieldEntry},shot),file=files[ordered.indexOf(shot)];check(screenshotRgb(await fs.readFile(home+'/Screenshots/'+file)).equals(expected),'Original field pixels after dense release '+shot.label);}
 const rgb=c=>Buffer.from([Math.min(240,((c&31)*26+(c>>5&31)*4+(c>>10)*2)>>2),Math.min(240,((c>>5&31)*24+(c>>10)*8)>>2),Math.min(240,((c&31)*6+(c>>5&31)*4+(c>>10)*22)>>2)]);
@@ -278,12 +281,12 @@ if(menu){
   const read=async s=>screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[ordered.indexOf(s)]));
   const save=async(name,s)=>fs.writeFile(out+'/'+name+'.png',png(await read(s)));
   const ownerLog=mixed?[...log.matchAll(/mixed-owners:([\d,:]+)/g)].at(-1)?.[1].split(',').map(row=>row.split(':').map(Number)):[];
-  runs.push(await auditDenseCast({actor,back,mixed,ownerLog,data,actual,log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
+  runs.push(await auditDenseCast({actor,back,mixed,casterKO,lastHero,ownerLog,data,actual,log:lastHero?log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
  }else await verifyInput();
  const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
  check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
  const uninitialized=(await fs.readFile(out+'/run.log','utf8')).match(/Uninitialized memory read:/g)?.length??0;
- const report={romSha256,coreSha256,runs,oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ const report={romSha256,coreSha256,runs,oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
  await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');

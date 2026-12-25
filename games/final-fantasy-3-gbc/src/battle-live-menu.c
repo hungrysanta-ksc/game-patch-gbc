@@ -116,7 +116,15 @@ static uint8_t numerals(uint8_t*out,uint8_t n){
 static uint8_t menu_plan(uint8_t*out,uint8_t moving){
  uint8_t i,n=0,first=8+hand_x*6;uint8_t*p;
  if(dense_state!=2||moving||menu_enabled==7){
-  for(i=8;i<40;i++){
+  /* Pose 9 starts eight rows later. The first two 3x2 cells can
+   * use their owner's blank 9F11 icon slots until the next rebuild.
+   * This removes two tight HBlank deadlines without delaying TIMA. */
+  i=8;
+  if(party_motion.pose[0]==9&&status_state.status[0]==255&&(!moving||first!=8)&&
+     !out[2]&&!out[6]&&out[34]==1&&out[38]==2){
+   memcpy(out,out+32,8);i=10;
+  }
+  for(;i<40;i++){
    if(moving&&i>=first&&i<first+6)continue;
    p=out+i*4;
    if(*p&&(p[2]||(p[3]&8))){memcpy(animation_base+n*4,p,4);n++;}
