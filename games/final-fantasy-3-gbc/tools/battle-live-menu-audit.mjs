@@ -31,7 +31,7 @@ export async function auditLiveMenu(rom,local,actual){
   if(n){if(mode===1){key&=-key;const commands=tables.ff3_job_commands.subarray(party[256+state[K.ui]*64]*4);row=sourceCommandCursor(rom,row,+(commands[2]===255),key);
     if(key===2){collect(2);row=0;}
     else if(key===1){const cmd=commands[row];collect(3,[row,cmd,0]);if(cmd===4){target=sourceTarget(rom,env,Buffer.alloc(11),0,{begin:true});mode=2;}else {check(cmd===5,'Declared menu command');collect(4,[cmd,0,0]);row=0;finish();}}
-   }else {target=sourceTarget(rom,env,target,key);if(!target[0]&&!target[1]){mode=1;if(target[7]){collect(4,[4,target[7],target[8]]);row=0;finish();}else collect(1);}}
+   }else {target=sourceTarget(rom,env,target,key);if(!target[0]&&!target[1]){state[K.ui+22+state[K.ui]]=target[9];mode=1;if(target[7]){collect(4,[4,target[7],target[8]]);row=0;finish();}else collect(1);}}
   }
   if(mode!==2)displayQueued=Buffer.from(state.subarray(K.ui+2,K.ui+6));
   if(n){const delta=(s.uiBytes-shots[n-1].uiBytes)&65535;patternDeltas.push(delta);check(delta===(n===shots.length-1?1600:(actual.menuStoneHead?[4]:actual.menuGuard?[5,7,9]:[5,6,8,10,12]).includes(n)?256:0),'Only changed menu tiles transmitted '+n);}

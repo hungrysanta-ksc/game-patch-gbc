@@ -215,7 +215,7 @@
     },
     {
       "path": "src/battle-dense-oam.c",
-      "sha256": "1940a831173ac6dbcff0082dd6383519fa1d4c5eca5d743995ab248ca9d43f93",
+      "sha256": "1a4b3567d74f4680d1cfd18bea7041cdd853e9d36bf36a13192aaaa5bf78ba42",
       "sites": [
         {
           "line": 13,
@@ -334,7 +334,7 @@
     },
     {
       "path": "src/battle-live-item-video.c",
-      "sha256": "0745a24bf3a43c6ae38b277d157a42845ca51a7aa519af71f0034290210ced5f",
+      "sha256": "5d3aaf542e11c8d61efaa29cfa650cd4eeefafcdbb23839044e59fd4ede5546c",
       "sites": [
         {
           "line": 12,
@@ -372,14 +372,14 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "e0ccbf4d86dcbde458271433003639c9829072478323747c1a554f165b5932af",
+      "sha256": "9c462768dd5331eaa2dce45bc7935b24660a51b23d4cb858c3a428af1608a1d2",
       "sites": [
         {
           "line": 16,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 38,
+          "line": 39,
           "text": "static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}"
         }
       ]
@@ -463,7 +463,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "98269308a57e7312546928d1d3642230d13a2ea401aea14af172c815f2073a9a",
+      "sha256": "163d4a71cb79e8fccdb599ae6b5371988872bcebbde1a5eed69b44d851266228",
       "sites": [
         {
           "line": 65,

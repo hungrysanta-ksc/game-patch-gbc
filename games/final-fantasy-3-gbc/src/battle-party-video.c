@@ -155,9 +155,13 @@ static uint8_t menu_motion_oam(uint8_t*target){
  if(!ff3_status_video_move_objects(target,mask))return 0;
  /* The first complete projection also removes a hand in a hidden actor's
   * slots. The remaining eight slots are retained enemy/stone residuals. */
- for(i=32;i<40;i++)if(target[i*4+2]>=89&&target[i*4+2]<=92&&(target[i*4+3]&~32)==3)target[i*4]=0;
+ for(i=32;i<40;i++)if(((target[i*4+2]>=89&&target[i*4+2]<=92)||(target[i*4+2]>=58&&target[i*4+2]<=61))&&(target[i*4+3]&~32)==3)target[i*4]=0;
  ff3_live_stone_objects(target,1);return !stone_error;
 }
+#endif
+#ifdef FF3_SCENE_LAYOUT
+void ff3_dense_replace(void) BANKED;
+extern uint8_t menu_step_actor(void) BANKED;
 #endif
 static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8_t *target;
 #if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
@@ -180,9 +184,19 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #ifdef FF3_SCENE_LAYOUT
  /* 32/9A4E updates icons and hands, retaining the stationary actor
   * plan and enemy residuals until BE89 moves the active character. */
+ if(menu_enabled==8){
+  i=menu_step_actor();
+  memcpy(target,party_page?party_oam1:party_oam0,160);
+  memset(target+96,0,32);
+  party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];
+  if(!ff3_party_actor_oam(&party_state,i,party_source+i*24)||
+     !ff3_party_actor_oam_v6(party_source+i*24,party_state.battle_type==0x88,i,target+32)||
+     !ff3_status_video_move_objects(target,1<<i)){party_error=35;return;}
+  goto oam_ready;
+ }
  if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6)){
   memcpy(target,party_page?party_oam1:party_oam0,160);
-  memset(target+32,0,64);
+  memset(target+32,0,96);
   if(!ff3_status_video_move_objects(target,0)){party_error=35;return;}
   ff3_native_service();goto oam_ready;
  }
@@ -239,6 +253,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #ifdef FF3_SCENE_LAYOUT
  oam_ready:
  ff3_live_menu_objects(target);
+ if(dense_state==5)ff3_dense_replace();
 #endif
  elapsed=ff3_clock_now()-begin;if(elapsed>party_max_prepare)party_max_prepare=elapsed;party_prepared++;party_work=0;party_pending=1;
  while(party_pending){ff3_native_service();__asm halt __endasm;}

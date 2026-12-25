@@ -36,17 +36,25 @@ async function verifyInput(){
   check(icons.every(x=>x<8),'Four active icon owners');
   const resident=buf(e.screen.oam).subarray(128),prefix=back?'back':'normal';
   let peak=0,peakLogical=0,seen=0,changes=0,prior=0,selection,whole=0;
-  const phases=new Set(),iconCache=new Map();
+  const phases=new Set(),iconCache=new Map(),shown=new Set(),saved=new Set();
+  let numbered=0,allNumbers=0,withHands=0;
   for(const s of shots){
    const key=prefix+' '+s.label+' '+s.frames,physical=buf(s.screen.oam),v=buf(s.screen.vram),status=buf(s.icons),menu=buf(s.menu);
    const pic=screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[ordered.indexOf(s)]));
    const party=v6PartyOam(runPartyOam(m.c,buf(s.party)),back);
    if(s.state===2){
-    const initial=buf(s.initial),plan=buf(s.plan),timeline=denseSchedule(initial,plan,s.count);
+    const initial=buf(s.initial),plan=buf(s.plan),timeline=denseSchedule(initial,plan,s.count,3);
     const moving=obj(initial);for(let j=0;j<s.count;j++)moving.push(plan.subarray(j*6+2,j*6+6));
-    check(signature(moving)===signature(obj(party))&&timeline.logical===24,'All original actor objects '+key);
+    check(signature(moving)===signature([...obj(party),...obj(resident)])&&timeline.logical===30,'All original actor objects '+key);
     const fixed=obj(physical.subarray(0,128));
-    check(physical.subarray(96,128).equals(resident),'Enemy residuals '+key);
+    const targets=buf(s.ui).subarray(22,26);
+    check(targets.equals(status.subarray(12,16)),'Collector and 9F11 masks '+key);
+    // This route confirms the first target of attack, then all, then
+    // the first target again. Re-entering an actor releases its mask.
+    const actor=buf(s.ui)[0];
+    check(targets.toString('hex')===['00000000','01000000','01ff0000','01ff0100'][actor],'Reservation lifetime '+key);
+    if(s.label==='undo-second')check(actor===1&&s.mode===1,'B releases confirmed all and retains single '+key);
+    if(s.label==='cancel-third')check(actor===2&&s.mode===1,'B retains previous two reservations '+key);
     peakLogical=Math.max(peakLogical,fixed.length+moving.length);
     for(let y=0;y<144;y++){
      const line=timeline.lines[y]+fixed.filter(b=>y>=b[0]-16&&y<b[0]-8).length;
@@ -56,7 +64,10 @@ async function verifyInput(){
     // Mesen scanout, using the six original actor objects in that band.
     const full=Buffer.alloc(160*144*3);
     for(let i=0;i<4;i++){
-     const raw=Buffer.concat([physical.subarray(0,128),party.subarray(i*24,i*24+24),Buffer.alloc(8)]);
+     const band=[...fixed,...obj(party.subarray(i*24,i*24+24)),...obj(resident)].filter(q=>
+       (!i||q[0]-8>10+i*24)&&(i===3||q[0]-16<34+i*24));
+     check(band.length<=40,'Reference band '+key);
+     const raw=Buffer.concat(band,160);
      const rows=screen({...s.screen,oam:raw.toString('hex')});
      const from=(i?10+i*24:0)*480;rows.copy(full,from,from,i===3?full.length:from+(i?24:34)*480);
     }
@@ -67,6 +78,38 @@ async function verifyInput(){
     // Compare with the exact displayed phase, independently of CPU lead.
     const phase=physical[2]-73;
     check(phase===0||phase===2,'Original icon phase '+key);phases.add(phase);
+    // A captured screen may lag the producer by one preparation. Match
+    // the displayed eight-update phase against actual 6502 output.
+    const numbers=obj(physical.subarray(96,128));
+    const matches=[];
+    for(let lead=1;lead<=2;lead++){
+     const slot=((status[34]-lead)&24)>>3;
+     if((slot&1)*2!==phase)continue;
+     const seed=Buffer.from(status);seed[34]=slot*8;
+     const key=seed.toString('hex');
+     if(!iconCache.has(key))iconCache.set(key,statusOamReference(data,seed).oam);
+     const source=iconCache.get(key).subarray(32),expected=[];
+     for(let j=0;j<8;j++){
+      const [y,t,a,x]=source.subarray(4*j,4*j+4);
+      if(y===240)continue;
+      const left=Math.floor(((back?248-x:x)-16)*7/8)-8;
+      expected.push(Buffer.from([32+Math.floor((y+1-48)*7/8),back?160-left:8+left,t,a]));
+     }
+     if(signature(expected)===signature(numbers))matches.push(slot);
+    }
+    check(matches.length,'Confirmed target mask, tile, palette and position '+key+' '+signature(numbers)+' counter '+status[34]);
+    if(numbers.length){
+     const slot=matches[0];shown.add(slot);numbered++;
+     if(numbers.length===8){
+      allNumbers++;
+      if(s.label==='reserved'&&s.mode===6&&menu[0]===255){
+       if(!withHands)await fs.writeFile(out+'/'+prefix+'-target-hands.png',png(pic));
+       withHands++;
+      }
+     }
+     if(!saved.has(slot)&&s.mode===1){await fs.writeFile(out+'/'+prefix+'-target-'+(slot+1)+'.png',png(pic));saved.add(slot);}
+    }
+    check(v.subarray(58*16,62*16).equals(view.menuTiles.subarray(58*16,62*16)),'Resident original 1..4 tiles '+key);
     status[34]=phase<<2;
     const signatureKey=status.toString('hex');
     if(!iconCache.has(signatureKey))iconCache.set(signatureKey,statusOamReference(data,status).oam);
@@ -105,7 +148,8 @@ async function verifyInput(){
      const at=j*16+k*4,flip=(s.mode===2||s.mode===6)&&!!(view.cursors[0][k].attr&64);
      check(hand.subarray(at,at+4).equals(Buffer.from([y+16+(k>>1)*8,x+8+((k^Number(flip))&1)*8,89+k,flip?35:3])),'Hand anchor '+key);
     }
-   }else check(s.label==='ready'&&!s.state&&screen(s.screen).equals(pic),'Released menu '+key);
+   }else check(s.label==='ready'&&!s.state&&status.readUInt32LE(12)===0&&
+      !obj(physical).some(q=>q[2]>=58&&q[2]<=61&&q[3]===3)&&screen(s.screen).equals(pic),'Released menu '+key);
    if(s.label==='open'||s.label==='ready'){
     await fs.writeFile(out+'/'+prefix+'-'+s.label+'.png',png(pic));
     for(let i=0;i<4;i++){
@@ -119,7 +163,8 @@ async function verifyInput(){
    }
   }
   check(seen===255&&changes>=4&&phases.size===2&&shots.at(-1).mode===3,'Both hand pages, both icon phases and confirmation');
-  runs.push({back,peak,peakLogical,whole,changes,states:shots.length});
+  check(shown.has(0)&&shown.has(1)&&shown.has(2)&&withHands>0&&peakLogical===62,'Single, all and overlapping cursor coverage '+[...shown]+'/'+withHands+'/'+peakLogical);
+  runs.push({back,peak,peakLogical,whole,changes,numbered,allNumbers,withHands,states:shots.length});
  }
 }
 const menu=process.argv.includes('--menu');

@@ -1,4 +1,4 @@
-#pragma bank 118
+#pragma bank 117
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-live-menu.h"
@@ -21,6 +21,7 @@ extern uint8_t __at(0xd6a0) animation_base[160];
 #include "memory.h"
 #include "text-vblank.h"
 #include "live-menu-assets.h"
+#include "strike-assets.h"
 uint8_t menu_request,menu_enabled,menu_error;
 static uint8_t menu_clock,hand_x,hand_y;
 typedef struct {Ff3Target target;uint8_t row,held,repeat;} Menu;
@@ -36,12 +37,14 @@ void ff3_party_refresh_present(void) BANKED;
 #define ui ((Ff3Party*)0xd600)
 #define env ((Ff3TargetEnv*)0xd640)
 static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}
-static uint8_t collect(uint8_t op,uint8_t a,uint8_t b,uint8_t c){uint8_t q[4];q[0]=op;q[1]=a;q[2]=b;q[3]=c;if(!move(1496,q,4,1))return 0;turn_request=4;ff3_live_turn_update();if(turn_error){menu_error=2;return 0;}return move(1440,ui,55,0);}
+static uint8_t collect(uint8_t op,uint8_t a,uint8_t b,uint8_t c){uint8_t q[4];q[0]=op;q[1]=a;q[2]=b;q[3]=c;if(!move(1496,q,4,1))return 0;turn_request=4;ff3_live_turn_update();if(turn_error){menu_error=2;return 0;}if(!move(1440,ui,55,0))return 0;
+ memcpy(status_state.targets,ui->selected,4);return 1;}
 static void hp_records(void){uint8_t i;for(i=0;i<4;i++)if(!move(i*64,(uint8_t*)ui+i*64,64,0))return;}
+uint8_t menu_step_actor(void) BANKED {return hand_x;}
 static void step(uint8_t actor,uint8_t back){uint8_t i,direction,mode=menu_enabled;
  /* The old selection actor ($53) steps back even after the collector has
   * moved to another actor. No glyph/CHR reload: all poses remain resident. */
- if(actor>=4){menu_error=9;return;}menu_enabled=4;
+ if(actor>=4){menu_error=9;return;}menu_enabled=4;hand_x=actor;
  direction=ff3_entry_step(&party_motion,actor,back);
  do{
   ff3_entry_motion_direction(&party_motion,direction);
@@ -50,13 +53,15 @@ static void step(uint8_t actor,uint8_t back){uint8_t i,direction,mode=menu_enabl
   for(i=0;i<4&&party_motion.x[i]==party_motion.destination[i];i++);
  }while(i<4);
  memcpy(&status_tail.motion,&party_motion,sizeof(party_motion));ff3_entry_tail_pose(&status_tail,actor);
- party_motion.pose[actor]=status_tail.motion.pose[actor];ff3_party_refresh_present();menu_enabled=mode;
+ party_motion.pose[actor]=status_tail.motion.pose[actor];ff3_party_refresh_present();
+ if(menu_enabled==8)dense_state=4; /* next actor needs a new stationary set */
+ menu_enabled=mode;
 }
 static void show(void){uint8_t commands[4],queued[4];
  if(!move(1440,ui,55,0))return;
  while(ui->phase==FF3_PARTY_AUTO)if(!collect(7,0,0,0))return;
  memcpy(queued,ui->command,4);
- if(ui->phase==FF3_PARTY_READY){if(!collect(5,0,0,0))return;menu_enabled=3;hp_records();ff3_live_ui_menu(queued,queued,0,(uint8_t*)ui);return;}
+ if(ui->phase==FF3_PARTY_READY){if(!collect(5,0,0,0))return;memset(status_state.targets,0,4);menu_enabled=3;hp_records();ff3_live_ui_menu(queued,queued,0,(uint8_t*)ui);return;}
  if(ui->phase!=FF3_PARTY_SELECT){menu_error=8;return;}
  ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)ui->actor*64]*4,commands,4);
  /* Restore max HP from canonical records before applying command labels. */
@@ -86,36 +91,74 @@ static void hand(uint8_t*out,uint8_t x,uint8_t y){uint8_t i;
  uint8_t flip=menu_enabled!=1&&encounter_type==0x88;
  for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+((i^flip)&1)*8;out[2]=89+i;out[3]=flip?35:3;}
 }
-/* The actor stands still between BE89 steps. Stream the party through
- * the last eight slots using AD59's HBlank consumer. Icons stay at 0..7,
- * hands at 8..23 and residuals at 24..31. D6A0/D740 are scratch here. */
-static uint8_t menu_plan(uint8_t*out){
- uint8_t i,n=0;uint8_t*p;
- if(!dense_state){
-  for(i=8;i<32;i++){
+extern uint8_t status_source[64];
+/* Keep the actual 9F11 page, including holes. Adapt only its anchor:
+ * NES Y is one before the top, V6 has an 8px formation retreat. */
+static uint8_t numerals(uint8_t*out,uint8_t n){
+ uint8_t i,x,y,back=encounter_type==0x88;
+ for(i=0;i<8;i++){
+  const uint8_t*q=status_source+32+i*4;
+  if(q[0]==240)continue;
+  if(n>=40||q[0]<39||q[0]>143)return 0;
+  x=(back?248-q[3]:q[3])-16;y=q[0]-39;
+  if(status_tail.layout==9){x=(uint16_t)x*2/3;y=(uint16_t)y*2/3+26;}
+  else{x-=((x+7)>>3);y-=((y+7)>>3);y+=25;}
+  if(x<8||x>160)return 0;
+  out[n*4]=y;out[n*4+1]=back?168-x:x;
+  out[n*4+2]=q[1];out[n*4+3]=q[2];n++;
+ }
+ return n;
+}
+/* Stream actors AND residuals. Reserve 8..23 for the original two
+ * hand pages and 24..31 for all eight confirmations. While stepping,
+ * keep the moving actor in the unused hand area, including toad hops. */
+static uint8_t menu_plan(uint8_t*out,uint8_t moving){
+ uint8_t i,n=0,first=8+hand_x*6;uint8_t*p;
+ if(dense_state!=2||moving||menu_enabled==7){
+  for(i=8;i<40;i++){
+   if(moving&&i>=first&&i<first+6)continue;
    p=out+i*4;
    if(*p&&(p[2]||(p[3]&8))){memcpy(animation_base+n*4,p,4);n++;}
   }
   if(!ff3_dense_begin(animation_base,n))return 0;
-  memcpy(out+96,out+128,32);memcpy(out+128,dense_initial,32);
-  memset(out+32,0,64);
+  if(moving){memmove(out+32,out+first*4,24);menu_enabled=8;}
+  memcpy(out+128,animation_base+128,32);
+  memset(out+(moving?56:32),0,moving?72:96);
  }
- if(dense_error)return 0;
- return 1;
+ return !dense_error;
 }
-void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first=0,limit=8,count=0;
- if(menu_enabled==4||menu_enabled==7||menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
- if(menu_enabled!=1&&menu_enabled!=2&&menu_enabled!=5&&menu_enabled!=6)return;
+void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first=0,limit=8,count=0,digits=0,moving=menu_enabled==4;
+ if(menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
+ if(!menu_enabled||menu_enabled>8)return;
+ if(menu_enabled==8){if(!numerals(out,24))menu_error=14;return;}
  for(i=0;i<40;i++)if(out[i*4])n=i+1;
+ for(i=0;i<8;i++)if(status_source[32+i*4]!=240)digits++;
  if(menu_enabled==2||menu_enabled==6){
   if(!hand_x){menu_error=5;return;}
   for(i=0;i<8;i++)if(hand_x&(128>>i))count++;
  }
- if(dense_state||n>36||(menu_enabled==5&&n>32)||(count>1&&
-   (n>32||status_state.status[0]!=255||status_state.status[1]!=255||status_state.status[2]!=255||status_state.status[3]!=255))){
-  if(!menu_plan(out)){menu_error=13;return;}
-  n=8;
+ if(moving||menu_enabled==7){
+  if(n+digits<=40){
+   if(dense_state)ff3_dense_stop();
+   if(digits&&!numerals(out,n))menu_error=14;
+   return;
+  }
  }
+ /* The normal two-enemy layout leaves eight transparent status
+  * objects when nobody has an icon. Reuse only those empty slots.
+  * Stationary pages are fresh, and BE89 regenerates all eight on entry.
+  * This keeps the two-item-hand raster independent of multiplexing. */
+ if(!dense_state&&digits&&n<=32&&count<=2){
+  for(i=0;i<8;i++)if(out[i*4+2]||(out[i*4+3]&24))break;
+  if(i==8){if(!numerals(out,0)){menu_error=14;return;}digits=0;}
+ }
+ if(dense_state||n+digits>36||(menu_enabled==5&&n+digits>32)||(count>1&&
+   (digits||n>32||status_state.status[0]!=255||status_state.status[1]!=255||status_state.status[2]!=255||status_state.status[3]!=255))){
+  if(!menu_plan(out,moving)){menu_error=13;return;}
+  if(!numerals(out,24)){menu_error=14;return;}
+  n=8;
+ }else if(digits){n=numerals(out,n);if(!n){menu_error=14;return;}}
+ if(moving||menu_enabled==7)return;
  if(menu_enabled==5){ff3_live_items_objects(out,n);return;}
  if(menu_enabled==1){hand(out+n*4,hand_x,hand_y);return;}
  if(!dense_state&&n<32)n=32;
@@ -144,6 +187,11 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
   memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
   ff3_live_party_command();if(live_party_error){menu_error=11;return;}
+  /* B304 -> B52A restores the system CHR at command entry. A hit
+   * or item pose can borrow $39..$3E after the preceding input round.
+   * Reuse the resident system set, once per round, never per actor. */
+  ff3_text_rom_copy(0,0x83a0,54,strike_restore+(uint16_t)FF3_PARTY_SHARED(party_profile)*512+16,64);
+  ff3_native_service();
   /* Menu-only OBJ slots: after status icons, before damage numerals.
    * Bank 1 belongs to resident enemy BG patterns and must stay untouched. */
   ff3_party_copy(43,live_menu_hand,text_staging,64);ff3_text_copy(0,0x8590,text_staging,64);show();move(1504,&m,sizeof(m),1);cursor(&m);menu_clock=(uint8_t)sys_time;party_work=0;return;
@@ -152,7 +200,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  if(native_request){ff3_native_service();if(native_request)return;}
  menu_clock=now;
  if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
- key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(((menu_enabled==2||menu_enabled==6)&&(hand_y&16))||dense_state)ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
+ key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(((menu_enabled==2||menu_enabled==6)&&(hand_y&16))||dense_state||status_state.targets[0]||status_state.targets[1]||status_state.targets[2]||status_state.targets[3])ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
  native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
@@ -180,7 +228,11 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
   }
  }else{
   environment();ff3_target_input(&m.target,env,key);
-  if(!m.target.ad&&!m.target.ae){if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
+  if(!m.target.ad&&!m.target.ae){
+   /* 32/9C1A,9C30 precede the action caller. Only manual enemy
+    * confirmation writes $AD, never a party $B4 or an automatic group. */
+   if(!move(1440+22+actor,&m.target.selected,1,1))return;
+   if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
    else{menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}}
  }
  done:move(1504,&m,sizeof(m),1);do{cursor(&m);}while(--waits);party_work=0;
