@@ -4,6 +4,7 @@
 #include "scene-loop.h"
 #include <gb/cgb.h>
 #include "quake-assets.h"
+#include "spiral-assets.h"
 #include "battle-workspace.h"
 extern volatile uint8_t quake_next;
 /* Phase 15 reuses the item cast frame counter. */
@@ -103,11 +104,64 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
 }
 void ff3_strike_reset(void) BANKED {phase=strike_error=strike_picture=0;strike_prepares=strike_reuses=0;}
 #ifdef FF3_SCENE_LAYOUT
+static void item_palette(const uint8_t*palette){
+ uint8_t i,ok;
+ for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;battle_workspace.map[64+i]=OCPD_REG;ok=1;}}}}
+ memcpy(text_staging,palette,8);ff3_text_palette_range(0,3,1,text_staging);
+}
+/* BF6F..BFFC. Negative sine uses EOR FF before the unsigned
+ * multiplication, then negates the high byte. Preserve this asymmetry. */
+static uint8_t component(uint8_t angle,uint8_t distance){
+ uint8_t s=spiral_sine[angle];
+ if(s&128)return -(uint8_t)(((uint16_t)(255-s)*distance)>>7);
+ return (uint8_t)(((uint16_t)s*distance)>>7);
+}
+/* 33/B385. Eight angles differ by 32 and share the same pair of radii.
+ * Reconstruct those from the preceding B6. B417 freezes the last radii
+ * and uses a ninth vector to move the origin. No persistent WRAM. */
+static uint8_t spiral_picture(void){
+ uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88;
+ uint8_t i,j=24,angle,b,rx=0,ry=0,x0=party_state.x[actor]-8,y0=party_state.y[actor]+8;
+ uint8_t t=frame-2,dist,n=6,x,y,*q;int16_t sx,sy;
+ memset(animation_source,240,160);
+ if(!ff3_party_actor_oam(&party_state,actor,animation_source))return 0;
+ if(project(out,0,0,6,back?-16:-80,-33-actor*4)!=6)return 0;
+ if(frame>=2){
+  if(t){
+   b=t<60?127+t:187;
+   rx=((uint16_t)spiral_sine[(b*2)&127]*(b>>1))>>8;
+   ry=((uint16_t)spiral_sine[((b>>1)+64)&127]*(b>>1))>>8;
+  }
+  if(t>=60){
+   dist=(t-60)*4;angle=spiral_angles[actor];
+   x0+=component(angle+64,dist);y0+=component(angle,dist);
+  }
+  angle=0-t*4;
+  for(i=0;i<8;i++,angle+=32){
+   if(i==4)ff3_native_service();
+   sx=(int16_t)x0+(int8_t)component(angle+64,rx);
+   sy=(int16_t)y0+(int8_t)component(angle,ry);
+   /* B519 clips the signed displacement before B19B mirrors the cell. */
+   if(sx<0||sx>255||sy<0||sy>=144)continue;
+   animation_source[j++]=sy;animation_source[j++]=73+((t>>1)&1);
+   animation_source[j++]=back?67:3;animation_source[j++]=back?247-sx:sx;
+   /* Keep full tiles. The party side follows the 80 px V6 offset,
+    * the far half compresses travel, never the sprite itself. */
+   x=sx<160?sx>>1:sx>232?152:sx-80;
+   y=sy<44?sy>>2:11+(((sy-44)*7)>>3);
+   q=out+n*4;q[0]=16+y;q[1]=8+(back?152-x:x);q[2]=57+((t>>1)&1);q[3]=back?35:3;n++;
+  }
+ }
+ if(!ff3_action_oam_finish(out,0,n,1))return 0;
+ next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ return 1;
+}
 /* 33/B994. After pose 8 releases the 16 job patterns at 39..48, pose
  * 3/12 uses resident cells. Map the 12 new patterns there, keeping the
  * party in OBJ so that only monsters move when the BG scroll changes. */
 static uint8_t quake_begin(void){
- uint8_t i,ok,page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88;
+ uint8_t i,page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88;
  int16_t dy=-33-actor*4;
  party_state.pose[actor]=(party_motion.status[actor]&5)?12:3;
  memset(animation_source,240,160);
@@ -119,9 +173,8 @@ static uint8_t quake_begin(void){
  if(project(out,6,6,18,back?-16:-80,dy)!=18)return 0;
  for(i=6;i<18;i++)out[i*4+2]-=16;
  if(!ff3_action_oam_finish(out,0,18,1))return 0;
- for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;battle_workspace.map[64+i]=OCPD_REG;ok=1;}}}}
  memcpy(text_staging,quake_tiles,192);ff3_text_copy(0,0x8390,text_staging,192);
- memcpy(text_staging,quake_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+ item_palette(quake_palette);
  next_page=page;return 1;
 }
 #endif
@@ -151,15 +204,37 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
  }
  if(phase==11){
   if(frame<32){party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;if(!publish(255,255))goto fault;frame++;goto pending;}
+#ifdef FF3_SCENE_LAYOUT
+  if(animation_state.magic==1&&animation_state.hit){
+   sound(animation_state.sound);phase=17;frame=0;goto spiral;
+  }
+#endif
   sound(255);memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;
   /* The body retains the actor at the advanced position, not the entry
    * shadow. It restores this exact snapshot before backward movement. */
   memcpy(animation_base,party_page?party_oam1:party_oam0,160);phase=12;
 #ifdef FF3_SCENE_LAYOUT
+  if(animation_state.magic==1){phase=18;goto pending;}
   if(animation_state.magic==2){if(animation_state.hit)phase=14;goto pending;}
 #endif
  }
 #ifdef FF3_SCENE_LAYOUT
+ if(phase==18){
+  /* BB0F..BB12 clears the transient animation cells and waits once
+   * more after AC40, including the no-hit path, before stepping back. */
+  memset(animation_source,240,160);
+  if(!publish(255,255))goto fault;
+  phase=12;goto pending;
+ }
+ if(phase==17){
+  spiral:
+  /* B395 and B3A0 hold pose 8. Its patterns are 43..48, so borrow
+   * only the unused first pair of job patterns at 39..3A. */
+  if(frame==1){memcpy(text_staging,spiral_tiles,32);ff3_text_copy(0,0x8390,text_staging,32);item_palette(spiral_palette);}
+  if(!spiral_picture()){strike_error=7;goto fault;}
+  if(++frame==110)phase=16;
+  goto pending;
+ }
  if(phase==14){
   if(!quake_begin()){strike_error=6;goto fault;}sound(animation_state.sound);phase=15;frame=0;
  }
@@ -181,8 +256,9 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
  if(phase==16){
   frame=0;sound(255);memcpy(party_state.pose,saved,4);
   if(!publish(255,255))goto fault;
+  memcpy(animation_base,party_page?party_oam1:party_oam0,160);
   memcpy(text_staging,battle_workspace.map+64,8);ff3_text_palette_range(0,3,1,text_staging);
-  phase=12;goto pending;
+  phase=animation_state.magic==1?18:12;goto pending;
  }
 #endif
  party_work=0;return 1;

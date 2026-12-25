@@ -33,13 +33,15 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
   messages.set(0x400+id,words);}}
  // BBF3 status 14 and subsequent recovery 4 both call op 8. Keep text local.
  if(items)for(const [id,source,category,key,ja,ko] of [
+  [0x116,'1656c80957a7098e3f9d27a2c99ffc718f86780451cb59bfbef3f399dc18e4a0','system','MSG_SYSTEM_243',
+   '9623bd8603dd4863afe94753d92b308c08c159a573120df65a6e917d1c026f7b','15949bd498ad1c7f0dbb38c0bab611dd43a9e22a3e827f2c3b725dc856bef548'],
   [0x11a,'b9be96a226ddbbdc35ca8bd6d225d00650b9b2b63821d520ae5d7d77d5bec415','system','MSG_SYSTEM_236',
    'ff839e93c6e6212564517094f974b1cedc4dcc9cba3a08bc120da0f6db1e9437','d720ebe09857e59e1df91af84f89e99031ba165011ec11230fc6d5c0023dc275'],
   [0x110,'ac8f488120dc1045f46e04c96ca6e156d77d59bc2b08bcda2cbeaa79652f751d','supplement','FF3_BATTLE_CONFUSION_RECOVERY',
    '278f6c81bc1103e2fac8605946734d287e3b09a8f51f80c55c881010ca4bbe33','ca24891785989d17d830390231525422ddfa7684f3e4f7aee22f1a52a9c1e45f']
  ]){
   if(messages.has(id))continue;
-  check(text.analysis.entries[id].sha256===source,'Confusion source changed');
+  check(text.analysis.entries[id].sha256===source,'Status source changed');
   for(const [locale,signature] of [['ja',ja],['ko',ko]]){
    const label=parseTsv(await fs.readFile(config.translationDir+'/'+category+'_'+locale+'.txt','utf8')).get(key);
    check(label&&hash(Buffer.from(label))===signature,'Review '+key+' '+locale);

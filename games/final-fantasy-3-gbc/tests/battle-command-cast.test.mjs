@@ -3,6 +3,29 @@ import {input} from '../tools/source.mjs';
 import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
+test('Kill uses separately truncated level terms, resistance and boss guards before status commit',async()=>{
+ const {data}=await input();
+ for(const level of [3,4,7,99])for(const boss of [false,true]){
+  const b=commandCastSeed(data,22,{item:187,enemy:true,mask:255});
+  const cutoff=(level>>1)+(level>>2);
+  b[48]=192;b[0]=level;b[R.flags]=boss?128:0;
+  for(let i=0;i<8;i++){
+   const v=b.subarray(256+64*i);
+   v[0]=cutoff-(i%2===0?1:0);v[1]=v[2]=v[19]=0;v[36]=i===2?128:0;
+   v.writeUInt16LE(9999,3);v.writeUInt16LE(9999,5);
+  }
+  const r=sourceCommandCast(data,b),s=r.state;
+  assert.equal(r.ok,1);assert.equal(s[Q.cast+C.hit],boss?0:138);
+  assert.equal(s[Q.command+7],boss?255:10);
+  assert.equal(s[Q.bag+32],2);
+  assert.ok(s.subarray(Q.cast+C.numbers,Q.cast+C.numbers+32).every(n=>n===255));
+  for(let i=0;i<8;i++){
+   const hit=!boss&&[0,4,6].includes(i);
+   assert.equal(s.readUInt16LE(259+64*i),hit?0:9999);
+   assert.equal(s[R.targetStatus+i*2],hit?128:0);
+  }
+ }
+});
 test('A3BB filters only selected slots and charges an empty cast without redirecting',async()=>{
  const {data}=await input();
  for(const item of [22,179,183,187])for(const lost of [0,64,128,256]){

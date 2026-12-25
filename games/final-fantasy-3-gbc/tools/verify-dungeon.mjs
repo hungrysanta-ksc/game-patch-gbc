@@ -35,8 +35,10 @@ import {fieldPixels} from './exploration-pixels.mjs';import {screenshotRgb} from
 import {partyEntryOracle} from './battle-party-oam-source.mjs';import {residentEnemy} from './battle-resident-bg.mjs';import {terrainAssets,terrainApply,terrainColor} from './battle-terrain.mjs';
 import {stoneSurfaces} from './battle-stone-surface.mjs';import {stoneTop} from './battle-stone.mjs';
 const sharedArgs=process.argv.filter(s=>s.startsWith('--shared-item='));
-check(!sharedArgs.length||(sharedArgs.length===1&&/^--shared-item=(4|20|22|26|17[789]|18[01234]|193|194|195)$/.test(sharedArgs[0])),'Unknown shared item');
+check(!sharedArgs.length||(sharedArgs.length===1&&/^--shared-item=(4|20|22|26|17[789]|18[012347]|193|194|195)$/.test(sharedArgs[0])),'Unknown shared item');
 const sharedItem=Number(sharedArgs[0]?.split('=')[1]??0);
+const spiral=sharedItem===187,killCase=process.argv.find(a=>a.startsWith('--kill='))?.slice(7)??'partial';
+check(['partial','immune','all'].includes(killCase)&&(spiral||killCase==='partial'),'Kill verification mode');
 const itemBodyProbe=process.argv.includes('--items-elixir-pixels')||!!(sharedItem&&process.argv.includes('--pixels')),itemElixir=process.argv.includes('--items-elixir-pixels')||process.argv.includes('--items-elixir'),itemStone=process.argv.includes('--items-stone'),items=!!sharedItem||itemElixir||itemStone||process.argv.includes('--items');
 const stockMode=process.argv.includes('--stock');
 const coverMode=process.argv.includes('--cover'),confusedMode=process.argv.includes('--confused');
@@ -56,7 +58,7 @@ import {png} from './render-budget-pixels.mjs';
 import {episodeArgs,episodeItem} from './episode-item.mjs';
 const project=episodeArgs(process.argv);
 check(!sharedItem||(!project&&!itemStone&&!itemElixir),'One item verification mode');
-const {data,local}=await input(),dir=ROOT+(project?'/build/scene-episode':'/build/scene-dungeon'),out=ROOT+(project?'/evidence/episode-':'/evidence/')+(sharedItem?'dungeon-shared-'+sharedItem+(itemBodyProbe?'-pixels':''):items?(itemBodyProbe?'dungeon-items-elixir-pixels':itemElixir?'dungeon-items-elixir':itemStone?'dungeon-items-stone':'dungeon-items'):stockMode?'dungeon-weapon-stock':confusedMode?'dungeon-confused':coverMode?'dungeon-cover':rounds?(roundsRetarget?'dungeon-rounds-retarget':roundsDeath?'dungeon-rounds-death':'dungeon-rounds'):menuGuard?'dungeon-menu-guard':menuStone?(menuStoneHead?'dungeon-menu-stone-head':'dungeon-menu-stone'):menuAuto?'dungeon-menu-auto':menu?'dungeon-menu':collection?'dungeon-collection':statusActions?'dungeon-status-actions':turns?'dungeon-turns':casts?'dungeon-casts':ailments?'dungeon-ailments':stone?'dungeon-stone':death?(deathAutomatic?'dungeon-death-auto':'dungeon-death'):commands?'dungeon-commands':'dungeon-roundtrip'),rom=dir+'/ff3-scene-layout.gbc';await fs.mkdir(out,{recursive:true});
+const {data,local}=await input(),dir=ROOT+(project?'/build/scene-episode':'/build/scene-dungeon'),out=ROOT+(project?'/evidence/episode-':'/evidence/')+(sharedItem?'dungeon-shared-'+sharedItem+(spiral?'-'+killCase:'')+(itemBodyProbe?'-pixels':''):items?(itemBodyProbe?'dungeon-items-elixir-pixels':itemElixir?'dungeon-items-elixir':itemStone?'dungeon-items-stone':'dungeon-items'):stockMode?'dungeon-weapon-stock':confusedMode?'dungeon-confused':coverMode?'dungeon-cover':rounds?(roundsRetarget?'dungeon-rounds-retarget':roundsDeath?'dungeon-rounds-death':'dungeon-rounds'):menuGuard?'dungeon-menu-guard':menuStone?(menuStoneHead?'dungeon-menu-stone-head':'dungeon-menu-stone'):menuAuto?'dungeon-menu-auto':menu?'dungeon-menu':collection?'dungeon-collection':statusActions?'dungeon-status-actions':turns?'dungeon-turns':casts?'dungeon-casts':ailments?'dungeon-ailments':stone?'dungeon-stone':death?(deathAutomatic?'dungeon-death-auto':'dungeon-death'):commands?'dungeon-commands':'dungeon-roundtrip'),rom=dir+'/ff3-scene-layout.gbc';await fs.mkdir(out,{recursive:true});
 const built=JSON.parse(await fs.readFile(dir+'/report.json')),entry=JSON.parse(await fs.readFile(dir+'/field-entry.json')),bytes=await fs.readFile(rom),romSha256=hash(bytes),coreSha256=hash(await fs.readFile(local.mesenCore));
 const episode=project?await episodeItem(data,local.text,project):null;
 check(!episode||(itemElixir&&episode.presetId===168&&JSON.stringify(episode)===JSON.stringify(built.episode)),'Pass matching Elixir draft and --items-elixir or --items-elixir-pixels');
@@ -84,7 +86,7 @@ else{
  const cycleAudit=(rounds||coverMode||confusedMode)?'\nlocal tcCover='+(coverMode||confusedMode)+'\nlocal tcAllNumbers='+(stockMode||roundsRetarget||coverMode||confusedMode)+'\nlocal tcCommand='+symbols.ff3_live_command_update+'\nlocal tcTurn='+symbols.ff3_live_turn_update+'\nlocal tcScript='+symbols.ff3_script_video+'\nlocal tcNumberStart='+symbols.ff3_numerals_start+'\nlocal tcNumberAck='+symbols.ff3_animation_ack+'\n'+await fs.readFile(ROOT+'/tools/turn-cycle-audit.lua','utf8'):'';
  const costs=deathAutomatic?await cellCallAudit(dir+'/battle-death-video.lst',symbols,bytes):'';
  const retargetMasks=roundsRetarget?Array.from({length:5120},(_,i)=>{const mask=i%256,layout=Math.floor(i/256)%10,back=i>=2560;try{return sourceTarget(data,targetEnvironment(data,layout,mask,back),Buffer.alloc(11),0,{begin:true})[0];}catch(e){if(e.message==='No targetable monster')return 0;throw e;}}):[];
- await fs.writeFile(config,JSON.stringify({episodeSlot:episode?.slot,dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit:audit+'\n'+costs+'\n'+motionAudit+cycleAudit+(items?'\nlocal itemRasterLcd='+symbols.ff3_live_item_lcd+'\n'+await fs.readFile(ROOT+'/tools/item-pose-audit.lua','utf8')+await itemRestoreAudit(dir,symbols,bytes):''),output,sharedItem,items,itemStone,itemElixir,itemBodyProbe,stockMode,coverMode,confusedMode,confusedCases:confusedCases.map(v=>({...v,refresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:Array.from({length:4},(_,i)=>[i===v.actor?v.form:0,i===v.actor&&v.confused?32:0]).flatMap(([a,b])=>[...contextReference(data)(2,Buffer.from([a,b,0,0,0,0,0,0])).state.subarray(2,4)])}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")}})),rounds,roundsDeath,roundsRetarget,retargetMasks,commands,turns,menu,menuGuard,menuAuto,menuStone,menuStoneHead,collection,statusActions,menuAutoRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(0),status:(menuStone?[menuStoneHead?64:0,0,0,menuStoneHead?0:32,64,32,0,0]:[0,0,0,32,0,80,0,0]).flatMap((v,i,a)=>i%2?[]:[...contextReference(data)(2,Buffer.from([v,a[i+1],0,0,0,0,0,0])).state.subarray(2,4)])}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")},statusActionRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(0),status:[0,136,0,80,0,136,64,0].flatMap((v,i,a)=>i%2?[]:[...contextReference(data)(2,Buffer.from([v,a[i+1],0,0,0,0,0,0])).state.subarray(2,4)])}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")},casts,ailments,death,stone,deathAutomatic,stoneRefresh:[Array(8).fill(0),[64,0,64,0,68,0,65,0],[192,0,64,0,68,0,65,0]].map(status=>({status:Buffer.from(status).toString("hex"),animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")})),postDeathMagic:{animation:animationSeed(19,{flags:128,spell:29,magic:0,attacker:128,targets:128,hit:128,types:Array(8).fill(0)}).toString('hex'),script:scriptSeed(0,{speed:8,effect:19,result:2,messages:[]}).toString('hex')}}));
+ await fs.writeFile(config,JSON.stringify({episodeSlot:episode?.slot,dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit:audit+'\n'+costs+'\n'+motionAudit+cycleAudit+(items?'\nlocal itemRasterLcd='+symbols.ff3_live_item_lcd+'\n'+await fs.readFile(ROOT+'/tools/item-pose-audit.lua','utf8')+await itemRestoreAudit(dir,symbols,bytes):''),output,sharedItem,killCase,items,itemStone,itemElixir,itemBodyProbe,stockMode,coverMode,confusedMode,confusedCases:confusedCases.map(v=>({...v,refresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:Array.from({length:4},(_,i)=>[i===v.actor?v.form:0,i===v.actor&&v.confused?32:0]).flatMap(([a,b])=>[...contextReference(data)(2,Buffer.from([a,b,0,0,0,0,0,0])).state.subarray(2,4)])}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")}})),rounds,roundsDeath,roundsRetarget,retargetMasks,commands,turns,menu,menuGuard,menuAuto,menuStone,menuStoneHead,collection,statusActions,menuAutoRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(0),status:(menuStone?[menuStoneHead?64:0,0,0,menuStoneHead?0:32,64,32,0,0]:[0,0,0,32,0,80,0,0]).flatMap((v,i,a)=>i%2?[]:[...contextReference(data)(2,Buffer.from([v,a[i+1],0,0,0,0,0,0])).state.subarray(2,4)])}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")},statusActionRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(0),status:[0,136,0,80,0,136,64,0].flatMap((v,i,a)=>i%2?[]:[...contextReference(data)(2,Buffer.from([v,a[i+1],0,0,0,0,0,0])).state.subarray(2,4)])}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")},casts,ailments,death,stone,deathAutomatic,stoneRefresh:[Array(8).fill(0),[64,0,64,0,68,0,65,0],[192,0,64,0,68,0,65,0]].map(status=>({status:Buffer.from(status).toString("hex"),animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status}).toString("hex"),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString("hex")})),postDeathMagic:{animation:animationSeed(19,{flags:128,spell:29,magic:0,attacker:128,targets:128,hit:128,types:Array(8).fill(0)}).toString('hex'),script:scriptSeed(0,{speed:8,effect:19,result:2,messages:[]}).toString('hex')}}));
  const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
  for(const [args,file]of [[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',out+'/verifier','--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log'],[[out+'/verifier/VerifyDungeon.dll',config],'run.log']]){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
 }
@@ -114,7 +116,7 @@ if(turns){
  const order=sourceTurn(data,b,menu?[...Buffer.from(actual.menuShots.at(-1).rng,'hex').subarray(1)]:[...ai.counters],original.table);check(Buffer.concat([order.state.subarray(TURN,TURN+17),Buffer.from([0])]).toString('hex')===v.order,'Actual original order and terminator');
  check(Buffer.concat([cursor.subarray(0,1),order.counters]).toString('hex')===v.rngOrdered,'Order RNG cadence');
  const ids=[...order.state.subarray(TURN,TURN+13)],count=ids.indexOf(255);check(count===v.count&&count>(menuStoneHead?2:4),'Every source-eligible actor in the order');
- check(actual.commands.length===(menuStone?0:count)&&v.executed===actual.commands.length,'Explicit executed action scope');if(menuStone&&!menuStoneHead)check(v.rejectedConfused,'Confused weapon preflight');
+ check(actual.commands.length===(menuStone?0:spiral&&killCase==='all'?1:count)&&v.executed===actual.commands.length,'Explicit executed action scope');if(menuStone&&!menuStoneHead)check(v.rejectedConfused,'Confused weapon preflight');
  for(let i=0;i<actual.commands.length;i++){const action=actual.commands[i];check(action.actor===(ids[i]&128?(ids[i]&7)+4:ids[i]),'Original dispatch sequence');check(action.rngBefore===(i?actual.commands[i-1].rngAfter:v.rngOrdered),'Continuous preparation/action RNG');const expected=Buffer.from(i?actual.commands[i-1].after:v.selected,'hex');if(!i&&statusActions){expected[193]=64;expected[236]=19;expected[238]=218;expected[201]=5;}check(action.before===expected.toString('hex'),'No undeclared command record edits');}
 }
 const detailedLog=(menu||rounds||coverMode||confusedMode)?await fs.readFile(output+'.detail.log','utf8'):log;if(menu||rounds||coverMode||confusedMode)check(actual.detailAuditCaptured,'Detailed observations captured before ring eviction');
@@ -126,7 +128,7 @@ if(menuAuto&&!menuStone)check(guardCalls.confused===1,'Actual confused attack ob
 const motion=menu?auditMenuMotion(data,detailedLog):null;
 if(menu)motion.costs=readMenuMotionCosts(detailedLog);
 if(menuStoneHead)motion.borrowed= auditMenuStoneHead(data,detailedLog,actual);
-const itemPose=items?auditItemPose(data,detailedLog,sharedItem===183):null;
+const itemPose=items?auditItemPose(data,detailedLog,sharedItem===183||spiral):null;
 const menuAudit=items?await auditLiveItems(data,local,actual,episode,sharedItem):menu?await auditLiveMenu(data,local,actual):null;
 if(items){menuAudit.restoreCosts=readItemRestoreCosts(detailedLog);menuAudit.restoreCache=checkItemRestoreCache(detailedLog,!!sourceItemUse(data,sharedItem||(itemElixir?168:166),sharedItem?21:0).showHp);}
 if(collection){
@@ -154,16 +156,19 @@ if(casts){
 let coverNumbers=null;const coverInputs=[];
 let earthquake;
 if(commands||turns){
- check(actual.commands.length===(confusedMode?12:coverMode?6:menuStone?0:turns?actual.turnRun.count:death||ailments?2:1),'Actual resolved commands');
+ check(actual.commands.length===(confusedMode?12:coverMode?6:menuStone?0:turns?actual.turnRun.executed:death||ailments?2:1),'Actual resolved commands');
  for(const v of actual.commands){const s=Buffer.from(v.before,'hex'),f=Buffer.from(v.fightBefore,'hex'),canonical=Buffer.from(v.canonical,'hex'),cursor=Buffer.from(v.rngBefore,'hex'),e=actual.entries[v.cycle??0];
  if(v.actor<4){f[128]=canonical[515+v.actor*64];f[129]=canonical[517+v.actor*64];}f[135]=s[819];s[R.actor]=v.actor;
  const original=encounterEntryOriginal(data,e.formation,e.seed,Buffer.from(e.before,'hex'));
  if(turns){const rows=turnSeed(5);rows.set(s);rows[TURN+13]=original.layout;const updated=sourceTurn(data,rows);check(updated.ok,'Original rows before ordered action');s.set(updated.state.subarray(0,828));}
  let r;if(items&&(s[v.actor*64+44]&8)){const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(s);b.set(canonical.subarray(192,256),Q.bag);b.set(canonical.subarray(256,512),Q.party);const q=(episode?episodeReference:sourceCommandCast)(data,b,[...cursor.subarray(1)],original.table);check(q.ok,'Original selected item execution');check(v.cast===q.state.subarray(Q.cast,Q.cast+69).toString('hex'),'Original complete item calculation/numerals');r={cast:true,ok:q.ok,s:q.state.subarray(0,828),call:q.state.subarray(Q.command,Q.command+11),f:Buffer.from(f),counters:q.counters};r.f.set(q.state.subarray(Q.cast+C.messages,Q.cast+C.messages+20),0);check(Buffer.from(v.canonicalAfter,'hex').subarray(192,256).equals(q.state.subarray(Q.bag,Q.bag+64)),'Original consumed item after execution');}else r=sourceCommand(data,{s,f,loadout:commandLoadout(canonical,s,v.actor),jobs:Array.from({length:4},(_,i)=>canonical[256+i*64]),counters:[...cursor.subarray(1)]},original.table);check(r.ok,'Source live command accepted');
  const committed=r.call[0]?sourceResult(data,r.s,0,r.counters,original.table):{state:r.s,counters:r.counters};
- if(death&&v.actor<4){let mask=0;for(let i=0;i<8;i++)if(committed.state[R.dead+i]&128)mask|=128>>i;const removed=sourceDeath(data,e.type===136,mask,1,[...committed.state.subarray(R.types,R.types+8)]);committed.state.set(removed.types,R.types);committed.state[R.remaining]=removed.remaining;check(removed.counts.toString('hex')===v.credit,'Original death credit');}
+ if((death&&v.actor<4)||(spiral&&r.cast&&r.call[5])){let mask=0;for(let i=0;i<8;i++)if(committed.state[R.dead+i]&128)mask|=128>>i;const removed=sourceDeath(data,e.type===136,mask,1,[...committed.state.subarray(R.types,R.types+8)]);committed.state.set(removed.types,R.types);committed.state[R.remaining]=removed.remaining;check(removed.counts.toString('hex')===v.credit,'Original death credit');}
  const after=sourceResult(data,committed.state,4,committed.counters,original.table);
- check(after.state.toString('hex')===v.after,'Original full command/status/outcome records');
+ if(spiral&&r.cast&&killCase==='all'){
+  check(v.after===committed.state.toString('hex'),'Death and credit before result check');
+  check(after.state[R.result]&&after.state.toString('hex')===actual.turnRun.terminal,'Original victory before the next actor');
+ }else check(after.state.toString('hex')===v.after,'Original full command/status/outcome records');
  if(coverMode||confusedMode){check(r.cover.toString('hex')===v.cover,'Original cover masks and per-command reset');
  const values=Buffer.alloc(16,255),empty=Buffer.alloc(16,255);r.f.copy(values,r.f[138]*2,169,171);r.f.copy(empty,(v.actor&3)*2,171,173);const common={types:s.subarray(R.types,R.types+8),attacker:128>>(v.actor&3),targets:r.call[4],hit:r.call[5]};coverInputs.push({...common,enemy:0,values},{...common,enemy:+(v.actor>=4),values:empty});
  }
@@ -204,7 +209,7 @@ if(sharedItem){
  const v=uses[0],cast=Buffer.from(v.cast,'hex'),prior=Buffer.from(v.canonical,'hex'),after=Buffer.from(v.canonicalAfter,'hex');
  const enemy=sharedItem!==20,spell=menuAudit.selection.spell;
  check(cast[C.spell]===spell&&cast[C.itemId]===sharedItem&&cast[C.itemHits]===(sharedItem<87?1:statusCastTables(data).itemHits[sharedItem-166]),'Selected original spell identity and hits');
- check(cast[C.mask]===(enemy?192:240)&&cast[C.hit]!==0,'Whole selected side reached the effect');
+ check(cast[C.mask]===(enemy?192:240)&&(spiral||cast[C.hit]!==0),'Whole selected side reached the effect');
  check(prior[192]===sharedItem&&prior[224]===3&&after[224]===(sharedItem<87?3:2),'Weapon retained or consumable spent exactly once');
  const nums=[];
  if(!enemy)for(let i=0;i<4;i++){
@@ -219,18 +224,32 @@ if(sharedItem){
   check(number>0&&number<10000&&end===Math.max(0,start-number),'Enemy damage numeral and HP '+i);
   nums.push(number);
  }
- const whole=earthquake?actual.menuShots.findLast(s=>s.mode===5):actual.menuShots.find(s=>s.mode===6&&Buffer.from(s.menu,'hex')[4]===(enemy?1:5));
+ if(spiral){
+  const hit=killCase==='immune'?0:killCase==='all'?192:128;
+  check(cast[C.hit]===hit&&cast.subarray(C.numbers,C.numbers+32).every(x=>x===255),'Kill filters and native no-number result');
+  if(hit!==192)check(actual.commands.length>1&&actual.commands[1].actor===3,'Next action after Kill');
+  if(hit===128){
+   const dead=actual.commands.find(c=>c.actor===4);
+   check(dead&&Buffer.from(dead.call,'hex')[0]===0&&dead.rngBefore===dead.rngAfter,'Removed enemy action skipped without RNG');
+  }
+ }
+ const whole=earthquake||spiral?actual.menuShots.findLast(s=>s.mode===5):actual.menuShots.find(s=>s.mode===6&&Buffer.from(s.menu,'hex')[4]===(enemy?1:5));
  await fs.writeFile(out+'/targets.png',png(screen(whole.screen)));
  await fs.writeFile(out+'/action.png',png(screen(v.episodeWindows[menuAudit.actionFrame])));
  menuAudit.execution={mask:cast[C.mask],hit:cast[C.hit],hits:cast[C.itemHits],quantity:after[224],nums};
- const ms=earthquake??magicSource(data,{profile:e.type===136?2:0,spell,mask:cast[C.hit],enemy,itemActor:v.actor,formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>prior[527+i*64]&1)});
+ const ms=earthquake??magicSource(data,{profile:e.type===136?2:0,spell,mask:cast[C.hit],spiral,enemy,itemActor:v.actor,formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>prior[527+i*64]&1)});
  // B954 owns its first stop. Ordinary B68D has an extra body stop.
  const sounds=ms.sounds.map(value=>[value===255?8:7,value&127]);
  const start=actual.requests.findLastIndex(r=>r.op===7&&r.arg===5)+1;
- const from=earthquake?start:start+1;
+ const from=earthquake||spiral?start:start+1;
  const requests=actual.requests.slice(from,from+sounds.length);
- check(actual.requests[start]?.op===8&&requests.length===sounds.length&&requests.every(({op,arg},i)=>op===sounds[i][0]&&arg===sounds[i][1]),'Original item pose stop and body sounds');
+ check((spiral||actual.requests[start]?.op===8)&&requests.length===sounds.length&&requests.every(({op,arg},i)=>op===sounds[i][0]&&arg===sounds[i][1]),'Original item pose stop and body sounds');
  menuAudit.execution.sounds=ms.sounds.filter(v=>v!==255).length;
+ if(spiral){
+  const next=actual.requests[from+sounds.length];
+  check(!!cast[C.hit]===(next?.op===7&&next?.arg===49),'Death sound immediately after Kill stop only on hit');
+  Object.assign(menuAudit.execution,{killCase,credit:[...Buffer.from(v.credit,'hex')],terminal:Buffer.from(actual.turnRun.terminal,'hex')[R.result]});
+ }
  if(earthquake){
   const raster=[...detailedLog.matchAll(/quake-scroll:(\d+):(\d+):(\d+)/g)].at(-1);
   check(raster&&+raster[1]>=ms.scroll.filter(Boolean).length&&raster[1]===raster[2]&&+raster[3]===0,'Quake field and fixed footer SCX writes');
@@ -238,7 +257,52 @@ if(sharedItem){
  }
  if(itemBodyProbe){
   const pics=v.itemPictures;
-  if(earthquake){
+  if(spiral){
+   const refs=ms.frames.slice(0,-2);
+   check(refs.length===(cast[C.hit]?110:0)&&pics.length===refs.length,'Every B385 wait '+pics.length+'/'+refs.length);
+   check(!v.itemNumbers.length,'No invented instant-death damage');
+   const motion=v.itemMotion,end=8+32+refs.length;
+   check(motion.length===end+11&&motion.slice(8,40).every(f=>f.actorTile===67)&&
+    motion.slice(40,end).every(f=>f.firstTile===67)&&motion[end].oam===motion[end+1].oam&&
+    motion[end+1].source==='f0'.repeat(56),'B0C7 cast and BB12 clear before retreat');
+   let peakLine=0;
+   for(const [i,f]of refs.entries()){
+    const shot=pics[i],raw=Buffer.from(shot.source,'hex'),oam=Buffer.from(shot.screen.oam,'hex');
+    check(raw.subarray(0,56).equals(f.raw.subarray(0,56)),'Original actor and orbit OAM '+i+' '+raw.subarray(0,56).toString('hex')+'/'+f.raw.subarray(0,56).toString('hex'));
+    if(i<1)continue;
+    const tiles=Buffer.from(shot.screen.vram,'hex'),pal=Buffer.from(shot.screen.objPalette,'hex');
+    check(tiles.subarray(0x390,0x3b0).equals(nativePartyTiles(f.chr.subarray(0x490,0x4b0)))&&pal.subarray(24,32).equals(f.palette),'Original orbit pattern pair and palette '+i);
+    for(let j=24;j<56&&raw[j]<240;j+=4){
+     const back=e.type===136,x=back?(247-raw[j+3])&255:raw[j+3],y=raw[j];
+     const gx=x<160?x>>1:Math.min(152,x-80),gy=y<44?y>>2:11+(((y-44)*7)>>3);
+     check(oam.subarray(j,j+4).equals(Buffer.from([gy+16,8+(back?152-gx:gx),raw[j+1]-16,back?35:3])),'Full spiral OBJ '+i+'/'+j);
+    }
+    for(let line=16;line<160;line++){
+     let n=0;for(let j=0;j<160;j+=4)if(oam[j]<=line&&oam[j]+8>line)n++;
+     peakLine=Math.max(peakLine,n);check(n<=10,'Spiral scanline budget');
+    }
+   }
+   menuAudit.execution.pictures=pics.length;menuAudit.execution.peakLine=peakLine;
+   const mask=cast[C.hit];
+   if(mask){
+    await fs.writeFile(out+'/effect.png',png(screen(pics[51].screen)));
+    const options={formation:e.formation,counts:[...Buffer.from(e.counts,'hex')],back:e.type===136},a=deathOwnership(data,options),source=deathPictures(data,options,mask);
+    check(actual.deathFrames.length===74&&actual.deathFrames.every((f,i)=>f.picture===(i>>1)),'All source death waits '+actual.deathFrames.length);
+    for(const f of [...actual.deathFrames,{picture:37,screen:v.screen}]){
+     const visible=screen(f.screen);
+     for(let y=0;y<88;y++)for(let x=0;x<160;x++){
+      const at=y*160+x;if(!a.owner[at])continue;
+      const [sx]=sourceCoordinate(a.p,x,0),sy=a.sourceY[at];
+      const keep=f.picture<37?deathSourceVisible(source.frames[f.picture],sx,sy):!(a.owner[at]&mask);
+      const pos=((y+16)*160+x)*3;
+      check(visible.subarray(pos,pos+3).equals(rgb(keep?a.base.words[y*448+x]:0)),'Death stencil '+f.picture+'/'+x+','+y);
+     }
+    }
+    await fs.writeFile(out+'/death.png',png(screen(actual.deathFrames[36].screen)));
+    await fs.writeFile(out+'/after.png',png(screen(v.screen)));
+   }else check(!actual.deathFrames.length,'No death on immunity');
+   menuAudit.execution.deathWaits=actual.deathFrames.length;
+  }else if(earthquake){
    const frame=ms.frames.find(f=>f.pc===0x8c8d);
    check(frame&&ms.scroll.length===81&&pics.length===81,'Every Quake wait '+pics.length);
    const tiles=nativePartyTiles(frame.chr.subarray(0x490,0x550));

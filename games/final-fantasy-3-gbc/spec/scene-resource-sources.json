@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "cf9a15e55481f07b9805e164ee716fdd7271b9f2a39ce04c2281888a85c6edce",
+      "sha256": "b1f60aa225ac7bfa0722be30f36e796ca227124fa7be6e306f5b41f2d8768869",
       "sites": [
         {
           "line": 34,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 97,
+          "line": 102,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 100,
+          "line": 105,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 117,
+          "line": 122,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -423,7 +423,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "3431fe2cb6c38978b432ae5046ef2a90dd14737317a457df33dc813c268d8cad",
+      "sha256": "5fbfdaf234955574b755f032ca20d0aa3d4aab2ad3e1512523aa09302867fc80",
       "sites": [
         {
           "line": 35,
@@ -523,26 +523,26 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "bbc1c3caf3547b4ad8637e0b317a5d9f0b100045fbcd0ce9d7f2bdecd6f3242f",
+      "sha256": "1aa035e98c504359ee433a263c785119cf0338955f1c3b70f97a86bfc4d78962",
       "sites": [
         {
-          "line": 38,
+          "line": 39,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 39,
+          "line": 40,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 40,
+          "line": 41,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 41,
+          "line": 42,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 42,
+          "line": 43,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]

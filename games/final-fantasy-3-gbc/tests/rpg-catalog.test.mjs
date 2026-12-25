@@ -24,7 +24,7 @@ test('complete item-use populations and reverse references without private names
 });
 test('original outer edge selects only permitted sides, mirrored on back attack',()=>{
   const calls=sharedCalls(data);
-  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,20,22,26,177,178,179,180,181,182,183,184,193,194,195]);
+  assert.deepEqual(db.items.filter(i=>i.sharedTarget).map(i=>i.id).sort((a,b)=>a-b),[4,20,22,26,177,178,179,180,181,182,183,184,187,193,194,195]);
   for(const back of [false,true])for(const {id,spell} of [...calls.filter(c=>c.side!=='enemy'),{id:166,spell:63}]){
     const party=id===20||id===166,env=targetEnvironment(data,0,255,back);
     const flags=sourceMagicTargetMode(data,spell).flags;
@@ -45,7 +45,7 @@ test('B9F0 chooses all living enemies, including jumping slots, before execution
   }
   assert.deepEqual([...sourceAutoTargets(data,records)],[mask,192]);
  }
- assert.deepEqual(db.items.filter(i=>i.target.input==='automatic-enemies').map(i=>[i.id,i.sharedTarget]),[[183,'enemy'],[187,null]]);
+ assert.deepEqual(db.items.filter(i=>i.target.input==='automatic-enemies').map(i=>[i.id,i.sharedTarget]),[[183,'enemy'],[187,'enemy']]);
 });
 test('menu FF is indexed before weapon mask; 7F is not an executable spell',()=>{
   const ff=db.items.filter(i=>i.raw===255);
