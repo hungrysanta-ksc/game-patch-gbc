@@ -5,10 +5,10 @@ import {sourceInitialState} from './state-source.mjs';
 import {statusCastTables} from './battle-status-cast-source.mjs';
 import {itemUseTables,sourceSpellEligibility} from './battle-item-use-source.mjs';
 // B953 reads the same class mask as B8FD. Only expose ordinary casts
-// with both an action renderer and a resident four-cell selection label.
+// with both an action renderer and a resident Korean selection label.
 export function learnedSpellAssets(rom){
  const {tables:{spells,equipment}}=itemUseTables(rom),rows=[];
- for(const id of [37,43]){
+ for(const id of [28,33,37,40,43,44]){
   const p=spells.subarray(id*8,id*8+8),at=3*(p[7]&127);
   check(liveStatusMagic(rom)[id]&&(p[5]&24)&&!(p[5]&64)&&at+3<=equipment.length,'Ordinary manual spell '+id);
   for(let job=0;job<22;job++){
@@ -30,7 +30,52 @@ export function liveStatusMagic(rom){const {properties}=statusCastTables(rom);re
 import {cgbPalette} from './field-source.mjs';
 import {offset} from './render-budget-source.mjs';
 import {magicAssets} from './battle-magic-assets.mjs';
+import {nativePartyTiles} from './battle-party-oam-source.mjs';
+import {magicSource} from './battle-magic-source.mjs';
+// B129's last four radii put eight stars on the same lines as the
+// caster and monster fragments. Flatten ONLY the overlapping stars in
+// NES priority order. A4xx has already released the wand by this time.
+function starEnd(rom){
+ const tiles=Buffer.alloc(208),frames=[];
+ magicSource(rom,{profile:0,spell:40,mask:128,itemActor:1,rows:[0,0,0,0],
+  traceCast:f=>{if(f.pc===0xb129)frames.push(f);}});
+ check(frames.length===16,'White convergence waits');
+ for(const [i,{raw,chr}] of frames.slice(-4).entries()){
+  const x0=raw[3]+(i===3?4:0),y0=raw[0]+(i===3?7:3);
+  for(let j=13;j>=6;j--){
+   const [y,tile,a,x]=raw.subarray(j*4,j*4+4);
+   check(tile===73&&(a&127)===3&&x>=x0&&x<=x0+8&&y>=y0&&y<=y0+8,'B129 star bounds');
+   for(let r=0;r<8;r++)for(let col=0;col<8;col++){
+    const b=128>>col,row=a&128?7-r:r;
+    if(!((chr[row]|chr[row+8])&b))continue;
+    const u=x-x0+col,v=y-y0+r,bit=128>>(u&7);
+    check(i!==3||u<8&&v<8,'Coincident last star');
+    const at=i*64+(v>>3)*32+(u>>3)*16+(v&7)*2;
+    for(let p=0;p<2;p++)tiles[at+p]=(tiles[at+p]&~bit)|(chr[row+p*8]&b?bit:0);
+   }
+  }
+ }
+ return tiles;
+}
+// B09B borrows one 16-tile school page. A7A5 indexes the original
+// direction table by layout, attacker and target, before any mirroring.
+export function precastAssets(rom){
+ const {m}=initializedBattle(rom,{formation:3,rows:[0,0,0,0],terrain:0}),c=m.c;
+ c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;
+ const slice=(addr,len)=>rom.subarray(offset(0x33,addr),offset(0x33,addr)+len);
+ const tiles=[],colors=[],school=[];
+ for(const req of [5,6]){
+  c.a=req;m.call(0xbf1e);tiles.push(nativePartyTiles(m.ppu.bytes.subarray(0x1490,0x1590)));
+ }
+ for(let id=0;id<56;id++){
+  c.m[0x7e88]=id;m.call(0xaf6f);school.push(c.m[0x7e8b]>>7);
+  c.a=c.m[0x7e8d];m.call(0xa440);colors.push(cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)));
+ }
+ const tables={pre_stars:Buffer.concat([tiles[1].subarray(0,16),starEnd(rom),tiles[1].subarray(224)]),pre_school:school,pre_tiles:Buffer.concat(tiles),pre_colors:Buffer.concat(colors),pre_wands:slice(0xb1d7,23),pre_bubbles:slice(0xaeb2,32)};
+ return Object.entries(tables).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join('');
+}
 export async function liveCommandAssets(rom,gen,profiles){
+ await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
  const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[];
  for(const p of profiles){const [formation,...rest]=p.key,counts=rest.slice(0,4),back=!!rest[4];
   const {m}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,partyState:state}),c=m.c;

@@ -55,7 +55,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
 #endif
     53,5+i*8,0,row);
 #ifdef FF3_SCENE_LAYOUT
-    if(last>12&&menu_open&&(menu_queued&(1<<i))){text(hp+i*15+6,5,96,5+i*8,1,row);text(hp+i*15+11,4,126,5+i*8,0,row);}else
+    if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:96;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,0,row);}else
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
    else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,0,row);
@@ -103,14 +103,48 @@ static uint8_t queued_label(uint8_t cmd,uint8_t*label){
  if(cmd<200)return 0;
  for(i=0;i<LIVE_MESSAGE_COUNT;i++){
   ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);
-  if(record[0]==cmd&&record[1]==4&&record[4]<=4){
+  if(record[0]==cmd&&record[1]==4&&record[4]<=5){
    label[0]=record[4];ff3_party_copy(43,live_ui_message_words+record[2]+((uint16_t)record[3]<<8),label+1,label[0]);return 1;
   }
  }
  return 0;
 }
+/* B6DC..B793: one level and current/max MP, then three learned
+ * spells. Keep the same outer border and map lifetime as the bag. */
+extern const uint8_t live_item_base[];
+uint8_t ff3_live_ui_spells(const uint8_t*rows) BANKED {
+ uint8_t row,i,j,k,y,label[6],v[6],id,x;
+ const uint8_t*r;
+ for(row=0;row<5;row++){
+  ff3_party_copy(202,live_item_base+800+row*160,rowdata,160);
+  ff3_party_copy(202,live_item_base+2400+row*160,rowdata+160,160);
+  for(i=0;i<4;i++){
+   r=rows+9*i;y=5+i*8;
+   if(r[0]==255||y>=row*8+8||y+8<=row*8)continue;
+   v[0]=r[0]+1;v[3]=11;
+   for(k=0;k<2;k++){
+    id=r[k+1];v[1+3*k]=id<10?0:1+(id/10)%10;v[2+3*k]=1+id%10;
+   }
+   text(v,6,4,y,1,row);
+   for(j=0;j<3;j++){
+    id=r[3+j];if(id==255)continue;x=r[6+j]+16;
+    if(queued_label(200+(id&127),label)){
+     if(x+8*label[0]>158)return 0;
+     text(label+1,label[0],x,y,0,row);
+     if(id&128)text(v+3,1,x-8,y,1,row);
+    }else text(v+3,1,x-16,y,1,row);
+    ff3_native_service();
+   }
+  }
+  for(i=0;i<2;i++){
+   memcpy(text_staging,rowdata+160*i,160);
+   if(!ff3_live_item_column(i,row,text_staging))return 0;
+  }
+ }
+ return ff3_live_item_map(0,1,1,0);
+}
 uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t open,const uint8_t*records) BANKED {
- uint8_t i,label[5],next[9],dirty_hp=0,dirty_commands=0,new_queued=0,full=(menu_open!=open)||mask;
+ uint8_t i,label[6],next[9],dirty_hp=0,dirty_commands=0,new_queued=0,full=(menu_open!=open)||mask;
  for(i=0;i<4;i++){
   const uint8_t*r=records+(uint16_t)i*64;decimal(r[3]|((uint16_t)r[4]<<8),next);next[4]=11;
   decimal(r[5]|((uint16_t)r[6]<<8),next+5);
@@ -118,13 +152,13 @@ uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t ope
    if(commands[i]>=32)return 0;ff3_party_copy(43,live_ui_menu_labels+(uint16_t)commands[i]*5,label,5);if(label[0]>4)return 0;
    if(lengths[i]!=label[0]||memcmp(words[i],label+1,label[0]))dirty_commands|=3<<i;
    lengths[i]=label[0];memcpy(words[i],label+1,label[0]);
-   if(queued[i]!=255){if(!queued_label(queued[i],label))return 0;memset(next+5,0,4);memcpy(next+5,label+1,label[0]);new_queued|=1<<i;}
+   if(queued[i]!=255){if(!queued_label(queued[i],label))return 0;memset(next+4,0,5);memcpy(next+4,label+1,label[0]);new_queued|=1<<i;}
   }
   if(memcmp(hp+i*15+6,next,9)||((menu_queued^new_queued)&(1<<i)))dirty_hp|=3<<i;
   memcpy(hp+i*15+6,next,9);ff3_native_service();
  }
  menu_open=open;menu_queued=new_queued;mask=0;
- if(full)render(31);else{compose(dirty_commands,0,7);compose(dirty_hp,12,20);}return 1;
+ if(full)render(31);else{compose(dirty_commands,0,7);compose(dirty_hp,10,20);}return 1;
 }
 void ff3_live_ui_stone(void) BANKED {if(primed)render(1);}
 /* Item columns restore their 80 borrowed UI patterns from the live snapshot.

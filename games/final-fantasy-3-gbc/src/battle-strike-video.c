@@ -5,6 +5,9 @@
 #include <gb/cgb.h>
 #include "quake-assets.h"
 #include "spiral-assets.h"
+#include "precast-assets.h"
+#include "battle-dense-oam.h"
+#include "battle-effect-freeze.h"
 #include "battle-workspace.h"
 extern volatile uint8_t quake_next;
 /* Phase 15 reuses the item cast frame counter. */
@@ -116,6 +119,117 @@ static uint8_t component(uint8_t angle,uint8_t distance){
  if(s&128)return -(uint8_t)(((uint16_t)(255-s)*distance)>>7);
  return (uint8_t)(((uint16_t)s*distance)>>7);
 }
+/* 33/B09B..B31B. The caster keeps its job page. Only the school
+ * page and OBJ palette 3 are borrowed until the common AC40 restore.
+ * Static actors and monster fragments use the numeral HBlank scheduler. */
+extern uint8_t __at(0xd7d0) animation_linework[144];
+static uint8_t pre_begin(uint8_t white){
+ uint8_t i,n=0,*fixed=battle_workspace.map+160;
+ for(i=0;i<40;i++)if(animation_base[i*4]&&(i<8+actor*6||i>=14+actor*6)){
+  if(n==32)return 0;
+  memcpy(fixed+4*n++,animation_base+4*i,4);
+ }
+ if(!ff3_dense_begin(fixed,n))return 0;
+ party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;
+ ff3_effect_read(0,0x8490,battle_workspace.map+320,256);
+ memcpy(text_staging,pre_tiles+(uint16_t)white*256,256);
+ ff3_text_copy(0,0x8490,text_staging,256);
+ item_palette(pre_colors+(uint16_t)animation_state.spell*8);
+ sound(0xa1);return 1;
+}
+static void mirror(uint8_t*q){q[3]=247-q[3];q[2]^=64;}
+static uint8_t pre_charge(uint8_t white,uint8_t back){
+ uint8_t i,a,b,*q=animation_source+24,x=party_state.x[actor],y=party_state.y[actor];
+ if(frame<48){
+  if(!ff3_motion_sprite(pre_wands[(white?11:0)+(frame>>2)],x,y,!!(party_motion.status[actor]&8),back,3,q))return 0;
+  q+=16;
+ }
+ for(i=0;i<(white?8:16);i++,q+=4){
+  if(!(i&3))ff3_native_service();
+  if(white){
+   a=frame*4+i*32;b=frame<48?16:64-frame;
+   q[0]=y+6+component(a,b);q[3]=x+4+component(a+64,b);
+   q[1]=73;q[2]=3|((((frame>>1)^i)&1)<<7);
+  }else{
+   b=pre_bubbles[(frame&2?16:0)+i];
+   q[0]=y-4+8*(i>>2);q[3]=x-8+8*(i&3);
+   q[1]=73+(b&15);q[2]=3|(b&192);
+  }
+  if(back)mirror(q);
+ }
+ return white?(frame<48?18:14):26;
+}
+/* B295 locks each projectile independently. Keep its last OAM, including
+ * the alternating flip, for slower siblings and all ten B31B waits. */
+static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
+ uint8_t *active=battle_workspace.map+72,i,bit,a,x,y,*q=animation_source+24;
+ uint16_t sy;
+ for(i=0,bit=128;i<8;i++,bit>>=1,q+=4){
+  if(!(animation_state.magic_targets&bit))continue;
+  ff3_native_service();
+  if(*active&bit){
+   ff3_party_copy(54,strike_angles+(uint16_t)party_profile*32+actor*8+i,&a,1);
+   ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+i*4,center,4);
+   sy=(uint16_t)party_state.y[actor]+component(a,t*16);
+   q[0]=sy+8+(sy>>8);q[3]=party_state.x[actor]+component(a+64,t*16)-16;
+   q[1]=88;q[2]=3|((t&1)<<7);
+   if(q[3]<=center[0])*active&=~bit;
+   if(back)mirror(q);
+  }
+  x=back?247-q[3]:q[3];y=q[0];
+  x=x<160?x>>1:x>232?152:x-80;
+  y=y<44?y>>2:11+(((y-44)*7)>>3);
+  if(y>136)return 0;
+  out[n*4]=16+y;out[n*4+1]=8+(back?152-x:x);
+  out[n*4+2]=88;out[n*4+3]=3|(q[2]>>1&96);n++;
+ }
+ return n;
+}
+static uint8_t precast(void){
+ uint8_t white=pre_school[animation_state.spell],limit=white?64:44,*active=battle_workspace.map+72;
+ uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88,i,j,n=6;
+ if(!frame&&!pre_begin(white))return 0;
+ if(frame>=limit){
+  if(frame==limit){*active=animation_state.magic_targets;active[1]=10;}
+  if(!(animation_state.flags&64)||(!*active&&!active[1])){
+   ff3_dense_stop();
+   return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;
+  }
+ }
+ memset(out,0,128);memcpy(out+128,dense_initial,32);
+ if(frame<=limit){
+  memset(animation_source,240,160);
+  if(!ff3_party_actor_oam(&party_state,actor,animation_source))return 0;
+  if(frame<limit)n=pre_charge(white,back);
+ }
+ /* The last four B129 waits retain eight raw stars. Publish their
+  * lossless 16x16 composite in the released school page. */
+ /* Keep tiles 73 and 88 intact. Transfer two full DMA blocks: the
+  * local SDCC emits a 144-byte PUSH AF for a literal 208-byte copy. */
+ if(white&&frame==52){memcpy(text_staging,pre_stars,256);ff3_text_copy(0,0x8490,text_staging,256);}
+ if(white&&frame>=60&&frame<limit){
+  n=project(out,0,0,6,back?-16:-80,-33-actor*4);
+  if(n!=6)return 0;
+  for(i=0;i<(frame==63?1:4);i++,n++){
+   j=frame==63?4:0;
+   out[n*4]=out[0]+3+j+(i>>1)*8;
+   out[n*4+1]=out[1]+(back?-1-j-8*(i&1):j+8*(i&1));
+   out[n*4+2]=74+(frame-60)*4+i;out[n*4+3]=back?35:3;
+  }
+ }else if(!n||project(out,0,0,n,back?-16:-80,-33-actor*4)!=n)return 0;
+ if(frame>limit){
+  if(!*active)active[1]--;
+  n=pre_shot(out,back,frame-limit-1,n);if(!n)return 0;
+ }
+ memcpy(animation_linework,animation_lines,144);
+ for(i=0;i<n;i++){
+  if(!(i&3))ff3_native_service();
+  for(j=0;j<8;j++)if(++animation_linework[out[i*4]-16+j]>10)return 0;
+ }
+ next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ frame++;return 1;
+}
 /* 33/B385. Eight angles differ by 32 and share the same pair of radii.
  * Reconstruct those from the preceding B6. B417 freezes the last radii
  * and uses a ninth vector to move the origin. No persistent WRAM. */
@@ -203,6 +317,11 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
   ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);phase=11;
  }
  if(phase==11){
+#ifdef FF3_SCENE_LAYOUT
+  if(!animation_state.item){
+   uint8_t result=precast();if(!result){strike_error=6;goto fault;}if(result==1)goto pending;
+  }else
+#endif
   if(frame<32){party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;if(!publish(255,255))goto fault;frame++;goto pending;}
 #ifdef FF3_SCENE_LAYOUT
   if(animation_state.magic==1&&animation_state.hit){
@@ -210,6 +329,14 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
   }
 #endif
   sound(255);memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;
+#ifdef FF3_SCENE_LAYOUT
+  /* Release the old OAM first. A DMA during the final wait must never
+   * turn a visible star or projectile into an icon. */
+  if(!animation_state.item){
+   memcpy(text_staging,battle_workspace.map+320,256);ff3_text_copy(0,0x8490,text_staging,256);
+   memcpy(text_staging,battle_workspace.map+64,8);ff3_text_palette_range(0,3,1,text_staging);
+  }
+#endif
   /* The body retains the actor at the advanced position, not the entry
    * shadow. It restores this exact snapshot before backward movement. */
   memcpy(animation_base,party_page?party_oam1:party_oam0,160);phase=12;

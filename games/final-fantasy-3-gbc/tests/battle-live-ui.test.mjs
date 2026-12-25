@@ -3,7 +3,7 @@ import {input} from '../tools/source.mjs';import {liveUiAssets} from '../tools/b
 import {hash} from '../tools/source.mjs';
 import {hpGlyphs,hpGlyphIndex,hpAdvance,hpTextX} from '../tools/battle-hp-font.mjs';
 import {originalActionFlow} from '../tools/battle-action-source.mjs';
-import {liveStatusMagic} from '../tools/live-command-assets.mjs';
+import {liveStatusMagic,learnedSpellAssets,precastAssets} from '../tools/live-command-assets.mjs';
 import {sourceMessage} from '../tools/battle-message-source.mjs';
 
 test('supported live medicines also have the Korean action-name message required by the original caller',async()=>{
@@ -26,6 +26,32 @@ test('live status casts require complete messages and preserve original spell-sc
   const glyph=c.request[3];assert.deepEqual(a.glyphs.subarray(glyph*16,glyph*16+16),source.menuTiles.subarray(tile*16,tile*16+16));
  }
  for(const id of [0x636,0x11f,0x11e,0x11c,0x114,0x670,0x672,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
+});
+
+test('ordinary spell rows fit with all three learned slots and retain both school pages',async()=>{
+ const {data,local}=await input(),ui=await liveUiAssets(data,local.text,{items:true});
+ const arrays=Object.fromEntries([...((learnedSpellAssets(data)+precastAssets(data)).matchAll(/uint8_t (\w+)\[\]=\{([\d,]+)\}/g))].map(([,name,v])=>[name,Buffer.from(v.split(',').map(Number))]));
+ const {pre_tiles:tiles,pre_school:school,pre_stars:stars,live_learned_spells:learned}=arrays;
+ assert.equal(tiles.length,512);assert.equal(stars.length,256);
+ assert.deepEqual(stars.subarray(0,16),tiles.subarray(256,272));
+ assert.deepEqual(stars.subarray(224),tiles.subarray(480));
+ const labels=new Map();
+ for(let i=0;i<learned.length;i+=5){
+  const id=learned[i];assert.equal(school[id],Number(id===33||id===40));
+  const entry=ui.cases.find(c=>c.profile===2&&c.sourceId===0x4c8+id);
+  assert.ok(entry&&!entry.error);
+  for(let k=0;k<ui.message_index.length;k+=5)if(ui.message_index.readUInt16LE(k)===entry.sourceId)labels.set(id,ui.message_index[k+4]);
+  assert.equal(labels.get(id),[37,43,44].includes(id)?4:5);
+ }
+ for(let tier=0;tier<8;tier++)for(let bits=1;bits<128;bits++){
+  const slots=Array.from({length:7},(_,j)=>j).filter(j=>bits&(1<<j)).slice(0,3);
+  let x=39;
+  for(const j of slots){
+   const length=labels.get(tier*7+j);
+   if(length)assert.ok(x+16+length*8<=158,'Label and pointer inside frame');
+   x+=length?16+length*8:6;
+  }
+ }
 });
 
 test('HP preserves the existing V6 5x7 ink and separates every full-width digit',()=>{

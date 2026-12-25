@@ -194,7 +194,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
      !ff3_status_video_move_objects(target,1<<i)){party_error=35;return;}
   goto oam_ready;
  }
- if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6)){
+ if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6||menu_enabled==9)){
   memcpy(target,party_page?party_oam1:party_oam0,160);
   memset(target+32,0,96);
   if(!ff3_status_video_move_objects(target,0)){party_error=35;return;}

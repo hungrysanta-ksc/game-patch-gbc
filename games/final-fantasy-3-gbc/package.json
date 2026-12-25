@@ -183,6 +183,7 @@
     "build:cell-pool": "node tools/build-battle-cell-pool.mjs",
     "verify:cell-pool": "node tools/verify-battle-select.mjs --cell-pool",
     "verify:cell-pool-negative": "node tools/verify-battle-select.mjs --cell-pool --negative",
+    "verify:learned-spells": "node tools/verify-stone-dense.mjs --cast --learned=37 && node tools/verify-stone-dense.mjs --cast --learned=40 && node tools/verify-stone-dense.mjs --cast --learned=40 --cure",
     "verify:reflect-queued": "node tools/verify-stone-dense.mjs --cast --reflect --queued=item && node tools/verify-stone-dense.mjs --cast --reflect --queued=spell && node tools/verify-stone-dense.mjs --cast --reflect --queued=item --back && node tools/verify-stone-dense.mjs --cast --reflect --queued=spell --back",
     "verify:reflect-caster-ko": "node tools/verify-stone-dense.mjs --cast --reflect --caster-ko && node tools/verify-stone-dense.mjs --cast --reflect --caster-ko --back",
     "verify:reflect-defeat": "node tools/verify-stone-dense.mjs --cast --reflect --last-hero && node tools/verify-stone-dense.mjs --cast --reflect --last-hero --back",

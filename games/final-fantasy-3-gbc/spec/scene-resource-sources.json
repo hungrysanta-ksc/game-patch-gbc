@@ -324,10 +324,10 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "cff95569d90116de7dff7cfbbf4b7960ca56f32a4cf8d470a86b9848f5cb7d86",
+      "sha256": "08203fe30e0cb0186a0db8983bb8b6bcf24fadf80b78f0b4455bad539173ecc8",
       "sites": [
         {
-          "line": 61,
+          "line": 63,
           "text": "while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;"
         }
       ]
@@ -372,14 +372,14 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "a1462b3585896da9f392de06baba901d02fd1c7b183c3430ad1682188963c68b",
+      "sha256": "bfbc766f82bff9360140110869d4a45b7db5ef4078067d3231c0aebfb329fcc1",
       "sites": [
         {
-          "line": 16,
+          "line": 17,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 40,
+          "line": 41,
           "text": "static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}"
         }
       ]
@@ -422,12 +422,12 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "11d57885a39ff8802b969ad8d8d0adb6e88a9e753d2455a0adbcec6e638da568",
+      "sha256": "38800d55f4081b4ac6eb9c925bc4a384fac8bc3c053bec243e30346eb6ee36ae",
       "sites": []
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "e02f72446d14175456af1459b712a475976d1949713bdd5f1393830d9303d78a",
+      "sha256": "2f50018714ff690644dce2733644eec78e6751822d92fb631d9138dd7e1a88d1",
       "sites": [
         {
           "line": 36,
@@ -463,7 +463,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "163d4a71cb79e8fccdb599ae6b5371988872bcebbde1a5eed69b44d851266228",
+      "sha256": "9e0dce7e28f689f648ad7a154185ecc4eef047daba1491de8ca43fdf1e66c57c",
       "sites": [
         {
           "line": 65,
@@ -532,27 +532,31 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "1aa035e98c504359ee433a263c785119cf0338955f1c3b70f97a86bfc4d78962",
+      "sha256": "9bee6fe0baea43142b7ee6b7b84d5edcb617fb2c74459eaf719d15d5a0a7e494",
       "sites": [
         {
-          "line": 39,
+          "line": 42,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 40,
+          "line": 43,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 41,
+          "line": 44,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 42,
+          "line": 45,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 43,
+          "line": 46,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
+        },
+        {
+          "line": 125,
+          "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]
     },
