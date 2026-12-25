@@ -2,6 +2,7 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-live-items.h"
+#include "battle-dense-oam.h"
 #include "battle-equipment.h"
 #include "battle-live-ui.h"
 #include "battle-live-item-video.h"
@@ -82,7 +83,7 @@ uint8_t ff3_live_items_idle(void) BANKED {Ff3LiveItems s;uint8_t width,id;
 void ff3_live_items_objects(uint8_t*out,uint8_t n) BANKED {Ff3LiveItems s;uint8_t h,i,x,y,col,row;if(!ff3_live_items_read(&s)){menu_error=12;return;}
  /* The resident party uses fixed slots 8..31, with optional status slots.
   * Pack live objects in priority order before adding BOTH source hands. */
- n=0;for(i=0;i<40;i++)if(out[i*4]){if(i!=n)memcpy(out+n*4,out+i*4,4);n++;}if(n<40)memset(out+n*4,0,(40-n)*4);
+ if(!dense_state){n=0;for(i=0;i<40;i++)if(out[i*4]){if(i!=n)memcpy(out+n*4,out+i*4,4);n++;}if(n<40)memset(out+n*4,0,(40-n)*4);}
  for(h=0;h<1+s.cursor.selected;h++){col=h?s.cursor.saved_column:s.cursor.column;row=h?s.cursor.saved_row:s.cursor.row;
   if(col<s.cursor.scroll||col>s.cursor.scroll+1)continue;if(n>36){menu_error=5;return;}
   x=(col-s.cursor.scroll)*80+h*4;y=104+row*8;

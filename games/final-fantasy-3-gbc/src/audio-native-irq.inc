@@ -262,7 +262,13 @@ _item_audio_irq_begin:
  __asm
  ld a,(_item_video_active)
  cp #1
+ jr nz,90303$
+ ; Only the item footer must preempt TIMA. During the earlier actor
+ ; bands the HBlank handler itself admits TIMA, never the reverse.
+ ldh a,(_LYC_REG)
+ cp #105
  jp z,_item_clock_irq
+90303$:
  __endasm;
 #endif
 #ifndef FF3_ITEM_WINDOW

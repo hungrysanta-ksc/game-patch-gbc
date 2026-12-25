@@ -11,6 +11,7 @@ class Program {
  string Bytes(string k,int n)=>Mem(7,Addr(k),n);byte F(uint i)=>Core.GetMemoryValue(7,Addr("field")+i);
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
+ bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
  bool confusedMode=c.TryGetProperty("confusedMode",out var confusedOption)&&confusedOption.GetBoolean();
  bool coverMode=c.TryGetProperty("coverMode",out var coverOption)&&coverOption.GetBoolean();
@@ -43,7 +44,7 @@ class Program {
    if((stepNow!=0||itemScrollLastStep!=0)&&stepNow!=itemScrollLastStep){Audit.TakeScreenshot();var clock=Core.GetTimingInfo(7);itemScrollShots.Add(new{before=menuShots.Count,frame=frames,master=clock.clock,rate=clock.rate,video=Mem(39,0x1000+Addr("item_video")-0xd000,10),item=Mem(39,0x5000+1520,14),canonical=Bytes("ff3_game_state",1024),screen=ItemScreen()});}itemScrollLastStep=stepNow;
   }else itemScrollLastStep=0;
  }
- void Frame(){if(itemMode&&Num("scene_phase")==3&&Num("item_video_active")==1){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
+ void Frame(){if(itemMode&&Num("scene_phase")==3&&(Num("item_video_active")==1||(denseMenu&&Num("menu_enabled")!=0))){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<24000,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,"Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime");
@@ -79,6 +80,15 @@ class Program {
   byte originalJob=Core.GetMemoryValue(7,Addr("ff3_game_state")+320);
   for(int cycle=0;cycle<3;cycle++){
    if(coverMode){Core.SetMemoryValue(7,Addr("ff3_game_state")+320,cycle==1?(byte)7:originalJob);for(uint k=0;k<4;k++){uint a=Addr("ff3_game_state")+256+k*64;Core.SetMemoryValue(7,a+12,(byte)(k==0?200:208));Core.SetMemoryValue(7,a+13,(byte)(k==0?0:7));Core.SetMemoryValue(7,a+14,208);Core.SetMemoryValue(7,a+15,7);}}
+   if(denseMenu){
+    uint game=Addr("ff3_game_state");
+    Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
+    for(uint i=0;i<4;i++){
+     uint a=game+256+i*64;
+     Core.SetMemoryValue(7,a+2,(byte)(cycle==2||i%2==0?0:16));
+     for(uint j=12;j<=14;j+=2){Core.SetMemoryValue(7,a+j,208);Core.SetMemoryValue(7,a+j+1,(byte)(cycle<2&&i%2==0&&j==12?0:7));}
+    }
+   }
    if(stoneMode){byte[] statuses=denseMode?new byte[]{64,64,64,64}:cycle==0?new byte[]{64,0,96,72}:cycle==1?new byte[]{72,0,96,64}:new byte[]{0,0,0,0};for(uint k=0;k<4;k++)Core.SetMemoryValue(7,Addr("ff3_game_state")+256+k*64+2,statuses[k]);}
    var before=Bytes("ff3_game_state",1024);uint steps=(uint)(F(28)|F(29)<<8);string direction="D";var begin=Core.GetTimingInfo(7);
    while(Num("scene_phase")==1){int y=(F(1)+7)&63;if(F(5)==0){if(y>=27)direction="U";if(y<=19)direction="D";}Keys(direction);Frame();}Keys("");var dispatched=Core.GetTimingInfo(7);
@@ -89,6 +99,39 @@ class Program {
    string party=Bytes("ff3_game_state",1024),map=Mem(39,0x7000+c.GetProperty("fieldBytes").GetUInt32(),2031);var ready=Core.GetTimingInfo(7);string returnParty=party;
    entries.Add(new{cycle,before,party,field,steps,seed=Num("scene_rng_seed"),formation=Num("scene_formation"),background=Num("scene_background"),counts=Bytes("encounter_counts",4),type=Num("encounter_type"),first=Num("encounter_first"),rng=Bytes("battle_rng_cursor",4),profile=Num("party_profile"),screen,routeMs=(dispatched.clock-begin.clock)*1000.0/begin.rate,loadMs=(loaded.clock-dispatched.clock)*1000.0/dispatched.rate,entranceMs=(ready.clock-loaded.clock)*1000.0/loaded.rate});
 
+   if(denseMenu&&cycle<2){
+    uint keyAddress=0x5000+1504+12;
+    void Healthy(string label){
+     Assert(Num("menu_error")+Num("turn_error")+Num("dense_error")==0,$"{label} menu={Num("menu_error")} mode={Num("menu_enabled")} turn={Num("turn_error")} dense={Num("dense_error")} plan={Num("dense_index")}/{Num("dense_count")} state={Num("dense_state")} targets={Mem(39,0x5000+1504,14)}");
+    }
+    void Shot(string label){
+     Healthy(label);
+     Audit.TakeScreenshot();
+     menuShots.Add(new{cycle,label,frames,mode=Num("menu_enabled"),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),records=Mem(39,0x5000,828),item=Mem(39,0x5000+1520,14),icons=Bytes("status_state",35),party=Bytes("party_state",26),plan=Bytes("dense_records",144),count=Num("dense_count"),state=Num("dense_state"),initial=Bytes("dense_initial",32),screen=ItemScreen()});
+    }
+    void Press(string key,string label){
+     Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(key=="A"?1:0),B=(byte)(key=="B"?1:0),Down=(byte)(key=="D"?1:0),Left=(byte)(key=="L"?1:0),Right=(byte)(key=="R"?1:0)});
+     byte held=(byte)(key=="A"?1:key=="B"?2:key=="D"?32:key=="L"?64:128);
+     Until(()=>{Healthy(label);return Core.GetMemoryValue(39,keyAddress)==held;},"Consume "+label,500);
+     Keys("");
+     Until(()=>{Healthy(label);return Num("menu_enabled")==3||Core.GetMemoryValue(39,keyAddress)==0;},"Release "+label,500);
+     Frame();Frame();Frame();Shot(label);
+    }
+    Put("menu_request",2);
+    Until(()=>{Healthy("open");return Num("dense_state")==2&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Dense command publication",500);
+    Frame();Frame();Shot("open");
+    Press("A","attack");Press("D","down");Press("B","cancel");Press("A","attack-again");Press("A","second");
+    void Whole(string prefix){
+     Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
+     for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(cycle==0?"L":"R","outward");
+     Assert(Num("menu_enabled")==6&&Core.GetMemoryValue(39,0x5000+1504)==255,"All eight selected "+Mem(39,0x5000+1504,14));
+     for(int k=0;k<24;k++){Frame();Shot(prefix);}
+    }
+    Whole("whole");Press("B","cancel-all");Whole("reselect");Press("A","third");
+    Press("A","attack3");Press("A","fourth");Press("A","attack4");Press("A","ready");
+    Until(()=>Num("party_pending")==0&&Num("dense_state")==0,"Release dense plan");
+    Assert(Num("menu_enabled")==3&&Num("item_video_active")==0&&Bytes("ff3_game_state",1024)==returnParty,"Menu confirmation releases display and reservations");
+   }
    if(denseMode&&cycle<2){
     var update=c.GetProperty("denseRefresh");Write("animation_state",update.GetProperty("animation").GetString()!);Write("action_script",update.GetProperty("script").GetString()!);
     for(uint i=0;i<4;i++){Core.SetMemoryValue(7,Addr("animation_state")+16+i*2,Core.GetMemoryValue(7,Addr("status_tail")+5+i));Core.SetMemoryValue(7,Addr("animation_state")+17+i*2,Core.GetMemoryValue(7,Addr("status_tail")+39+i));}

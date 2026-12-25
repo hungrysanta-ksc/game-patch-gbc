@@ -12,6 +12,7 @@ uint8_t dense_initial[32],dense_records[144];
 static uint16_t cursor;
 extern uint8_t __at(0xd740) animation_lines[144];
 extern uint8_t terrain_scroll;
+extern volatile uint8_t item_video_active;
 void ff3_native_service(void) NONBANKED;
 uint8_t ff3_dense_begin(uint8_t*o,uint8_t count) BANKED {
  uint8_t order[32],slots[8],i,j,k,best,line,when,last=8,n,t,*q,*r;
@@ -45,7 +46,7 @@ static void initial_oam(void) NONBANKED __naked {
  __asm
  ldh a,(_IE_REG)
  push af
- ld a,#4
+ and #4
  ldh (_IE_REG),a
  ei
  ld hl,#_dense_initial
@@ -82,7 +83,7 @@ static void write_one(void) NONBANKED __naked {
  ld d,#0xfe
  ldh a,(_IE_REG)
  push af
- ld a,#4
+ and #4
  ldh (_IE_REG),a
  /* Enter a fresh HBlank. Arriving near the end of an existing mode 0
   * does not reserve enough time for all four writes before mode 2.
@@ -136,7 +137,16 @@ void ff3_dense_lcd(void) NONBANKED __naked {
  ldh (_SCX_REG),a
  ld a,(_dense_count)
  or a
- ret z
+ jr nz,94204$
+ ; With at most eight retained objects there is no write_one cursor.
+ ; Arm the footer directly and keep the initial slots intact.
+ ld a,(_item_video_active)
+ cp #1
+ ret nz
+ ld a,#105
+ ldh (_LYC_REG),a
+ ret
+94204$:
  ld a,(_dense_records)
  ldh (_LYC_REG),a
  ret
@@ -174,6 +184,11 @@ void ff3_dense_lcd(void) NONBANKED __naked {
  ld a,(hl)
  jr 94203$
 94202$:
+ ; The item footer shares LYC after the last actor tile is installed.
+ ld a,(_item_video_active)
+ cp #1
+ ld a,#105
+ jr z,94203$
  ld a,#11
 94203$:
  ldh (_LYC_REG),a

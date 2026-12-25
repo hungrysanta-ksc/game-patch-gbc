@@ -12,7 +12,118 @@ import {memoryAudit,checkMemoryAudit} from './memory-audit.mjs';import {nativeRe
 import {partyEntryOracle} from './battle-party-oam-source.mjs';import {residentEnemy} from './battle-resident-bg.mjs';import {stoneAssets,stoneTop} from './battle-stone.mjs';
 import {effectsAssets} from './battle-effects-assets.mjs';import {numeralReference} from './battle-numerals-source.mjs';
 import {screen} from './battle-screen.mjs';import {screenshotRgb} from './map-pixels.mjs';
-const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/stone-dense';await fs.mkdir(out,{recursive:true});
+import {livePartyOriginal,livePartyAssets} from './live-party-source.mjs';
+import {statusOamReference} from './battle-status-oam-source.mjs';
+import {runPartyOam,v6PartyOam} from './battle-party-oam-source.mjs';
+import {initializedBattle} from './battle-transition-source.mjs';
+import {originalSelectionView} from './battle-select-view-source.mjs';
+import {sourceMagicTargetMode,sourceTarget} from './battle-select-source.mjs';
+import {hpGlyphs,hpGlyphIndex} from './battle-hp-font.mjs';
+import {sourceMessage} from './battle-message-source.mjs';
+import {png} from './render-budget-pixels.mjs';
+
+async function verifyInput(){
+ const buf=x=>Buffer.from(x,'hex'),assets=livePartyAssets(data),mode=sourceMagicTargetMode(data,37);
+ const obj=o=>Array.from({length:o.length/4},(_,i)=>o.subarray(i*4,i*4+4)).filter(b=>b[0]);
+ const signature=o=>o.map(b=>b.toString('hex')).sort().join('/');
+ for(let cycle=0;cycle<2;cycle++){
+  const e=actual.entries[cycle],back=!!cycle,shots=actual.menuShots.filter(s=>s.cycle===cycle);
+  check(e.profile===46+cycle&&e.formation===3&&e.counts==='02030300'&&e.type===(back?136:0),'Eight native slots');
+  const options={formation:3,counts:[2,3,3,0],back},view=originalSelectionView(data,{...options,handMasks:[255]});
+  check(view.pages[0].join()==='15,240','Original 32/9A69 hand pages');
+  const {m}=initializedBattle(data,{...options,terrain:0,rows:[0,0,0,0]});
+  const icons=livePartyOriginal(data,buf(e.before)).icons;
+  check(icons.every(x=>x<8),'Four active icon owners');
+  const resident=buf(e.screen.oam).subarray(128),prefix=back?'back':'normal';
+  let peak=0,peakLogical=0,seen=0,changes=0,prior=0,selection,whole=0;
+  const phases=new Set(),iconCache=new Map();
+  for(const s of shots){
+   const key=prefix+' '+s.label+' '+s.frames,physical=buf(s.screen.oam),v=buf(s.screen.vram),status=buf(s.icons),menu=buf(s.menu);
+   const pic=screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[ordered.indexOf(s)]));
+   const party=v6PartyOam(runPartyOam(m.c,buf(s.party)),back);
+   if(s.state===2){
+    const initial=buf(s.initial),plan=buf(s.plan),timeline=denseSchedule(initial,plan,s.count);
+    const moving=obj(initial);for(let j=0;j<s.count;j++)moving.push(plan.subarray(j*6+2,j*6+6));
+    check(signature(moving)===signature(obj(party))&&timeline.logical===24,'All original actor objects '+key);
+    const fixed=obj(physical.subarray(0,128));
+    check(physical.subarray(96,128).equals(resident),'Enemy residuals '+key);
+    peakLogical=Math.max(peakLogical,fixed.length+moving.length);
+    for(let y=0;y<144;y++){
+     const line=timeline.lines[y]+fixed.filter(b=>y>=b[0]-16&&y<b[0]-8).length;
+     check(line<=10,'Scanline '+y+' '+key);peak=Math.max(peak,line);
+    }
+    // The four 24px V6 bands are disjoint. Compare each with the real
+    // Mesen scanout, using the six original actor objects in that band.
+    const full=Buffer.alloc(160*144*3);
+    for(let i=0;i<4;i++){
+     const raw=Buffer.concat([physical.subarray(0,128),party.subarray(i*24,i*24+24),Buffer.alloc(8)]);
+     const rows=screen({...s.screen,oam:raw.toString('hex')});
+     const from=(i?10+i*24:0)*480;rows.copy(full,from,from,i===3?full.length:from+(i?24:34)*480);
+    }
+    check(pic.equals(full),'Physical raster including both hands, icons and actors '+key+' byte '+pic.findIndex((x,i)=>x!==full[i]));
+    check(status.subarray(8,12).equals(icons),'Canonical status priority '+key);
+    for(let i=0;i<4;i++)check(v.subarray(0x490+i*64,0x4d0+i*64).equals(assets.live_party_icons.subarray(icons[i]*64,icons[i]*64+64)),'Both original icon phases '+key);
+    // The logical producer may already be preparing the next page.
+    // Compare with the exact displayed phase, independently of CPU lead.
+    const phase=physical[2]-73;
+    check(phase===0||phase===2,'Original icon phase '+key);phases.add(phase);
+    status[34]=phase<<2;
+    const signatureKey=status.toString('hex');
+    if(!iconCache.has(signatureKey))iconCache.set(signatureKey,statusOamReference(data,status).oam);
+    const raw=iconCache.get(signatureKey);
+    for(let j=0;j<8;j++){
+     const [sy,t,a,sx]=raw.subarray(j*4,j*4+4);
+     check(physical.subarray(j*4,j*4+4).equals(Buffer.from([sy-17-(j>>1)*4,sx-(back?8:72),t,(a&3)|((a&192)>>1)])),'Original status OAM '+key+' '+j);
+    }
+    const hand=physical.subarray(32,96),anchors=[];
+    if(s.label==='third')check(menu[7]===255&&menu[8]===192&&buf(s.ui)[0]===2,'Full eight-bit item reservation');
+    if(s.label==='cancel-all')check(s.mode===1&&buf(s.ui)[0]===1,'Release all eight without advancing');
+    if(s.mode===1)anchors.push([4,104+menu[11]*8]);
+    if(s.mode===5){anchors.push([0,104]);if(s.label==='pin')anchors.push([4,104]);}
+    if(s.mode===2||s.mode===6){
+     if(s.mode===6){
+      if(s.label==='single')selection=sourceTarget(data,view.env,Buffer.alloc(11),mode.flags,{begin:true});
+      if(s.label==='outward')selection=sourceTarget(data,view.env,selection,back?128:64);
+      check(menu.subarray(0,11).equals(selection),'Original target state '+key);
+     }
+     let mask=menu[0];
+     if(mask===255){
+      mask=Math.min(hand[1],hand[5])===Math.min(...view.cursors[0].map(q=>q.x))+8?240:15;
+      if(mask!==prior){
+       if(prior)check(mask===view.pages[0][Number(prior===view.pages[0][0])],'Hand page order '+key);
+       changes++;
+      }
+      prior=mask;seen|=mask;whole++;
+      if(s.label==='whole')await fs.writeFile(out+'/'+prefix+'-'+mask+'.png',png(pic));
+     }
+     for(let j=0;j<8;j++)if(mask&(128>>j)){
+      const parts=view.cursors[j];anchors.push([Math.min(...parts.map(q=>q.x)),Math.min(...parts.map(q=>q.y))]);
+     }
+    }
+    check(anchors.length&&obj(hand).length===4*anchors.length&&v.subarray(89*16,93*16).equals(view.menuTiles.subarray(89*16,93*16)),'Source cursor count and tiles '+key);
+    for(const [j,[x,y]]of anchors.entries())for(let k=0;k<4;k++){
+     const at=j*16+k*4,flip=(s.mode===2||s.mode===6)&&!!(view.cursors[0][k].attr&64);
+     check(hand.subarray(at,at+4).equals(Buffer.from([y+16+(k>>1)*8,x+8+((k^Number(flip))&1)*8,89+k,flip?35:3])),'Hand anchor '+key);
+    }
+   }else check(s.label==='ready'&&!s.state&&screen(s.screen).equals(pic),'Released menu '+key);
+   if(s.label==='open'||s.label==='ready'){
+    await fs.writeFile(out+'/'+prefix+'-'+s.label+'.png',png(pic));
+    for(let i=0;i<4;i++){
+     const digits=sourceMessage(data,[15,i,0,255,1,...buf(s.records).subarray(64*i+3,64*i+7)]).raw;
+     for(const [j,g]of digits.entries())for(let y=0;y<7;y++)for(let x=0;x<6;x++){
+      const ink=hpGlyphs[hpGlyphIndex(g)*16+y*2]&(128>>x);
+      const at=((109+i*8+y)*160+103+j*6+x)*3;
+      check((pic[at]>160)===!!ink,'All HP pixels '+key+' '+i+'/'+j+'/'+x+'/'+y);
+     }
+    }
+   }
+  }
+  check(seen===255&&changes>=4&&phases.size===2&&shots.at(-1).mode===3,'Both hand pages, both icon phases and confirmation');
+  runs.push({back,peak,peakLogical,whole,changes,states:shots.length});
+ }
+}
+const menu=process.argv.includes('--menu');
+const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
 const rom=dir+'/ff3-scene-layout.gbc',built=JSON.parse(await fs.readFile(dir+'/report.json')),romSha256=hash(await fs.readFile(rom));check(romSha256===built.romSha256,'Exact linked ROM');
 const coreSha256=hash(await fs.readFile(local.mesenCore));check(coreSha256==='1ba99d2c848e007c60cbd7fceca058440758eb44837a93a6724d29d72723c994','Pinned native core');
 const symbols=Object.fromEntries(Object.entries(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
@@ -47,19 +158,19 @@ else {
  end,emu.callbackType.write,0xfe00,0xfe9f,emu.cpuType.gameboy)
  emu.addEventCallback(function()emu.log('dense-oam:'..writes..','..bad..','..visible);if #badSamples>0 then emu.log('dense-bad:'..table.concat(badSamples,','))end;emu.log('dense-automatic:'..table.concat(automatic,','))end,emu.eventType.codeBreak)
  `;
- await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,stone:true,denseStone:true,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
+ await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
  const run=promisify(execFile),env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
  for(const [args,file]of [[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',out+'/verifier','--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log'],[[out+'/verifier/VerifyDungeon.dll',config],'run.log']]){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
 }
-const actual=JSON.parse(await fs.readFile(output));check(actual.done&&actual.boots===1&&actual.entries.length===3&&actual.denseRuns.length===2,'Same-boot route and two dense displays');
+const actual=JSON.parse(await fs.readFile(output));check(actual.done&&actual.boots===1&&actual.entries.length===3&&(menu?actual.menuShots.length>0:actual.denseRuns.length===2),'Same-boot route and two dense displays');
 const log=await fs.readFile(output+'.audit.log','utf8'),memory=checkMemoryAudit(log),oam=[...log.matchAll(/dense-oam:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(oam&&oam[0]>0&&oam[1]===0&&oam[2]>0,'Actual safe HBlank OAM writes');
 const files=(await fs.readdir(home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),ordered=[actual.shots[0]];
-for(let i=0;i<3;i++){ordered.push(actual.entries[i]);if(i<2){const r=actual.denseRuns[i];ordered.push(r.denseBase,...r.pics,r.restored);}ordered.push(actual.shots[i+1]);}ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
+for(let i=0;i<3;i++){ordered.push(actual.entries[i]);if(menu){ordered.push(...actual.menuShots.filter(x=>x.cycle===i));}else if(i<2){const r=actual.denseRuns[i];ordered.push(r.denseBase,...r.pics,r.restored);}ordered.push(actual.shots[i+1]);}ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
 const mapAssets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),fieldEntry=JSON.parse(await fs.readFile(dir+'/field-entry.json'));
 for(const shot of actual.shots){const expected=fieldPixels(data,mapAssets,{exploration:fieldEntry},shot),file=files[ordered.indexOf(shot)];check(screenshotRgb(await fs.readFile(home+'/Screenshots/'+file)).equals(expected),'Original field pixels after dense release '+shot.label);}
 const rgb=c=>Buffer.from([Math.min(240,((c&31)*26+(c>>5&31)*4+(c>>10)*2)>>2),Math.min(240,((c>>5&31)*24+(c>>10)*8)>>2),Math.min(240,((c&31)*6+(c>>5&31)*4+(c>>10)*22)>>2)]);
 let checked=0;const runs=[];
-for(let r=0;r<2;r++){
+if(!menu)for(let r=0;r<2;r++){
  const e=actual.entries[r],v=actual.denseRuns[r],back=!!r;check(e.formation===3&&e.seed===22&&e.profile===46+r&&e.counts==='02030300'&&e.type===(back?136:0),'Explicit catalog intervention');check(v.pics.length===32&&v.automaticPictures===32&&!v.error&&!v.state,'32 original waits and ownership release');
  const opts={formation:3,counts:[2,3,3,0],back,terrain:8},p=partyEntryOracle(data,opts),enemy=residentEnemy(p),stone=stoneAssets(data,p),base=screen(v.denseBase.screen),wanted=Buffer.from(base),col=back?6:12;
  for(let y=16;y<104;y++)for(let x=0;x<160;x++)wanted.set(rgb(enemy.words[(y-16)*448+x]),(y*160+x)*3);
@@ -85,7 +196,15 @@ const bus=[...log.matchAll(/roundtrip-bus:([\d,]+)/g)].at(-1)?.[1].split(',').ma
 // prefill deliberately precedes TAC start and is not elapsed audio time.
 const timed=actual.audio.filter(a=>Buffer.from(a.consumed,'hex').readUInt32LE(4)>0);check(timed.length>0,'Active audio observations');
 let ticks=0,prior=timed[0].timer,min=0,max=0;for(const a of timed){ticks+=(a.timer-prior)&65535;prior=a.timer;const d=ticks/4096-(a.master-timed[0].master)/a.rate;min=Math.min(min,d);max=Math.max(max,d);}check(max-min<0.0005,'Continuous timer during multiplexed OAM');check(actual.stack.guard==='a7'.repeat(16)&&actual.stack.untouched>32,'Guarded stack');
+if(menu){
+ await verifyInput();
+ const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
+ check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
+ const report={romSha256,coreSha256,runs,oam,bus,memory,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+}else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');
 const automaticGapsMs=[0,1].map(r=>automatic.slice(r*32+1,r*32+32).map((t,i)=>(t-automatic[r*32+i])*1000/8388608));
 check(actual.requests.filter(r=>r.op===7&&r.arg===49).length===6,'Six simultaneous SFX requests consumed');
 const report={romSha256,coreSha256,runs,automaticGapsMs,sourceStonePixels:checked,oam,bus,memory,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,scope:'Same-boot field/battle/return with explicit formation 3, seed 22, forced back orientation in the second entry, and normalized confused stone from original effect 22. Original 32 numeral waits and every RGB pixel checked; not normal all-target gameplay calculation. Automatic replay cadence is measured separately.'};await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+}

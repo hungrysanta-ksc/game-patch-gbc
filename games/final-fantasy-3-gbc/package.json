@@ -183,6 +183,7 @@
     "build:cell-pool": "node tools/build-battle-cell-pool.mjs",
     "verify:cell-pool": "node tools/verify-battle-select.mjs --cell-pool",
     "verify:cell-pool-negative": "node tools/verify-battle-select.mjs --cell-pool --negative",
+    "verify:menu-dense": "node tools/verify-stone-dense.mjs --menu",
     "verify:stone-dense": "node tools/verify-stone-dense.mjs",
     "build:battle-ailment": "node tools/build-battle-ailment.mjs",
     "verify:battle-ailment": "node tools/verify-battle-select.mjs --ailment",

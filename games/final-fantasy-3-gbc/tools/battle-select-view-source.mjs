@@ -1,6 +1,6 @@
 import {check} from './source.mjs';import {initializedBattle} from './battle-transition-source.mjs';import {formationPixels,adaptPoint} from './battle-placement-budget.mjs';import {scenePixels} from './battle-scene-pixels.mjs';import {convertTiles} from './map-assets.mjs';import {selectionTables} from './battle-select-source.mjs';import {rearX} from './battle-layout.mjs';
 const select=(c,p)=>{c.banks=[p*2,p*2+1,62,63];};
-export function originalSelectionView(rom,{back=false,actor=0,queued,formation=0,counts=[2,0,0,0]}={}){
+export function originalSelectionView(rom,{back=false,actor=0,queued,handMasks,formation=0,counts=[2,0,0,0]}={}){
  const {m,f}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,jobs:[0,0,0,0]}),c=m.c;m.call(0xb469);
  c.m[0x57]=0;c.m[0x58]=0x61;c.m[0x5b]=0x75;c.m[0x5c]=0x75;c.m[0x6010]=4;c.m[0x7cf3]=1;c.m[0x7ce8]=255;c.m[0x7ceb]=0;
  for(let i=0;i<4;i++){c.m.set([128+i,255,255,255,255,255],0x6106+i*64);c.m[0x7575+i*64]=0;c.m[0x7576+i*64]=c.m[0x7577+i*64]=0;c.m[0x7578+i*64]=c.m[0x757a+i*64]=32;c.m[0x7579+i*64]=c.m[0x757b+i*64]=0;}
@@ -16,18 +16,34 @@ export function originalSelectionView(rom,{back=false,actor=0,queued,formation=0
  check(hp.length===4&&commands.equals(tables.ff3_job_commands.subarray(0,4)),'Original selection UI boundary');
  // Obtain the actual four-tile hand and its orientation from the renderer.
  // Convert its anchor only; every opaque cursor pixel retains its source size.
- const cursors=[];select(c,0x19);
+ const cursors=[],sourceHands=[];select(c,0x19);
  for(let id=0;id<12;id++){
   c.m[0x12]=0;c.m[0xad]=id<8?128>>id:0;c.m[0xae]=id>=8?tables.ff3_party_bits[id-8]:0;c.m[0xb1]=id<8?0:4;c.m[0xb3]=0;c.m[0xb6]=0;c.call(0x9a69);
   const parts=[];for(let at=0x220;at<0x260;at+=4){const [y,tile,attr,x]=c.m.subarray(at,at+4);if(y>=239||!menuTiles.subarray(tile*16,tile*16+16).some(v=>v))continue;parts.push({x,y:y+1,tile,attr});}
+  if(handMasks&&id<8)sourceHands.push(Buffer.from(c.m.subarray(0x220+(id&3)*16,0x230+(id&3)*16)));
   if(id<8&&env[8+id]===255){cursors.push([]);continue;}check(parts.length===4,'Original hand population '+id+' '+parts.length);
   const left=Math.min(...parts.map(p=>p.x)),top=Math.min(...parts.map(p=>p.y));let x,y;
   if(id<8){const canonical=back?240-left:left;[x,y]=adaptPoint(f,canonical,top);x=rearX(back?144-x:x,layout,back);y-=2;}
   else{x=back?left-16:left-80;y=top-[44,72,100,128][id-8]+[7,31,55,79][id-8];}
   x=Math.max(0,Math.min(144,x));y=Math.max(0,Math.min(128,y+3));cursors.push(parts.map(p=>({...p,x:x+p.x-left,y:y+p.y-top})));
  }
+ // Observe the actual two calls to 32/9A69, including holes in a page.
+ const pages=handMasks?.map(mask=>{
+  c.m[0x12]=0;c.m[0xad]=mask;c.m[0xae]=0;c.m[0xb1]=1;c.m[0xb3]=0;c.m[0xb6]=0;
+  return Array.from({length:2},()=>{
+   c.call(0x9a69);
+   let shown=0;
+   for(let at=0x220;at<0x260;at+=16){
+    const part=Buffer.from(c.m.subarray(at,at+16));
+    if(part[0]>=239)continue;
+    const id=sourceHands.findIndex(p=>p.equals(part));
+    if(id>=0)shown|=128>>id;
+   }
+   return shown;
+  });
+ });
  // Top=103, hand origin=top+1: fingertip, not 16px icon midpoint,
  // addresses the 7x7 text. Last-row hand still ends at screen y=143.
  select(c,0x1a);c.m[0x55]=0;c.m[0x1a]=0;c.call(0x8966);const commandHand=[];for(let at=0x220;at<0x230;at+=4){const [y,tile,attr,x]=c.m.subarray(at,at+4);commandHand.push({x:x-32+4,y:y+1-169+(103+1),tile,attr});}
- return {frame,env,monsterStatus:Buffer.from(Array.from({length:8},(_,i)=>c.m[0x7676+i*64])),hp:hp.map(raw=>({name:[...raw.subarray(1,7)],value:[...raw.subarray(8,17)]})),...(queued?{labels}:{}),commands,rowCommands,menuTiles,menuPalette:frame.sourcePalettes.subarray(24,32),sourceUi,cursors,commandHand,formation:f,scope:'Live selection function boundary, first-battle formation/counts; explicit diagnostic names and HP, no effect calculator'};
+ return {frame,env,monsterStatus:Buffer.from(Array.from({length:8},(_,i)=>c.m[0x7676+i*64])),hp:hp.map(raw=>({name:[...raw.subarray(1,7)],value:[...raw.subarray(8,17)]})),...(queued?{labels}:{}),commands,rowCommands,menuTiles,menuPalette:frame.sourcePalettes.subarray(24,32),sourceUi,cursors,commandHand,...(pages?{pages}:{}),formation:f,scope:'Live selection function boundary, first-battle formation/counts; explicit diagnostic names and HP, no effect calculator'};
 }

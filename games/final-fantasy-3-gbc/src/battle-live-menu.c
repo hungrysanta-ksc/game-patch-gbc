@@ -12,6 +12,8 @@
 #include "battle-entry-tail.h"
 #include "battle-status-video.h"
 #include "battle-status-oam.h"
+#include "battle-dense-oam.h"
+extern uint8_t __at(0xd6a0) animation_base[160];
 #include "battle-workspace.h"
 #include "battle-encounter.h"
 #include "battle-effect-freeze.h"
@@ -79,32 +81,57 @@ static void cursor(const Menu*m){
  ff3_party_refresh_present();
 }
 static void hand(uint8_t*out,uint8_t x,uint8_t y){uint8_t i;
- for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+(i&1)*8;out[2]=89+i;out[3]=3;}
+ /* 32/92CB mirrors the whole hand in a back attack. The command
+  * and inventory hands still point right into the fixed text. */
+ uint8_t flip=menu_enabled!=1&&encounter_type==0x88;
+ for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+((i^flip)&1)*8;out[2]=89+i;out[3]=flip?35:3;}
 }
-void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first,room,count=0,shown=0;
+/* The actor stands still between BE89 steps. Stream the party through
+ * the last eight slots using AD59's HBlank consumer. Icons stay at 0..7,
+ * hands at 8..23 and residuals at 24..31. D6A0/D740 are scratch here. */
+static uint8_t menu_plan(uint8_t*out){
+ uint8_t i,n=0;uint8_t*p;
+ if(!dense_state){
+  for(i=8;i<32;i++){
+   p=out+i*4;
+   if(*p&&(p[2]||(p[3]&8))){memcpy(animation_base+n*4,p,4);n++;}
+  }
+  if(!ff3_dense_begin(animation_base,n))return 0;
+  memcpy(out+96,out+128,32);memcpy(out+128,dense_initial,32);
+  memset(out+32,0,64);
+ }
+ if(dense_error)return 0;
+ return 1;
+}
+void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first=0,limit=8,count=0;
+ if(menu_enabled==4||menu_enabled==7||menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
  if(menu_enabled!=1&&menu_enabled!=2&&menu_enabled!=5&&menu_enabled!=6)return;
  for(i=0;i<40;i++)if(out[i*4])n=i+1;
+ if(menu_enabled==2||menu_enabled==6){
+  if(!hand_x){menu_error=5;return;}
+  for(i=0;i<8;i++)if(hand_x&(128>>i))count++;
+ }
+ if(dense_state||n>36||(menu_enabled==5&&n>32)||(count>1&&
+   (n>32||status_state.status[0]!=255||status_state.status[1]!=255||status_state.status[2]!=255||status_state.status[3]!=255))){
+  if(!menu_plan(out)){menu_error=13;return;}
+  n=8;
+ }
  if(menu_enabled==5){ff3_live_items_objects(out,n);return;}
- if(menu_enabled==1){if(n>36){menu_error=5;return;}hand(out+n*4,hand_x,hand_y);return;}
- /* 32/9A69..9B36 alternates two sets of four enemy hands. Reclaim
-  * transparent status tile zero only. Leave party slots 8..31 fixed so
-  * BE89 can still update one actor after an accept or cancel. */
- if(n>36||!hand_x){menu_error=5;return;}
- if(n<32)n=32;
- room=(40-n)>>2;
- for(i=0;i<8;i++)if(out[i*4]&&(out[i*4+2]||(out[i*4+3]&8)))break;
- if(i==8)room+=2;
- for(i=0;i<8;i++)if(hand_x&(128>>i))count++;
- first=hand_y&7;if(first>=count)first=0;
- for(i=0;i<8&&shown<room;i++)if(hand_x&(128>>i)){
-  if(first){first--;continue;}
-  id=(hand_y&8)+i;
+ if(menu_enabled==1){hand(out+n*4,hand_x,hand_y);return;}
+ if(!dense_state&&n<32)n=32;
+ /* 32/9A93 alternates physical nibbles, not groups of four live
+  * targets. A single bit always selects its own half. */
+ if(!(hand_y&8)&&count>1&&((hand_x&15)||dense_state)){
+  hand_y^=32;hand_y|=16;
+  if(hand_y&32)first=4;else limit=4;
+ }
+ for(i=first;i<limit;i++)if(hand_x&(128>>i)){
+  ff3_native_service();id=(hand_y&8)+i;
   ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
   if(id>=8){delta=party_motion.x[i]-((party_motion.rows[i]&1)?224:208);xy[0]+=encounter_type==0x88?(uint8_t)-delta:delta;}
   if(xy[0]>144||xy[1]>128){menu_error=4;return;}
-  if(n>36)n=0;hand(out+n*4,xy[0],xy[1]);n+=4;shown++;
+  if(n>36)n=0;hand(out+n*4,xy[0],xy[1]);n+=4;
  }
- if(count>room){first=(hand_y&7)+shown;hand_y=(hand_y&8)|16|(first>=count?0:first);}
 }
 static uint8_t item_finish(Menu*m,uint8_t actor,uint8_t accept){Ff3LiveItems s;uint8_t slot;
  if(!ff3_live_items_read(&s)){menu_error=12;return 0;}
@@ -125,7 +152,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  if(native_request){ff3_native_service();if(native_request)return;}
  menu_clock=now;
  if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
- key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if((menu_enabled==2||menu_enabled==6)&&(hand_y&16))ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
+ key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(((menu_enabled==2||menu_enabled==6)&&(hand_y&16))||dense_state)ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
  native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
@@ -162,6 +189,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
 /* Ordered execution needs no menu/input frame on the stack. Keep its
  * automatic caller separate from the temporary item/target selection state. */
 void ff3_live_menu_poll(void) BANKED {
+ if(dense_error&&menu_enabled&&menu_enabled!=3)menu_error=13;
  if(menu_error||(!menu_request&&!menu_enabled)||command_phase||action_request||action_enabled)return;
  /* Normal confirmation owns the whole ordered turn. Request 2 is an
   * explicit diagnostic hold, retained as 3 without allocating more RAM. */
