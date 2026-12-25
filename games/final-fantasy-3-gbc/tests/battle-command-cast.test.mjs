@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {Q,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
+import {Q,commandCastCases,commandCastSeed,sourceCommandCast,commandCastAssets} from '../tools/battle-command-cast-source.mjs';
 import {C} from '../tools/battle-status-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
 test('Kill uses separately truncated level terms, resistance and boss guards before status commit',async()=>{
@@ -87,9 +87,11 @@ test('original potion multipliers share one restorative RNG draw and display eff
   b.writeUInt16LE(20,69);const capped=sourceCommandCast(data,b);assert.equal(capped.state.readUInt16LE(67),20);assert.equal(capped.state.readUInt16LE(Q.cast+C.numbers+2),0x800a);assert.equal(capped.state[Q.bag+32],2);
  }
 });
-test('excluded potion targets consume once without healing RNG; undead damage remains an explicit boundary',async()=>{
+test('excluded potion targets consume once without healing RNG; holy weakness converts restorative power into damage',async()=>{
  const {data}=await input();for(const status of [64,128]){const b=commandCastSeed(data,63,{item:166});b[65]=status;const r=sourceCommandCast(data,b);assert.equal(r.ok,1);assert.equal(r.state[Q.bag+32],2);assert.equal(r.state[Q.cast+C.mask],0);assert.deepEqual([...r.counters],[17,0,239]);}
- const b=commandCastSeed(data,63,{item:166});b[82]=128;const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);
+ const b=commandCastSeed(data,63,{item:166});b[82]=128;b[83]=0;const r=sourceCommandCast(data,b);
+ assert.equal(r.ok,1);assert.equal(r.state[Q.cast+C.messageKind],1);assert.equal(r.state[Q.bag+32],2);
+ assert.ok(r.state.readUInt16LE(67)<b.readUInt16LE(67));assert.ok(r.state.readUInt16LE(Q.cast+C.numbers+2)<0x8000);
 });
 test('original selected level, not spell properties, owns MP debit before silence/target rejection',async()=>{
  const {data}=await input();for(const silence of [0,16])for(const target of [0,128]){const b=commandCastSeed(data);b[1]=silence;b[65]=target;b[Q.level]=7;b[14]=3;
@@ -122,4 +124,23 @@ test('return prioritizes existing stack and preserves original byte wrapping',as
 test('unsupported summon, damage effect, unresolved actor and missing item fail before mutations',async()=>{
  const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=200,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
  const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
+});
+test('AF77 rebounding hits share a numeral, while BE43 needs survival and susceptibility',async()=>{
+ const {data}=await input(),rows=commandCastCases(data);
+ function resolve(tag){
+  const {state,counters}=rows.find(x=>x.tag==='elemental-'+tag&&x.state[R.actor]===4);
+  const r=sourceCommandCast(data,state,counters);assert.equal(r.ok,1);return r;
+ }
+ const {state,reflect}=resolve('237-skip'),page=Q.cast+C.numbers;
+ assert.deepEqual([...reflect],[240,128,128,128,128,0,0,0,0]);
+ assert.ok(state.subarray(page,page+16).every(n=>n===255));
+ assert.equal(state.readUInt16LE(page+16),2000-state.readUInt16LE(4*64+3));
+ assert.ok(state.subarray(page+18,page+32).every(n=>n===255));
+ for(const [tag,status]of [['228-normal',1024],['243-normal',2],['243-immune',0],['243-lethal',128]]){
+  const {state}=resolve(tag);
+  for(let i=0;i<4;i++){
+   assert.equal(state.readUInt16LE(R.targetStatus+i*2),status);
+   assert.ok(state.readUInt16LE(page+i*2)>0&&state.readUInt16LE(page+i*2)<10000);
+  }
+ }
 });

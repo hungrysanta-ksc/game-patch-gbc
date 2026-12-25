@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {ROOT,input,hash,check,checkGbc} from './source.mjs';import {statusCastFixtures} from './battle-status-cast-source.mjs';import {stateAssets} from './state-source.mjs';
 const {data,profile,local}=await input(),out=ROOT+'/build/battle-status-cast',gen=out+'/generated';await fs.mkdir(gen,{recursive:true});
+import {commandCastAssets} from './battle-command-cast-source.mjs';
+await fs.writeFile(gen+'/command-cast-assets.h',commandCastAssets(data).header);
 const f=statusCastFixtures(data),raw=Buffer.concat([f.table,f.bytes]),bad=Buffer.from(raw);bad[256+f.negativeOffset]^=1;
 const fixture=raw;await fs.writeFile(gen+'/battle-select-fixture.h','#define SELECT_CASES '+f.cases+'UL\n');await fs.writeFile(gen+'/state-assets.h',stateAssets(data).header);await fs.writeFile(out+'/fixtures.bin',fixture);
 const sources=[],count=Math.ceil(Math.max(fixture.length,bad.length)/16384);check(count+17<120,'Status cast fixture banks');for(let i=0;i<count;i++){const p=gen+'/fixture'+i+'.c';await fs.writeFile(p,'#pragma bank '+(17+i)+'\n#include <stdint.h>\nconst uint8_t fixture'+i+'[]={'+[...fixture.subarray(i*16384,(i+1)*16384)]+'};\n');sources.push(p);}

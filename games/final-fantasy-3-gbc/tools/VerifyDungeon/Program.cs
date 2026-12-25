@@ -374,23 +374,50 @@ class Program {
     Assert(beforeReject==Mem(39,0x5000,828)&&bagReject==Bytes("ff3_game_state",1024)&&rngReject==Bytes("battle_rng_cursor",4),"Rejected before record/cost/RNG publication");
     rejectedCast=new{error=Num("command_error"),preserved=true};for(uint i=0;i<828;i++)Core.SetMemoryValue(39,0x5000+i,original[i]);Put("command_request",0);Put("command_error",0);
     int enemy=0;while(enemy<8&&Core.GetMemoryValue(39,0x5000+808+(uint)enemy)==255)enemy++;Assert(enemy<8,"Caster present");int caster=enemy+4;
-    for(int castIndex=0;castIndex<5;castIndex++){
+    File.WriteAllText(Text("output")+".casts.log","");
+    for(int castIndex=0;castIndex<14;castIndex++){
      int spell=castIndex==1?40:castIndex==2||castIndex==3?33:44,mask=castIndex>=3?128:240;bool gated=castIndex<2;
+     // Direct command diagnostics. Keep target routing, status rolls,
+     // both numeral pages and every presentation request in the engine.
+     int weapon=castIndex==8?20:castIndex==9||castIndex==11?22:castIndex==10?18:0;
+     if(castIndex>=5){
+      caster=weapon==0?enemy+4:0;
+      spell=new[]{28,43,37,52,37,28,37,37,37}[castIndex-5];
+      mask=weapon!=0?128>>enemy:castIndex==5?64:castIndex==6?32:castIndex==13?240:128;
+      gated=castIndex<=10||castIndex==13;
+      for(uint i=0;i<12;i++){
+       uint t=0x5000+i*64;
+       if(i>=4&&Core.GetMemoryValue(39,0x5000+808+i-4)==255){
+        Core.SetMemoryValue(39,t+1,128);continue;
+       }
+       Core.SetMemoryValue(39,t+3,15);Core.SetMemoryValue(39,t+4,39);
+       Core.SetMemoryValue(39,t+5,15);Core.SetMemoryValue(39,t+6,39);
+       Core.SetMemoryValue(39,t+19,0);Core.SetMemoryValue(39,t+36,0);
+       Core.SetMemoryValue(39,t+38,(byte)(((castIndex==7||castIndex==12||castIndex==13)&&i==0)||((castIndex==9||castIndex==11)&&i==enemy+4)?2:0));
+       if(i==enemy+4)Core.SetMemoryValue(39,t+18,(byte)(castIndex==8?128:0));
+      }
+     }
      uint r=0x5000+(uint)caster*64;
      Core.SetMemoryValue(39,r+44,(byte)(128+enemy+16));Core.SetMemoryValue(39,r+46,(byte)spell);Core.SetMemoryValue(39,r+47,(byte)mask);Core.SetMemoryValue(39,r+48,(byte)(mask==240?64:0));
      // Diagnostic guaranteed-hit boundary; equations and RNG are still original.
      Core.SetMemoryValue(39,r+16,200);Core.SetMemoryValue(39,r+17,200);Core.SetMemoryValue(39,r+1,(byte)(castIndex==2?16:0));
      for(uint i=0;i<4;i++)Core.SetMemoryValue(39,0x5000+i*64+19,0);
+     if(weapon!=0){
+      Core.SetMemoryValue(39,r+44,8);Core.SetMemoryValue(39,r+46,(byte)weapon);
+      Core.SetMemoryValue(39,r+48,128);
+     }
+     var digits=new List<object>();int soundStart=requests.Count;
+     File.AppendAllText(Text("output")+".casts.log",$"cast {castIndex} frame {frames}\n");
      string beforeCast=Mem(39,0x5000,828),cursorCast=Bytes("battle_rng_cursor",4),bagCast=Bytes("ff3_game_state",1024);uint serial=Num("command_serial",2);int startFrame=frames;var startTime=Core.GetTimingInfo(7);var pictures=new List<object>();
      Put("animation_video_probe",(uint)(gated?1:0));Put("command_request",(uint)caster+1);Until(()=>Num("command_serial",2)==serial+1||Num("command_error")!=0,"Status cast dispatch");
-     Assert(Num("command_error")==0&&Num("command_phase")==1,"Calculation before status commit");string submitted=Bytes("animation_state",88),scriptInput=Bytes("action_script",19),calculated=Mem(39,0x5000,828),castInput=Mem(39,0x5000+1280,69),callInput=Mem(39,0x5000+1008,11);
+     Assert(Num("command_error")==0&&Num("command_phase")==1,"Calculation before status commit "+castIndex+" command="+Num("command_error"));string submitted=Bytes("animation_state",88),scriptInput=Bytes("action_script",19),calculated=Mem(39,0x5000,828),castInput=Mem(39,0x5000+1280,69),callInput=Mem(39,0x5000+1008,11);
      while(Num("command_phase")!=0||Num("action_request")!=0||Num("action_enabled")!=0){
-      Assert(Num("command_error")+Num("action_blocked")==0&&frames-startFrame<4000,"Status cast presentation command="+Num("command_error")+" block="+Num("action_blocked")+" owner="+Num("animation_video_owner")+" magic="+Num("magic_error")+" animation="+Num("animation_video_error"));Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(Core.GetMemoryValue(7,Addr("action_script")+23)==3?1:0)});Frame();
-      if(Num("animation_video_gate")!=0){Frame();if(Num("animation_video_owner")==29)pictures.Add(new{source=Bytes("animation_source",160),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});Put("animation_video_gate",0);}
+      Assert(Num("command_error")+Num("action_blocked")==0&&frames-startFrame<4000,"Cast "+castIndex+" msg="+Num("message_source",2)+" command="+Num("command_error")+" block="+Num("action_blocked")+" owner="+Num("animation_video_owner")+" magic="+Num("magic_error")+" animation="+Num("animation_video_error"));Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(Core.GetMemoryValue(7,Addr("action_script")+23)==3?1:0)});Frame();
+      if(Num("animation_video_gate")!=0){Frame();if(Num("animation_video_owner")==28)digits.Add(new{source=Bytes("animation_source",160),screen=ItemScreen()});if(Num("animation_video_owner")==29&&(weapon==0||Num("magic_tall")!=0))pictures.Add(new{source=Bytes("animation_source",160),screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});Put("animation_video_gate",0);}
      }
      Put("animation_video_probe",0);Keys("");Frame();Frame();Audit.TakeScreenshot();var endTime=Core.GetTimingInfo(7);
      Assert(Bytes("ff3_game_state",1024)==bagCast,"Enemy spell does not debit party inventory/MP");
-     castRuns.Add(new{actor=caster,spell,mask,gated,before=beforeCast,rngBefore=cursorCast,calculated,castInput,callInput,submitted,scriptInput,after=Mem(39,0x5000,828),rngAfter=Bytes("battle_rng_cursor",4),icons=Bytes("status_state",35),tail=Bytes("status_tail",75),pictures,frames=frames-startFrame,milliseconds=(endTime.clock-startTime.clock)*1000.0/startTime.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
+     castRuns.Add(new{actor=caster,spell,mask,weapon,digits,gated,soundStart,soundEnd=requests.Count,before=beforeCast,rngBefore=cursorCast,calculated,castInput,callInput,submitted,scriptInput,after=Mem(39,0x5000,828),rngAfter=Bytes("battle_rng_cursor",4),icons=Bytes("status_state",35),tail=Bytes("status_tail",75),pictures,frames=frames-startFrame,milliseconds=(endTime.clock-startTime.clock)*1000.0/startTime.rate,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});
     }
    }
    if(commandMode&&(cycle==0||coverMode||confusedMode))for(int actionIndex=0;actionIndex<(confusedMode?4:coverMode||deathMode||ailmentMode?2:1);actionIndex++){

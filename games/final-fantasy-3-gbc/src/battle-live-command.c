@@ -8,6 +8,7 @@
 #include "battle-context.h"
 #include "battle-death.h"
 #include "battle-animation-video.h"
+#include "battle-magic-video.h"
 #include "battle-script-video.h"
 #include "battle-strike-video.h"
 #include "battle-hit-video.h"
@@ -19,6 +20,7 @@
 #include "battle-live-ui.h"
 #include "battle-live-party.h"
 #include "battle-animation-video.h"
+#include "battle-magic-video.h"
 #include "scene-loop.h"
 #include "memory.h"
 #include "live-command-assets.h"
@@ -140,8 +142,12 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  if(!call->effect){command_request=0;command_phase=2;command_serial++;goto done;}
  ff3_command_script(battle_result,fight,call,&action_script,ff3_game_state[16]&7);
  ff3_command_animation(battle_result,fight,call,&animation_state,status_tail.layout);
+ magic_reflect_mask=0;
  if(casting){action_script.item=cast->item;animation_state.spell=cast->spell;animation_state.magic=cast->properties[6];animation_state.item=cast->item;
   memcpy(animation_state.numbers,cast->numbers,32);
+  /* Ordinary B68D and summon rows never coexist. Keep the original
+   * per-slot masks across the calculation-to-display workspace handoff. */
+  magic_reflect_mask=fight->actor[0];memcpy(animation_state.rows,fight->actor+1,8);
   /* Cures mutate records during calculation. Retain the old view until
    * 93CD/9408 commit instead of deriving previous from cured records. */
  }

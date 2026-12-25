@@ -8,7 +8,8 @@ import {C,statusCastSeed,statusCastTables,validStatusCast} from './battle-status
 export const Q={cast:828,command:897,bag:908,level:972,running:973,operation:974,party:975},COMMAND_CAST_BYTES=1231;
 const bases=new WeakMap();
 export function commandCastAssets(rom){const t=statusCastTables(rom),weapons=rom.subarray(offset(0x30,0x9400),offset(0x30,0x9400)+87*8);
- return {t,weapons,header:'#include <stdint.h>\n'+Object.entries({cast_weapons:weapons,cast_items:t.itemSpells,cast_item_hits:t.itemHits,cast_properties:t.properties}).map(([n,b])=>'static const uint8_t '+n+'[]={'+[...b]+'};').join('\n')+'\n'};
+ const at=offset(0x31,0xbb0e),bits=rom.subarray(at,at+14);
+ return {t,weapons,header:'#include <stdint.h>\n#ifdef FF3_REFLECT_TABLE\nstatic const uint8_t cast_reflect[]={'+[...bits]+'};\n#else\n'+Object.entries({cast_weapons:weapons,cast_items:t.itemSpells,cast_item_hits:t.itemHits,cast_properties:t.properties}).map(([n,b])=>'static const uint8_t '+n+'[]={'+[...b]+'};').join('\n')+'\n#endif\n'};
 }
 export function commandCastSeed(rom,spell=18,options={}){const b=Buffer.alloc(COMMAND_CAST_BYTES);statusCastSeed(rom,spell,options).copy(b);b[Q.level]=2;b[7+2]=5;for(let i=0;i<4;i++)b[i*64+62]=b[i*64+63]=0;
  for(let actor=0;actor<4;actor++)for(let level=0;level<8;level++)b[Q.party+actor*64+49+level*2]=(actor*17+level*7+1)%100;
@@ -43,9 +44,37 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
   out.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],0],Q.command);
  }
  out.set(c.m.subarray(0x7575,0x7875));for(let i=0;i<32;i++){out[Q.bag+i]=c.m[0x60c0+i*2];out[Q.bag+32+i]=c.m[0x60c1+i*2];}
- return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
+ return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ // B17C, B233 and BE43. The source CPU chooses every bounce, status
+ // threshold, damage, accumulator and final RNG cursor.
+ for(const id of [18,20,166,167,179,183,228,237,243,260])for(const enemy of [false,true])
+ for(const kind of ['normal','immune','boss','prior','lethal','weak','reflect','repeat','skip','absorb','rebound-ko','rebound-miss']){
+  const actor=id>=200&&!enemy?4:0,item=id<200?id:0,spell=item?0:id-200;
+  const b=commandCastSeed(rom,spell,{actor,enemy,item,mask:enemy?255:240});
+  const a=b.subarray(actor*64);a[48]|=64;
+  if(!item){a[44]|=16;a[46]=spell;}
+  b[R.flags]=kind==='boss'?128:0;
+  for(let i=0;i<12;i++){
+   const t=b.subarray(i*64),selected=enemy===(i>=4);
+   t[1]=t[2]=t[19]=t[36]=0;t[16]=t[17]=101;
+   t.writeUInt16LE(selected&&kind==='lethal'?1:2000,3);t.writeUInt16LE(3000,5);
+   if(!selected){
+    if(kind==='rebound-ko'&&i!==actor)t.writeUInt16LE(1,3);
+    if(kind==='rebound-miss'){t[19]=32;t[20]=100;}
+    if(kind==='skip'&&i!==actor)t[1]=i%2?64:128;continue;}
+   if(kind==='weak'||kind==='absorb')t[18]=128;
+   if(kind==='absorb'){t[32]=255;t[36]=1;}
+   if(kind==='immune')t[36]=255;
+   if(kind==='prior'){t[1]=4;t[2]=4;}
+   if((kind==='reflect'&&i%2)||kind==='repeat'||kind==='skip'||kind==='rebound-ko'||(kind==='rebound-miss'&&i===(enemy?4:0)))t[38]=3;
+  }
+  add('elemental-'+id+'-'+kind,b);
+  // On a miss B129 advances from the rebound pointer. Keep every
+  // subsequent record in the original twelve-slot battle array.
+  if(kind==='rebound-miss')rows.at(-1).counters=[17,1,239];
+ }
  // B35E performs two independent shifts. Include thresholds for odd
  // levels, sparse resistance, complete immunity and a full eight-slot hit.
  for(const level of [1,3,4,7,8,31,50,99])for(const kind of ['edge','boss','resist','all','evade','above']){
@@ -111,6 +140,6 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
 }
 export function commandCastFixtures(rom){const table=physicalRng(rom),chunks=[],counts={};let previous=Buffer.alloc(COMMAND_CAST_BYTES),negativeOffset;
  const delta=(a,b,first=false)=>{const d=[];for(let i=0;i<a.length;i++)if(a[i]!==b[i]||(first&&i===0))d.push(i&255,i>>8,b[i]);return Buffer.from([d.length/3&255,d.length/3>>8,...d]);};
- const rows=commandCastCases(rom);for(const row of rows){const r=sourceCommandCast(rom,row.state,row.counters,table),initial=delta(previous,row.state),expected=delta(row.state,r.state,!chunks.length);if(!chunks.length)negativeOffset=initial.length+8;chunks.push(initial,Buffer.from(row.counters),Buffer.from([r.ok]),expected,r.counters);counts[row.tag]=(counts[row.tag]||0)+1;previous=r.state;}
+ const rows=commandCastCases(rom);for(const row of rows){const r=sourceCommandCast(rom,row.state,row.counters,table),initial=delta(previous,row.state),expected=delta(row.state,r.state,!chunks.length);if(!chunks.length)negativeOffset=initial.length+8;chunks.push(initial,Buffer.from(row.counters),Buffer.from([r.ok]),expected,r.counters,...(r.ok&&!row.state[Q.operation]?[r.reflect]:[]));counts[row.tag]=(counts[row.tag]||0)+1;previous=r.state;}
  return {table,bytes:Buffer.concat(chunks),cases:rows.length,counts,negativeOffset};
 }

@@ -1,8 +1,14 @@
 #ifndef STATE_HOST
+#ifdef FF3_SCENE_LAYOUT
+#pragma bank 119
+#else
 #pragma bank 120
+#endif
 #endif
 #include "battle-status-cast.h"
 #include "battle-ailment.h"
+#define FF3_REFLECT_TABLE
+#include "command-cast-assets.h"
 #include <string.h>
 #ifdef FF3_SCENE_LAYOUT
 void ff3_native_service(void) NONBANKED;
@@ -46,11 +52,20 @@ static uint8_t elemental(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3Status
  if((t[36]&1)&&(t[32]&p[0])){c->message_kind=2;undead_heal(r,f,a,t,p,hits,count);return hits;}
  hits=evade(r,f,a,t,hits);if(!hits)return 0;
  memset(&d,0,sizeof(d));d.multiplier=(t[18]&p[0])?4:((t[32]&p[0])||t[32]==2)?1:2;
+ /* B18D: these exclusions cancel the entire hit, before BB44. */
+ if(((p[3]&3)&&(f->boss&128))||((p[3]&2)&&t[1]>=p[3])){ineffective(f);return hits;}
  power=(uint16_t)p[2]+(a[(p[5]&16)?17:16]>>1);d.defense=t[21];
- if((t[1]&40)||t[39]){power<<=1;d.defense=0;}
+ if((f->actor[9]&40)||t[39]){power<<=1;d.defense=0;}
  d.attack=(uint8_t)power;d.attack_high=power>>8;d.hits=hits;d.targets=(p[5]&64)?1:count;
  d.attacker_flags=a[44];d.target_flags=t[44];ff3_physical_damage(r,&d,&n);
  if(!n)n=1;put(f->target_number,n);hp=word(t+3);put(t+3,hp>n?hp-n:0);
+ /* BE43 runs only on carry from BCD2. AF83 items skip B0A6;
+  * the zero divisor at this command boundary yields zero at FC92,
+  * but BB28 still consumes its rolls. */
+ if(hp>n&&p[3]&&!(t[36]&p[3])){
+  uint8_t chance=c->item?0:(uint8_t)(((uint16_t)hits*100)/f->actual_hits[0]);
+  if(ff3_physical_hits(r,hits,chance))ff3_ailment_apply(f,a,t,p[3]);
+ }
  return hits;
 }
 static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCast*c,uint8_t hits,uint8_t count,uint8_t*dead,const uint8_t*party){uint8_t e=c->properties[4],mask=c->properties[3],threshold;
@@ -60,7 +75,7 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
  if(!e)return elemental(r,f,a,t,c,hits,count);
  if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  /* 31/B233 branches to the same B23F restorative routine on living targets. */
- if(e==24||e==1){undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
+ if(e==24||e==1){if(t[18]&128){c->message_kind=1;return elemental(r,f,a,t,c,hits,count);}undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
  if(e==5&&(t[18]&128)&&!(f->target_status[0]&128)){c->message_kind=4;e=4;}
  if(e==4){
   if((t[18]&128)&&c->spell==1){c->message_kind=5;undead_heal(r,f,a,t,c->properties,hits,count);return hits;}
@@ -80,23 +95,42 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
 }
 uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
- if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(c->item&&((!c->properties[4]&&!c->properties[3])||(c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
+ if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==28||c->spell==37||c->spell==43||c->spell==60))&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */
  if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&225)||(!base&&(c->mask&15)))return 0;
  if(c->item){if(!(a[44]&8)||!c->item_id||(c->item_id>=87&&c->item_id<152)||c->item_id>=200)return 0;}
  else if((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c->spell>=80))return 0;
- for(i=0;i<limit;i++)if(c->mask&(128>>i)){if((s->records[base+i][44]&135)!=(base?128+i:i))return 0;if(!c->properties[4]&&s->records[base+i][38]&&!(s->records[base+i][1]&192)&&!(s->records[base+i][2]&1))return 0;if((c->properties[4]==24||c->properties[4]==1)&&(s->records[base+i][18]&128))return 0;}
+ for(i=0;i<limit;i++)if(c->mask&(128>>i)){if((s->records[base+i][44]&135)!=(base?128+i:i))return 0;}
  return 1;
 }
 uint8_t ff3_status_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c) FF3_STATE_BANKED {
  if(!ff3_status_cast_valid(s,c,0))return 0;
  c->mask=ff3_status_targets(s,c->mask,s->records[s->actor][48]&128,c->item?c->item_id:c->spell,c->item);
- ff3_status_cast_calculate(s,rng,f,c,0);return 1;
+ ff3_status_cast_calculate(s,rng,f,c,0);return c->effect!=255;
+}
+/* 31/B9FA..BA9B. During AF77 fight.actor[] is not a physical
+ * record. Its first nine bytes mirror 7EB8 and the eight 7EB9 masks.
+ * A reflected hit is resolved once, even if its recipient has Reflect. */
+static uint8_t* redirect(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,uint8_t*t,uint8_t spell,uint8_t slot){
+ uint8_t lo,hi,k,*u,start;
+ if(!t[38]||spell>=112||!((s->records[s->actor][44]^t[44])&128)||
+    !(cast_reflect[spell>>3]&(128>>(spell&7))))return t;
+ t[38]=0;lo=(t[44]&128)?0:4;hi=lo?11:3;
+ /* One full RNG-table cycle exhausts every possible draw. A malformed
+  * encounter cannot stall the timer producer on an impossible rebound. */
+ start=r->counter[1];
+ for(;;){
+  ff3_battle_random(r,1,lo,hi,&k);u=s->records[k];
+  if(!(u[1]&192)&&!(u[2]&1))break;
+  if(r->counter[1]==start)return 0;
+ }
+ f->actor[0]|=128>>(t[44]&7);f->actor[slot+1]=128>>(k-lo);
+ return u;
 }
 void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
- uint8_t *a,*t,i,base,limit,ai,ti,hits,count=0,stat,chance,raw;
+ uint8_t *a,*t,*original,i,index,base,limit,ai,ti,hits,count=0,stat,chance,raw,at;uint16_t n;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
  c->hit=c->mask;
  c->effect=20;c->message_kind=0;c->status_message=255;memset(c->numbers,255,32);memset(c->messages,255,20);s->script=1;
@@ -109,24 +143,44 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
  }
  a[44]&=231;memset(f,0,sizeof(*f));memset(f->messages,255,20);f->status_message=255;f->boss=s->flags;f->target_mask=c->mask;
  for(i=0;i<8;i++)count+=!!(c->mask&(128>>i));hits=c->item_hits;
- for(i=0;i<limit;i++){
+ for(i=0,index=base;i<limit;i++,index++){
 #ifdef FF3_SCENE_LAYOUT
   /* A2BA/B065 target boundary: retain staged status while supplying the
    * existing timer consumer between foreground calculation groups. */
   ff3_native_service();
 #endif
-  t=s->records[base+i];ti=(t[44]&7)*2;f->target_slot=i;memcpy(f->actor_status,a+1,2);memcpy(f->target_status,t+1,2);
+  /* B129 does not restore the saved pointer on a reflected miss.
+   * Bound the resulting scan to the twelve actual battle records. */
+  if(index>=12){c->effect=255;return;}
+  t=s->records[index];ti=(t[44]&7)*2;f->target_slot=i;memcpy(f->actor_status,a+1,2);memcpy(f->target_status,t+1,2);
   memcpy(s->actor_status+ai,f->actor_status,2);memcpy(s->target_status+ti,f->target_status,2);memset(f->target_number,255,2);f->deaths=0;
   if(f->actor_status[0]&192)break;
   if(!(c->mask&(128>>i)))continue;
   if(!c->item){
    stat=a[(c->properties[5]&16)?17:16];chance=(stat>>1)+c->properties[1];if(f->actor_status[0]&4)chance>>=1;
-   hits=ff3_physical_hits(rng,1+(stat>>4)+(a[15]>>5)+(a[0]>>4),chance);
+   f->actual_hits[0]=1+(stat>>4)+(a[15]>>5)+(a[0]>>4);hits=ff3_physical_hits(rng,f->actual_hits[0],chance);
    if(((a[51]&224)>>3)&c->properties[0])hits+=hits/5;
   }
+  original=t;f->actor[9]=f->target_status[0]; /* B1D3 retains the original $64. */
+  if(!c->properties[4]){
+   t=redirect(s,rng,f,t,c->spell,i);if(!t){c->effect=255;return;}
+  }
+  /* BBF3 reindexes the staged E0 array by the redirected record's
+   * flags. Deliberately keep it distinct from the HP and numeral pages. */
+  if(t!=original){ti=(t[44]&7)*2;memcpy(f->target_status,s->target_status+ti,2);}
   hits=effect(rng,f,a,t,c,hits,count,s->dead,party);
-  if(f->target_number[1]!=255)memcpy(c->numbers+ti,f->target_number,2);
-  death(t,f->target_status);death(a,f->actor_status);
+  if(t!=original&&!(t[3]|t[4]))t[1]|=128;
+  if(t!=original&&f->target_number[1]!=255){
+   /* B0F3: add repeated rebounds into the second AD2B page. */
+   at=16+2*(t[44]&7);n=word(f->target_number);
+   if(c->numbers[at+1]!=255)n+=word(c->numbers+at);
+   put(c->numbers+at,n);
+  }else{
+   if(f->target_number[1]!=255)memcpy(c->numbers+ti,f->target_number,2);
+   if(t!=original)index=(t[44]&7)+((t[44]&128)?4:0);
+   death(t,f->target_status);
+  }
+  death(a,f->actor_status);
   memcpy(s->actor_status+ai,f->actor_status,2);memcpy(s->target_status+ti,f->target_status,2);
  }
  c->hit=f->target_mask;c->status_message=f->status_message;memcpy(c->messages,f->messages,20);

@@ -15,6 +15,7 @@
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 #ifdef FF3_SCENE_LAYOUT
 #include "strike-assets.h"
+#include "reflect-assets.h"
 extern volatile uint8_t party_profile;
 static void enemy_center(uint8_t slot,uint8_t*xy){
  ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+slot*4,xy,4);
@@ -45,9 +46,10 @@ void ff3_native_service(void) NONBANKED;
  * future native OAM lives only in the inactive hardware shadow. */
 #define future_source (battle_workspace.map+144)
 /* Three disjoint 16px grid rows: screen Y and populated OBJ count. */
-#define rows (battle_workspace.map+304)
+#define grid_rows (battle_workspace.map+304)
 /* Offset 310 follows the six census bytes until release. */
 #define residual_count battle_workspace.map[310]
+#define next_target battle_workspace.map[311]
 #define base (battle_workspace.map+576)
 #define glyph (battle_workspace.map+648)
 #define pairs (battle_workspace.map+648)
@@ -107,6 +109,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,*q,*below,paired,*tile,*dst
  if(retained)ff3_text_copy(0,0x84a0+(uint16_t)((retained-1)&248)*32,text_staging,(uint16_t)(((retained-1)&7)+1)*32);
  /* B589 ownership: upload the dictionary once, before any effect uses it. */
  ff3_text_rom_copy(1,0x8000,bank,patterns,pool_bytes);
+#ifdef FF3_SCENE_LAYOUT
+ if(magic_reflect_mask){
+  memcpy(text_staging,reflect_tiles,64);ff3_text_copy(1,0x8000+pool_bytes,text_staging,64);pool_bytes+=64;
+ }
+#endif
  return 1;
 }
 static uint8_t release(void){if(!ff3_resident_effect_copy(0x8000,pool_bytes))return 0;
@@ -143,14 +150,14 @@ static uint8_t project(void){uint8_t i,j,pair=0,n=0,*out=prepared_page?party_oam
   if(code!=last_code){record=assets+10;for(i=0;i<frame_count;i++,record+=19){ff3_party_copy(bank,record,&a,1);if(a==code)break;}if(i==frame_count)return 0;ff3_party_copy(bank,record+1,pairs,18);last_code=code;}
   for(i=0;i<3;i++){
    y=(int16_t)p->y-(p->enemy?16:((props&32)?24:12))+(p->vertical?(2-i)*16:i*16)+dy;
-   if(y<0||y>128)return 0;rows[i*2]=y;rows[i*2+1]=0;
+   if(y<0||y>128)return 0;grid_rows[i*2]=y;grid_rows[i*2+1]=0;
    for(j=0;j<6;j++,pair++){
    if(pairs[pair]==255)continue;
    q=future_source+(i*12+j)*4;
    x=((p->back&&!p->enemy)?(int8_t)q[3]:(int16_t)q[3])+dx;
-   y=rows[i*2];
+   y=grid_rows[i*2];
    if(x<0||x>152||y<0||y>128)return 0;
-   out[n*4]=y+16;out[n*4+1]=x+8;out[n*4+2]=pairs[pair]*2;out[n*4+3]=11|(((p->code>>7)^p->back^p->enemy)?32:0)|(p->vertical?64:0);n++;rows[i*2+1]++;
+   out[n*4]=y+16;out[n*4+1]=x+8;out[n*4+2]=pairs[pair]*2;out[n*4+3]=11|(((p->code>>7)^p->back^p->enemy)?32:0)|(p->vertical?64:0);n++;grid_rows[i*2+1]++;
    if(!(pair&3))ff3_native_service();
   }
   }
@@ -174,13 +181,38 @@ static uint8_t capacity(void){uint8_t i,y,end,n;
  /* B765's fixed grid becomes three disjoint native 16px rows. Count all
   * cells in each row together against the resident retained-OBJ census.
   * No pixel or object is dropped, and the actual ten-per-line limit stays. */
- for(i=0;i<3;i++){ff3_native_service();y=rows[i*2];n=rows[i*2+1];end=y+16;
+ for(i=0;i<3;i++){ff3_native_service();y=grid_rows[i*2];n=grid_rows[i*2+1];end=y+16;
   for(;y<end;y++)if(packed[y]+n>10)return 0;
  }
  magic_prepare_stage=4;return 1;
 }
 static void commit(void){magic_prepare_stage=5;memcpy(animation_source,future_source,160);magic_tall=1;publish(prepared_page);magic_prepare_stage=magic_prepare_ahead=0;}
 static uint8_t clear(void){magic_prepare_ahead=0;magic_prepare_stage=1;prepared_page=party_page^1;prepared_kind=0;memset(future_source,240,160);magic_prepare_stage=2;if(!project()||!capacity())return 0;commit();return 1;}
+#ifdef FF3_SCENE_LAYOUT
+/* 33/B5BB waits BEFORE constructing the shield. First publish an empty
+ * shadow with B1, then show the eight original cells for three waits.
+ * Pair the columns vertically and reuse the tiles for the lower half. */
+static uint8_t shield(void){
+ uint8_t i,j,xy[4],x,y,sx,sy,*q,*o;
+ const uint8_t *src=reflect_oam+(picture.enemy?0:32);
+ if(picture.enemy){enemy_center(target,xy);sx=xy[0];sy=xy[1];x=xy[2];y=xy[3];}
+ else{sx=party_state.x[target]-16;sy=party_state.y[target]-4;
+  x=picture.back?247-sx-8-16:sx-80;y=sy-33-target*4;}
+ if(x>144)x=144;if(y>112)y=112;
+ for(i=y;i<y+32;i++)if(packed[i]>8)return 0;
+ prepared_page=party_page^1;o=prepared_page?party_oam1:party_oam0;
+ memset(o,0,160);memcpy(o+16,base,retained*4);memset(animation_source,240,160);
+ for(i=0;i<8;i++,src+=4){
+  q=animation_source+i*4;q[0]=sy+src[0]+(i>=4?16:0);q[1]=src[1];
+  q[2]=(src[2]|3)^(picture.back?64:0);q[3]=sx+src[3];if(picture.back)q[3]=247-q[3];
+  if(i&2)continue;
+  j=src[3]^(picture.back?8:0);
+  o[0]=y+16+(i>=4?16:0);o[1]=x+8+j;
+  o[2]=((pool_bytes-64)>>4)+2*(i&1);o[3]=11|((q[2]&192)>>1);o+=4;
+ }
+ publish(prepared_page);return 1;
+}
+#endif
 void ff3_magic_reset(void) BANKED {phase=magic_error=magic_tall=magic_prepare_stage=magic_prepare_ahead=effect_keep_head=0;}
 uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
  if(phase==6){uint8_t result=ff3_item_pose_video(1);if(result==1)phase=0;return result;}
@@ -195,7 +227,7 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #else
   picture.enemy=0;if(animation_state.flags&64)return 2;
 #endif
-  if(animation_state.magic||(!(animation_state.flags&128)&&!animation_state.item)||animation_state.spell>=88||magic_reflect_mask||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
+  if(animation_state.magic||(!(animation_state.flags&128)&&!animation_state.item)||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
   if(!(animation_state.flags&128)){uint8_t result=ff3_item_pose_video(0);if(result!=1)return result;}
   mask=animation_state.hit;party_work=2;
   /* An empty hit mask still has the original two waits and FF stop, but no
@@ -222,11 +254,29 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
   else if(!capacity()){magic_error=7;goto fault;}
   complete();held--;goto pending;
  }
+#ifdef FF3_SCENE_LAYOUT
+ if(phase==7){if(!shield()){magic_error=9;goto fault;}phase=8;goto pending;}
+ if(phase==8||phase==9){publish(party_page);phase++;goto pending;}
+ if(phase==10){
+  uint8_t reflected=animation_state.rows[target];
+  if(!reflected){magic_error=10;goto fault;}
+  for(target=0;!(reflected&(128>>target));target++);
+  picture.enemy^=1;
+  memcpy(text_staging,palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  goto hit;
+ }
+#endif
  if(phase==1){while(target<(picture.enemy?8:4)&&!(mask&(128>>target)))target++;
   /* B70B/B70E already committed the empty source picture. BB0F/BB12 has
    * the identical OAM and still requires its own publication/wait. */
   if(target==(picture.enemy?8:4)){publish(party_page);phase=3;goto pending;}
 #ifdef FF3_SCENE_LAYOUT
+  next_target=target+1;
+  if(magic_reflect_mask&(128>>target)){
+   memcpy(text_staging,reflect_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+   if(!clear()){magic_error=2;goto fault;}phase=7;goto pending;
+  }
+  hit:
   if(picture.enemy){uint8_t xy[4];enemy_center(target,xy);picture.x=xy[0];picture.y=xy[1];}
   else
 #endif
@@ -237,7 +287,14 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
  if(phase==2){
   if(magic_prepare_stage!=4){magic_prepare_ahead=0;if(!prepare_source()||!project()||!capacity()){magic_error=7;goto fault;}}
   sequence=future_sequence;picture=future_picture;commit();
-  if(!prepared_kind){target++;phase=1;goto pending;}
+  if(!prepared_kind){
+#ifdef FF3_SCENE_LAYOUT
+   target=next_target;picture.enemy=!!(animation_state.flags&64);
+#else
+   target++;
+#endif
+   phase=1;goto pending;
+  }
   held=3;goto pending;
  }
  if(phase==3){if(!release()){magic_error=8;goto fault;}phase=0;party_work=0;if(!(animation_state.flags&128)){phase=6;return 0;}return 1;}
