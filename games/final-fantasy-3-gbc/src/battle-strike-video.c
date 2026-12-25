@@ -202,7 +202,12 @@ static uint8_t precast(void){
  uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88,i,j,n=6;
  if(!frame&&!pre_begin(white))return 0;
  if(frame>=limit){
-  if(frame==limit){*active=animation_state.magic_targets;active[1]=10;}
+  if(frame==limit){
+   *active=animation_state.magic_targets;
+   /* B308 is a do-while wait even when A3D7 removed every target.
+    * Keep its empty publication before the ten B31B waits. */
+   active[1]=*active?10:11;
+  }
   if(!(animation_state.flags&64)||(!*active&&!active[1])){
    ff3_dense_stop();
    return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;
