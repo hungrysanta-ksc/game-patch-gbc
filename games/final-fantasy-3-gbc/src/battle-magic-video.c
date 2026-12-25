@@ -93,9 +93,10 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,*q,*below,paired,*tile,*dst
    orient(tile,q[3]);
    below=q+8;read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
    orient(tile+16,below[3]);paired|=2;
-  }else if(effect_keep_head==2&&i<40-residual&&q[0]==16+10+16){
-   /* Top row feet occupy y=26..33. Put the transparent half above,
-    * not across the second actor at y=34 and the enemy residuals. */
+  }else if(effect_keep_head==2&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16)){
+   /* Unpaired head and feet at y=10 and 26. Put both blank halves
+    * above their ink. Otherwise the two slots overlap at y=24..25
+    * with two enemy residuals and five returning magic cells. */
    dst[0]-=8;memset(tile,0,16);orient(tile+16,q[3]);
   }else{orient(tile,q[3]);memset(tile+16,0,16);}
   /* These retained cells do not move until release(). Count their real
