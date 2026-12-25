@@ -307,7 +307,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
  return {timingMs,actor,spell:learned,level:3,mp:[initial[2],spent[2]],peak,steps,charge:enemy?44:64,travel:enemy?charge.length-44:0,magic:magic.length,numbers:waits,requests:sounds.length,actions:actual.commands.length};
 }
 
-export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
+export async function auditDenseCast({actor,learned,cure,group=0,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
  if(learned)return auditLearned({actor,learned,cure,actual,data,log,read,save,catalog,linked,rgb});
  const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
  check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');
@@ -330,15 +330,17 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
    }
   }
  }
- const spell=group||37;
+ const spell=group||37,loss=vanished||combined||!!(group&&mixed&&!casterKO);
+ const reservationMask=vanished?1:255,priorDead=loss?1:0;
+ const liveMask=reservationMask&~priorDead;
  let selection=sourceTarget(data,view.env,Buffer.alloc(11),sourceMagicTargetMode(data,spell).flags,{begin:true});
  for(const s of actual.menuShots.filter(s=>s.label==='single'||s.label==='outward')){
   if(s.label==='outward')selection=sourceTarget(data,view.env,selection,back?128:64);
   check(buf(s.ui)[0]===actor&&s.mode===6&&buf(s.menu).subarray(0,11).equals(selection),'Original directed selection by caster');
  }
- check(selection[0]===255&&selection[4]===1,'Original whole-group choice');
+ check(selection[0]===reservationMask&&selection[4]===Number(!vanished),'Original reservation mode');
  const all=shot('all'),next=shot(lastHero?'defeat':'next'),retarget=shot('retarget');
- check(buf(all.records).subarray(actor*64+46,actor*64+49).equals(Buffer.from([group?200+spell:179,255,192]))&&buf(all.ui)[22+actor]===255,'Real command and all eight reservations');
+ check(buf(all.records).subarray(actor*64+46,actor*64+49).equals(Buffer.from([group?200+spell:179,reservationMask,vanished?128:192]))&&buf(all.ui)[22+actor]===reservationMask,'Real command and selected slots');
  const [before,after,rows]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
  const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),party=buf(e.party);
  const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);
@@ -363,28 +365,48 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
   }
   check(initial[level]===3&&mp(before).equals(initial)&&mp(v).equals(spent)&&mp(next).equals(spent)&&before.bag.equals(after.bag),'Single tier debit only on execution');
   await save('list',chosen);
+  if(loss){
+   const opener=2,pos=opener*64;
+   const [a,z]=castBoundary(log,opener),first=actual.commands.find(x=>buf(x.records)[R.actor]===opener);
+   const book=originalList(data,party,opener,buf(start.records),buf(shot('opener-list').menu));
+   check(book.id===spell&&book.level===level&&buf(shot('opener-target').menu)[0]===1&&
+    buf(shot('opener').records).subarray(pos+46,pos+49).equals(Buffer.from([200+spell,1,128])),'Single opener from third actor list');
+   check(first.command<v.command&&a.records[actor*64+47]===reservationMask&&before.records[actor*64+47]===reservationMask,'Unchanged reservation while earlier spell executes');
+   const seed=Buffer.from(b);seed.set(a.records);seed[R.actor]=opener;seed.set(a.bag,Q.bag);
+   const one=sourceCommandCast(data,seed,[...a.rng.subarray(1)],original.table);
+   check(one.ok&&buf(first.cast).equals(one.state.subarray(Q.cast,Q.cast+69))&&buf(first.records).equals(one.state.subarray(0,828))&&buf(first.rng).subarray(1).equals(one.counters),'Original opener effects and RNG');
+   const post=sourceResult(data,one.state.subarray(0,828),0,one.counters,original.table).state;
+   const kill=sourceDeath(data,back,1,1,[...post.subarray(R.types,R.types+8)],[...a.credit]);
+   post.set(kill.types,R.types);post[R.remaining]=kill.remaining;
+   check(post.equals(z.records)&&kill.counts.equals(z.credit)&&z.credit.equals(before.credit)&&kill.remaining===7&&
+    before.records[R.types+7]===255&&(before.records[11*64+1]&128),'Eighth enemy removed by earlier command');
+   check(a.records[pos+7+level]===3&&z.records[pos+7+level]===2&&buf(next.records)[pos+7+level]===2&&mp(z).equals(initial),'Independent MP for opener');
+   await save('opener',shot('opener-target'));
+  }
  }
  const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=q.state.subarray(Q.cast,Q.cast+69);
- check(q.ok&&cast[C.mask]===255&&cast[C.hit]===255&&cast[C.spell]===spell&&buf(v.cast).equals(cast),'Original spell and eight selection bits');
+ check(q.ok&&cast[C.mask]===liveMask&&cast[C.hit]===liveMask&&cast[C.spell]===spell&&buf(v.cast).equals(cast),'Original filtered spell, messages and digits');
  check(buf(v.call).equals(q.state.subarray(Q.command,Q.command+11))&&buf(v.records).equals(q.state.subarray(0,828))&&buf(v.rng).subarray(1).equals(q.counters),'Original script, records and RNG');
  check(after.bag.equals(q.state.subarray(Q.bag,Q.bag+64))&&before.bag[32]===3&&after.bag[32]===(group?3:2),'Exact item debit');
  const committed=sourceResult(data,q.state.subarray(0,828),0,q.counters,original.table).state;
  let mask=0;for(let i=0;i<8;i++)if(committed[R.dead+i]&128)mask|=128>>i;
  const removed=sourceDeath(data,back,mask,1,[...committed.subarray(R.types,R.types+8)],[...before.credit]);
  committed.set(removed.types,R.types);committed[R.remaining]=removed.remaining;
- check(mask===128&&removed.remaining===7&&after.records.equals(committed)&&after.credit.equals(removed.counts),'Original death, survivor records and single credit');
- const fallen=casterKO?actor:2,offset=64*fallen;
+ check(mask===(vanished?1:128|priorDead)&&removed.remaining===(loss&&!vanished?6:7)&&after.records.equals(committed)&&after.credit.equals(removed.counts),'Original death, survivor records and single credit');
+ if(loss)check(cast.readUInt16LE(C.numbers+14)===65535&&!q.reflect[8]&&removed.types[7]===255,'No damage, redirect or resurrection of lost target');
+ if(vanished)check(before.rng.subarray(1).equals(q.counters)&&before.credit.equals(after.credit)&&cast.subarray(C.numbers,C.messages).every(n=>n===255),'Empty spell spends only MP');
+ const fallen=casterKO?actor:loss?-1:2,offset=64*fallen;
  const routes=[...q.reflect.subarray(1)],redirects=routes.filter(Boolean).length;
  if(mixed){
   // With nobody else to receive a bounce the back row survives
   // the first redirect, then AD2B combines the two hits.
-  const expectedMask=queued&&!back?0x27:lastHero?(back?80:64):casterKO?(back?80:84):85;
+  const expectedMask=group?(combined?0x50:loss?0x54:back?0x20:0x50):queued&&!back?0x27:lastHero?(back?80:64):casterKO?(back?80:84):85;
   check(q.reflect[0]===expectedMask&&routes.every((v,i)=>expectedMask&(128>>i)?[128,64,32,16].includes(v):!v),'Only executed redirects');
-  check(!(before.records[offset+1]&128)&&before.records.readUInt16LE(offset+3)>0&&
+  if(fallen>=0)check(!(before.records[offset+1]&128)&&before.records.readUInt16LE(offset+3)>0&&
    (committed[offset+1]&128)&&!committed.readUInt16LE(offset+3),'Rebound KO');
   if(casterKO){
    const stop=routes.lastIndexOf(128>>actor);
-   check(stop===redirects*2-1,'Final rebound kills its caster');
+   check(stop>=0&&routes.slice(stop+1).every(v=>!v)&&(group||stop===redirects*2-1),'Final rebound kills its caster');
    for(let i=stop+1;i<8;i++){
     const k=64*(4+i);
     check(cast.readUInt16LE(C.numbers+2*i)===65535&&committed[k+38]===before.records[k+38]&&
@@ -397,12 +419,12 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
    check(buf(next.records).equals(result)&&actual.commands.at(-1)===v,'Final defeat before another command');
   }else{
    const survivors=[0,1,2,3].filter(i=>i!==fallen);
-   check(survivors.every(i=>!(committed[i*64+1]&192)),'Three survivors');
-   const nextActors=actual.menuShots.slice(actual.menuShots.indexOf(next)).filter(s=>s.label==='guard-row').map(s=>buf(s.ui)[0]);
+   check(survivors.every(i=>!(committed[i*64+1]&192)),'Surviving party');
+   const nextActors=actual.menuShots.slice(actual.menuShots.indexOf(next)).filter(s=>s.label==='guard-row'||s.label==='fight').map(s=>buf(s.ui)[0]);
    check(nextActors.join()===survivors.join(),'Next input skips only the fallen ally');
   }
   const sequence=ownerLog.filter(([id])=>id===v.command).map(([,owner])=>owner);
-  check(sequence.filter(x=>[29,28,10,7].includes(x)).join(',')==='29,28,10,7','34/8475 enemy then ally display '+sequence);
+  check(sequence.filter(x=>[29,28,10,7].includes(x)).join(',')===(fallen<0?'29,28,10':'29,28,10,7'),'34/8475 enemy then ally display '+sequence);
  }
  if(queued){
   check(party[344]===(back?70:9)&&party[408]===(back?1:3),'Entry recomputes effective agility from base stats');
@@ -428,9 +450,10 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
  const walk=[],use=[];
  const traceParty=c=>(c.pc===0xbea0?walk:use).push(partyOamInput(c));
  const ms=magicSource(data,{...options,traceParty,traceCast:group?f=>use.push(f):undefined,targets:cast[C.mask],jobs:Array.from({length:4},(_,i)=>party[256+64*i]),profile:back?2:0,spell:cast[C.spell],mask:cast[C.hit],reflect:q.reflect,enemy:true,itemActor:actor,offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>(party[527+i*64]&1)^Number(back))});
- const steps=walk.length/2,numberWaits=mixed?64:32;
+ const steps=walk.length/2,numberWaits=vanished?0:mixed?64:32,deathWaits=vanished?0:74;
+ if(vanished)check(use.filter(f=>f.pc===0xb308).length===1&&use.filter(f=>f.pc===0xb31b).length===10&&ms.frames.length===2,'One empty launch, ten holds and two cleanup waits');
  if(mixed)check(magic.every(f=>buf(f.state).subarray(80,88).equals(q.reflect.subarray(1))),'Live destination masks retained across the magic lease');
- check(frames.length===walk.length+use.length+2+ms.frames.length+numberWaits+74&&frames.every(f=>f.command===v.command),'Exact caster frame sequence');
+ check(frames.length===walk.length+use.length+2+ms.frames.length+numberWaits+deathWaits&&frames.every(f=>f.command===v.command),'Exact caster frame sequence');
  check(steps===(back?16:8)&&(group?use.length>(group===35?44:64):use.length===32),'Original approach and preparation waits');
  // Bind requests to this action. A matching sound elsewhere in the
  // encounter cannot stand in for a missing spell or death request.
@@ -438,14 +461,15 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
  const begin=tick(frames[0]),end=tick(frames.at(-1));
  const audio=actual.requests.filter(r=>r.tick>=begin&&r.tick<=end);
  const sounds=ms.sounds.map(value=>[value===255?8:7,value&127]);
- const expectedAudio=group?[sounds[0],[8,127],...sounds.slice(1),[7,49]]:[[8,127],...sounds,[7,49]];
+ const expectedAudio=group?[sounds[0],[8,127],...sounds.slice(1)]:[[8,127],...sounds];
+ if(deathWaits)expectedAudio.push([7,49]);
  check(audio.length===expectedAudio.length&&expectedAudio.every(([op,arg],i)=>audio[i].op===op&&audio[i].arg===arg),'Item stop, original ordered spell sounds and death SFX');
- check(magic.length===ms.frames.length&&numbers.length===numberWaits&&death.length===74,'Every original wait '+[magic.length,numbers.length,death.length]);
- check(magic.at(-1).frames<numbers[0].frames&&numbers.at(-1).frames<death[0].frames&&death.at(-1).frames<next.frames,'Presentation order');
+ check(magic.length===(vanished?0:ms.frames.length)&&numbers.length===numberWaits&&death.length===deathWaits,'Every original wait '+[magic.length,numbers.length,death.length]);
+ if(!vanished)check(magic.at(-1).frames<numbers[0].frames&&numbers.at(-1).frames<death[0].frames&&death.at(-1).frames<next.frames,'Presentation order');
  // Compare against the last ordinary 8x8 page, before the first
  // borrowed tile. The party, unlike residual enemy BG cells, owns
  // priority above the spell (33/B7B5). Build its ink mask separately.
- const pose=frames[frames.indexOf(magic[0])-1],base=await read(pose);
+ const pose=frames[vanished?steps+use.length:frames.indexOf(magic[0])-1],base=await read(pose);
  check(base.equals(screen(pose.screen))&&pose.picture===steps+use.length+1,'Original advance and preparation waits');
  const {m}=initializedBattle(data,{...options,rows:[0,0,0,0],terrain:0});
  m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=party[256+actor*64];m.c.x=0;m.call(0xa9cf);
@@ -467,6 +491,10 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
   if(group&&i>=steps&&i<steps+use.length)continue;
   if(f.owner!==29||f.tall)continue;
   check((await read(f)).equals(screen(f.screen)),'Item advance, pose and retreat pixels '+i);
+  if(vanished&&i>=approach.length&&i<approach.length+ms.frames.length){
+   check((await read(f)).equals(base),'No substitute effect after complete loss');
+   continue;
+  }
   const start=32+actor*24,stance=buf(f.screen.oam).subarray(start,start+24);
   // B15E restores the saved idle pose twice, at the spell anchor
   // and after B25B. Retain the coordinates from the last step.
@@ -507,27 +535,27 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
   check(pic.equals(expected),'Whole magic scanout '+i+' byte '+pic.findIndex((x,k)=>x!==expected[k]));
  }
  await save('caster',frames[steps]);
- await save('effect',magic[76]);
+ if(!vanished)await save('effect',magic[76]);
  if(mixed){
   const shield=ms.frames.findIndex(f=>f.pc===0xb5bf&&f.raw[1]!==240);
   check(shield>0&&ms.frames.filter(f=>f.pc===0xb5bf).length===4*redirects,'Four B5BF waits per reflected target');
   await save('reflect',magic[shield]);
   await save('rebound',magic[shield+8]);
  }
- const {damage,digitCount,rebound,countDigits}=await verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,numbers,read,save,rgb,homePicture:walk.length+use.length+ms.frames.length+2});
- const a=deathOwnership(data,options),source=deathPictures(data,options,mask);
+ const {damage,digitCount,rebound,countDigits}=vanished?{damage:[],digitCount:0}:await verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,numbers,read,save,rgb,homePicture:walk.length+use.length+ms.frames.length+2});
+ const a=deathOwnership(data,options),source=vanished?null:deathPictures(data,options,mask);
  for(const [i,f]of [...death,next].entries()){
-  const pic=await read(f),picture=i>>1;
+  const pic=await read(f),picture=f===next?37:i>>1;
   if(f!==next)check(f.picture===numbers.at(-1).picture+1+i&&(f.death===picture||f.death===picture+1)&&screen(f.screen).equals(pic),'Both death waits '+i);
   for(let y=0;y<88;y++)for(let x=0;x<160;x++){
    const at=y*160+x;if(!a.owner[at])continue;
    const [sx]=sourceCoordinate(a.p,x,0),sy=a.sourceY[at];
-   const keep=picture<37?deathSourceVisible(source.frames[picture],sx,sy):!(a.owner[at]&mask);
+   const keep=!(a.owner[at]&priorDead)&&(picture<37?deathSourceVisible(source.frames[picture],sx,sy):!(a.owner[at]&mask));
    const pos=((y+16)*160+x)*3;
    check(pic.subarray(pos,pos+3).equals(rgb(keep?a.base.words[y*448+x]:0)),'Death stencil '+picture+'/'+x+','+y);
   }
  }
- await save('death',death[36]);
+ if(!vanished)await save('death',death[36]);
  if(lastHero){
   for(const label of ['defeat','wait','restart']){
    const f=shot(label);
@@ -554,7 +582,7 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
  check(buf(retarget.menu).subarray(0,11).equals(choice),'Original next attack selection after removal');
  for(const s of [next,retarget]){
   const pic=await read(s),physical=buf(s.screen.oam),status=buf(s.icons),vram=buf(s.screen.vram),records=buf(s.records);
-  check(records.subarray(R.types,R.types+8).equals(removed.types)&&records[R.remaining]===7,'No reintroduced dead slot');
+  check(records.subarray(R.types,R.types+8).equals(removed.types)&&records[R.remaining]===removed.remaining,'No reintroduced dead slot');
   for(let i=4;i<12;i++)check(records.readUInt16LE(i*64+3)===committed.readUInt16LE(i*64+3),'Persistent enemy HP '+i);
   check(!status.readUInt32LE(12)&&!buf(s.ui).readUInt32LE(22),'No stale confirmations');
   const phase=physical[2]-73;
@@ -608,7 +636,7 @@ export async function auditDenseCast({actor,learned,cure,group=0,back,mixed=fals
  }
  const clock=new Map(actual.audio.map(t=>[t.frame,t.master]));
  const msBetween=(first,last)=>Math.round((clock.get(last.frames)-clock.get(first.frames))*1000/actual.audio[0].rate);
- const span=group=>msBetween(group[0],group.at(-1));
- const elapsedMs={preparation:span(pre),magic:span(magic),numbers:span(numbers),death:span(death),firstPoseToLastDeath:span(frames),[lastHero?'firstPoseToDefeat':'firstPoseToNextCommand']:msBetween(frames[0],next)};
- return {reservation,partialCopies,peak,elapsedMs,...(casterKO?{casterHP:before.records.readUInt16LE(offset+3),cancelledActions:cancelled.length,untouchedTargets:8-2*redirects,result:buf(next.records)[R.result]}:{}),actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:group?null:179,spell,chargePeak,...(group?{preparation:use.length,mp:[3,2]}:{}),mask:cast[C.hit],damage,digitCount,...(mixed?{reflect:q.reflect[0],routes:[...q.reflect.subarray(1)],rebound,allyDigits:countDigits(rebound),partyKO:fallen}:{}),removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:lastHero?null:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
+ const span=group=>group.length?msBetween(group[0],group.at(-1)):0;
+ const elapsedMs={preparation:span(pre),magic:span(magic),numbers:span(numbers),death:span(death),[vanished?'firstPoseToRetreat':'firstPoseToLastDeath']:span(frames),[lastHero?'firstPoseToDefeat':'firstPoseToNextCommand']:msBetween(frames[0],next)};
+ return {reservation,partialCopies,peak,elapsedMs,...(casterKO?{casterHP:before.records.readUInt16LE(offset+3),cancelledActions:cancelled.length,untouchedTargets:7-priorDead-routes.lastIndexOf(128>>actor),result:buf(next.records)[R.result]}:{}),actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:group?null:179,spell,chargePeak,...(group?{preparation:use.length,mp:[3,2]}:{}),mask:cast[C.hit],damage,digitCount,...(mixed?{reflect:q.reflect[0],routes:[...q.reflect.subarray(1)],rebound,allyDigits:countDigits(rebound),partyKO:fallen<0?null:fallen}:{}),reserved:reservationMask,removed:mask&~priorDead,previouslyRemoved:priorDead,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:lastHero?null:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
 }

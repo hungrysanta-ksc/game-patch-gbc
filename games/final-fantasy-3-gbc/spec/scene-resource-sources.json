@@ -532,7 +532,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "0e2586d815a3101f8383dd58121e77053256b55ba7635808d296d93574a8c269",
+      "sha256": "c2ed9914d07e31c29725b1e531f58324f6dc5705c4ac0ebc33c2f9f8e5c11a02",
       "sites": [
         {
           "line": 42,

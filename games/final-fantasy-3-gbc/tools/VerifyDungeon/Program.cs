@@ -18,6 +18,9 @@ class Program {
  bool lastHero=casterKO&&c.GetProperty("lastHero").GetBoolean();
  int learned=denseCast&&c.TryGetProperty("learned",out var school)?school.GetInt32():0;
  int group=denseCast&&c.TryGetProperty("group",out var groupId)?groupId.GetInt32():0;
+ bool vanished=group!=0&&c.TryGetProperty("vanished",out var singleLoss)&&singleLoss.GetBoolean();
+ bool combined=group!=0&&c.TryGetProperty("combined",out var both)&&both.GetBoolean();
+ bool loss=vanished||combined||(group!=0&&mixed&&!casterKO);
  bool cure=learned==40&&c.GetProperty("cure").GetBoolean();
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
@@ -101,6 +104,14 @@ class Program {
      Core.SetMemoryValue(7,a+48+2*level,3);Core.SetMemoryValue(7,a+49+2*level,5);
      Core.SetMemoryValue(7,a+263+level,(byte)(group==35?7:11));
     }
+    // Third actor learns a single-target opener. The next caster has
+    // already selected all eight before the first spell can kill anyone.
+    if(loss&&cycle==0){
+     Core.SetMemoryValue(7,game+384,20);
+     Core.SetMemoryValue(7,game+405,60);
+     Core.SetMemoryValue(7,game+436,3);Core.SetMemoryValue(7,game+437,5);
+     Core.SetMemoryValue(7,game+649,1);
+    }
     if((learned!=0||!string.IsNullOrEmpty(queued))&&cycle==0){
      if(learned!=0){
       Core.SetMemoryValue(7,game+320,20);
@@ -130,7 +141,7 @@ class Program {
       Core.SetMemoryValue(7,a+2,128);Core.SetMemoryValue(7,a+12,0);Core.SetMemoryValue(7,a+13,0);continue;
      }
      if(lastHero)Core.SetMemoryValue(7,a+24,70);
-     bool fragile=mixed&&cycle==0&&i==(casterKO?castSlot:2);
+     bool fragile=mixed&&(!loss||combined)&&cycle==0&&i==(casterKO?castSlot:2);
      for(uint j=12;j<=14;j+=2){
       Core.SetMemoryValue(7,a+j,(byte)(fragile&&j==12?(lastHero?22:casterKO&&!c.GetProperty("back").GetBoolean()?38:12):208));
       Core.SetMemoryValue(7,a+j+1,(byte)((fragile||cycle<2&&i%2==0)&&j==12?0:7));
@@ -173,8 +184,9 @@ class Program {
      // target bits, turn order, damage, animation requests or RNG.
      for(uint i=0;i<8;i++){
       uint address=0x5000+64*(4+i);
-      if(mixed&&((!string.IsNullOrEmpty(queued)&&!c.GetProperty("back").GetBoolean()?0x27:0x55)&(128>>(int)i))!=0)Core.SetMemoryValue(39,address+38,2);
-      Core.SetMemoryValue(39,address+3,(byte)(i==0?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0?0:7));
+      int reflect=loss?0x54:(!string.IsNullOrEmpty(queued)&&!c.GetProperty("back").GetBoolean()||group!=0&&casterKO&&c.GetProperty("back").GetBoolean()?0x27:0x55);
+      if(mixed&&(reflect&(128>>(int)i))!=0)Core.SetMemoryValue(39,address+38,2);
+      Core.SetMemoryValue(39,address+3,(byte)(i==0||loss&&i==7?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0||loss&&i==7?0:7));
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
      Put("menu_request",1);
@@ -205,11 +217,12 @@ class Program {
      }else{
       Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
      }
-     for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(Num("encounter_type")==136?"R":"L","outward");
-     Assert(Core.GetMemoryValue(39,0x5000+1504)==255,"Eight live targets");
+     if(!vanished)for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(Num("encounter_type")==136?"R":"L","outward");
+     Assert(Core.GetMemoryValue(39,0x5000+1504)==(vanished?1:255),"Initial target reservation");
      Press("A","all");
      }
      if(!lastHero)for(int i=castSlot+1;i<4;i++){
+      if(loss&&i==2){Press("D","opener-row");Press("A","opener-list");Press("A","opener-target");Press("A","opener");continue;}
       if(i!=2||string.IsNullOrEmpty(queued)){Guard();continue;}
       Press("D","pending-row");
       if(queued=="spell"){
@@ -268,7 +281,11 @@ class Program {
      Frame();Frame();Until(()=>Num("menu_enabled")==1&&Enumerable.Range(0,40).Any(i=>Core.GetMemoryValue(44,(uint)(i*4))!=0&&Core.GetMemoryValue(44,(uint)(i*4+2))==89),"Restored command hand");
      Frame();Shot("next");Press("A","retarget");Press("B","cancel");
      Put("menu_request",3);
-     for(int i=0;i<4&&Num("menu_enabled")!=3;i++)if((learned!=0||group!=0)&&i==castSlot){Press("A","fight");Press("A","confirm");}else Guard();
+     for(int i=0;i<4&&Num("menu_enabled")!=3;i++){
+      byte current=Core.GetMemoryValue(39,0x5000+1440);
+      if(((learned!=0||group!=0)&&current==castSlot)||(loss&&current==2)){Press("A","fight");Press("A","confirm");}
+      else Guard();
+     }
      Until(()=>Num("menu_enabled")==3&&Num("party_pending")==0&&Num("dense_state")==0&&Num("party_work")==0,"Release next menu");
      returnParty=Bytes("ff3_game_state",1024);
     }else{

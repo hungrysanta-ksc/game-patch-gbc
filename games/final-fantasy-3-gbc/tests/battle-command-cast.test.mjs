@@ -137,6 +137,28 @@ test('unsupported summon, damage effect, unresolved actor and missing item fail 
  const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=202,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
  const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
 });
+test('9F33 spends once before A3D7 filters KO, stone and jump from a reserved group',async()=>{
+ const {data}=await input(),rows=commandCastCases(data).filter(x=>x.tag==='reserved-spell-loss');
+ assert.equal(rows.length,40);
+ for(const {state:b,counters} of rows){
+  const r=sourceCommandCast(data,b,counters),v=r.state.subarray(Q.cast),actor=b[R.actor];
+  assert.equal(r.ok,1);assert.equal(r.state[actor*64+7+b[Q.level]],2);
+  let mask=255;
+  for(let i=0;i<8;i++){
+   const k=(4+i)*64;
+   if(!(b[k+1]&192)&&!(b[k+2]&1))continue;
+   mask&=~(128>>i);
+   assert.equal(v.readUInt16LE(C.numbers+2*i),65535);
+   assert.equal(r.state[k+38],2);assert.equal(r.reflect[1+i],0);
+   assert.equal(r.state.readUInt16LE(k+3),b.readUInt16LE(k+3));
+  }
+  assert.equal(v[C.mask],mask);assert.equal(v[C.hit]&~mask,0);
+  if(!mask){
+   assert.deepEqual([...r.counters],counters);
+   assert.ok(v.subarray(C.numbers,C.messages).every(n=>n===255));
+  }
+ }
+});
 test('B04C stops on lethal recoil, preserving costs, masks and both numeral pages until A458',async()=>{
  const {data}=await input(),rows=commandCastCases(data).filter(x=>x.tag==='reflect-last-hero');
  assert.equal(rows.length,32);

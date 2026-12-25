@@ -57,6 +57,26 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
    add('ordinary-learned',b);
   }
  }
+ // Same reservation, different status at dispatch. A3D7 removes
+ // unavailable slots before B9FA can consume their Reflect flag.
+ for(const spell of [35,45])for(let actor=0;actor<4;actor++)for(const lost of [1,0x42,0x95,0xfe,0xff]){
+  const b=commandCastSeed(rom,spell,{actor,enemy:true,mask:255});
+  b[actor*64+48]|=64;b[Q.level]=7-Math.floor(spell/7);b[actor*64+7+b[Q.level]]=3;
+  for(let i=0;i<12;i++){
+   const t=b.subarray(i*64);
+   t[1]=t[2]=t[19]=t[36]=0;t[16]=t[17]=96;
+   t.writeUInt16LE(2000,3);t.writeUInt16LE(2000,5);
+   if(i<4)continue;
+   const bit=128>>(i-4);
+   t[38]=(lost|0x55)&bit?2:0;
+   if(lost&bit){
+    if(i%3===0)t[2]=1;
+    else if(i%3===1){t[1]=128;t.writeUInt16LE(0,3);}
+    else t[1]=64;
+   }
+  }
+  add('reserved-spell-loss',b);
+ }
  // B131 checks the attacker after each target. B04C returns before
  // the next hit without erasing the selected mask or pending numerals.
  for(let actor=0;actor<4;actor++)for(const gate of [1,3,5,7])for(const item of [0,179]){
