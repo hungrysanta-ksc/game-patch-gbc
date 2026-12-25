@@ -33,6 +33,8 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
   messages.set(0x400+id,words);}}
  // BBF3 status 14 and subsequent recovery 4 both call op 8. Keep text local.
  if(items)for(const [id,source,category,key,ja,ko] of [
+  [0x635,'300eca339026345ab542744d4b6e0693a0f1be691d5f33a8f9375aed664d5c77','system','MSG_SYSTEM_212',
+   'eac06b6d7b76e04a1e784cdf39e03e85ca900c08a25c3b398a1d6dab1cb8e7a9','27e3864e8da4d2c261d860a95e1e928b5f82eab949aa56b98af67df35a598902'],
   [0x4e4,'e5fe331c35f63d8fbadbe6cf19e75e76230cfd65922cefb4fae5c7830389f027','system','MSG_MAGIC_NAME_34',
    '6b1c40ad8139cd324b6996b90dec26ce89a51ad34a7504afb7d603e85972dbe5','6e34d2facb26f8a86cd13f0ff7c873aaa7f75c5d3675e009efd744e83054802c'],
   [0x4ed,'b235d621cb981dfc8f166c8e043146837fa6358af2d9729b67cfa44ecf778bbf','system','MSG_MAGIC_NAME_33',

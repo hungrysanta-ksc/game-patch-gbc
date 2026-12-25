@@ -52,6 +52,8 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
  if(a<4&&(r[44]&24)==8){id=FF3_ITEM_EFFECT(r[46]);if(party_motion.status[a]&~0x17)return 0;
   if(r[48]&128)return LIVE_ENEMY_ITEM(id);
   return LIVE_PARTY_ITEM(id)||LIVE_SHARED_ITEM(id);}
+ /* A surviving learned caster still needs B0D2/B0F1. Reject before
+  * charging rather than substituting the item's shorter B0C0 pose. */
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
 }
@@ -119,7 +121,12 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  }
  fight->boss=battle_result->flags;
  hit_cover[0]=hit_cover[1]=0;
- if(casting){if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,0,ff3_game_state+256)){command_error=5;goto done;}
+ if(casting){
+  /* B675 encodes ordinary spells in descending rows of seven. Recover
+   * $7AC7 from the confirmed ID only AFTER the 9E5F status gate. */
+  uint8_t level=0;
+  if(a<4&&!(battle_result->records[a][44]&24))level=7-(battle_result->records[a][46]-200)/7;
+  if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,level,ff3_game_state+256)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
  }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover,a<4?loadout:0)){command_error=5;goto done;}
  /* A300 may replace a dead/stone/jumping party reservation. Validate the

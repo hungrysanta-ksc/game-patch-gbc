@@ -3,6 +3,22 @@ import {check,hash} from './source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {sourceInitialState} from './state-source.mjs';
 import {statusCastTables} from './battle-status-cast-source.mjs';
+import {itemUseTables,sourceSpellEligibility} from './battle-item-use-source.mjs';
+// B953 reads the same class mask as B8FD. Only expose ordinary casts
+// with both an action renderer and a resident four-cell selection label.
+export function learnedSpellAssets(rom){
+ const {tables:{spells,equipment}}=itemUseTables(rom),rows=[];
+ for(const id of [37,43]){
+  const p=spells.subarray(id*8,id*8+8),at=3*(p[7]&127);
+  check(liveStatusMagic(rom)[id]&&(p[5]&24)&&!(p[5]&64)&&at+3<=equipment.length,'Ordinary manual spell '+id);
+  for(let job=0;job<22;job++){
+   const usable=!!(equipment[at+2-(job>>3)]&(1<<(job&7)));
+   check(usable===!!sourceSpellEligibility(rom,id,job),'B8FD spell class '+id+'/'+job);
+  }
+  rows.push(id,p[5],...equipment.subarray(at,at+3));
+ }
+ return 'static const uint8_t live_learned_spells[]={'+rows+'};\n';
+}
 import {liveItemMacro} from './rpg-catalog.mjs';
 // Integration capability, not source spell eligibility: these paths
 // have complete ordinary-body rendering and privately bound Korean messages.

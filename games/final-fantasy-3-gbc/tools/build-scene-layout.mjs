@@ -6,7 +6,7 @@ import {restartAssets} from './battle-restart-source.mjs';
 import {encounterScreenAssets} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
-import {liveCommandAssets} from './live-command-assets.mjs';
+import {liveCommandAssets,learnedSpellAssets} from './live-command-assets.mjs';
 import {liveUiAssets} from './battle-live-ui.mjs';
 import {liveItemAssets} from './live-item-assets.mjs';
 import {stoneSurfaces,stoneSurfaceContract} from './battle-stone-surface.mjs';
@@ -76,7 +76,7 @@ await fs.writeFile(gen+'/battle-select-tables.h',selectionTables(data).header);
 const menuProfile=JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles;
 const hands=[];let menuHand;
 for(const p of menuProfile){const v=originalSelectionView(data,{formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
-await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\n');
+await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\n'+learnedSpellAssets(data));
 const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,anchors:Buffer.from(hands),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];
 if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='+episode.presetId,'-DFF3_EPISODE_QTY='+episode.quantity);

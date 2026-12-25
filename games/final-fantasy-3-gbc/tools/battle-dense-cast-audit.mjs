@@ -3,7 +3,8 @@ import {contextReference} from './battle-context-source.mjs';
 import {Q,COMMAND_CAST_BYTES,sourceCommandCast} from './battle-command-cast-source.mjs';
 import {C} from './battle-status-cast-source.mjs';
 import {sourceResult,R} from './battle-result-source.mjs';
-import {sourceDeath,sourceEnd,sourceEndAnimation} from './battle-command-source.mjs';
+import {turnSeed,sourceTurn,TURN} from './battle-turn-source.mjs';
+import {sourceCommand,sourceDeath,sourceEnd,sourceEndAnimation} from './battle-command-source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {deathOwnership,deathPictures,sourceCoordinate,deathSourceVisible} from './battle-death-resources.mjs';
 import {magicSource,magicSourcePixels} from './battle-magic-source.mjs';
@@ -31,15 +32,69 @@ function checkHP(data,pic,records,i){
 function castBoundary(log,actor){
  const count=Number([...log.matchAll(/turn-cycle-count:(\d+)/g)].at(-1)?.[1]);
  const rows=[...log.matchAll(/turn-cycle:([BACTOP]):([^\r\n]+)/g)].slice(-count).map(([,tag,text])=>{
-  const [request,,records,,rng,,,bag,,,,credit]=text.split(':');
-  return {tag,request:+request,records:buf(records),rng:buf(rng),bag:buf(bag),credit:buf(credit)};
+  const [request,,records,fight,rng,order,,bag,,,call,credit]=text.split(':');
+  return {tag,request:+request,fight:buf(fight),order:buf(order),call:buf(call),records:buf(records),rng:buf(rng),bag:buf(bag),credit:buf(credit)};
  });
  const at=rows.findIndex(r=>r.tag==='A'&&r.request===actor+1);
  check(rows.length===count&&at>0&&rows[at+1].tag==='C','Actual 9DE4 caller and post-death boundary');
- return [rows[at],rows[at+1]];
+ return [rows[at],rows[at+1],rows];
+}
+// Use the instruction hooks even for effect zero. Sampling once per
+// video frame can miss a whole cancelled dispatch between two scripts.
+function auditQueued(data,rows,shot,kind,party,original,actor,ownerLog){
+ const spell=kind==='spell',slot=2,base=slot*64,id=spell?237:179,level=2;
+ const pending=shot('pending'),selected=buf(pending.records),target=shot('pending-target');
+ check(party[384]===(spell?20:21)&&party[384+12]===12&&party[384+13]===0,'Controlled job and entry HP');
+ const ordered=rows.find(v=>v.tag==='O'),actions=rows.filter(v=>v.tag==='A');
+ const seed=turnSeed(1);seed.set(ordered.records);seed.fill(0,TURN,TURN+17);
+ for(let i=0;i<4;i++)seed[TURN+13+i]=party[280+64*i];
+ const turn=sourceTurn(data,seed,[...ordered.rng.subarray(1)],original.table);
+ const order=turn.state.subarray(TURN,TURN+17);
+ check(turn.ok&&order[12]===255&&actions.length===12,'Twelve original action slots');
+ const steps=actions.map((v,i)=>{
+  const out=rows[rows.indexOf(v)+1],who=order[i]<4?order[i]:order[i]-124;
+  check(v.order[17]===i&&v.order.subarray(0,17).equals(order)&&v.request===who+1&&out.tag==='C','Original order slot '+i);
+  return {who,v,out};
+ });
+ const cast=steps.findIndex(s=>s.who===actor),cancel=steps.findIndex(s=>s.who===slot);
+ check(cast>=0&&cast<cancel&&cancel+1<steps.length,'A later action after the fallen ally');
+ const {v,out}=steps[cancel],following=steps[cancel+1];
+ const count=s=>buf(shot(s).bag)[32];
+ check(count('start')===3&&count('all')===2&&count('pending')===(spell?2:1),'Inventory while choosing');
+ check(target.mode===6&&buf(target.menu)[0]&&buf(pending.ui)[0]===3&&
+  buf(pending.ui)[2+slot]===(spell?id:20)&&selected[base+46]===id&&
+  selected[base+47]===buf(target.menu)[0]&&selected[base+48]===128&&
+  selected[base+63]===(spell?0:id)&&!!(selected[base+44]&8)===!spell,'Pending command before reflection');
+ const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(selected);b.set(buf(pending.bag),Q.bag);b[Q.operation]=1;
+ const returned=sourceCommandCast(data,b).state;
+ check(ordered.bag.equals(returned.subarray(Q.bag,Q.bag+64))&&ordered.bag[32]===3,'8374 returns all reservations');
+ for(const a of [actor,slot])check(!ordered.records.readUInt16LE(a*64+62)&&!returned.readUInt16LE(a*64+62),'Released exactly once');
+ const mp=s=>s.subarray(base+7,base+15),initial=mp(selected);
+ const bounced=steps[cast].out.records;
+ check(bounced[base+1]&128&&bounced[base+46]===id&&bounced[base+47]===selected[base+47]&&
+  !(bounced[base+63]||bounced[base+62]),'Death leaves a pending action but no reservation to refund');
+ if(spell)check(initial[level]===3&&party[649]===4,'Equipped level-three spell and current MP');
+ for(const [i,s]of steps.entries()){
+  check(mp(s.v.records).equals(initial)&&mp(s.out.records).equals(initial),'MP before/after '+i);
+  check(s.v.bag[32]===(i<=cast?3:2)&&s.out.bag[32]===(i<cast?3:2),'Only acting caster pays '+i);
+ }
+ check(v.records[base+1]&128&&v.records[base+46]===id&&!(out.records[base+44]&24)&&!out.records[base+46],'9E5F cancels on the original turn');
+ check(v.bag.equals(out.bag)&&v.rng.equals(out.rng)&&v.credit.equals(out.credit)&&!ownerLog.some(([n,owner])=>n===cancel+1&&owner),'No refund, RNG, kill or video on cancellation');
+ for(const step of [steps[cancel],following]){
+  const {v,out,who}=step,s=Buffer.from(v.records),f=Buffer.from(v.fight);
+  s[R.actor]=who;f[135]=s[R.flags];
+  if(who<4){f[128]=party[515+who*64];f[129]=party[517+who*64];}
+  const expected=sourceCommand(data,{s,f,jobs:Array.from({length:4},(_,i)=>party[256+64*i]),counters:[...v.rng.subarray(1)]},original.table);
+  const post=expected.call[0]?sourceResult(data,expected.s,0,expected.counters,original.table).state:expected.s;
+  check(expected.ok&&out.call.equals(expected.call)&&out.records.equals(post)&&out.fight.equals(expected.f)&&out.rng.subarray(1).equals(expected.counters),'9DE4 action, result and RNG '+who);
+ }
+ check(!out.call[0]&&following.out.call[0]&&following.v.rng.equals(out.rng)&&following.v.bag.equals(out.bag),'Next live action without intervening cost');
+ check(count('next')===2&&mp(buf(shot('next').records)).equals(initial),'Next input retains exact costs');
+ return {kind,order:steps.map(s=>s.who),cancelIndex:cancel+1,following:following.who,mp:initial[level],bag:[3,2,count('pending'),3,2,count('next')]};
 }
 
-export async function auditDenseCast({actor,back,mixed=false,casterKO=false,lastHero=false,ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
+
+export async function auditDenseCast({actor,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
  const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
  check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');
  const shot=label=>actual.menuShots.find(s=>s.label===label);
@@ -69,7 +124,7 @@ export async function auditDenseCast({actor,back,mixed=false,casterKO=false,last
  check(selection[0]===255&&selection[4]===1,'Original whole-group choice');
  const all=shot('all'),next=shot(lastHero?'defeat':'next'),retarget=shot('retarget');
  check(buf(all.records).subarray(actor*64+46,actor*64+49).equals(Buffer.from([179,255,192]))&&buf(all.ui)[22+actor]===255,'Real item and all eight reservations');
- const [before,after]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
+ const [before,after,rows]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
  const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),party=buf(e.party);
  const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);
  const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=q.state.subarray(Q.cast,Q.cast+69);
@@ -86,7 +141,7 @@ export async function auditDenseCast({actor,back,mixed=false,casterKO=false,last
  if(mixed){
   // With nobody else to receive a bounce the back row survives
   // the first redirect, then AD2B combines the two hits.
-  const expectedMask=lastHero?(back?80:64):casterKO?(back?80:84):85;
+  const expectedMask=queued&&!back?0x27:lastHero?(back?80:64):casterKO?(back?80:84):85;
   check(q.reflect[0]===expectedMask&&routes.every((v,i)=>expectedMask&(128>>i)?[128,64,32,16].includes(v):!v),'Only executed redirects');
   check(!(before.records[offset+1]&128)&&before.records.readUInt16LE(offset+3)>0&&
    (committed[offset+1]&128)&&!committed.readUInt16LE(offset+3),'Rebound KO');
@@ -112,6 +167,13 @@ export async function auditDenseCast({actor,back,mixed=false,casterKO=false,last
   const sequence=ownerLog.filter(([id])=>id===v.command).map(([,owner])=>owner);
   check(sequence.filter(x=>[29,28,10,7].includes(x)).join(',')==='29,28,10,7','34/8475 enemy then ally display '+sequence);
  }
+ if(queued){
+  check(party[344]===(back?70:9)&&party[408]===(back?1:3),'Entry recomputes effective agility from base stats');
+  const cell=sourceTarget(data,view.env,Buffer.alloc(11),sourceMagicTargetMode(data,37).flags,{begin:true});
+  check(buf(shot('pending-target').menu).subarray(0,11).equals(cell),'Original single target at pending action');
+  await save('pending',shot('pending'));
+ }
+ const reservation=queued?auditQueued(data,rows,shot,queued,party,original,actor,ownerLog):undefined;
  const order=buf(v.order).subarray(0,12);
  const cancelled=lastHero?order.subarray(actual.commands.length,order.indexOf(255)):[];
  if(lastHero)check(cancelled.length===6&&cancelled.every(x=>x>=128&&x<136),'Six queued enemy actions cancelled');
@@ -177,7 +239,7 @@ export async function auditDenseCast({actor,back,mixed=false,casterKO=false,last
   }
  }
  const ink=screen({...pose.screen,bgPalette:'00'.repeat(64),objPalette:'ff'.repeat(64),oam:pose.screen.oam.slice(0,256)+'00'.repeat(32)});
- let peak=0;
+ let peak=0,partialCopies=0;
  for(const [i,f] of magic.entries()){
   const expected=magicSourcePixels(ms.frames[i],base,back);
   // B7B5 is conditional on the CURRENT recipient. The shield and
@@ -190,8 +252,16 @@ export async function auditDenseCast({actor,back,mixed=false,casterKO=false,last
   check(peak<=10&&(f.screen.lcdc&4),'All native 8x16 cells '+i);
   // At LY144 the CPU may have staged the next shadow on wait four.
   // Only the current picture is accepted in the actual hardware raster.
-  const shadow=buf(f.source);
-  check(shadow.equals(ms.frames[i].raw)||shadow.equals(ms.frames[i+1]?.raw??Buffer.alloc(0)),'Original magic cells '+i);
+  const shadow=buf(f.source),current=ms.frames[i].raw,future=ms.frames[i+1]?.raw;
+  if(!shadow.equals(current)&&!shadow.equals(future??Buffer.alloc(0))){
+   // commit() copies 160 bytes before publish(). A frame boundary can
+   // interrupt that forward memcpy. Require both complete shadows on
+   // adjacent samples, one exact split, and the current LCD image below.
+   const cut=shadow.findIndex((v,k)=>v!==future?.[k]);
+   check(i>0&&future&&cut>0&&shadow.subarray(cut).equals(current.subarray(cut))&&
+    buf(magic[i-1].source).equals(current)&&buf(magic[i+1].source).equals(future),'Original magic cells '+i);
+   partialCopies++;
+  }
   const pic=await read(f);
   check(pic.equals(expected),'Whole magic scanout '+i+' byte '+pic.findIndex((x,k)=>x!==expected[k]));
  }
@@ -351,5 +421,5 @@ export async function auditDenseCast({actor,back,mixed=false,casterKO=false,last
  const msBetween=(first,last)=>Math.round((clock.get(last.frames)-clock.get(first.frames))*1000/actual.audio[0].rate);
  const span=group=>msBetween(group[0],group.at(-1));
  const elapsedMs={magic:span(magic),numbers:span(numbers),death:span(death),firstPoseToLastDeath:span(frames),[lastHero?'firstPoseToDefeat':'firstPoseToNextCommand']:msBetween(frames[0],next)};
- return {peak,elapsedMs,...(casterKO?{casterHP:before.records.readUInt16LE(offset+3),cancelledActions:cancelled.length,untouchedTargets:8-2*redirects,result:buf(next.records)[R.result]}:{}),actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:179,spell:37,mask:cast[C.hit],damage,digitCount,...(mixed?{reflect:q.reflect[0],routes:[...q.reflect.subarray(1)],rebound,allyDigits:countDigits(rebound),partyKO:fallen}:{}),removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:lastHero?null:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
+ return {reservation,partialCopies,peak,elapsedMs,...(casterKO?{casterHP:before.records.readUInt16LE(offset+3),cancelledActions:cancelled.length,untouchedTargets:8-2*redirects,result:buf(next.records)[R.result]}:{}),actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:179,spell:37,mask:cast[C.hit],damage,digitCount,...(mixed?{reflect:q.reflect[0],routes:[...q.reflect.subarray(1)],rebound,allyDigits:countDigits(rebound),partyKO:fallen}:{}),removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:lastHero?null:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
 }
