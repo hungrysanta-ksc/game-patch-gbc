@@ -69,11 +69,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #ifdef FF3_SCENE_LAYOUT
  /* The outer column in 32/9C1A slot order reaches the front-row
   * B38E step. Include this retention policy in the freeze cache key. */
- if(picture.enemy&&(animation_state.types[6]!=255||animation_state.types[7]!=255))effect_keep_head=2;
+ if((picture.enemy||!(animation_state.flags&128))&&(animation_state.types[6]!=255||animation_state.types[7]!=255))effect_keep_head=2;
 #endif
  /* Slots 32..39 extend the enemy BG, not the party. Keep the
   * boundary across freeze's stable compaction and native pairing. */
- if(picture.enemy)for(i=32;i<40;i++)if(animation_base[i*4])residual++;
+ if(picture.enemy||!(animation_state.flags&128))for(i=32;i<40;i++)if(animation_base[i*4])residual++;
  if(!ff3_effect_freeze())return 0;
  residual_count=residual;
  /* The signed BG clone now protects background pixels during OBJ borrowing. */
@@ -235,11 +235,11 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
      ((animation_state.magic==2&&animation_state.spell==7)||(animation_state.magic==1&&animation_state.spell==22)))
    return ff3_item_pose_video(1);
   picture.enemy=!!(animation_state.flags&64);
-  if(picture.enemy&&!animation_state.item)return 2;
+  if(!(animation_state.flags&128)&&!animation_state.item&&animation_state.spell>=56)return 2;
 #else
-  picture.enemy=0;if(animation_state.flags&64)return 2;
+  picture.enemy=0;if((animation_state.flags&64)||(!(animation_state.flags&128)&&!animation_state.item))return 2;
 #endif
-  if(animation_state.magic||(!(animation_state.flags&128)&&!animation_state.item)||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
+  if(animation_state.magic||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
   if(!(animation_state.flags&128)){uint8_t result=ff3_item_pose_video(0);if(result!=1)return result;}
   mask=animation_state.hit;party_work=2;
   /* An empty hit mask still has the original two waits and FF stop, but no

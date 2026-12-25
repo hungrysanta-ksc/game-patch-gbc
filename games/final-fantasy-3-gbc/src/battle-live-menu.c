@@ -5,6 +5,7 @@
 #include "battle-live-command.h"
 #include "battle-live-ui.h"
 #include "battle-live-items.h"
+#include "battle-live-item-video.h"
 #include "episode-item.h"
 #include "battle-live-party.h"
 #include "battle-select.h"
@@ -80,7 +81,8 @@ static void environment(void){uint8_t i,raw[2];
 /* $AD/$AE are the selection, never a substitute first-target index.
  * Use the two command cursor bytes for a mask and page during targeting. */
 static void cursor(const Menu*m){
- if(menu_enabled==1){hand_x=4;hand_y=104+m->row*8;}
+ if(menu_enabled==9){const uint8_t*p=(const uint8_t*)&m->target;hand_x=p[4];hand_y=104+(p[1]-p[3])*8;}
+ else if(menu_enabled==1){hand_x=4;hand_y=104+m->row*8;}
  /* 9DCC duplicates a single party bit in both nibbles. 9AF2 only
   * consumes the upper four and 9B8C masks the same nibble on accept. */
  else if(menu_enabled==2||menu_enabled==6){hand_x=m->target.ad?m->target.ad:(m->target.ae&240);hand_y=m->target.ad?0:8;}
@@ -89,7 +91,7 @@ static void cursor(const Menu*m){
 static void hand(uint8_t*out,uint8_t x,uint8_t y){uint8_t i;
  /* 32/92CB mirrors the whole hand in a back attack. The command
   * and inventory hands still point right into the fixed text. */
- uint8_t flip=menu_enabled!=1&&encounter_type==0x88;
+ uint8_t flip=menu_enabled!=1&&menu_enabled!=9&&encounter_type==0x88;
  for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+((i^flip)&1)*8;out[2]=89+i;out[3]=flip?35:3;}
 }
 extern uint8_t status_source[64];
@@ -138,7 +140,7 @@ static uint8_t menu_plan(uint8_t*out,uint8_t moving){
 }
 void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first=0,limit=8,count=0,digits=0,moving=menu_enabled==4;
  if(menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
- if(!menu_enabled||menu_enabled>8)return;
+ if(!menu_enabled||menu_enabled>9)return;
  if(menu_enabled==8){if(!numerals(out,24))menu_error=14;return;}
  for(i=0;i<40;i++)if(out[i*4])n=i+1;
  for(i=0;i<8;i++)if(status_source[32+i*4]!=240)digits++;
@@ -169,7 +171,7 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
  }else if(digits){n=numerals(out,n);if(!n){menu_error=14;return;}}
  if(moving||menu_enabled==7)return;
  if(menu_enabled==5){ff3_live_items_objects(out,n);return;}
- if(menu_enabled==1){hand(out+n*4,hand_x,hand_y);return;}
+ if(menu_enabled==1||menu_enabled==9){hand(out+n*4,hand_x,hand_y);return;}
  if(!dense_state&&n<32)n=32;
  /* 32/9A93 alternates physical nibbles, not groups of four live
   * targets. A single bit always selects its own half. */
@@ -192,41 +194,62 @@ static uint8_t item_finish(Menu*m,uint8_t actor,uint8_t accept){Ff3LiveItems s;u
  if(!collect(accept?8:1,accept?slot:0,accept?m->target.b4:0,accept?m->target.b5:0))return 0;
  menu_enabled=1;m->row=0;ff3_live_ui_restore();step(actor,1);show();return 1;
 }
-/* B881..B9A4. Request 4 resumes at a selected spell-list cell.
- * The selector supplies zero-based level/column, never a raw command,
- * target, cost or outcome. Reuse the collector mailbox before collect(). */
-static uint8_t spell_target(Menu*m){
- uint8_t pick[2],actor,job,commands[4],bits,id,i,property,mp;
- uint16_t offset;
- if(menu_enabled!=1||!move(1440,ui,55,0)||!move(1496,pick,2,0))return 0;
- actor=ui->actor;
- if(actor>=4||m->row>=4||pick[0]>=8||pick[1]>=3)return 0;
- offset=(uint16_t)actor*64;job=ff3_game_state[256+offset];
- if(job>=22||!move(offset+7+pick[0],&mp,1,0)||!mp)return 0;
- ff3_party_copy(43,live_menu_jobs+(uint16_t)job*4,commands,4);
- if(commands[m->row]!=21)return 0;
- bits=ff3_game_state[512+offset+7+pick[0]]&127;
- for(id=(7-pick[0])*7;bits;bits>>=1,id++)if(bits&1){
-  if(!pick[1])break;
-  pick[1]--;
+/* 35/B655..B874. The list and the target never own the cursor together.
+ * The first four target bytes hold highest level, row, column and scroll. */
+uint8_t ff3_live_ui_spells(const uint8_t*rows) BANKED;
+static uint8_t spell_row(uint8_t actor,uint8_t level,uint8_t*row){
+ uint16_t offset=(uint16_t)actor*64;
+ uint8_t bits,id,i,j=3,x=39,job=ff3_game_state[256+offset];
+ memset(row,255,9);
+ if(level>=8)return 1;
+ if(job>=22||!move(offset+7+level,row+1,1,0))return 0;
+ row[0]=level+1;row[2]=ff3_game_state[305+offset+2*level];
+ bits=ff3_game_state[519+offset+level]&127;
+ for(id=(7-level)*7;bits&&j<6;bits>>=1,id++)if(bits&1){
+  for(i=0;i<sizeof(live_learned_spells);i+=5)if(live_learned_spells[i]==id)break;
+  /* Reserve the whole hand before each supported Korean label.
+   * Unsupported bits still occupy their own slot and a disabled mark. */
+  row[j+3]=x>141?141:x;
+  x+=i>=sizeof(live_learned_spells)?6:(id==37||id==43||id==44)?48:56;
+  row[j++]=i>=sizeof(live_learned_spells)||!(live_learned_spells[i+4-(job>>3)]&(1<<(job&7)))?id|128:id;
  }
- if(!bits)return 0;
- for(i=0;i<sizeof(live_learned_spells);i+=5)if(live_learned_spells[i]==id)break;
- if(i>=sizeof(live_learned_spells)||!(live_learned_spells[i+4-(job>>3)]&(1<<(job&7))))return 0;
- property=live_learned_spells[i+1];
- environment();if(!ff3_target_valid(env))return 0;
- if(!collect(3,m->row,21,0))return 0;
- environment();memset(&m->target,0,sizeof(m->target));
- ff3_target_begin(&m->target,env,((property&32)?0:1)|((property&128)?2:0));
- m->row=id;menu_enabled=6;return 1;
+ for(;j<6;j++,x+=24)row[j+3]=x>141?141:x;
+ return 1;
+}
+static uint8_t spell_page(uint8_t actor,uint8_t top){
+ uint8_t rows[36],i;
+ for(i=0;i<4;i++)if(!spell_row(actor,top-i,rows+i*9))return 0;
+ return ff3_live_ui_spells(rows);
+}
+static void spell_key(Menu*m,uint8_t actor,uint8_t key){
+ uint8_t *p=(uint8_t*)&m->target,old=p[3],row[9],id,property,i;
+ key&=(uint8_t)(~key)+1;
+ if(key==2){
+  ff3_live_ui_restore();menu_enabled=1;
+  if(!collect(1,0,0,0))return;
+  step(actor,1);show();return;
+ }
+ if(key==1){
+  if(!spell_row(actor,p[0]-p[1],row)){menu_error=15;return;}
+  id=row[3+p[2]];
+  if(id>=128||!row[1]){native_argument=6;native_request=7;return;}
+  for(i=0;i<sizeof(live_learned_spells);i+=5)if(live_learned_spells[i]==id)break;
+  if(i>=sizeof(live_learned_spells)){menu_error=15;return;}
+  property=live_learned_spells[i+1];
+  environment();if(!ff3_target_valid(env)){menu_error=4;return;}
+  memset(&m->target,0,sizeof(m->target));
+  ff3_target_begin(&m->target,env,((property&32)?0:1)|((property&128)?2:0));
+  m->row=id;menu_enabled=6;return;
+ }
+ if(key==16&&p[1]){p[1]--;if(p[1]<p[3])p[3]--;}
+ if(key==32&&p[1]<p[0]){p[1]++;if(p[1]-p[3]==4)p[3]++;}
+ if(key==64&&p[2])p[2]--;
+ if(key==128&&p[2]<2)p[2]++;
+ if(!spell_row(actor,p[0]-p[1],row)){menu_error=15;return;}
+ p[4]=row[6+p[2]];
+ if(old!=p[3]&&!spell_page(actor,p[0]-p[3]))menu_error=15;
 }
 static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,actor,event,i,raw,waits=1,commands[4],now=(uint8_t)sys_time;
- if(menu_request==4){
-  if(native_request){ff3_native_service();return;}
-  party_work=2;menu_request=0;
-  if(!move(1504,&m,sizeof(m),0)||!spell_target(&m)){if(!menu_error){native_argument=6;native_request=7;}party_work=0;return;}
-  native_argument=5;native_request=7;goto done;
- }
  if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
   memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
   ff3_live_party_command();if(live_party_error){menu_error=11;return;}
@@ -249,11 +272,21 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
   if(key==2){if(!collect(2,0,0,0))return;m.row=0;step(actor,1);show();}
-  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=20){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
+  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=20&&cmd!=21){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
    if(cmd==4){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
+   else if(cmd==21){
+    if(!move(819,&raw,1,0))return;
+    for(i=8;i&&!ff3_game_state[303+(uint16_t)actor*64+i*2];i--);
+    if(!i||(raw&64)){native_argument=6;native_request=7;if(!collect(1,0,0,0))return;goto done;}
+    memset(&m.target,0,sizeof(m.target));m.target.ad=i-1;((uint8_t*)&m.target)[4]=39;
+    menu_enabled=7;ff3_party_refresh_present();
+    if(!ff3_live_item_open()||!spell_page(actor,i-1)){menu_error=15;goto done;}
+    menu_enabled=9;
+   }
    else if(cmd==20){menu_enabled=7;ff3_party_refresh_present();if(!ff3_live_items_open(actor)){menu_error=12;goto done;}menu_enabled=5;}
    else {if(!collect(4,cmd,0,0))return;m.row=0;step(actor,1);show();}
   }else if(key&192){menu_error=7;goto done;} /* row caller is not silently treated as a cursor move */
+ }else if(menu_enabled==9){spell_key(&m,actor,key);
  }else if(menu_enabled==5){
   if(!ff3_live_items_read(&item)){menu_error=12;goto done;}
   /* B301/B3xx scroll with the current physical hands still displayed;
@@ -278,7 +311,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
    if(!move(1440+22+actor,&m.target.selected,1,1))return;
    if(menu_enabled==6&&ui->command[actor]==21){
     if(!collect(m.target.b4?9:1,m.row,m.target.b4,m.target.b5))return;
-    menu_enabled=1;m.row=0;step(actor,1);show();
+    ff3_live_ui_restore();menu_enabled=1;m.row=0;step(actor,1);show();
    }else if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
    else{menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}}
  }

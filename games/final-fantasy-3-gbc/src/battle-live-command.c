@@ -52,8 +52,10 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
  if(a<4&&(r[44]&24)==8){id=FF3_ITEM_EFFECT(r[46]);if(party_motion.status[a]&~0x17)return 0;
   if(r[48]&128)return LIVE_ENEMY_ITEM(id);
   return LIVE_PARTY_ITEM(id)||LIVE_SHARED_ITEM(id);}
- /* A surviving learned caster still needs B0D2/B0F1. Reject before
-  * charging rather than substituting the item's shorter B0C0 pose. */
+ if(a<4&&!(r[44]&24)&&r[46]>=200){
+  id=r[46]-200;
+  return !(party_motion.status[a]&~0x17)&&live_status_magic[id]&&r[14-id/7];
+ }
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
 }
