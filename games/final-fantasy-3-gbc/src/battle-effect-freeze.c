@@ -235,6 +235,13 @@ static void cache_glyph(uint16_t key){uint8_t bit=1<<(key&7);uint8_t *p=text_sta
 }
 static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;return o[0]&&o[2]&&(o[0]>=112||o[0]<16
 #ifdef FF3_SCENE_LAYOUT
+ /* The advanced front row can reach the last enemy column. Never
+  * flatten that actor into the enemy's four-color BG during B15E. */
+ ||(effect_keep_head==2&&o[1]>=40&&o[1]<136)
+ /* AD2B can need the same terrain-overlapping head after B25B.
+  * Use the existing eight-slot raster lease for the excess rather
+  * than consuming a second mixed BG palette on a terrain cell. */
+ ||(!effect_keep_head&&o[0]<32)
  ||(stone_live&&(o[3]&16))
 
  ||(stone_live&&ff3_live_stone_overlap(o[1]-8,o[0]-16))
@@ -463,10 +470,10 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
  }
  effect_freeze_stage=5;
  /* Damage retains at most eight objects beside 32 glyphs. Ordinary magic
- * can retain eighteen beside its eighteen cells, including terrain-overlapping
+ * can retain twenty source cells before vertical pairing, including terrain-overlapping
  * heads and all four feet. Without magic, the
  * two lower party feet remain OBJ so all live UI rows stay independently writable. */
- retained=0;for(i=0;i<40;i++)if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?18:
+ retained=0;for(i=0;i<40;i++)if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?20:
 #ifdef FF3_SCENE_LAYOUT
 32
 #else

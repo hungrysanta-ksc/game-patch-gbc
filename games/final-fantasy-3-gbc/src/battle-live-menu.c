@@ -34,6 +34,7 @@ extern volatile uint8_t party_profile,native_request,native_argument;
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
 void ff3_party_refresh_present(void) BANKED;
+void ff3_status_command_palette(void) BANKED;
 #define ui ((Ff3Party*)0xd600)
 #define env ((Ff3TargetEnv*)0xd640)
 static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}
@@ -192,6 +193,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
    * Reuse the resident system set, once per round, never per actor. */
   ff3_text_rom_copy(0,0x83a0,54,strike_restore+(uint16_t)FF3_PARTY_SHARED(party_profile)*512+16,64);
   ff3_native_service();
+  if(command_serial)ff3_status_command_palette();
   /* Menu-only OBJ slots: after status icons, before damage numerals.
    * Bank 1 belongs to resident enemy BG patterns and must stay untouched. */
   ff3_party_copy(43,live_menu_hand,text_staging,64);ff3_text_copy(0,0x8590,text_staging,64);show();move(1504,&m,sizeof(m),1);cursor(&m);menu_clock=(uint8_t)sys_time;party_work=0;return;

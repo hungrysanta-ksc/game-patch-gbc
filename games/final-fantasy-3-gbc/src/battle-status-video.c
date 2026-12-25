@@ -44,6 +44,13 @@ static uint8_t profile_id;
 static uint8_t refreshed;
 #endif
 static uint8_t work[8],native[32];
+/* B304 restores system colors as well as the hand and icon patterns.
+ * AD2B borrows OBJ palette 3 until the next selection boundary. */
+void ff3_status_command_palette(void) BANKED {
+ const StatusVideoAsset*a=status_assets+profile_id;
+ ff3_party_copy(a->bank,a->palette+24,text_staging,8);
+ ff3_party_palette(0,3,1,text_staging);
+}
 void ff3_status_video_reset(uint8_t profile) BANKED {
  const StatusVideoAsset*a=status_assets+profile;profile_id=profile;
 #ifdef FF3_SCENE_LAYOUT
@@ -101,8 +108,7 @@ uint8_t ff3_status_video_advance(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
   if(scene_mode>=2)ff3_live_party_command();
 #endif
-  status_load=254;ff3_party_copy(a->bank,a->palette+24,text_staging,8);
-  ff3_party_palette(0,3,1,text_staging);status_load=0;status_stage=2;return 0;
+  status_load=254;ff3_status_command_palette();status_load=0;status_stage=2;return 0;
  }
  if(status_tail.phase==FF3_TAIL_CANONICAL)return 0;
 #ifdef FF3_SCENE_LAYOUT
