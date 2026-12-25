@@ -9,9 +9,9 @@ import {magicSource,magicSourcePixels} from './battle-magic-source.mjs';
 import {numeralReference} from './battle-numerals-source.mjs';
 import {screen} from './battle-screen.mjs';
 import {denseSchedule} from './battle-dense-oam-audit.mjs';
-import {sourceTarget} from './battle-select-source.mjs';
+import {sourceMagicTargetMode,sourceTarget} from './battle-select-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
-import {nativePartyTiles} from './battle-party-oam-source.mjs';
+import {nativePartyTiles,partyOamInput,runPartyOam,v6PartyOam} from './battle-party-oam-source.mjs';
 import {originalSelectionView} from './battle-select-view-source.mjs';
 import {sourceMessage} from './battle-message-source.mjs';
 import {hpGlyphs,hpGlyphIndex} from './battle-hp-font.mjs';
@@ -20,65 +20,103 @@ import {statusOamReference} from './battle-status-oam-source.mjs';
 
 const buf=s=>Buffer.from(s,'hex');
 const objects=b=>Array.from({length:b.length/4},(_,i)=>b.subarray(i*4,i*4+4)).filter(q=>q[0]);
-function castBoundary(log){
+function castBoundary(log,actor){
  const count=Number([...log.matchAll(/turn-cycle-count:(\d+)/g)].at(-1)?.[1]);
  const rows=[...log.matchAll(/turn-cycle:([BACTOP]):([^\r\n]+)/g)].slice(-count).map(([,tag,text])=>{
   const [request,,records,,rng,,,bag,,,,credit]=text.split(':');
   return {tag,request:+request,records:buf(records),rng:buf(rng),bag:buf(bag),credit:buf(credit)};
  });
- const at=rows.findIndex(r=>r.tag==='A'&&r.request===2);
+ const at=rows.findIndex(r=>r.tag==='A'&&r.request===actor+1);
  check(rows.length===count&&at>0&&rows[at+1].tag==='C','Actual 9DE4 caller and post-death boundary');
  return [rows[at],rows[at+1]];
 }
 
-export async function auditDenseCast({data,actual,log,catalog,linked,read,save,rgb}){
- const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back:false};
- check(e.formation===3&&e.profile===46&&e.counts==='02030300'&&e.first===0,'Ordinary eight-enemy encounter');
+export async function auditDenseCast({actor,back,data,actual,log,catalog,linked,read,save,rgb}){
+ const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
+ check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');
  const shot=label=>actual.menuShots.find(s=>s.label===label);
+ const view=originalSelectionView(data,options);
+ let selection=sourceTarget(data,view.env,Buffer.alloc(11),sourceMagicTargetMode(data,37).flags,{begin:true});
+ for(const s of actual.menuShots.filter(s=>s.label==='single'||s.label==='outward')){
+  if(s.label==='outward')selection=sourceTarget(data,view.env,selection,back?128:64);
+  check(buf(s.ui)[0]===actor&&s.mode===6&&buf(s.menu).subarray(0,11).equals(selection),'Original directed selection by caster');
+ }
+ check(selection[0]===255&&selection[4]===1,'Original whole-group choice');
  const all=shot('all'),next=shot('next'),retarget=shot('retarget');
- check(buf(all.records).subarray(110,113).equals(Buffer.from([179,255,192]))&&buf(all.ui)[23]===255,'Real item and all eight reservations');
- const [before,after]=castBoundary(log),v=actual.commands.find(x=>buf(x.call)[1]===1);
+ check(buf(all.records).subarray(actor*64+46,actor*64+49).equals(Buffer.from([179,255,192]))&&buf(all.ui)[22+actor]===255,'Real item and all eight reservations');
+ const [before,after]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
  const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),party=buf(e.party);
- const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(before.records);b[R.actor]=1;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);
+ const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);
  const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=q.state.subarray(Q.cast,Q.cast+69);
  check(q.ok&&cast[C.mask]===255&&cast[C.hit]===255&&cast[C.spell]===37&&buf(v.cast).equals(cast),'Original item spell and eight results');
  check(buf(v.call).equals(q.state.subarray(Q.command,Q.command+11))&&buf(v.records).equals(q.state.subarray(0,828))&&buf(v.rng).subarray(1).equals(q.counters),'Original script, records and RNG');
  check(after.bag.equals(q.state.subarray(Q.bag,Q.bag+64))&&before.bag[32]===3&&after.bag[32]===2,'One consumed item');
  const committed=sourceResult(data,q.state.subarray(0,828),0,q.counters,original.table).state;
  let mask=0;for(let i=0;i<8;i++)if(committed[R.dead+i]&128)mask|=128>>i;
- const removed=sourceDeath(data,false,mask,1,[...committed.subarray(R.types,R.types+8)],[...before.credit]);
+ const removed=sourceDeath(data,back,mask,1,[...committed.subarray(R.types,R.types+8)],[...before.credit]);
  committed.set(removed.types,R.types);committed[R.remaining]=removed.remaining;
  check(mask===128&&removed.remaining===7&&after.records.equals(committed)&&after.credit.equals(removed.counts),'Original death, survivor records and single credit');
  const order=buf(v.order).subarray(0,12);
  check(actual.commands.length===12&&actual.commands.every((a,i)=>buf(a.records)[R.actor]===(order[i]<4?order[i]:order[i]-124)),'Full unmodified action order');
- const frames=actual.castRuns,magic=frames.filter(x=>x.owner===29&&x.tall),numbers=frames.filter(x=>x.owner===28),death=frames.filter(x=>x.owner===10);
- const ms=magicSource(data,{...options,profile:0,spell:cast[C.spell],mask:cast[C.hit],enemy:true,itemActor:1,offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>party[527+i*64]&1)});
- const audio=actual.requests,sounds=ms.sounds.map(value=>[value===255?8:7,value&127]);
- check(audio.some((a,j)=>a.op===8&&sounds.every(([op,arg],i)=>audio[j+1+i]?.op===op&&audio[j+1+i]?.arg===arg))&&audio.some(a=>a.op===7&&a.arg===49),'Item stop, original ordered spell sounds and death SFX');
+ // The command serial changes before the video owner. At that boundary
+ // the previous enemy's last numeral page may still be on the LCD.
+ const first=actual.castRuns.findIndex(f=>f.owner===29&&f.picture===1);
+ const previous=actual.castRuns[0];
+ check(first===0||(first===1&&previous.owner===28&&previous.frames===v.frames&&order[actual.commands.indexOf(v)-1]>=128),'Previous enemy display at dispatch');
+ const frames=actual.castRuns.slice(first),magic=frames.filter(x=>x.owner===29&&x.tall),numbers=frames.filter(x=>x.owner===28),death=frames.filter(x=>x.owner===10);
+ const walk=[],use=[];
+ const traceParty=c=>(c.pc===0xbea0?walk:use).push(partyOamInput(c));
+ const ms=magicSource(data,{...options,traceParty,jobs:Array.from({length:4},(_,i)=>party[256+64*i]),profile:back?2:0,spell:cast[C.spell],mask:cast[C.hit],enemy:true,itemActor:actor,offsets:catalog.profiles.find(p=>p.profile===e.profile).enemyYOffsets,rows:Array.from({length:4},(_,i)=>(party[527+i*64]&1)^Number(back))});
+ const steps=walk.length/2;
+ check(frames.length===walk.length+use.length+2+ms.frames.length+32+74&&frames.every(f=>f.command===v.command),'Exact caster frame sequence');
+ check(steps===(back?16:8)&&use.length===32,'Original BEA0 and B0C7 waits');
+ // Bind requests to this action. A matching sound elsewhere in the
+ // encounter cannot stand in for a missing spell or death request.
+ const tick=f=>buf(actual.audio.find(a=>a.frame===f.frames).consumed).readUInt32LE();
+ const begin=tick(frames[0]),end=tick(frames.at(-1));
+ const audio=actual.requests.filter(r=>r.tick>=begin&&r.tick<=end);
+ const sounds=ms.sounds.map(value=>[value===255?8:7,value&127]);
+ const expectedAudio=[[8,127],...sounds,[7,49]];
+ check(audio.length===expectedAudio.length&&expectedAudio.every(([op,arg],i)=>audio[i].op===op&&audio[i].arg===arg),'Item stop, original ordered spell sounds and death SFX');
  check(magic.length===ms.frames.length&&numbers.length===32&&death.length===74,'Every original wait '+[magic.length,numbers.length,death.length]);
  check(magic.at(-1).frames<numbers[0].frames&&numbers.at(-1).frames<death[0].frames&&death.at(-1).frames<next.frames,'Presentation order');
  // Compare against the last ordinary 8x8 page, before the first
  // borrowed tile. The party, unlike residual enemy BG cells, owns
  // priority above the spell (33/B7B5). Build its ink mask separately.
  const pose=frames[frames.indexOf(magic[0])-1],base=await read(pose);
- check(base.equals(screen(pose.screen))&&pose.picture===41,'Original advance and 32 item pose waits');
+ check(base.equals(screen(pose.screen))&&pose.picture===steps+use.length+1,'Original advance and 32 item pose waits');
  const {m}=initializedBattle(data,{...options,rows:[0,0,0,0],terrain:0});
- m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=party[320];m.c.x=0;m.call(0xa9cf);
+ m.c.banks=[0x2e,0x2f,0x3e,0x3f];m.c.m[0x7cf6]=0x17;m.c.m[0x7d8b]=party[256+actor*64];m.c.x=0;m.call(0xa9cf);
+ const idle=input=>{
+  const restored=Buffer.from(input);
+  restored[8+actor]=buf(shot('single').party)[8+actor];
+  return restored;
+ };
+ const approach=[...walk.slice(0,steps),...use,idle(walk[steps-1])];
+ const retreat=[...walk.slice(steps),idle(walk.at(-1))];
+ const motion=new Map(approach.map((s,i)=>[i,s]));
+ retreat.forEach((s,i)=>motion.set(approach.length+ms.frames.length+i,s));
  const chr=nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x1490));
  for(const [i,f]of frames.entries()){
   check(f.picture===i+1,'Uninterrupted original publication sequence '+i);
   if(f.owner!==29||f.tall)continue;
   check((await read(f)).equals(screen(f.screen)),'Item advance, pose and retreat pixels '+i);
-  if(i>=8&&i<40){
+  const start=32+actor*24,stance=buf(f.screen.oam).subarray(start,start+24);
+  // B15E restores the saved idle pose twice, at the spell anchor
+  // and after B25B. Retain the coordinates from the last step.
+  const movement=motion.get(i);
+  check(movement,'Movement wait at '+i);
+  const projected=v6PartyOam(runPartyOam(m.c,movement),back);
+  check(stance.equals(projected.subarray(actor*24,actor*24+24)),'Original caster position, pose and facing '+i);
+  if(i>=steps&&i<steps+use.length){
    check(buf(f.screen.vram).subarray(0x390,0x490).equals(chr),'Original item job patterns '+i);
-   const actor=buf(f.screen.oam).subarray(56,80);
-   check(objects(actor).length===6&&objects(actor).every((q,j)=>q[2]===67+j),'Full item stance '+i);
+   check(objects(stance).length===6&&objects(stance).every((q,j)=>q[2]===67+j),'Full item stance '+i);
   }
  }
  const ink=screen({...pose.screen,bgPalette:'00'.repeat(64),objPalette:'ff'.repeat(64),oam:pose.screen.oam.slice(0,256)+'00'.repeat(32)});
  let peak=0;
  for(const [i,f] of magic.entries()){
-  const expected=magicSourcePixels(ms.frames[i],base,false);
+  const expected=magicSourcePixels(ms.frames[i],base,back);
   for(let k=0;k<ink.length;k++)if(ink[k])expected[k]=base[k];
   const o=objects(buf(f.screen.oam));
   for(let y=0;y<144;y++)peak=Math.max(peak,o.filter(q=>y>=q[0]-16&&y<q[0]).length);
@@ -90,12 +128,14 @@ export async function auditDenseCast({data,actual,log,catalog,linked,read,save,r
   const pic=await read(f);
   check(pic.equals(expected),'Whole magic scanout '+i+' byte '+pic.findIndex((x,k)=>x!==expected[k]));
  }
+ await save('caster',frames[steps]);
  await save('effect',magic[76]);
  const seed=Buffer.from(linked('effect_seeds',e.profile*96,96)),anchors=linked('effect_anchors',e.profile*16,16);
  cast.copy(seed,0,C.numbers,C.numbers+16);before.records.copy(seed,16,R.types,R.types+8);
  const trace=numeralReference(data,seed),damage=Array.from({length:8},(_,i)=>seed.readUInt16LE(i*2));
+ const digitCount=damage.reduce((n,d)=>n+String(d).length,0);
  const home=frames[frames.indexOf(numbers[0])-1];
- check(home.owner===29&&!home.tall&&home.picture===316,'Original item retreat before AD2B');
+ check(home.owner===29&&!home.tall&&home.picture===walk.length+use.length+ms.frames.length+2,'Original item retreat before AD2B');
  const settled=await read(home),tiles=linked('effect_tiles',0,528),palette=linked('effect_palette',0,8);
  for(const [i,f]of numbers.entries()){
   const raw=trace[i].oam,expected=[];
@@ -108,7 +148,7 @@ export async function auditDenseCast({data,actual,log,catalog,linked,read,save,r
    const y=16+Math.max(0,Math.min(136,raw[k]+anchors[slot*2+1]-seed[32+slot]));
    for(let j=k;j<k+16;j+=4)if(raw[j+1]&&raw[j]<239)expected.push(y,x+raw[j+3],223+raw[j+1]-0x56,3);
   }
-  check(expected.length===64&&buf(f.screen.oam).subarray(0,64).equals(Buffer.from(expected)),'All sixteen visible digits '+i);
+  check(expected.length===4*digitCount&&buf(f.screen.oam).subarray(0,expected.length).equals(Buffer.from(expected)),'All visible damage digits '+i);
   check(buf(f.screen.vram).subarray(0xdf0,0x1000).equals(linked('effect_tiles',0,528)),'All original numeral tiles '+i);
   // Dense OBJ slots are reused during scanout. The physical OAM at
   // LY144 alone cannot reproduce this frame. Composite the NES glyphs
@@ -138,7 +178,7 @@ export async function auditDenseCast({data,actual,log,catalog,linked,read,save,r
   }
  }
  await save('death',death[36]);
- const view=originalSelectionView(data,options),assets=livePartyAssets(data);
+ const assets=livePartyAssets(data);
  const env=Buffer.from(view.env);env.set(removed.types,8);
  const choice=sourceTarget(data,env,Buffer.alloc(11),0,{begin:true});
  check(buf(retarget.menu).subarray(0,11).equals(choice),'Original next attack selection after removal');
@@ -153,7 +193,7 @@ export async function auditDenseCast({data,actual,log,catalog,linked,read,save,r
   const raw=statusOamReference(data,status).oam;
   for(let j=0;j<8;j++){
    const [y,t,a,x]=raw.subarray(j*4,j*4+4);
-   check(physical.subarray(j*4,j*4+4).equals(Buffer.from([y-17-(j>>1)*4,x-72,t,(a&3)|((a&192)>>1)])),'Status icon OAM '+j);
+   check(physical.subarray(j*4,j*4+4).equals(Buffer.from([y-17-(j>>1)*4,x-(back?8:72),t,(a&3)|((a&192)>>1)])),'Status icon OAM '+j);
   }
   for(let i=0;i<4;i++){
    const icon=status[8+i];
@@ -169,8 +209,9 @@ export async function auditDenseCast({data,actual,log,catalog,linked,read,save,r
   check(s===next?s.mode===1:s.mode===2&&target&&!(target&(target-1))&&!(mask&target),'Hand selects a survivor');
   const parts=s===next?null:view.cursors[slot],x=parts?Math.min(...parts.map(q=>q.x)):4,y=parts?Math.min(...parts.map(q=>q.y)):104;
   check(vram.subarray(89*16,93*16).equals(view.menuTiles.subarray(89*16,93*16)),'All hand tiles restored');
-  const hand=objects(physical).filter(q=>q[2]>=89&&q[2]<=92&&q[3]===3);
-  check(hand.length===4&&hand.every((q,i)=>q.equals(Buffer.from([y+16+(i>>1)*8,x+8+(i&1)*8,89+i,3]))),'All four hand cells '+s.label);
+  const flip=!!(parts&&parts[0].attr&64);
+  const hand=objects(physical).filter(q=>q[2]>=89&&q[2]<=92);
+  check(hand.length===4&&hand.every((q,i)=>q.equals(Buffer.from([y+16+(i>>1)*8,x+8+((i^Number(flip))&1)*8,89+i,flip?35:3]))),'All four hand cells '+s.label);
   if(s.state===2){
    const plan=buf(s.plan),initial=buf(s.initial),timeline=denseSchedule(initial,plan,s.count,3);
    const moving=objects(initial),fixed=objects(physical.subarray(0,128));
@@ -188,5 +229,5 @@ export async function auditDenseCast({data,actual,log,catalog,linked,read,save,r
  const msBetween=(first,last)=>Math.round((clock.get(last.frames)-clock.get(first.frames))*1000/actual.audio[0].rate);
  const span=group=>msBetween(group[0],group.at(-1));
  const elapsedMs={magic:span(magic),numbers:span(numbers),death:span(death),firstPoseToLastDeath:span(frames),firstPoseToNextCommand:msBetween(frames[0],next)};
- return {peak,elapsedMs,actions:actual.commands.length,actor:1,item:179,spell:37,mask:cast[C.hit],damage,removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:buf(retarget.menu)[0],spellSounds:sounds.length-1};
+ return {peak,elapsedMs,actions:actual.commands.length,actor,back,steps,actionIndex:actual.commands.indexOf(v)+1,priorDisplays:first,item:179,spell:37,mask:cast[C.hit],damage,digitCount,removed:mask,remaining:removed.remaining,magic:magic.length,numbers:numbers.length,death:death.length,retarget:buf(retarget.menu)[0],spellSounds:sounds.filter(([op])=>op===7).length};
 }
