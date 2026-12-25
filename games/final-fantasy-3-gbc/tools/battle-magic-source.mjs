@@ -3,8 +3,8 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {check} from './source.mjs';
-export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,itemActor=null,formation=3,counts,offsets=[0,0],quake=null,spiral=false}){
- const {m}=initializedBattle(rom,{formation,counts,rows,terrain:0,back:profile>=2,partyStatus:profile&1?[2,4,16,1]:[0,0,0,0]}),c=m.c;
+export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,itemActor=null,formation=3,counts,offsets=[0,0],quake=null,spiral=false,jobs,traceParty}){
+ const {m}=initializedBattle(rom,{formation,counts,rows,jobs,terrain:0,back:profile>=2,partyStatus:profile&1?[2,4,16,1]:[0,0,0,0]}),c=m.c;
  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
  c.m[0x7e88]=spell;c.m[0x7e9d]=quake?2:spiral?1:0;c.m[0x7e9a]=enemy?64:itemActor===null?128:0;c.m[0x7e99]=c.m[0x7e9b]=mask;c.m[0x52]=0;c.m[0xcc]=enemy||itemActor!==null?1:0;c.m[0x7eb8]=0;c.m[0xc9]=0;c.m[0xca]=animationAssets(rom).tables.sounds[spell];
  const scroll=[];let shaking=false;
@@ -18,6 +18,9 @@ export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,i
   // presentationMachine intercepts NMI waits. Execute the actual pending-sound
   // fragment there with interrupt-preserved registers; audio VM is a separate oracle.
   if(this.pc===0xfb80){const saved=[this.a,this.x,this.y,this.p,this.pc];this.pc=0xfaf6;while(this.pc!==0xfb05)step();[this.a,this.x,this.y,this.p,this.pc]=saved;}
+  // Observe the actual step and item waits before the temporary OAM
+  // exchange. A callback keeps the optional trace out of game assets.
+  if(traceParty&&this.banks[1]===0x33&&(this.pc===0xbea0||this.pc===0xb0c7))traceParty(this);
   if(quake&&this.banks[0]===0x32){
    if(this.pc===0x8c8d)shaking=true;
    if(shaking&&[0x98c8,0x8620,0x8ca1].includes(this.pc))scroll.push(this.m[12]);

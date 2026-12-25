@@ -12,6 +12,7 @@ class Program {
  void Assert(bool ok,string message){if(!ok)throw new Exception(message+" phase="+Num("scene_phase")+" field="+Bytes("field",79));}
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
  bool denseCast=c.TryGetProperty("denseCast",out var cast8)&&cast8.GetBoolean();
+ int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
  bool confusedMode=c.TryGetProperty("confusedMode",out var confusedOption)&&confusedOption.GetBoolean();
@@ -135,10 +136,11 @@ class Program {
      Until(()=>{Healthy("start");return Num("dense_state")==2&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
      Shot("start");
      void Guard(){Press("D","guard-row");Press("A","guard");}
-     Guard();Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
-     for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(cycle==0?"L":"R","outward");
+     for(int i=0;i<castSlot;i++)Guard();
+     Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
+     for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(Num("encounter_type")==136?"R":"L","outward");
      Assert(Core.GetMemoryValue(39,0x5000+1504)==255,"Eight live targets");
-     Press("A","all");Guard();Guard();
+     Press("A","all");for(int i=castSlot+1;i<4;i++)Guard();
      Assert(Num("menu_enabled")==3,"Turn submitted");
      uint command=0,frame=0;int start=frames;bool casting=false;
      while(Num("menu_enabled")!=1||Num("turn_phase")!=1||Num("command_serial",2)==0||Num("party_pending")!=0||Num("party_work")!=0||Core.GetMemoryValue(39,keyAddress+1)!=8){
@@ -147,7 +149,7 @@ class Program {
        throw new Exception($"Cast blocked {frames} serial={command} phase={Num("command_phase")} cmd={Num("command_error")} block={Num("action_blocked")} message={Num("message_source",2)} owner={Num("animation_video_owner")} magic={Num("magic_error")} freeze={Num("effect_freeze_error")} hit={Num("hit_error")} death={Num("death_video_error")} anim={Num("animation_video_error")} turn={Num("turn_phase")}");
       uint current=Num("command_serial",2);
       if(current!=command){
-       command=current;frame=0;casting=Core.GetMemoryValue(39,0x5000+1009)==1;
+       command=current;frame=0;casting=Core.GetMemoryValue(39,0x5000+1009)==castSlot;
        commands.Add(new{cycle,command,frames,call=Mem(39,0x5000+1008,11),records=Mem(39,0x5000,828),cast=Mem(39,0x5000+1280,69),rng=Bytes("battle_rng_cursor",4),order=Mem(39,0x5000+1408,18),canonical=Bytes("ff3_game_state",1024)});
       }
       uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
