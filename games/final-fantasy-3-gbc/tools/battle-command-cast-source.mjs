@@ -47,6 +47,19 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ // B131 checks the attacker after each target. B04C returns before
+ // the next hit without erasing the selected mask or pending numerals.
+ for(let actor=0;actor<4;actor++)for(const gate of [1,3,5,7])for(const item of [0,179]){
+  const b=commandCastSeed(rom,37,{actor,enemy:true,item,mask:255});
+  b[actor*64+48]|=64;b[actor*64+9]=5;
+  for(let i=0;i<12;i++){
+   const t=b.subarray(i*64);
+   t[1]=i<4&&i!==actor?(i&1?64:128):0;t[2]=t[19]=t[36]=0;t[16]=t[17]=101;
+   t.writeUInt16LE(i===actor?1:t[1]===128?0:2000,3);t.writeUInt16LE(3000,5);
+   t[38]=i>=4+gate?2:0;
+  }
+  add('reflect-last-hero',b);
+ }
  // B17C, B233 and BE43. The source CPU chooses every bounce, status
  // threshold, damage, accumulator and final RNG cursor.
  for(const id of [18,20,166,167,179,183,228,237,243,260])for(const enemy of [false,true])

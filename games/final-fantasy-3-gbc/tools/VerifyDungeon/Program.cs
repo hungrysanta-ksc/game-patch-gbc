@@ -13,6 +13,8 @@ class Program {
  NativeLibrary.SetDllImportResolver(typeof(Core).Assembly,(n,a,p)=>n=="MesenCore.dll"?NativeLibrary.Load(Text("dll")):IntPtr.Zero);
  bool denseCast=c.TryGetProperty("denseCast",out var cast8)&&cast8.GetBoolean();
  bool mixed=denseCast&&c.TryGetProperty("mixed",out var mixedFlag)&&mixedFlag.GetBoolean();
+ bool casterKO=mixed&&c.TryGetProperty("casterKO",out var ko)&&ko.GetBoolean();
+ bool lastHero=casterKO&&c.GetProperty("lastHero").GetBoolean();
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
@@ -91,7 +93,15 @@ class Program {
     for(uint i=0;i<4;i++){
      uint a=game+256+i*64;
      Core.SetMemoryValue(7,a+2,(byte)(cycle==2||i%2==0?0:16));
-     for(uint j=12;j<=14;j+=2){Core.SetMemoryValue(7,a+j,(byte)(mixed&&cycle==0&&i==2&&j==12?12:208));Core.SetMemoryValue(7,a+j+1,(byte)(cycle<2&&i%2==0&&j==12?0:7));}
+     if(lastHero&&i!=castSlot){
+      Core.SetMemoryValue(7,a+2,128);Core.SetMemoryValue(7,a+12,0);Core.SetMemoryValue(7,a+13,0);continue;
+     }
+     if(lastHero)Core.SetMemoryValue(7,a+24,70);
+     bool fragile=mixed&&cycle==0&&i==(casterKO?castSlot:2);
+     for(uint j=12;j<=14;j+=2){
+      Core.SetMemoryValue(7,a+j,(byte)(fragile&&j==12?(lastHero?22:casterKO&&!c.GetProperty("back").GetBoolean()?38:12):208));
+      Core.SetMemoryValue(7,a+j+1,(byte)((fragile||cycle<2&&i%2==0)&&j==12?0:7));
+     }
     }
    }
    if(stoneMode){byte[] statuses=denseMode?new byte[]{64,64,64,64}:cycle==0?new byte[]{64,0,96,72}:cycle==1?new byte[]{72,0,96,64}:new byte[]{0,0,0,0};for(uint k=0;k<4;k++)Core.SetMemoryValue(7,Addr("ff3_game_state")+256+k*64+2,statuses[k]);}
@@ -138,15 +148,16 @@ class Program {
      Until(()=>{Healthy("start");return Num("dense_state")==2&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
      Shot("start");
      void Guard(){Press("D","guard-row");Press("A","guard");}
-     for(int i=0;i<castSlot;i++)Guard();
+     if(!lastHero)for(int i=0;i<castSlot;i++)Guard();
      Press("D","row1");Press("D","row2");Press("D","row3");Press("A","bag");Press("A","pin");Press("A","single");
      for(int k=0;k<5&&Core.GetMemoryValue(39,0x5000+1508)!=1;k++)Press(Num("encounter_type")==136?"R":"L","outward");
      Assert(Core.GetMemoryValue(39,0x5000+1504)==255,"Eight live targets");
-     Press("A","all");for(int i=castSlot+1;i<4;i++)Guard();
+     Press("A","all");if(!lastHero)for(int i=castSlot+1;i<4;i++)Guard();
      Assert(Num("menu_enabled")==3,"Turn submitted");
      uint command=0,frame=0;int start=frames;bool casting=false;
      while(Num("menu_enabled")!=1||Num("turn_phase")!=1||Num("command_serial",2)==0||Num("party_pending")!=0||Num("party_work")!=0||Core.GetMemoryValue(39,keyAddress+1)!=8){
       Frame();Healthy("cast");
+      if(lastHero&&Num("command_phase")==3)break;
       if(Num("command_error")+Num("action_blocked")!=0||Num("command_phase")==3||frames-start>9000)
        throw new Exception($"Cast blocked {frames} serial={command} phase={Num("command_phase")} cmd={Num("command_error")} block={Num("action_blocked")} message={Num("message_source",2)} owner={Num("animation_video_owner")} magic={Num("magic_error")} freeze={Num("effect_freeze_error")} hit={Num("hit_error")} death={Num("death_video_error")} anim={Num("animation_video_error")} turn={Num("turn_phase")}");
       uint current=Num("command_serial",2);
@@ -164,6 +175,21 @@ class Program {
         Audit.TakeScreenshot();castRuns.Add(new{cycle,command,owner,picture,frames,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),screen=ItemScreen()});
        }
       }
+     }
+     if(lastHero){
+      Assert(casting&&Num("turn_phase")==7&&Core.GetMemoryValue(39,0x5000+816)==128,"Defeat at the next order check");
+      Until(()=>Num("defeat_phase")==2&&Num("message_source",2)==1596&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Num("live_ui_transfer")==0,"Original defeat message");
+      Frame();Frame();Shot("defeat");
+      Until(()=>Num("defeat_phase")==3,"Requiem");
+      for(int j=0;j<90;j++)Frame();
+      Assert(Num("defeat_phase")==3&&Num("scene_phase")==3,"Wait for A");
+      Shot("wait");
+      Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>Num("defeat_phase")==4,"Start fade");Keys("");
+      Until(()=>Num("scene_phase")==5,"Restart screen");
+      for(int j=0;j<90;j++)Frame();
+      Assert(Num("command_serial",2)==command&&Num("scene_cycles")==0&&Num("defeat_frames")==20&&Num("defeat_error")==0,"No following actions or field return");
+      Shot("restart");done=true;return;
      }
      Frame();Frame();Until(()=>Num("menu_enabled")==1&&Enumerable.Range(0,40).Any(i=>Core.GetMemoryValue(44,(uint)(i*4))!=0&&Core.GetMemoryValue(44,(uint)(i*4+2))==89),"Restored command hand");
      Frame();Shot("next");Press("A","retarget");Press("B","cancel");

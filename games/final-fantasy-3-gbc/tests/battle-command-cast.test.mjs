@@ -125,6 +125,36 @@ test('unsupported summon, damage effect, unresolved actor and missing item fail 
  const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=200,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
  const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
 });
+test('B04C stops on lethal recoil, preserving costs, masks and both numeral pages until A458',async()=>{
+ const {data}=await input(),rows=commandCastCases(data).filter(x=>x.tag==='reflect-last-hero');
+ assert.equal(rows.length,32);
+ for(const {state:b,counters} of rows){
+  const actor=b[R.actor],at=actor*64,stop=Array.from({length:8},(_,i)=>i).find(i=>b[294+i*64]);
+  const q=sourceCommandCast(data,b,counters),s=q.state,page=Q.cast+C.numbers;
+  assert.equal(q.ok,1);
+  assert.equal(q.reflect[0],128>>stop);
+  assert.equal(q.reflect[stop+1],128>>actor);
+  assert.equal(s[Q.cast+C.hit],255);
+  assert.equal(s[Q.bag+32],b[Q.bag+32]-(b[at+44]&8?1:0));
+  assert.equal(s[at+9],b[at+9]-(b[at+44]&8?0:1));
+  assert.ok(s.readUInt16LE(page+16+actor*2)>0&&s.readUInt16LE(page+16+actor*2)<65535);
+  for(let i=0;i<8;i++){
+   assert.equal(s.readUInt16LE(page+2*i)===65535,i>=stop);
+   if(i>stop)assert.deepEqual(s.subarray(256+64*i,320+64*i),b.subarray(256+64*i,320+64*i));
+  }
+  const committed=sourceResult(data,s.subarray(0,828),0,q.counters).state;
+  assert.equal(committed[R.result],0);
+  assert.equal(committed.readUInt16LE(at+3),0);
+  assert.ok(committed[at+1]&128);
+  // Synthetic outcome boundary, including simultaneous elimination.
+  for(const remaining of [7,0]){
+   committed[R.remaining]=remaining;
+   assert.equal(sourceResult(data,committed,4,q.counters).state[R.result],128);
+   const survivor=Buffer.from(committed);survivor[1+64*((actor+1)%4)]=0;
+   assert.equal(sourceResult(data,survivor,4,q.counters).state[R.result],remaining?0:64);
+  }
+ }
+});
 test('Mixed group accumulates repeated returns and commits both sides without marking the reflectors dead',async()=>{
  const {data}=await input();
  const {state:b,counters}=commandCastCases(data).find(x=>x.tag==='elemental-179-reflect'&&x.state[48]===192);

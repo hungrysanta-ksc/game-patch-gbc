@@ -233,7 +233,18 @@ static void cache_glyph(uint16_t key){uint8_t bit=1<<(key&7);uint8_t *p=text_sta
  p[0]=key;p[1]=key>>8;memcpy(p+2,effect_glyph,16);
  cached_glyphs++;if(!(cached_glyphs&3))cache_flush(4);
 }
-static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;return o[0]&&o[2]&&(o[0]>=112||o[0]<16
+static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
+#ifdef FF3_SCENE_LAYOUT
+ /* B5B8 prone graphics are 3x2, not 2x3. Only keep the inner
+  * columns reached by the enemy effect, plus the whole last slot
+  * crossing the live footer. Both rows of each column stay together. */
+ if(effect_keep_head==2&&i>=8&&i<32){
+  const uint8_t*first=o-((i-8)%6)*4;
+  if(first[0]&&first[0]==first[8]&&first[12]==first[0]+8)
+   return o[0]&&o[2]&&(o[0]>=104||(o[1]>=40&&o[1]<136));
+ }
+#endif
+ return o[0]&&o[2]&&(o[0]>=112||o[0]<16
 #ifdef FF3_SCENE_LAYOUT
  /* The advanced front row can reach the last enemy column. Never
   * flatten that actor into the enemy's four-color BG during B15E. */
@@ -470,10 +481,10 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
  }
  effect_freeze_stage=5;
  /* Damage retains at most eight objects beside 32 glyphs. Ordinary magic
- * can retain twenty source cells before vertical pairing, including terrain-overlapping
+ * can compact up to 32 dense source cells before the 18-pair check, including terrain-overlapping
  * heads and all four feet. Without magic, the
  * two lower party feet remain OBJ so all live UI rows stay independently writable. */
- retained=0;for(i=0;i<40;i++)if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?20:
+ retained=0;for(i=0;i<40;i++)if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?(effect_keep_head==2?32:20):
 #ifdef FF3_SCENE_LAYOUT
 32
 #else
