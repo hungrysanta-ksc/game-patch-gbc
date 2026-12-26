@@ -42,6 +42,7 @@ class Program {
  bool combined=group!=0&&c.TryGetProperty("combined",out var both)&&both.GetBoolean();
  bool loss=vanished||combined||(group!=0&&mixed&&!casterKO);
  bool cure=learned==40&&c.GetProperty("cure").GetBoolean();
+ bool position=c.TryGetProperty("position",out _);
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
@@ -209,11 +210,12 @@ class Program {
       uint address=0x5000+64*(4+i);
       int reflect=loss?0x54:(!string.IsNullOrEmpty(queued)&&!c.GetProperty("back").GetBoolean()||group!=0&&casterKO&&c.GetProperty("back").GetBoolean()?0x27:0x55);
       if(mixed&&(reflect&(128>>(int)i))!=0)Core.SetMemoryValue(39,address+38,2);
+      if(position&&Core.GetMemoryValue(39,0x5000+808+i)==255)continue;
       Core.SetMemoryValue(39,address+3,(byte)(i==0||loss&&i==7?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0||loss&&i==7?0:7));
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
      Put("menu_request",1);
-     Until(()=>{Healthy("start");return Num("dense_state")==2&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
+     Until(()=>{Healthy("start");return (Num("dense_state")==2||position&&Num("dense_state")==0)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
      Shot("start");
      void Guard(){Press("D","guard-row");Press("A","guard");}
      if(!lastHero)for(int i=0;i<castSlot;i++)Guard();
@@ -278,15 +280,30 @@ class Program {
        // the last enemy publication. Keep that physical frame as well.
        if(picture!=0&&(owner==30||owner==29||owner==28||owner==10||owner==13||
           (owner==7&&Num("death_video_picture")==36&&Num("resident_dead")!=0))){
-        // An audio IRQ at LY144 can return after the first charge DMA.
-        // Sample that same held publication after one full scanout, before
-        // the next source picture. Keep the publication time for audio.
+        // A timer IRQ at LY144 can return after a wand DMA, while the
+        // screenshot is still the preceding scanout. At each new wand
+        // shape sample the same publication after a complete scanout.
+        // Never skip a B050 publication or advance its audio timestamp.
         int published=frames;
-        if(group!=0&&(owner==30||owner==29)&&picture==(c.GetProperty("back").GetBoolean()?17:9)){
-         Frame();Healthy("first charge");
-         Assert(Num("animation_video_owner")==owner&&Num("animation_video_frames",2)==picture,"Held first charge");
+        uint firstCharge=denseCast&&c.GetProperty("back").GetBoolean()?17u:9u;
+        bool wand=position&&owner==30&&picture>=firstCharge&&picture<firstCharge+40&&(picture-firstCharge)%4==0;
+        object Capture(bool repeated){
+         Audit.TakeScreenshot();return new{cycle,command,owner,picture,repeated,scroll=Num("quake_scroll"),cursor=Bytes("battle_rng_cursor",4),frames=published,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),plan=Bytes("dense_records",144),count=Num("dense_count"),initial=Bytes("dense_initial",32),screen=ItemScreen()};
         }
-        Audit.TakeScreenshot();castRuns.Add(new{cycle,command,owner,picture,scroll=Num("quake_scroll"),cursor=Bytes("battle_rng_cursor",4),frames=published,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),plan=Bytes("dense_records",144),count=Num("dense_count"),initial=Bytes("dense_initial",32),screen=ItemScreen()});
+        bool held=false;
+        if(wand||group!=0&&(owner==30||owner==29)&&picture==firstCharge){
+         // A short wait may already publish the NEXT picture. Preserve
+         // both physical samples in that case with distinct timestamps.
+         var first=wand?Capture(false):null;
+         Frame();Healthy("charge scanout");
+         uint advanced=Num("animation_video_frames",2);
+         Assert(Num("animation_video_owner")==owner,"Charge owner");
+         if(advanced!=picture){
+          Assert(first!=null&&advanced==picture+1,"Contiguous wand publications");
+          castRuns.Add(first!);frame=picture=advanced;published=frames;
+         }else held=wand;
+        }
+        castRuns.Add(Capture(held));
        }
       }
      }

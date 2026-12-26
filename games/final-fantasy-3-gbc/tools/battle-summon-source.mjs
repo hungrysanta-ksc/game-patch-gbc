@@ -1,4 +1,5 @@
 import {check} from './source.mjs';
+import {partyOamInput} from './battle-party-oam-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {offset} from './render-budget-source.mjs';
@@ -6,8 +7,8 @@ import {cgbPalette} from './field-source.mjs';
 
 // Observe B050 itself, including both bank switches and FAF6's pending
 // sound mailbox. Only static CHR, palette and map data enter the cartridge.
-export function summonGraphics(rom,id,kind,back=false,observe=null){
- const {m}=initializedBattle(rom,{formation:3,rows:[0,0,0,0],terrain:0,back});
+export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows=[0,0,0,0],jobs,walk,failed=false}={}){
+ const {m}=initializedBattle(rom,{formation:3,rows,jobs,terrain:0,back});
  const {c}=m,z=c.m,step=c.step.bind(c),write=c.write.bind(c);
  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
  z.set(physicalRng(rom),0x7be3);z.set([17,0,239],21);
@@ -15,10 +16,10 @@ export function summonGraphics(rom,id,kind,back=false,observe=null){
  const base=offset(42,rom.readUInt16LE(desc+6)),map=rom.subarray(base,base+width*height);
  const cells=map.filter(x=>x!==255),count=1+Math.max(...cells.map(v=>v&63));
  const index=3*id+kind,prop=offset(48,0x98c0+(91+index)*8),flags=rom[prop+5];
- z[0x7e91]=id;z[0x7e92]=kind;z[0x7e94]=id*16+kind;
- z[0x7e9a]=flags&128?0:64;z[0x7e98]=64;
+ z[0x7e91]=id;z[0x7e92]=kind;z[0x7e93]=Number(failed);z[0x7e94]=id*16+kind;
+ z[0x7e9a]=flags&128?0:64;z[0x7e98]=128>>actor;
  z[0x7e99]=z[0x7e9b]=flags&128?240:flags&64?255:128;
- z[0x95]=1;z[0xb8]=0;z[0xc9]=0;
+ z[0x95]=actor;z[0xb8]=0;z[0xc9]=0;
  let irqWaits=0;
  const waits={},audio=[],resources={},entry=rom.readUInt16LE(offset(50,0x80da+2*index));
  const tiles=(start,n)=>{
@@ -29,6 +30,7 @@ export function summonGraphics(rom,id,kind,back=false,observe=null){
  let branch=false,fade=false;
  c.write=function(a,v){if(a===0xc000||a===0xc001||a===0xe000||a===0xe001)return;if(a===0x7f49)audio.push(v);write(a,v);};
  c.step=function(){
+  if(walk&&this.banks[1]===0x33&&this.pc===0xbea0)walk.push(partyOamInput(this));
   // FB79 waits for the IRQ to clear $00. Supply only the completion
   // edge. This counter does not attest to raster timing on real hardware.
   if(this.pc===0xfb7b&&z[0]){z[0]=0;irqWaits++;}

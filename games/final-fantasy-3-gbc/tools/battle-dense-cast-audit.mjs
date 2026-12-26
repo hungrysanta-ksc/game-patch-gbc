@@ -266,7 +266,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
  const chosen=buf(shot('all').records);
  check(chosen[slot+46]===200+learned&&chosen[slot+47]===(enemy?target[0]:target[1]&240)&&chosen[slot+48]===(enemy?128:0),'Confirmed learned command');
  const [before,after,rows]=castBoundary(log,actor),v=actual.commands.find(s=>buf(s.records)[R.actor]===actor);
- const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),b=Buffer.alloc(COMMAND_CAST_BYTES);
+ const b=Buffer.alloc(COMMAND_CAST_BYTES);
  b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);b[Q.level]=2;
  const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=q.state.subarray(Q.cast,Q.cast+69);
  check(q.ok&&cast[C.spell]===learned&&!cast[C.item]&&buf(v.cast).equals(cast)&&buf(v.call).equals(q.state.subarray(Q.command,Q.command+11)),'9DE4 active spell');
@@ -312,7 +312,7 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
 
 async function checkEnemyRemoval({data,options,mask,priorDead=0,death,next,numbers,read,rgb}){
  const a=deathOwnership(data,options),source=!death.length?null:deathPictures(data,options,mask);
- for(const [i,f]of [...death,next].entries()){
+ for(const [i,f]of (next?[...death,next]:death).entries()){
   const pic=await read(f),picture=f===next?37:i>>1;
   if(f!==next)check(f.picture===numbers.at(-1).picture+1+i&&(f.death===picture||f.death===picture+1)&&screen(f.screen).equals(pic),'Both death waits '+i);
   for(let y=0;y<88;y++)for(let x=0;x<160;x++){
@@ -323,6 +323,41 @@ async function checkEnemyRemoval({data,options,mask,priorDead=0,death,next,numbe
    check(pic.subarray(pos,pos+3).equals(rgb(keep?a.base.words[y*448+x]:0)),'Death stencil '+picture+'/'+x+','+y);
   }
  }
+}
+// The final physical OAM scan contains the bottom replacements only.
+// Reconstruct the logical list in source order and verify both deadlines,
+// the untouched four slots and the actual bytes written by the ISR.
+function summonScreen(f){
+ // magic_tall is already zero on the last held scanout. Only the
+ // physical LCDC in that frame determines its object height.
+ if(!(f.screen.lcdc&4)||f.dense<2)return f.screen;
+ const initial=buf(f.initial),raw=buf(f.screen.oam),plan=buf(f.plan),tail=Buffer.from(initial);
+ check(f.count>=1&&f.count<=2&&!initial.subarray(0,8).some(Boolean),'Tall spill count');
+ const logical=[raw.subarray(0,136),initial.subarray(8)];
+ for(let i=0;i<f.count;i++){
+  const [line,at]=plan.subarray(6*i),q=plan.subarray(6*i+2,6*i+6);
+  check(at===136+4*i&&line===48+8*i&&line>initial[at-128]&&line+20<=q[0],'Complete 16-row spill lifetime');
+  q.copy(tail,at-128);logical.push(q);
+ }
+ check(raw.subarray(136).equals(tail.subarray(8)),'Physical bottom slots');
+ return {...f.screen,oam:Buffer.concat(logical).toString('hex')};
+}
+async function summonBudget(poses,read){
+ let peak=0,max=0,logical=0,reused=0,quakeWithReuse=0;
+ for(const f of poses){
+  const tall=!!(f.screen.lcdc&4),dense=!tall&&(f.dense===2||f.dense===3),page=summonScreen(f),os=objects(buf(page.oam).subarray(0,dense?128:undefined)),lines=new Uint8Array(144);
+  if(tall){
+   const reconstructed=screen({...page,quake:f.scroll},true);
+   check((await read(f)).equals(reconstructed),'All tall pixels, including replaced slots and quake '+f.picture);
+   if(f.dense>=2){reused++;if(f.scroll)quakeWithReuse++;}
+  }
+  if(dense)lines.set(denseSchedule(buf(f.initial),buf(f.plan),f.count).lines);
+  logical=Math.max(logical,os.length+(dense?objects(buf(f.initial)).length+f.count:0));
+  for(const o of os)for(let y=o[0]-16;y<o[0]-(f.screen.lcdc&4?0:8);y++)if(y>=0&&y<144)peak=Math.max(peak,++lines[y]);
+  max=Math.max(max,objects(buf(f.screen.oam)).length);
+  check(peak<=10,'OAM line '+f.picture+' '+peak);
+ }
+ return {peak,max,logical,reused,quakeWithReuse};
 }
 async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e,party,cast,before,after,frames,poses,numbers,deaths,q,job,dead,book}){
  const p=summonProgram(data,family),steps=back?16:8,entry=steps+82+33;
@@ -337,7 +372,7 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
  check(vram.subarray(256,256+p.bytes[1]*16).equals(Buffer.concat(p.patterns)),'Resident source patterns');
  const body=Buffer.from(p.body.flatMap(([y,x,t,a])=>[16+y,back?160-x:8+x,t,a^(back?32:0)]));
  check(oam.subarray(0,body.length).equals(body),'All stationary summon cells');
- check((await read(full)).equals(screen(full.screen)),'Native stationary scanout');
+ check((await read(full)).equals(screen(summonScreen(full),true)),'Native stationary scanout');
  // Verify every publication, not just a peak. Translate the retained
  // fragments back to their original 8x8 tiles and compare both halves.
  const retained=objects(buf(poses[0].screen.oam).subarray(128));
@@ -350,9 +385,9 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
    const left=(x+cmd[3])%(family===17&&cmd[8]===9?160:256),top=(y+cmd[4])&255;
    if(left<=152&&top+height<=104)expectedBody.push([16+top,back?160-left:8+left,t,a^(back?32:0)]);
   }
-  const fx=objectsFromPage(p.pages[cmd[2]]);
+  const fx=family===8&&cmd[8]&&!(cast[C.mask]&(128>>(cmd[8]-1)))?[]:objectsFromPage(p.pages[cmd[2]]);
   for(let j=0;j<cmd[0];j++){
-   const f=poses[pos++],os=objects(buf(f.screen.oam));
+   const f=poses[pos++],os=objects(buf(summonScreen(f).oam));
    check(!!(f.screen.lcdc&4)===(height===16)&&os.length===expectedBody.length+fx.length+retained.length,'All visible cells '+f.picture);
    check(expectedBody.every((cell,i)=>os[i].equals(Buffer.from(cell))),'All moving body cells '+f.picture);
    for(const [i,[,,t,a]]of fx.entries()){
@@ -391,25 +426,22 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
  function objectsFromPage(bytes){
   return Array.from({length:bytes[0]},(_,i)=>bytes.subarray(1+4*i,5+4*i));
  }
- let peak=0,max=0;
- for(const f of poses){
-  const dense=f.dense===2||f.dense===3,os=objects(buf(f.screen.oam).subarray(0,dense?128:160)),lines=new Uint8Array(144);
-  if(dense)lines.set(denseSchedule(buf(f.initial),buf(f.plan),f.count).lines);
-  for(const o of os)for(let y=o[0]-16;y<o[0]-(f.screen.lcdc&4?0:8);y++)if(y>=0&&y<144)peak=Math.max(peak,++lines[y]);
-  max=Math.max(max,os.length);
-  check(peak<=10,'OAM line '+f.picture+' '+peak);
- }
+ const budget=await summonBudget(poses,read);
  const initial=poses[0].screen;
  if(!dash)check(!home.tall&&buf(initial.objPalette).equals(buf(home.screen.objPalette)),'Palette and object height restored');
  if(!dash)for(const [lo,hi]of [[0,0x390],[0x490,0x700]])check(buf(initial.vram).subarray(lo,hi).equals(buf(home.screen.vram).subarray(lo,hi)),'Restore CHR '+lo);
  const clock=new Map(actual.audio.map(t=>[t.frame,t])),tick=f=>buf(clock.get(f.frames).consumed).readUInt32LE();
  const sounds=actual.requests.filter(s=>s.op===7&&s.tick>=tick(poses[0])&&s.tick<=tick(home)).map(s=>s.arg);
- const expectedSounds=p.src.audio.map(n=>n&127);
+ const expectedSounds=p.src.audio.filter((_,i)=>family!==8||!i||(cast[C.mask]&(128>>(i-1)))).map(n=>n&127);
  check(sounds.join()===(fail?expectedSounds.slice(0,1):expectedSounds).join(),'All SFX '+sounds+' vs '+expectedSounds);
  check(buf(home.cursor)[1]===((q.counters[0]+(fail?0:p.src.draws))&255),'Visual RNG');
  const damage=Array.from({length:16},(_,i)=>cast.readUInt16LE(C.numbers+2*i)),enemy=damage.slice(0,8).some(d=>d!==65535),ally=damage.slice(8).some(d=>d!==65535);
  check(numbers.length===(Number(enemy)+Number(ally))*32,'All numeral pages '+numbers.length+' '+damage);
- if(numbers.length)await verifyDigits({data,linked,e,cast,before,party,back,mixed:enemy&&ally,frames,numbers,read,save,rgb,homePicture:poses.length,allyOnly:!!(cast[5]&128)});
+ let digitCount=0;
+ if(numbers.length){
+  const checked=await verifyDigits({data,linked,e,cast,before,party,back,mixed:enemy&&ally,frames,numbers,read,save,rgb,homePicture:poses.length,allyOnly:!!(cast[5]&128)});
+  digitCount=checked.digitCount+checked.countDigits(checked.rebound);
+ }
  if(deaths.length)await save('death',deaths[36]);
  const moving=poses.slice(entry+10,entry+10+(fail?0:p.frames));
  // Keep a representative physical scanout rather than an empty hold
@@ -417,25 +449,69 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
  const countFx=f=>objects(buf(f.screen.oam)).filter(q=>(q[3]&7)===3).length;
  const effect=fail?home:p.tail.length?poses.at(-10):
   moving.reduce((best,f)=>countFx(f)>countFx(best)?f:best,moving[Math.floor(moving.length*.5)]);
- for(const [key,f]of Object.entries({list:book,summon:full,effect,home}))await save(key,f);
- return {family,actor,job,back,kind:family%3,mask:cast[C.mask],hit:cast[C.hit],mp:[3,2],dead,damage,peak,max,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
+ for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:full,effect,home}))await save(key,f);
+ return {family,actor,job,back,kind:family%3,failed:fail,digitCount,mask:cast[C.mask],hit:cast[C.hit],mp:[3,2],dead,damage,...budget,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
 }
-async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,family}){
+// 2F/B38E, 33/BEA0 and AFB0. Compare the selected member throughout
+// the walk, then the 40+1+40 caster and wand publications. B02A uses
+// the NES clipping decision, with half-distance displacement on V6.
+async function auditSummonCharge(data,e,party,actor,back,poses,read,level,kind){
+ const rows=Array.from({length:4},(_,i)=>(party[527+i*64]&1)^Number(back));
+ const jobs=Array.from({length:4},(_,i)=>party[256+64*i]),walk=[],pre=[];
+ const ref=summonGraphics(data,level,kind,back,({pc,z})=>{
+  if([0xafc9,0xafe1,0xafe7].includes(pc))pre.push(Buffer.from(z.subarray(512,552)));
+ },{actor,rows,jobs,walk});
+ const steps=rows[actor]?16:8;
+ check(walk.length>=steps&&pre.length===81,'BEA0 and AFB0 source waits');
+ const {m}=initializedBattle(data,{formation:e.formation,counts:[...buf(e.counts)],rows,jobs,back,terrain:0});
+ const slot=24*actor;
+ for(let i=0;i<steps;i++){
+  const f=poses[i],want=v6PartyOam(runPartyOam(m.c,walk[i]),back).subarray(slot,slot+24);
+  check(buf(f.screen.oam).subarray(32+slot,56+slot).equals(want),'B38E caster '+actor+' step '+i);
+  check((await read(f)).equals(screen(f.screen)),'Caster approach scanout '+i);
+ }
+ const retained=objects(buf(poses[0].screen.oam).fill(0,32+slot,56+slot));
+ for(const [i,b]of pre.entries()){
+  const f=poses[steps+i],os=[],d=Math.max(0,i-40);
+  const raw=i<40?b:Buffer.concat([b.subarray(16),b.subarray(0,16)]);
+  for(let j=0;j<10;j++){
+   const [y,t,a,x]=raw.subarray(j*4);
+   if(!t||y>=239)continue;
+   const shift=j<6?0:d;
+   const px=x-(back?16:80)+(((j&1)!==+back)?-shift:shift);
+   const py=y-33-4*actor+((j-6)&2?-shift:shift);
+   os.push(Buffer.from([16+(shift?Math.max(0,Math.min(96,py)):py),8+(shift?Math.max(0,Math.min(152,px)):px),t,(a&3)|((a&192)>>1)]));
+  }
+  const projected=Buffer.concat(os),page=buf(f.screen.oam);
+  check(page.subarray(0,40).equals(Buffer.concat(os,40)),'AFB0 caster, wand, release '+actor+'/'+i+' '+projected.toString('hex')+' '+page.subarray(0,40).toString('hex'));
+  check(buf(f.screen.vram).subarray(0x490,0x590).equals(ref.resources.charge),'Resident summon charge '+i);
+  const rawPage=Buffer.concat([projected,...retained]).toString('hex');
+  const rendered=screen({...f.screen,oam:rawPage},true);
+  check((await read(f)).equals(rendered),'Physical charge scanout '+i);
+  if(f.edge){
+   const edge=await read(f.edge);
+   check(edge.equals(rendered)||edge.equals(await read(poses[steps+i-1])),'Wand DMA boundary '+i);
+  }
+ }
+}
+async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,family,position}){
  const level=family>=0?Math.floor(family/3):4;
  const e=actual.entries[0],shot=label=>actual.menuShots.find(s=>s.label===label);
  const start=shot('start'),book=shot('book'),all=shot('all'),next=shot('next'),party=buf(e.party);
- check(e.formation===3&&e.type===(back?136:0)&&e.counts==='02030300','Eight-enemy encounter');
+ const original=encounterEntryOriginal(data,e.formation,e.seed,buf(e.before));
+ check(e.counts===Buffer.from(original.counts).toString('hex')&&e.type===(back?136:0),'Source encounter population and orientation');
+ if(!position)check(e.formation===3&&e.counts==='02030300','Eight-enemy encounter');
  const list=originalList(data,party,actor,buf(start.records),buf(book.menu)),base=64*actor;
- check(list.top===level&&list.id===55-level*7&&list.level===level&&book.mode===9&&all.mode===1,'B877 learned summon, automatic confirm');
+ check(list.top===level&&list.id===55-level*7&&list.level===level&&book.mode===9&&all.mode===(actor===3?3:1),'B877 learned summon, automatic confirm');
  check(!actual.menuShots.some(s=>s.label==='single'||s.label==='outward'),'No target cursor');
  const selected=buf(all.records),initial=selected.subarray(base+7,base+15);
  check(initial[level]===3&&selected.subarray(base+46,base+49).equals(Buffer.from([255-level*7,0,0])),'ID only, no MP at reservation');
- const hand=objects(buf(book.screen.oam)).filter(q=>q[2]>=89&&q[2]<=92);
+ const hand=objects(buf(book.screen.oam)).filter(q=>!(q[3]&8)&&q[2]>=89&&q[2]<=92);
  check(hand.length===4&&hand.every((q,i)=>q.equals(Buffer.from([120+(i>>1)*8,42+(i&1)*8,89+i,3]))),'Full summon cursor');
  listInk(await read(book),level,0,initial,party,actor);
  listLabels(await read(book),linked,list.slots.subarray(0,1),0);
  const [before,after]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
- const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),b=Buffer.alloc(COMMAND_CAST_BYTES);
+ const b=Buffer.alloc(COMMAND_CAST_BYTES);
  b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);b[Q.level]=level;
  const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=buf(v.cast);
  check(q.ok&&cast.equals(q.state.subarray(Q.cast,Q.cast+69))&&buf(v.call).equals(q.state.subarray(Q.command,Q.command+11)),'Original summon call, names, messages and numbers');
@@ -443,24 +519,51 @@ async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,fami
  check(before.records[base+7+level]===3&&after.records[base+7+level]===2&&(family>=0||buf(next.records)[base+11]===2)&&before.bag.equals(after.bag),'Exactly one MP, no item');
  const post=q.summonResult;
  let dead=0;
- for(let i=0;i<8;i++)if(post[R.dead+i]&128)dead|=128>>i;
+ // Unoccupied enemy slots enter with the KO flag set. Only occupied
+ // positions participate in 34/8478 and the two waits per picture.
+ for(let i=0;i<8;i++)if(post[R.types+i]!==255&&(post[R.dead+i]&128))dead|=128>>i;
  const removed=sourceDeath(data,back,dead,1,[...post.subarray(R.types,R.types+8)],[...before.credit]);
  post.set(removed.types,R.types);post[R.remaining]=removed.remaining;
  check(after.records.equals(post)&&after.credit.equals(removed.counts),'Summon death and credit');
  const job=party[256+base],kind=cast[C.spell]-91-level*3,quake=kind===2;
  check(job===15?kind===0||kind===1:quake,'Conjurer versus fixed third effect');
- const source=family>=0?null:summonGraphics(data,4,kind,back),allFrames=actual.castRuns.filter(f=>f.command===v.command);
+ if(position)family=level*3+kind;
+ const source=level===4?summonGraphics(data,4,kind,back):null,allFrames=actual.castRuns.filter(f=>f.command===v.command);
  // The command serial increments before the previous owner's final
  // shadow is reset. Begin when B050 publishes its first actual frame.
  const frames=allFrames.slice(allFrames.findIndex(f=>f.owner===30&&f.picture===1));
+ const pubs=[...log.matchAll(/summon-publications:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);
+ if(pubs?.[0]===0)pubs.shift(); // owner reset, before publication 1
+ // A short numeral setup can already own the next request at LY144.
+ // Retain the published party page only if all eight leading OBJ slots at the
+ // front are empty and the complete restored caster is still visible.
+ const firstPage=frames.findIndex(f=>f.owner===28);
+ if(pubs&&firstPage>0&&firstPage+1===pubs.length&&frames[firstPage-1].owner===30){
+  const f=frames[firstPage],o=buf(f.screen.oam);
+  if(!o.subarray(0,32).some(Boolean)&&objects(o.subarray(32+24*actor,56+24*actor)).length===6){
+   check((await read(f)).equals(screen(f.screen)),'Retreat at AD2B handoff');
+   f.owner=30;
+  }
+ }
  const poses=frames.filter(f=>f.owner===30),numbers=frames.filter(f=>f.owner===28),deaths=frames.filter(f=>f.owner===10);
- if(family>=0)return auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e,party,cast,before,after,frames,poses,numbers,deaths,q,job,dead,book});
+ if(position)check(pubs?.length===poses.length&&pubs.every((v,i)=>v===(poses[i].picture&255)),'All B050 publications '+pubs?.length+'/'+poses.length);
+ await auditSummonCharge(data,e,party,actor,back,poses,read,level,kind);
+ const follow=position?await summonBudget([...numbers,...deaths],read):null;
+ if(position)check(deaths.length===(dead?74:0),'Two waits per death picture '+dead+'/'+deaths.length);
+ if(position&&deaths.length){
+  await checkEnemyRemoval({data,options:{formation:e.formation,counts:original.counts,back},mask:dead,
+   death:deaths,numbers:numbers.length?numbers:poses,read,rgb});
+ }
+ if(level!==4){
+  const report=await auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e,party,cast,before,after,frames,poses,numbers,deaths,q,job,dead,book});
+  return position?{...report,follow}:report;
+ }
  const steps=back?16:8,body=poses.slice(steps+82),end=quake?124:110;
  check(poses.length===steps*2+82+end+33+1&&poses.every((f,i)=>f.picture===i+1),'All summon waits '+poses.length);
  check(numbers.length===32&&numbers.every((f,i)=>f.picture===poses.length+1+i),'Original numeral page');
  check(deaths.length===(dead?74:0),'Both death waits');
- const r=source.resources,mask=cast[C.hit],mp=[3,buf(next.records)[base+11]];
- check(quake?mask===255:mask&&!(mask&(mask-1)),'Automatic target scope');
+ const r=source.resources,mask=cast[C.hit],mp=[3,after.records[base+11]];
+ check(quake?mask===cast[C.mask]:mask&&!(mask&(mask-1)),'Automatic target scope');
  if(quake){
   for(let i=0;i<63;i++)check(body[60+i].scroll===(original.table[(q.counters[0]+i)&255]&3),'Quake displacement '+i);
   check(body[123].scroll===0&&poses.at(-1).scroll===0,'Scroll released before numerals');
@@ -474,13 +577,7 @@ async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,fami
   const [y,tile,a,x]=map.subarray(i*4,i*4+4);
   check(o.equals(Buffer.from([y-16,back?232-x:x-64,tile,a|(back?32:0)])),'8E76 projected cell '+i);
  }
- let peak=0;
- for(const [i,f]of poses.entries()){
-  const oam=objects(buf(f.screen.oam).subarray(0,(f.dense===2||f.dense===3)?128:160)),lines=new Uint8Array(144);
-  if(f.dense===2||f.dense===3)lines.set(denseSchedule(buf(f.initial),buf(f.plan),f.count).lines);
-  for(const o of oam)for(let y=o[0]-16;y<o[0]-8;y++)if(y>=0&&y<144)peak=Math.max(peak,++lines[y]);
-  check(peak<=10,'OAM row '+i);
- }
+ const budget=await summonBudget(poses,read);
  for(let i=42;i<end;i++){
   const f=body[i],o=buf(f.screen.oam),vram=buf(f.screen.vram);
   const striking=!quake&&i>=46&&i<109;
@@ -504,17 +601,17 @@ async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,fami
  check(buf(poses[0].screen.objPalette).equals(buf(home.screen.objPalette)),'Restore OBJ palettes');
  check(buf(home.cursor)[1]===((q.counters[0]+source.draws)&255),'Original visual RNG count');
  const {damage,digitCount}=await verifyDigits({data,linked,e,cast,before,party,back,mixed:false,frames,numbers,read,save,rgb,homePicture:poses.length});
- await checkEnemyRemoval({data,options:{formation:3,counts:[2,3,3,0],back},mask:dead,death:deaths,next,numbers,read,rgb});
+ if(next)await checkEnemyRemoval({data,options:{formation:e.formation,counts:original.counts,back},mask:dead,death:deaths,next,numbers,read,rgb});
  if(dead)await save('death',deaths[36]);
  const clock=new Map(actual.audio.map(t=>[t.frame,t])),tick=f=>buf(clock.get(f.frames).consumed).readUInt32LE();
  const sounds=actual.requests.filter(s=>s.op===7&&s.tick>=tick(poses[0])&&s.tick<=tick(home)).map(s=>s.arg);
  check(sounds.join()===source.audio.map(n=>n&127).join(),'Original charge and effect SFX '+sounds);
- for(let i=0;i<4;i++)checkHP(data,await read(next),buf(next.records),i);
- for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:shown,effect:body[60],next}))await save(key,f);
- return {actor,job,back,kind,mask,mp,dead,remaining:removed.remaining,damage,digitCount,peak,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
+ if(next)for(let i=0;i<4;i++)checkHP(data,await read(next),buf(next.records),i);
+ for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:shown,effect:body[60],...(next?{next}:{home})}))await save(key,f);
+ return {family:12+kind,...budget,...(position?{follow}:{}),actor,job,back,kind,mask,mp,dead,remaining:removed.remaining,damage,digitCount,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
 }
-export async function auditDenseCast({actor,learned,cure,group=0,family=-1,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
- if(group===27)return auditSummon({family,actor,back,data,actual,log,linked,read,save,rgb});
+export async function auditDenseCast({actor,learned,cure,group=0,family=-1,position,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
+ if(group===27)return auditSummon({family,position,actor,back,data,actual,log,linked,read,save,rgb});
  if(learned)return auditLearned({actor,learned,cure,actual,data,log,read,save,catalog,linked,rgb});
  const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
  check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');

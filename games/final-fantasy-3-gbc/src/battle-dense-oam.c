@@ -12,6 +12,7 @@ uint8_t dense_initial[32],dense_records[144];
 static uint16_t cursor;
 extern uint8_t __at(0xd740) animation_lines[144];
 extern uint8_t terrain_scroll;
+extern volatile uint8_t quake_scroll;
 extern volatile uint8_t item_video_active;
 extern uint8_t menu_enabled;
 void ff3_native_service(void) NONBANKED;
@@ -91,7 +92,22 @@ static void initial_oam(void) NONBANKED __naked {
  ei
  ld hl,#_dense_initial
  ld de,#0xfe80
- .rept 32
+ ; A held 8x16 summon reuses only slots 34..39. The first
+ ; publication immediately follows this copy with a full DMA.
+ ldh a,(_LCDC_REG)
+ bit 2,a
+ jr z,94300$
+ ld hl,#(_dense_initial+8)
+ ld de,#0xfe88
+ jr 94301$
+94300$:
+ .rept 8
+ ld a,(hl+)
+ ld (de),a
+ inc e
+ .endm
+94301$:
+ .rept 24
  ld a,(hl+)
  ld (de),a
  inc e
@@ -110,7 +126,7 @@ void ff3_dense_vblank(uint8_t pending) NONBANKED {
  if(dense_state==1&&pending)dense_state=2;
  if(dense_state<2)return;
  if(LY_REG<144||LY_REG>151){dense_error=4;return;}
- initial_oam();dense_index=0;LYC_REG=11;
+ initial_oam();dense_index=0;LYC_REG=quake_scroll?10:11;
 }
 static void write_one(void) NONBANKED __naked {
  __asm
@@ -237,6 +253,10 @@ void ff3_dense_lcd(void) NONBANKED __naked {
  inc a
  jr 94203$
 94202$:
+ ld a,(_quake_scroll)
+ or a
+ ld a,#104
+ jr nz,94203$
  ; The item footer shares LYC after the last actor tile is installed.
  ld a,(_item_video_active)
  cp #1

@@ -3,6 +3,7 @@
 #include <string.h>
 #include "battle-animation-video.h"
 #include "battle-workspace.h"
+#include "battle-dense-oam.h"
 #include "battle-party-oam.h"
 #include "battle-magic-video.h"
 #include "battle-effect-freeze.h"
@@ -156,14 +157,38 @@ static uint8_t draw(uint8_t*out,uint8_t page,uint8_t effect){
  }
  return 1;
 }
+/* During B17F..AA78 the enemy plane is stationary. Keep slots 0..33
+ * for moving 8x16 summons. Reuse up to two of the six remaining slots
+ * once, between the upper and lower enemy rows. The plan survives
+ * holds, palette changes and horizontal quake. No additional RAM. */
+static uint8_t retain(uint8_t*out){
+ uint8_t i,when=48,*r,*q;
+ if(!tall||w->rest<=6){
+  if(w->used+w->rest>40)return 0;
+  memcpy(out+w->used*4,spill,w->rest*4);
+  return 1;
+ }
+ if(w->used>34)return 0;
+ memcpy(out+136,spill,24);
+ if(dense_state)return dense_state==2&&!dense_error;
+ /* Only these stationary fragments are rewritten. Slots 32 and 33
+  * remain owned by the moving page. Records use actual visible Y. */
+ memset(dense_initial,0,8);memcpy(dense_initial+8,spill,24);
+ dense_index=dense_error=0;
+ for(i=0;i<w->rest-6;i++,when+=8){
+  q=spill+24+i*4;
+  if(spill[i*4]>=when||q[0]<when+20)return 0;
+  r=dense_records+6*i;r[0]=when;r[1]=136+4*i;memcpy(r+2,q,4);
+ }
+ dense_count=i;dense_state=1;
+ return 1;
+}
 static uint8_t emit(uint8_t*out){
  uint8_t j;
  memset(out,0,160);memset(animation_lines,0,144);
  for(j=0;j<w->rest;j++)if(fit(spill[j*4]-16,0)==255)return 0;
  w->used=0;
- if(!draw(out,w->cmd[1],0)||!draw(out,w->cmd[2],1)||w->used+w->rest>40)return 0;
- memcpy(out+w->used*4,spill,w->rest*4);
- return 1;
+ return draw(out,w->cmd[1],0)&&draw(out,w->cmd[2],1)&&retain(out);
 }
 
 void ff3_summon_restore(uint8_t i) BANKED;
@@ -197,6 +222,7 @@ uint8_t ff3_family_step(uint8_t init) BANKED {
     ff3_text_palette_range(0,0,4,text_staging);
    }
   }else if(i==16){
+   if(dense_state)ff3_dense_stop();
    memset(out,0,160);memcpy(out,animation_base+128,32);magic_tall=0;
   }else if(i==17){
    if(!backup(0))return 0;

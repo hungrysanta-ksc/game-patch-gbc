@@ -183,24 +183,36 @@ const learned=Number(process.argv.find(x=>x.startsWith('--learned='))?.slice(10)
 check(!learned||denseCast&&!mixed&&!back&&actor===1&&[37,40].includes(learned),'Use --cast --learned=37|40');
 const cure=process.argv.includes('--cure');
 check(!cure||learned===40,'Use --cast --learned=40 --cure');
-const family=Number(process.argv.find(a=>a.startsWith('--family='))?.slice(9)??-1);
+// A position case specifies a tier. The Conjurer's actual branch
+// stays unknown until 9FD6 consumes the real turn's random stream.
+const position=process.argv.find(a=>a.startsWith('--position='))?.slice(11);
+const [formation,seed,tier]=(position??'3,22,0').split(',').map(Number);
+const family=position?(tier-1)*3:Number(process.argv.find(a=>a.startsWith('--family='))?.slice(9)??-1);
 const summonJob=Number(process.argv.find(a=>a.startsWith('--summon='))?.slice(9)??0);
-check(!summonJob||[15,19,20].includes(summonJob)&&denseCast&&!mixed&&!learned&&actor===1&&!process.argv.some(a=>a.startsWith('--group=')),'Use --cast --summon=15|19|20');
+check(position===undefined||summonJob&&/^[0-3],\d{1,3},[1-8]$/.test(position)&&seed<=255&&!process.argv.some(a=>a.startsWith('--family=')),'Use --position=formation,seed,tier with --summon');
+check(!summonJob||[15,19,20].includes(summonJob)&&denseCast&&!mixed&&!learned&&(position||actor===1)&&!process.argv.some(a=>a.startsWith('--group=')),'Use --cast --summon=15|19|20');
 const groupArg=process.argv.find(x=>x.startsWith('--group='));
 check(!groupArg||denseCast&&!learned&&/^--group=(35|45)$/.test(groupArg)&&(!mixed||groupArg==='--group=35'&&!queued&&!lastHero),'Use --cast --group=35|45 or --cast --group=35 --reflect [--caster-ko]');
-check(family===-1||summonJob&&Number.isInteger(family)&&family>=0&&family<24&&Math.floor(family/3)!==4,'Use --family=0..11|15..23 with --summon');
+check(position||family===-1||summonJob&&Number.isInteger(family)&&family>=0&&family<24&&Math.floor(family/3)!==4,'Use --family=0..11|15..23 with --summon');
 const group=summonJob?27:groupArg?Number(groupArg.slice(8)):0;
 const vanished=process.argv.includes('--lost-single');
 check(!vanished||group===35&&!mixed&&actor===1,'Use --cast --group=35 --lost-single');
 const combined=process.argv.includes('--lost-target');
 check(!combined||group===35&&mixed&&casterKO,'Use --cast --group=35 --reflect --caster-ko --lost-target');
-const castDir=family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
+const castDir=position?['summon-pos',formation,seed,tier,summonJob,actor+1,back?'back':'front'].join('-'):family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
 const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(denseCast?castDir:menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
 const rom=dir+'/ff3-scene-layout.gbc',built=JSON.parse(await fs.readFile(dir+'/report.json')),romSha256=hash(await fs.readFile(rom));check(romSha256===built.romSha256,'Exact linked ROM');
 const coreSha256=hash(await fs.readFile(local.mesenCore));check(coreSha256==='1ba99d2c848e007c60cbd7fceca058440758eb44837a93a6724d29d72723c994','Pinned native core');
 const symbols=Object.fromEntries(Object.entries(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
 const layout=checkSceneLayout(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))),config=out+'/config.json',output=out+'/result.json';let home;
-if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(config));check(old.romSha256===romSha256&&(!denseCast||old.caster===actor&&old.back===back&&!!old.mixed===mixed&&!!old.casterKO===casterKO&&!!old.lastHero===lastHero&&(old.queued??'')===queued&&(old.learned??0)===learned&&!!old.cure===cure&&(old.family??-1)===family&&(old.summonJob??0)===summonJob&&(old.group??0)===group&&!!old.vanished===vanished&&!!old.combined===combined),'Fresh dense evidence');home=old.home;}
+let entryProfile=46;
+if(position){
+ const {encounterEntryOriginal}=await import('./encounter-entry-source.mjs');
+ const {profiles}=JSON.parse(await fs.readFile(dir+'/encounter-resources.json'));
+ const {counts}=encounterEntryOriginal(data,formation,seed,Buffer.alloc(1024));
+ entryProfile=profiles.find(p=>p.key.join()===[formation,...counts,0].join()).profile;
+}
+if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(config));check(old.romSha256===romSha256&&old.coreSha256===coreSha256&&old.position===position&&(!denseCast||old.caster===actor&&old.back===back&&!!old.mixed===mixed&&!!old.casterKO===casterKO&&!!old.lastHero===lastHero&&(old.queued??'')===queued&&(old.learned??0)===learned&&!!old.cure===cure&&(old.family??-1)===family&&(old.summonJob??0)===summonJob&&(old.group??0)===group&&!!old.vanished===vanished&&!!old.combined===combined),'Fresh dense evidence');home=old.home;}
 else {
  home=await fs.mkdtemp(ROOT+'/.local/mesen-stone-dense-');
  const animation=animationSeed(23,{flags:64});for(let i=0;i<8;i++)animation.writeUInt16LE(9999,48+i*2);
@@ -211,15 +223,15 @@ else {
  local mem=emu.memType.gameboyDebug
  emu.addMemoryCallback(function()
   if emu.read(sym._current_bank,mem)==${symbols.ff3_encounter_prepare>>>16} and emu.read(sym.scene_cycles,mem)<2 then
-   emu.write(sym.scene_formation,3,mem);emu.write(sym.scene_rng_seed,22,mem)
+   emu.write(sym.scene_formation,${formation},mem);emu.write(sym.scene_rng_seed,${seed},mem)
   end
  end,emu.callbackType.exec,${symbols.ff3_encounter_prepare&65535},${symbols.ff3_encounter_prepare&65535},emu.cpuType.gameboy)
  emu.addMemoryCallback(function(_,v)
   if v==0 and emu.read(sym.scene_cycles,mem)==${denseCast&&back?0:1} and emu.read(sym._current_bank,mem)==${symbols.ff3_encounter_prepare>>>16} then
-   emu.write(sym.scene_profile,47,mem);emu.write(sym.encounter_type,136,mem)
+   emu.write(sym.scene_profile,${entryProfile+1},mem);emu.write(sym.encounter_type,136,mem)
   end
  end,emu.callbackType.write,sym.scene_rng_ready,sym.scene_rng_ready,emu.cpuType.gameboy)
- local writes,bad,visible=0,0,0;local automatic={};local badSamples={}
+ local writes,bad,visible=0,0,0;local automatic={};local badSamples={};local publications={}
  local owners={}
  if ${mixed} then
   emu.addMemoryCallback(function(_,v)
@@ -228,7 +240,10 @@ else {
   end,emu.callbackType.write,sym.animation_video_owner,sym.animation_video_owner,emu.cpuType.gameboy)
   emu.addEventCallback(function()emu.log('mixed-owners:'..table.concat(owners,','))end,emu.eventType.codeBreak)
  end
- emu.addMemoryCallback(function()
+ emu.addMemoryCallback(function(_,v)
+  if ${!!position} and emu.read(sym.animation_video_owner,mem)==30 then
+   publications[#publications+1]=v
+  end
   if emu.read(sym.dense_state,mem)>=2 and emu.read(sym.animation_video_probe,mem)==0 then automatic[#automatic+1]=emu.getState().masterClock end
  end,emu.callbackType.write,sym.animation_video_frames,sym.animation_video_frames,emu.cpuType.gameboy)
  emu.addMemoryCallback(function(a,v)
@@ -237,11 +252,15 @@ else {
    if ly<144 then visible=visible+1;if a<0xfe80 or emu.read(sym.dense_state,mem)<2 then bad=bad+1;if #badSamples<8 then badSamples[#badSamples+1]=a..":"..ly..":"..mode..":"..emu.read(sym.dense_state,mem)end end end
   end
  end,emu.callbackType.write,0xfe00,0xfe9f,emu.cpuType.gameboy)
- emu.addEventCallback(function()emu.log('dense-oam:'..writes..','..bad..','..visible);if #badSamples>0 then emu.log('dense-bad:'..table.concat(badSamples,','))end;emu.log('dense-automatic:'..table.concat(automatic,','))end,emu.eventType.codeBreak)
+ emu.addEventCallback(function()if ${!!position} then emu.log('summon-publications:'..table.concat(publications,','))end;emu.log('dense-oam:'..writes..','..bad..','..visible);if #badSamples>0 then emu.log('dense-bad:'..table.concat(badSamples,','))end;emu.log('dense-automatic:'..table.concat(automatic,','))end,emu.eventType.codeBreak)
  `;
- await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,vanished,combined,caster:actor,back,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
+ await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,vanished,combined,caster:actor,back,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
  const run=promisify(execFile),env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
- for(const [args,file]of [[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',out+'/verifier','--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log'],[[out+'/verifier/VerifyDungeon.dll',config],'run.log']]){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
+ const batch=position&&process.argv.includes('--position-batch');
+ const runner=batch?ROOT+'/build/position-runner':out+'/verifier';
+ const jobs=batch?[]:[[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log']];
+ jobs.push([[runner+'/VerifyDungeon.dll',config],'run.log']);
+ for(const [args,file]of jobs){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
 }
 const actual=JSON.parse(await fs.readFile(output));check(actual.romSha256===romSha256&&actual.home===home&&actual.done&&actual.boots===1&&actual.entries.length===(lastHero||family>=0?1:3)&&(menu?actual.menuShots.length>0:actual.denseRuns.length===2),'Same ROM and same-boot dense route');
 const log=await fs.readFile(output+'.audit.log','utf8'),memory=checkMemoryAudit(log),oam=[...log.matchAll(/dense-oam:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(oam&&oam[0]>0&&oam[1]===0&&oam[2]>0,'Actual safe HBlank OAM writes');
@@ -256,7 +275,10 @@ for(let i=0;i<actual.entries.length;i++){
  }else if(i<2){
   const r=actual.denseRuns[i];ordered.push(r.denseBase,...r.pics,r.restored);
  }
- if(family>=0)ordered.push(...actual.castRuns);
+ if(family>=0)for(const f of actual.castRuns){
+  if(f.repeated){f.edge={};ordered.push(f.edge);}
+  ordered.push(f);
+ }
  else if(!lastHero)ordered.push(actual.shots[i+1]);
 }
 if(!lastHero&&family<0)ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
@@ -300,12 +322,16 @@ if(menu){
   const read=async s=>screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[ordered.indexOf(s)]));
   const save=async(name,s)=>fs.writeFile(out+'/'+name+'.png',png(await read(s)));
   const ownerLog=mixed?[...log.matchAll(/mixed-owners:([\d,:]+)/g)].at(-1)?.[1].split(',').map(row=>row.split(':').map(Number)):[];
-  runs.push(await auditDenseCast({actor,back,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,vanished,combined,ownerLog,data,actual,log:lastHero||family>=0?log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
+  if(position){
+   const e=actual.entries[0];
+   check(e.formation===formation&&e.seed===seed&&e.profile===entryProfile+Number(back)&&!e.first,'Expected spatial key and regular turn');
+  }
+  runs.push(await auditDenseCast({actor,back,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,vanished,combined,ownerLog,data,actual,log:lastHero||family>=0?log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
  }else await verifyInput();
  const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
  check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
  const uninitialized=(await fs.readFile(out+'/run.log','utf8')).match(/Uninitialized memory read:/g)?.length??0;
- const report={romSha256,coreSha256,runs,oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
  await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');

@@ -92,6 +92,12 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  ld a,(_dense_state)
  cp #2
  jr c,94402$
+ ; Quake owns the two viewport edges even with a tall spill plan.
+ ldh a,(_LYC_REG)
+ cp #10
+ jr z,94402$
+ cp #104
+ jr z,94402$
  push bc
  push de
  push hl
@@ -122,6 +128,12 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  and #3
  jr nz,94405$
 94406$:
+ ld a,(_dense_state)
+ cp #2
+ jr c,94408$
+ ld a,(_dense_records)
+ ldh (_LYC_REG),a
+94408$:
  ld a,(_quake_scroll)
  ldh (_SCX_REG),a
  pop af

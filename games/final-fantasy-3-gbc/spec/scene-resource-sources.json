@@ -215,7 +215,7 @@
     },
     {
       "path": "src/battle-dense-oam.c",
-      "sha256": "1a4b3567d74f4680d1cfd18bea7041cdd853e9d36bf36a13192aaaa5bf78ba42",
+      "sha256": "d1d3e121f88c1c40f802cd317f060d4300dbbe00415176b9e3567a8bfbfe15cf",
       "sites": [
         {
           "line": 13,
@@ -562,30 +562,30 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "72b4aa6eea5f706dcce673ad4112e3691f340846509609fb9eb48c9115b717c8",
+      "sha256": "549746e1e1f4ec78e68a916710326b71df4b5238c9eceea2fb040c191a4fe657",
       "sites": [
         {
-          "line": 15,
+          "line": 16,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 16,
+          "line": 17,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 17,
+          "line": 18,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 18,
+          "line": 19,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 19,
+          "line": 20,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 57,
+          "line": 58,
           "text": "if(!ff3_wram_copy(3,at,text_staging,64,write))return 0;"
         }
       ]
@@ -624,7 +624,7 @@
     },
     {
       "path": "src/battle-terrain.c",
-      "sha256": "bfd69056c9eddd91fa94dbaea91cdb0e48e38a6c4c309a869e3e04347af4dbd4",
+      "sha256": "3a79f22ed0b451838162978e4125a9e6d4640a96a444ea9f3c9b03ccd4fd0aaa",
       "sites": [
         {
           "line": 16,
@@ -1158,7 +1158,7 @@
     },
     {
       "path": "src/scene-memory.c",
-      "sha256": "ba6088aa56488ad0f47e4befe3d5680435f6fbaafeb8885fdfac19541a8419eb",
+      "sha256": "39355babdfaa6eaea5790b0475b0eca0a3ac400baf4126f08ee7badc608c2e9e",
       "sites": [
         {
           "line": 15,

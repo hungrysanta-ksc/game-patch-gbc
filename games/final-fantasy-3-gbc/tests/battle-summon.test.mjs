@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {summonProgram} from '../tools/summon-program.mjs';
+import {summonProgram,spillBands} from '../tools/summon-program.mjs';
 import {summonReference} from '../tools/battle-command-cast-source.mjs';
 import {summonGraphics} from '../tools/battle-summon-source.mjs';
 import {offset} from '../tools/render-budget-source.mjs';
@@ -52,6 +52,18 @@ test('B050 reaches all 24 actual graphics branches and posts their sound request
 });
 
 
+test('32/874C rejects a failed Zantetsuken before its 16 waits, sound and IRQ',async()=>{
+ const {data}=await input();
+ for(const back of [false,true]){
+  const miss=summonGraphics(data,5,2,back,null,{actor:2,failed:true});
+  assert.equal(miss.entry,0x874c);
+  assert.equal(miss.waits[0x8e63],10);
+  assert.equal(miss.irqWaits,0);
+  assert.deepEqual(miss.audio,[159]);
+  assert.equal(miss.draws,0);
+ }
+});
+
 test('B050 dictionaries cover every source cell, wait and effect request for the other seven summons',async()=>{
  const {data}=await input();
  for(let n=0;n<24;n++)if(n<12||n>=15){
@@ -59,11 +71,14 @@ test('B050 dictionaries cover every source cell, wait and effect request for the
   const height=bytes[0]?16:8,lines=new Uint8Array(144);
   assert.ok(bytes.length<=16384&&bytes[1]<=96&&highest+6<=40);
   assert.equal(commands.reduce((sum,r)=>sum+r[0],0),10+frames);
+  assert.equal(commands.slice(0,10).reduce((sum,r)=>sum+r[0],0),10,'Independent entry waits '+n);
   assert.equal(commands.reduce((sum,r)=>sum+r[6],0),src.draws);
   assert.equal(commands.reduce((sum,r)=>sum+r[5],0)+(tail.length?4:0),src.audio.length-1);
-  for(const y of [24,24,40,56,80,88])for(let i=0;i<height;i++)lines[y+i]++;
+  if(height===16)spillBands.forEach((v,i)=>lines.fill(v,i*8,i*8+8));
+  else for(const y of [24,24,40,48,56,80,88,88])for(let i=0;i<height;i++)lines[y+i]++;
   const actual=new Map(),expected=new Map();
   for(const [y,x,t,a]of body){
+   assert.ok(y>=0&&y+height<=104);
    for(let i=0;i<height;i++)lines[y+i]++;
    for(let i=0;i<height/8;i++){
     const tile=patterns[(t-16)/(height/8)].subarray(i*16,i*16+16);

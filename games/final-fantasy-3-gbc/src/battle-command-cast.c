@@ -49,9 +49,18 @@ static uint8_t summon(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,Ff3BattleComma
  c->mask=v->mask;c->hit=v->hit;c->effect=v->effect;
  memcpy(f->messages,v->messages,20);f->split_id=255;return v->effect!=255;
 }
+/* The validation copy belongs only to ordinary A367/A3BB. Release it
+ * before AF77, and never hold it underneath the recursive A101 summon. */
+static uint8_t stage_cast(Ff3BattleResult*s,Ff3StatusCast*v,const uint8_t*party,uint8_t id,uint8_t item,uint8_t cmd,uint8_t hits,uint8_t mask,uint8_t none){
+ Ff3StatusCast candidate;
+ memset(&candidate,0,sizeof(candidate));candidate.spell=id;candidate.item=item;candidate.item_id=item?FF3_ITEM_EFFECT(cmd):0;candidate.item_hits=hits;candidate.mask=mask;
+ if(!none){if(id>=115)return 0;memcpy(candidate.properties,cast_properties+(uint16_t)id*8,8);
+  if(!ff3_status_cast_valid(s,&candidate,party))return 0;
+ }
+ memcpy(v,&candidate,sizeof(*v));return 1;
+}
 uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,uint8_t*bag,uint8_t level,const uint8_t*party) FF3_STATE_BANKED {
  uint8_t*a,cmd,item,id,hits=0,slot=255,i,t,none=0,debit=0,mask,flags;
- Ff3StatusCast candidate;
  if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
  if(s->actor<4&&!(a[44]&24)&&(a[44]&135)==s->actor&&cmd>=206&&(cmd-206)%7==0&&!(a[1]&192)&&!(a[2]&225))
   return summon(s,rng,f,c,v,party,level);
@@ -66,11 +75,7 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
   else{id=cast_items[id-152];none=id==127||((s->flags&16)&&cmd==173);
    if(!none){for(i=0;i<32;i++)if(bag[i]==cmd){slot=i;break;}if(slot==255)return 0;hits=FF3_ITEM_EFFECT(cmd)<166?0:cast_item_hits[FF3_ITEM_EFFECT(cmd)-166];}}
  }
- memset(&candidate,0,sizeof(candidate));candidate.spell=id;candidate.item=item;candidate.item_id=item?FF3_ITEM_EFFECT(cmd):0;candidate.item_hits=hits;candidate.mask=mask;
- if(!none){if(id>=115)return 0;memcpy(candidate.properties,cast_properties+(uint16_t)id*8,8);
-  if(!ff3_status_cast_valid(s,&candidate,party))return 0;
- }
- memcpy(v,&candidate,sizeof(*v));
+ if(!stage_cast(s,v,party,id,item,cmd,hits,mask,none))return 0;
  /* 9F33 -> A367/A3BB -> A65E -> AF77. Validate once, then preserve
   * original MP-before-filter / inventory-after-filter ordering. */
  if(debit)a[7+level]--;
