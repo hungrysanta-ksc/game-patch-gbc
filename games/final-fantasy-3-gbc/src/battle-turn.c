@@ -62,10 +62,18 @@ static uint8_t special(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t*r,uint8_t code
   else{
    start=rng->counter[1];
    do{t=roll(rng,1,12);
-    /* A9CE can reach the scratch 13th actor. Do not alias a real slot. */
-    if(t==12||start==rng->counter[1])return 0;
+    /* A9CE can reach the cleared scratch record at $7875. For B936
+     * the FD20 lookup is observable until the reserve slot is chosen.
+     * Never index the twelve real records with that temporary ID. */
+    if(t==12){
+#ifdef FF3_WORLD
+     if((code&127)==72){r[47]=FF3_SCRATCH_MASK;break;}
+#endif
+     return 0;
+    }
+    if(start==rng->counter[1])return 0;
    }while(t<4||!eligible(s->records[t]));
-   r[47]=128>>(t-4);
+   if(t!=12)r[47]=128>>(t-4);
   }
  }else if((attr&64)||(code&128)){
   r[48]=64;r[47]=240;

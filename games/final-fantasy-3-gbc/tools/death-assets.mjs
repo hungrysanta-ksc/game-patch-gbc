@@ -19,10 +19,10 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const present=cells.reduce((bits,c)=>c.parts.reduce((v,p)=>v|p.owner,bits),0);
   const dx=Math.abs(a.p.enemyXOffset),gap=a.p.gap,stampKey=a.p.columns?[dx,...a.p.columns].join('_'):dx*8+gap;
   const stamps=Buffer.concat([deathStamps(false,a.glyphs,dx,gap,a.p.columns),deathStamps(true,a.glyphs,-dx,gap,a.p.columns)]);
-  if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampSets.size<10?32+stampSets.size:196+stampSets.size-10,name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
-  const stamp=stampSets.get(stampKey);check(stamp.stamps.equals(stamps),'Shared source death mask glyphs');
+  if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampSets.size<10?32+stampSets.size:[196,197,198,199,31,68,69,70,71][stampSets.size-10],name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
+  const stamp=stampSets.get(stampKey);check(Number.isInteger(stamp.bank),'Death stamp bank capacity');check(stamp.stamps.equals(stamps),'Shared source death mask glyphs');
   const name='death_cells'+p.profile,size=bytes.length+bounds.length;check(size<=16384,'Death ROM bank capacity');
-  if(!banks.length||banks.at(-1).bytes+size>16384)banks.push({bank:172+banks.length+(banks.length>=10?1:0),bytes:0,lines:[]});
+  if(!banks.length||banks.at(-1).bytes+size>16384)banks.push({bank:banks.length<17?172+banks.length+(banks.length>=10?1:0):[217,218,219,229,231,232,233,7][banks.length-17],bytes:0,lines:[]});
   const packed=banks.at(-1),bank=packed.bank;check(bank<256,'Death bank range');packed.bytes+=size;
   packed.lines.push('const uint8_t '+name+'[]={'+[...bytes]+'};\nconst uint8_t death_bounds'+p.profile+'[]={'+[...bounds]+'};');
   decl.push('extern const uint8_t '+name+'[],death_bounds'+p.profile+'[];');rows.push('{'+[name,'death_bounds'+p.profile,stamp.name,bank,cells.length,pool,half,+back,present,stamp.bank]+'}');

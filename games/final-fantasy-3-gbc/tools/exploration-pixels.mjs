@@ -1,10 +1,25 @@
 import {check} from './source.mjs';import {stateCpu} from './state-source.mjs';import {fieldAddresses} from './exploration-source.mjs';import {npcSprites} from './npc-motion-source.mjs';
 // Player tile/attribute/animation decisions execute the NES renderer. Only the
 // viewport anchor and the CGB tile/palette numbering change below.
-export function fieldOam(rom,assets,f,part1,part2){
- const c=stateCpu(rom);fieldAddresses.forEach((a,i)=>c.m[a]=f[i]);c.y=0;c.call(0xd8d3);const sprites=[];
+export function fieldOam(rom,assets,f,part1,part2,s){
+ const c=stateCpu(rom);fieldAddresses.forEach((a,i)=>c.m[a]=f[i]);c.y=s?.world?f[79]:0;c.m[0xf0]=s?.oamClock??f[73]??0;c.m[0x42]=c.y;c.call(0xd8d3);const sprites=[];
  const add=(x,y,t,a,p)=>{if(x<=-8||x>=160||y<=-8||y>=144)return;sprites.push(y+16,x+8,t,8+p+(a&1)+((a&64)?32:0)+((a&128)?64:0)+((a&32)?128:0));};
- for(let q=0;q<4;q++){const a=0x200+q*4;add(c.m[a+3]-40,c.m[a]+1-48,192+c.m[a+1],c.m[a+2],2);}
+ if(s?.world){
+  const state=Buffer.from(s.state,'hex'),v=f[79];
+  const draw=(slot=null)=>{
+   for(let i=512;i<512+c.m[38];i+=4){
+    const [y,t,a,x]=c.m.subarray(i,i+4);if(y>=240)continue;
+    const delta=j=>slot!==null?((state[slot+j+1]-s.origin[j]-f[j]-7)<<24>>24)*16-f[j+2]:0;
+    add(x-40+delta(0),y-47+delta(1),t<32?t+192:t>=192?t-64:t,a,t<32?2:3);
+   }
+  };
+  draw();c.m.set(state,0x6000);c.m[0x78]=f[23];
+  for(const [proc,slot] of [[0xd666,4],[0xdb09,0],[0xdb2f,0],[0xdad4,0]]){
+   c.m[38]=0;c.m[0x6001+slot]=c.m[0x6002+slot]=7;
+   c.call(proc);
+   if(c.m[38])draw(slot);
+  }
+ }else for(let q=0;q<4;q++){const a=0x200+q*4;add(c.m[a+3]-40,c.m[a]+1-48,192+c.m[a+1],c.m[a+2],2);}
  const cameraX=((((f[0]+7)&63)*16+f[2])-72)&1023,cameraY=((((f[1]+7)&63)*16+f[3])-64)&1023;
  for(let slot=0;slot<12;slot++){const i=((f[19]===0||f[19]===3)&&((f[73]??f[32])&1))?176-slot*16:slot*16;if(!part1[i])continue;
   for(const sprite of npcSprites(rom,f,part1,part2,i))add(...sprite,0);
@@ -13,9 +28,10 @@ export function fieldOam(rom,assets,f,part1,part2){
 }
 const rgb=value=>{const r=value&31,g=value>>5&31,b=value>>10&31;return [Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)];};
 export function fieldPixels(rom,assets,report,s){
- const f=Buffer.from(s.field,'hex'),a=Buffer.from(s.part1,'hex'),b=Buffer.from(s.part2,'hex'),expected=fieldOam(rom,assets,f,a,b),g=assets.groups,map=report.exploration.map,p=g.properties[map],set=p[0]>>5,[layout,graphic]=g.selection[map],bgTiles=Buffer.concat([g.graphics[graphic],g.font[0]]),gfx=Buffer.alloc(3328),pal=Buffer.concat([g.npcPalette[map],Buffer.from(report.exploration.paletteBytes)]);
+ const f=Buffer.from(s.field,'hex'),a=Buffer.from(s.part1,'hex'),b=Buffer.from(s.part2,'hex'),expected=fieldOam(rom,assets,f,a,b,assets.world?s:null),g=assets.groups,map=report.exploration.map,p=g.properties[map],set=p[0]>>5,[layout,graphic]=g.selection[map],bgTiles=Buffer.concat([g.graphics[graphic],g.font[0]]),gfx=Buffer.alloc(3328),pal=Buffer.concat([g.npcPalette[map],Buffer.from(report.exploration.paletteBytes)]);
  check(s.oam===expected.oam.toString('hex'),'Original OAM composition '+s.label);check(Buffer.from(s.scroll,'hex').equals(Buffer.from([expected.cameraY&255,expected.cameraX&255])),'Camera latch '+s.label);
  for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
+ if(assets.world)assets.world.vehicles.copy(gfx,512);
  const out=Buffer.alloc(160*144*3),o=expected.oam;
  for(let y=0;y<144;y++)for(let x=0;x<160;x++){
   const wx=(expected.cameraX+x)&1023,wy=(expected.cameraY+y)&1023,m=(wx>=512||wy>=512)?p[3]:g.layout[layout][(wy>>4)*32+(wx>>4)],tile=g.metas[set][m*4+((wy>>3)&1)*2+((wx>>3)&1)],at=tile*16+(wy&7)*2,bit=7-(wx&7),bc=((bgTiles[at]>>bit)&1)|(((bgTiles[at+1]>>bit)&1)<<1);let value=g.palette[map].readUInt16LE((g.attributes[set][m]*4+bc)*2);

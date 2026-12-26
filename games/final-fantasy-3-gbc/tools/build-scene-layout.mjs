@@ -4,6 +4,7 @@ import {originalSelectionView} from './battle-select-view-source.mjs';
 import {commandCastAssets} from './battle-command-cast-source.mjs';
 import {deathAssets} from './death-assets.mjs';
 import {restartAssets} from './battle-restart-source.mjs';
+import {vehicleHeader} from './world-source.mjs';
 import {journeyOffsets} from './battle-resident-bg.mjs';
 import {storyHeader} from './story-field-source.mjs';
 import {encounterScreenAssets} from './encounter-screen-assets.mjs';
@@ -44,7 +45,7 @@ let dungeonReport;
 if(dungeon){
  const entry=dungeonEntry(data),assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  assets.dialogue={diagnostic:{world:entry.world,map:entry.map}};
- const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181]]:[[0,107]]}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
+ const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181]]:[[0,107]],nextFloor:surface?182:108}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
  await fs.writeFile(gen+'/exploration-config.h',scene.config+'#define FIELD_NATIVE_ENCOUNTERS 1\n');await fs.writeFile(gen+'/exploration-art.h',scene.art);
  let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',header);
  await fs.writeFile(out+'/field-entry.json',JSON.stringify(dungeonReport,null,2));
@@ -67,6 +68,7 @@ generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
+if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
 await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world));
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
@@ -74,7 +76,7 @@ const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-res
 const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 check(ui.rect.length===42,'Integrated action window variants');
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
-for(const id of [...(world?[]:[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
+for(const id of [...(world?(surface?[0x664]:[0x50b,0x664]):[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
 const stoneSurface=stoneSurfaceContract(stoneSurfaces(data),ui);
 for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles){
@@ -131,5 +133,5 @@ for(let n=0;n<24;n++)if(n<12||n>=15)check(s['_summon_program_'+n]===(205+n)*6553
 // Every generated battle/audio array remains intact at its linked symbol.
 let arrays=0;for(const file of generated.filter(p=>!p.startsWith(gen+'/field-'))){const source=await fs.readFile(file,'utf8');for(const m of source.matchAll(/const uint8_t (\w+)\[\]=\{([0-9,]*)\}/g)){const data=Buffer.from(m[2].split(',').filter(Boolean).map(Number)),at=s['_'+m[1]],offset=(at>>>16)*16384+(at&0x3fff);check(Number.isInteger(at)&&bytes.subarray(offset,offset+data.length).equals(data),'Linked original asset '+m[1]);arrays++;}}
 for(const i of inputs)check(hash(await fs.readFile(ROOT+'/'+i.path))===i.sha256,'Source changed during build '+i.path);
-const report={episode:episode??undefined,dungeonEntry:dungeonReport,scope:world?'On-foot world and dungeon entrances, locally bound NES slot and GBC battery resume.':journey?'Regional save import, live encounters, previous maps and story battles. Bind an accepted local NES slot before play.':'Combined real field/effects modules with cold diagnostics and mode 4 controlled display / mode 5 canonical-party / mode 6 selected-encounter resource roundtrips. Mode 6 defaults to approved live field/audio seed; natural map/action/result bridge remains pending.',romSha256:hash(bytes),evidence,layout,relocation:{entries:relocated.entries,changedBytes:relocated.changedBytes,payloads:relocated.payloads},linkedBattleArrays:arrays,inputs,roundtripReady:false,...(journey?{}:{controlledRoundtripMode:4,controlledLivePartyMode:5,controlledEncounterMode:6})};
+const report={episode:episode??undefined,dungeonEntry:dungeonReport,scope:world?'Regional vehicle travel and two floors per dungeon, locally bound NES slot and GBC battery resume.':journey?'Regional save import, live encounters, previous maps and story battles. Bind an accepted local NES slot before play.':'Combined real field/effects modules with cold diagnostics and mode 4 controlled display / mode 5 canonical-party / mode 6 selected-encounter resource roundtrips. Mode 6 defaults to approved live field/audio seed; natural map/action/result bridge remains pending.',romSha256:hash(bytes),evidence,layout,relocation:{entries:relocated.entries,changedBytes:relocated.changedBytes,payloads:relocated.payloads},linkedBattleArrays:arrays,inputs,roundtripReady:false,...(journey?{}:{controlledRoundtripMode:4,controlledLivePartyMode:5,controlledEncounterMode:6})};
 await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));await fs.copyFile(battle+'/conversion.bin',out+'/conversion.bin');await fs.writeFile(out+'/audio.json',JSON.stringify(JSON.parse(await fs.readFile(battle+'/report.json')).audio));console.log(JSON.stringify({...report,inputs:inputs.length,relocation:{entries:relocated.entries,payloadBanks:relocated.payloads.length}},null,2));

@@ -63,7 +63,11 @@ void ff3_field_init(void) BANKED {
 }
 void ff3_field_tick(void) BANKED {
  uint8_t d;field.ticks++;
- if(field.speed){ff3_field_pixel();if(field.speed)return;}
+ if(field.speed)ff3_field_pixel();
+#ifdef FF3_WORLD
+ if(story_world&&ff3_ride_tick())return;
+#endif
+ if(field.speed)return;
  /* E20F..E21D: finish this step, then dispatch before polling another key.
   * Real party/formation rendering is not attached yet. Retain the original
   * request and stop explicitly; never substitute a diagnostic battle profile. */
@@ -93,7 +97,8 @@ void ff3_field_tick(void) BANKED {
  /* B item/guest, Start menu and Select party cycling need their own original
   * consumers. Never reinterpret them as ordinary-NPC dialogue. */
 #ifdef FF3_WORLD
- if(field.pressed&0x70){field.pressed=0;return;}
+ /* Leave B latched for the vehicle owner on the next world tick. */
+ if(field.pressed&0x70){field.pressed&=story_world?0x40:0;return;}
 #else
  if(field.pressed&0x70){field.error=3;return;}
 #endif
@@ -111,6 +116,8 @@ void ff3_field_step(uint8_t d) BANKED {
  if(story_world){
 #ifdef FF3_WORLD
   if(!ff3_world_step()){blocked();field.blocked++;return;}
+  field.reserved_x=field.target_x;field.reserved_y=field.target_y;
+  ff3_game_state[0x21]&=0xbf;return;
 #else
   if(field.target_x<6||field.target_x>25||field.target_y<5||field.target_y>26||(field.next&1)){blocked();field.blocked++;return;}
   field.next=0;

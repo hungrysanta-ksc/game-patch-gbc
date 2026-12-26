@@ -8,9 +8,68 @@ import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {parseSymbols} from './scene-link-layout.mjs';
 
+// D8D3/DA07 and 8857 select the original OBJ parts. Retain their offsets,
+// order and flips, not a frame stream. The world owns VBK1 $8200..8BFF,
+// leaving the field leader at $8C00. C0..FF move to 80..BF.
+export function vehiclePose(rom,v,d,phase){
+ const c=stateCpu(rom),m=c.m;
+ m[0x33]=d;m[0x35]=v<=3?phase*8:0;m[0xf0]=phase*4;
+ if(v<=7){m[0x42]=c.y=v;c.call(0xd8d3);}
+ else if(v===8){m[0xf0]=1;c.call(0xd9da);}
+ else if(v===12){m[0x40]=112;m[0x41]=119;m[0xf0]=1;c.call(0x8876);}
+ else if(v===13){m[0x40]=112;m[0x41]=95;c.call(0x87a1);}
+ else{
+  m[0x6000]=m[0x6004]=1;m[0x6001]=m[0x6002]=m[0x6005]=m[0x6006]=7;
+  m[0x6020]=v===10?64:0;m[0xf0]=phase*16;
+  c.call(v===9?0xdad4:v===10?0xdb2f:0xd666);
+ }
+ const parts=[];
+ for(let i=512;i<512+m[38];i+=4){
+  const [y,t,a,x]=m.subarray(i,i+4);
+  if(y>=240)continue;
+  check((t>=32&&t<128||t>=192)&&(a&3)===3,'Vehicle OBJ range');
+  parts.push([x-112,y-111,t>=192?t-64:t,12|((a&192)>>1)|((a&32)<<2)]);
+ }
+ return parts;
+}
+export function vehicleHeader(rom){
+ const pieces=[],poses=[];
+ for(let v=1;v<=13;v++)for(const d of v<=7||v===13?[1,2,4,8]:[1])for(let phase=0;phase<(v<=7||v===11||v===13?2:1);phase++){
+  const a=vehiclePose(rom,v,d,phase);
+  poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
+ }
+ return 'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n';
+}
+export function travelTables(rom,world){
+ const offset=world?16:0;
+ const get=(addr,n)=>rom.subarray(addr+16,addr+16+n);
+ const masks=get(0x7c6cd,8),speeds=get(0x7cd76,8),land=get(0x7c851,8);
+ const songs=get(0x76027+offset,8),sounds=get(0x76047+offset,8);
+ const groups=get(0x5dd40,7),rates=get(0x5dd47,9);
+ return Array.from({length:8},(_,v)=>{
+  const k=v===0?0:v===1?-1:v<=3?v-1:world?3:-1;
+  return [masks[v],speeds[v],land[v],songs[v],sounds[v]|128,k<0?0:rates[(world?4:0)+k],
+   k<=0?255:groups[(world?3:0)+k-1]];
+ });
+}
+
+// Let BDE0/BE7C apply the active airship replacement in PPU address
+// space. The Invincible is at PPU $1C00, not in a consecutive PRG page.
+function vehicleGraphics(rom,state){
+ const c=stateCpu(rom),chr=Buffer.alloc(8192),write=c.write.bind(c);
+ c.banks=[58,61,62,63];c.m.set(state,0x6000);c.m[0x78]=state[8];
+ let address=0;
+ c.write=function(k,v){
+  if(k===0x2006)address=(address*256+v)&65535;
+  else if(k===0x2007){check(address<chr.length,'BDE0 CHR destination');chr[address++]=v;}
+  else write(k,v);
+ };
+ c.call(0xbde0);
+ return convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)]));
+}
 export function worldRegion(rom,state){
  const world=state[8],x=(state[9]+7)&255,y=(state[10]+7)&255;
- check([0,3].includes(world)&&!state[15]&&!(state[17]&128),'On-foot, unflooded world 0 or 3 required');
+ check([0,3].includes(world)&&state[15]<8&&!(state[17]&128),'Vehicle 0..7, unflooded world 0 or 3 required');
  const c=stateCpu(rom),m=c.m;
  c.banks=[58,59,62,63];m.set(state,0x6000);m[0x78]=world;c.call(0x8f43);
  const cells=Buffer.alloc(65536),meta=Buffer.alloc(512),attr=Buffer.alloc(128);
@@ -21,7 +80,9 @@ export function worldRegion(rom,state){
  const collision=Buffer.from(m.subarray(0x400,0x500));
  c.banks[0]=58;c.call(0x9091);
  const palette=cgbPalette([...m.subarray(0x3c0,0x3d0)]);
- const player=cgbPalette([...m.subarray(0x3d0,0x3d8)]);
+ const player=cgbPalette([...m.subarray(0x3d0,0x3d8)]),vehiclePalette=cgbPalette([...m.subarray(0x3dc,0x3e0)]);
+ const vehicles=vehicleGraphics(rom,state);
+ const travel=travelTables(rom,world);
  for(let j=0;j<256;j++){
   m[0x2c]=j;m[0x30]=0;c.call(0xcc47);
   cells.set(m.subarray(0x7000,0x7100),j*256);
@@ -35,7 +96,7 @@ export function worldRegion(rom,state){
  const song=rom[0x76037+songIndex],sound=rom[0x76057+songIndex]|128;
  const sectors=rom.subarray(world?0x5dd10:0x5dd00,world?0x5dd50:0x5dd10);
  const rate=rom[world?0x5dd5b:0x5dd57];
- return {sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
+ return {travel,vehicles,vehiclePalette,sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
 }
 export function worldSlot(rom,battery,slot){
  check(battery.length===8192&&Number.isInteger(slot)&&slot>=1&&slot<=3,'NES battery slot 1..3');
@@ -45,7 +106,7 @@ export function worldSlot(rom,battery,slot){
  const region=worldRegion(rom,state),counter=battery.subarray(0x1f38,0x1f3b);
  return {state,counter,region,slot};
 }
-export async function bindWorld(rom,battery,slot){
+export async function bindWorld(rom,battery,slot,{write=true}={}){
  const info=worldSlot(rom,battery,slot),{state,counter,region:r}=info;
  const base=ROOT+'/build/'+(r.world?'scene-surface':'scene-world')+'/ff3-scene-layout';
  const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
@@ -54,13 +115,14 @@ export async function bindWorld(rom,battery,slot){
  r.cells.copy(bytes,at);
  // The layout is consumed by story-world.inc. No pre-rendered screens.
  for(const [offset,part]of [[0,r.meta],[512,r.attr],[640,r.collision],[896,r.palette],[1024,r.graphics],
-   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5376,r.sectors],[5184,r.gates],[5248,r.exits],[6144,state]]){
+   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5376,r.sectors],[5184,r.gates],[5248,r.exits],[5440,Buffer.from(r.travel.flat())],[5496,r.vehiclePalette],[6144,state],[7168,r.vehicles]]){
   part.copy(bytes,resources+offset);
  }
  bytes.fill(0,334,336);bytes.writeUInt16BE(bytes.reduce((sum,v)=>sum+v,0)&65535,334);
  checkGbc(bytes,256,0x1b,3);
  const file=base.slice(0,base.lastIndexOf('/'))+'/ff3-world-'+r.world+'-'+slot+'-'+hash(state).slice(0,12)+'.gbc';
- await fs.writeFile(file,bytes);return {...info,bytes,file,symbols};
+ if(write)await fs.writeFile(file,bytes);
+ return {...info,bytes,file,symbols};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {data}=await input();

@@ -1,7 +1,7 @@
 import {check} from './source.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {stateCpu} from './state-source.mjs';
-import {convertTiles} from './map-assets.mjs';
+import {convertTiles,makeMapAssets} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {eventEncounterCatalog} from './encounter-catalog.mjs';
 
@@ -41,17 +41,33 @@ export function worldExit(rom){
  return {index,x,y,tiles,metas,attributes,collision,palette,graphics:convertTiles(rom.subarray(0x14c10,0x15c10)),song:rom[0x76037]};
 }
 
+// 918D scans the actual decompressed layout, not a tile-type dictionary.
+// Two identical doors can address different 0700 entries (E2AF).
+export function worldDoors(rom){
+ const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
+ for(const index of [107,108,437,438,404]){
+  const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
+  c.banks[0]=58;m.set(t,0x7400);m.fill(255,0x6040,0x6080);m[0x78]=index>>8?3:0;
+  for(let k=128;k<256;k++)m[0x500+k]=g.collision[p[0]>>5][2*rom[0x753d1+k-128]+1];
+  c.call(0x918d);
+  for(let i=0;i<t.length;i++)if(t[i]>=112&&t[i]<=119){
+   const id=m[0x500+m[0x7400+i]]&15;
+   doors.push([index&255,i&31,i>>5,rom[0x18010+p.readUInt16LE(12)+id]]);
+  }
+ }
+ return doors;
+}
 export function storyHeader(rom,worldRoute=false){
  const a=storySites(rom),exit=worldExit(rom),hide=commands(rom,72).filter(q=>q.op===245).map(q=>q.operand);
  const gate=commands(rom,183);
  check(gate[0].op===231&&gate[0].operand===157&&gate.some(q=>q.op===245&&q.operand===152),'B7 Eureka key and NPC switch');
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
- const rows=(worldRoute?[107,181]:[139,173,235,236,237,142,143]).map(map=>{
-  const id=map+(map===181||map>=235?256:0),base=0x4010+16*id;
-  return [map===181||map>=235?3:0,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
+ const rows=(worldRoute?[107,108,181,182,148]:[139,173,235,236,237,142,143]).map(map=>{
+  const id=map+(map>=181||map===148?256:0),base=0x4010+16*id;
+  return [map>=181||map===148?3:0,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
- if(worldRoute)return '#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
+ if(worldRoute)return 'static const uint8_t story_doors[][4]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
   'static const uint8_t story_move[]={'+[...rom.subarray(0x761da,0x761de)]+'};\n';
  check(rows[2][3]===a[1].map&&rows[3][3]===a[1].map,'Both Eureka entrances lead to the same room');
  const named=(name,b)=>'static const uint8_t '+name+'[]={'+[...b]+'};\n';

@@ -1,14 +1,14 @@
 /* Bound world ROM pages. CC47's rows and the result of 8F43 are independent:
  * the same tile may stop being a gate after a story flag changes. */
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
-static uint8_t slot,song,sound,rate,counter[3],gate_x,gate_y;
+static uint8_t slot,counter[3],gate_x,gate_y;
 volatile uint8_t world_loaded,world_save;
 static void region(uint16_t addr,void *dst,uint16_t size){
  while(size){
   uint8_t n=size>128?128:size;
   ff3_party_copy(194,(const void*)addr,dst,n);
   addr+=n;dst=(uint8_t*)dst+n;size-=n;
-  if(scene_phase==1)ff3_native_service();
+  if(scene_phase==1||scene_phase==4)ff3_native_service();
  }
 }
 static void window_rows(void){
@@ -21,22 +21,127 @@ static void window_rows(void){
   if(scene_phase==1&&!(i&3))ff3_native_service();
  }
 }
+/* $42 is the visible vehicle, $46 the owner at the next tile boundary.
+ * Read only its seven-byte row. Never run BC68 on a boarding step. */
+uint8_t world_jump,world_sound;
+static uint8_t riding,fast,ride_wait,jump_steps;
+static void select_ride(uint8_t v,uint8_t play){
+ uint8_t row[7];
+ region(0x5540u+7*v,row,7);
+ riding=v;map_workspace.properties[10]=row[3];world_sound=row[4];
+ field.rate=row[5];
+ if(play){ff3_scene_song(row[3]);ff3_event_audio(world_sound);field.render_dirty=1;}
+}
+static uint8_t here(uint8_t i){
+ return ff3_game_state[i]&&ff3_game_state[i+3]==field.world&&
+  ff3_game_state[i+1]==(uint8_t)(story_world_x+field.x+7)&&
+  ff3_game_state[i+2]==(uint8_t)(story_world_y+field.y+7);
+}
+static void park(void){
+ ff3_game_state[1]=story_world_x+field.x+7;ff3_game_state[2]=story_world_y+field.y+7;
+ ff3_game_state[3]=field.world;
+}
+static uint8_t ground(uint8_t ahead){
+ uint8_t d=field.direction,x=field.x+7,y=field.y+7;
+ if(d&1)x+=ahead;else if(d&2)x-=ahead;else if(d&4)y+=ahead;else y-=ahead;
+ return map_workspace.tiles[(uint16_t)y*32+x];
+}
+/* C2B7, C303 and C7A5. The regional cartridge has no underwater
+ * destination. A dive must not silently turn into a landing. */
+static void action(uint8_t b){
+ uint8_t v=field.vehicle,f=ff3_game_state[32],t=ground(0),l;
+ if(!v){
+  if(!b&&ff3_game_state[1]==(uint8_t)(story_world_x+field.x+7)&&
+     ff3_game_state[2]==(uint8_t)(story_world_y+field.y+7)&&
+     ((f&1)?ff3_game_state[0]:((f&64)&&ff3_game_state[3]==field.world)))v=(f&1)?5:6;
+  else if(here(4))v=7;
+  else return;
+ }else if(b){
+  if(v!=7||(map_workspace.collision[(uint16_t)t*2]&129))return;
+  ff3_game_state[5]=story_world_x+field.x+7;ff3_game_state[6]=story_world_y+field.y+7;
+  ff3_game_state[7]=field.world;v=0;
+ }else if(v==1)v=0;
+ else if(v==3){if((f&48)!=16)return;v=4;}
+ else if(v==7){
+  world_jump=map_workspace.collision[(uint16_t)ground(3)*2]&48?0xc1:0x81;
+  ff3_event_audio(0xac);return;
+ }else if(v>=4){
+  region(0x5542u+7*v,&l,1);
+  if(map_workspace.collision[(uint16_t)t*2]&l)return;
+  park();ff3_event_audio(v==4?0xd3:0xa4);v=v==4?3:0;
+ }else return;
+ if(v>=4&&v<=6){ff3_event_audio(v==4?0xaa:0xad);field.direction=2;}
+ field.vehicle=v;fast=0;select_ride(v,1);
+}
+/* D622/D97E hold at the apex during two CA67 moves. B66F
+ * tests three cells ahead even though AF only schedules two. */
+uint8_t ff3_ride_tick(void) BANKED {
+ if(field.vehicle>=4)field.render_dirty=1;
+ if(world_jump&&(field.frame&1)){
+  if((world_jump&31)!=16||(!field.speed&&!jump_steps))world_jump++;
+  if(world_jump==0x8f)jump_steps=2;
+  if(!(world_jump&31)){world_jump=0;ff3_event_audio(0xa8);}
+ }
+ if(field.speed)return 0;
+ field.vehicle=riding;
+ if(field.trigger)return 0;
+ if(world_jump){
+  if(jump_steps){ff3_field_step(field.direction);if(jump_steps)jump_steps--;}
+  return 1;
+ }
+ if(ride_wait){ride_wait--;return 1;}
+ if(!(field.keys&15))fast=0;
+ if(field.pressed&0xc0){action(!(field.pressed&128));field.pressed=0;return 1;}
+ return 0;
+}
+static uint8_t travel(uint8_t x,uint8_t y){
+ uint8_t v=field.vehicle,f=ff3_game_state[32],a=field.next,row[7],id,t=ground(1);
+ region(0x5540u+7*v,row,7);
+ if((a&row[0])==row[0]){
+  if(world_jump){a=0;} /* C21E ignores carry over the ridge */
+  else if((!v||v==3)&&(ff3_game_state[46]&1)&&!(a&2)){
+   if(v==3){park();field.vehicle=2;}
+   select_ride(2,1);ride_wait=2;
+  }else if((v==2||v==3)&&!(a&1)){
+   if(v==3)park();
+   field.vehicle=0;select_ride(0,1);
+  }else if((!v||v==2)&&!(f&65)&&ff3_game_state[0]&&ff3_game_state[3]==field.world&&
+           ff3_game_state[1]==x&&ff3_game_state[2]==y){
+   select_ride(3,1);ride_wait=3;
+  }else return 0;
+  a=0;
+ }
+ if((!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4))||
+    (v>=4&&(!field.world?t==100:x==32&&y==224)))return 0;
+ if(a&128){
+  if(field.property>=128||v==1)return 0;
+  if(v<4){
+   if(field.property>=64)return 0;
+   region(0x5440u+field.property,&id,1);
+   if(!find_map(field.world,id))return 0;
+   gate_x=x;gate_y=y;story_destination=id;field.trigger=128;
+  }
+ }else if((a&64)&&row[5]&&(v<4||(ff3_game_state[47]&1))){
+  ff3_field_encounter(npc_active);
+  if(world_jump&&field.trigger){world_jump=0x90;jump_steps=0;}
+ }
+ /* C4B8 checks the chain after the destination check. */
+ if(v==3&&riding==3&&(!field.world?((f&4)&&x==67&&y==32):((f&32)&&x<166)))return 0;
+ if(v!=field.vehicle)region(0x5540u+7*field.vehicle,row,7);
+ field.speed=world_jump?1:row[1];
+ if(field.speed==8){if(!fast)field.speed=4;fast=1;}else fast=0;
+ return 1;
+}
 /* BCE6/BD2C still see the old camera; choose before rebasing. */
 uint8_t ff3_world_group(void) BANKED {
  uint8_t id,x=(uint8_t)(story_world_x+field.x+7)>>5,y=(uint8_t)(story_world_y+field.y+7)>>5;
- region(0x5500u+(field.world?y*8+x:(y&3)*4+(x&3)),&id,1);
+ if(field.vehicle)region(0x5546u+7*field.vehicle,&id,1);
+ else region(0x5500u+(field.world?y*8+x:(y&3)*4+(x&3)),&id,1);
  return id;
 }
 uint8_t ff3_world_step(void) BANKED {
- uint8_t dx=0,dy=0,id;
- if(field.next&1)return 0; /* C6CD, on foot */
- if(field.next&128){
-  if(field.property>=64)return 0; /* C911 event has a distinct consumer */
-  region(0x5440u+field.property,&id,1);
-  if(!find_map(field.world,id))return 0;
-  gate_x=story_world_x+field.target_x;gate_y=story_world_y+field.target_y;
-  story_destination=id;field.trigger=128;
- }else if(field.next&64)ff3_field_encounter(npc_active);
+ uint8_t dx=0,dy=0;
+ if(!travel(story_world_x+field.target_x,story_world_y+field.target_y))return 0;
  /* Cache origins are 2*x-13 and 2*y-12, with 32 tiles of lookahead.
   * Centres 7..22 keep every incoming strip in the 64x64 source.
   * Shifting by exactly one hardware map preserves published cells. */
@@ -52,17 +157,19 @@ uint8_t ff3_world_step(void) BANKED {
 }
 static void load_world(uint8_t x,uint8_t y){
  story_active=story_world=1;story_world_x=x-16;story_world_y=y-16;
- field.map=255;field.rate=rate;depth=0;
+ field.map=255;depth=0;fast=ride_wait=world_jump=jump_steps=0;
  window_rows();
  region(0x4000,map_workspace.metas,512);region(0x4200,map_workspace.attributes,128);
  region(0x4280,map_workspace.collision,256);region(0x4380,map_workspace.palette,32);
- memset(map_workspace.properties,0,16);map_workspace.properties[10]=song;
+ memset(map_workspace.properties,0,16);select_ride(field.vehicle,0);
  memset(object_part1,0,192);memset(object_part2,0,192);object_count=0;
  position(16,16);
 }
 static void world_video(void){
  VBK_REG=0;
  region(0x4400,(void*)0x9000,2048);region(0x4c00,(void*)0x8800,2048);
+ VBK_REG=1;region(0x5c00,(void*)0x8200,2560);VBK_REG=0;
+ region(0x5578,text_staging,8);set_sprite_palette(4,1,(const palette_color_t*)text_staging);
  set_bkg_palette(0,4,map_workspace.palette);_shadow_OAM_base=0;LCDC_REG=3;
 }
 /* C8E6 after a battle. The suspended field already owns the row window,
@@ -74,20 +181,20 @@ uint8_t ff3_world_restore(void) BANKED {
 }
 uint8_t ff3_story_resume(void) BANKED {
  uint8_t header[7],world;
- DISPLAY_OFF;HIDE_WIN;region(0x5410,header,7);rate=header[6];
- slot=header[0];song=header[1];sound=header[2];memcpy(counter,header+3,3);
+ DISPLAY_OFF;HIDE_WIN;region(0x5410,header,7);
+ slot=header[0];memcpy(counter,header+3,3);
  region(0x5808,&world,1);
  if(slot<1||slot>3||(world!=0&&world!=3))return 0;
  world_loaded=ff3_save_read(slot,ff3_game_state);
  if(world_loaded){
-  if(ff3_game_state[8]!=world||ff3_game_state[15])return 0;
+  if(ff3_game_state[8]!=world||ff3_game_state[15]>7)return 0;
   counter[0]=0x55;counter[1]=0xaa;counter[2]=ff3_game_state[20];
   ff3_save_count_commit(counter);
  }else{
   region(0x5800,ff3_game_state,1024);
   if(!ff3_state_valid(ff3_game_state))return 0;
  }
- ff3_field_init();field.world=world;
+ ff3_field_init();field.world=world;field.vehicle=ff3_game_state[15];
  load_world(ff3_game_state[9]+7,ff3_game_state[10]+7);world_video();
  return 1;
 }
@@ -104,7 +211,7 @@ void ff3_world_menu(uint8_t pressed) BANKED {
  if(!(pressed&(J_A|J_B)))return;
  ff3_text_close();
  if(world_save==1&&(pressed&J_A)&&!(pressed&J_B)){
-  p[0]=field.world;p[1]=0;p[2]=story_world_x+field.x;p[3]=story_world_y+field.y;
+  p[0]=field.world;p[1]=field.vehicle;p[2]=story_world_x+field.x;p[3]=story_world_y+field.y;
   ff3_save_menu_prepare(ff3_game_state,counter,p);ff3_native_service();
   ok=ff3_save_write(slot,ff3_game_state);ff3_native_service();
   if(ok)ff3_save_count_commit(counter);

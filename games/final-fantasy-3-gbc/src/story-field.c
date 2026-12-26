@@ -154,7 +154,7 @@ uint8_t ff3_story_change(void) BANKED {
  ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
  ff3_scene_song(map_workspace.properties[10]);
 #ifdef FF3_WORLD
- if(story_world)ff3_event_audio(sound);
+ if(story_world)ff3_event_audio(world_sound);
 #else
  if(story_world)ff3_event_audio(255);
 #endif
@@ -162,20 +162,31 @@ uint8_t ff3_story_change(void) BANKED {
 }
 uint8_t ff3_story_stairs(void) BANKED {
  const uint8_t *row=find_map(field.world,field.map);
+ uint8_t destination;
  if(!row||npc_active||story_world)return 0;
+ destination=row[3];
+#ifdef FF3_WORLD
+ if(field.property==64||field.property==80){
+  uint8_t i;
+  for(i=0;i<sizeof(story_doors)/4;i++)if(story_doors[i][0]==field.map&&
+    story_doors[i][1]==field.target_x&&story_doors[i][2]==field.target_y)break;
+  if(i==sizeof(story_doors)/4)return 0;
+  destination=story_doors[i][3];
+ }
+#endif
 #ifdef FF3_WORLD
  if(!field.property&&!depth)field.trigger=64;
  else if((field.property>>4)==1)field.trigger=192;
  else
 #endif
  if(!field.property&&depth)field.trigger=64;
- else if((field.property==64||field.property==80)&&find_map(field.world,row[3])){
+ else if((field.property==64||field.property==80)&&find_map(field.world,destination)){
   if(field.property==80){
    ff3_event_audio(0x83);
    map_workspace.tiles[(uint16_t)field.target_y*32+field.target_x]=0x7e;
    npc_draw_valid=0;
   }
-  field.trigger=128;story_destination=row[3];
+  field.trigger=128;story_destination=destination;
  }
  else return 0;
  return 1;

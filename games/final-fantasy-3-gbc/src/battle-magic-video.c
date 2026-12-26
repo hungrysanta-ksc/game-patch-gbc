@@ -275,7 +275,7 @@ static uint8_t backdrop(void){
  party_work=2;
  if((frame_count&3)==1||(frame_count&3)==2){
   memcpy(text_staging,packed,24);
-  if((frame_count&3)==1)for(j=0;j<24;j+=8)memcpy(text_staging+j,boss_ink+(animation_state.spell==68?4:animation_state.spell==69?2:0),2);
+  if((frame_count&3)==1)for(j=0;j<24;j+=8)memcpy(text_staging+j,boss_ink+(animation_state.spell==67?8:animation_state.spell==68?4:animation_state.spell==69?2:0),2);
   ff3_text_palette_range(1,0,3,text_staging);
  }
  ff3_native_service();publish(party_page);party_work=0;
@@ -356,6 +356,8 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #ifdef FF3_SCENE_LAYOUT
  if(animation_state.flags&128){
 #ifdef FF3_WORLD
+  /* BB38 tests $7E99, not the hit byte, before queuing the flash. */
+  if(animation_state.magic==12&&animation_state.spell==67)return animation_state.targets?backdrop():1;
   /* 33/BB18 requests sound on success. The image belongs to B93A. */
   if(animation_state.magic==6&&animation_state.spell==72){
    if(animation_state.targets!=255)sound(animation_state.sound);

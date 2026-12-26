@@ -68,6 +68,7 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
   if(id==12)return r[48]==128&&r[47];
   if(id==3||id==58)return !(r[48]&128)&&r[47];
  }
+ if(id==67)return !(r[48]&128)&&r[47];
  if(id==72)return scene_formation==327&&r[48]==128&&r[47];
 #endif
  if(id==77)return !r[47]&&!r[48];

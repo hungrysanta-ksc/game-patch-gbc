@@ -111,6 +111,9 @@ export function lightningAssets(rom,tiles){
 // Phase B mirrors A, including opposing source flips in row four.
 export function enemySpellAssets(rom,tiles){
  const run=(spell,enemySpecial,mask)=>magicSource(rom,{spell,enemySpecial,mask,profile:0});
+ const explode=run(67,12,128),red=rom[offset(0x33,0xbb3e)];
+ const pulse=explode.frames.filter(f=>f.pc===0x8785);
+ check(pulse.length===32&&pulse.every((f,i)=>f.ink===(i%4===1?red:15))&&explode.sounds.length===1&&!run(67,12,0).sounds.length,'BB38 explode cadence');
  const gaze=run(69,11,128),gazeColor=rom[offset(0x32,0x804b+69-56)];
  const blink=gaze.frames.filter(f=>f.pc===0x8785);
  check(blink.length===32&&blink.every((f,i)=>f.ink===(i%4===1?gazeColor:15))&&gaze.sounds.length===1,'BB23 gaze cadence and sound');
@@ -138,7 +141,7 @@ export function enemySpellAssets(rom,tiles){
  }
  check(cells.length*32<=256,'BB68 aligned staging capacity');
  return {boss_flame:Buffer.concat(cells),boss_pair:indices,boss_palette:poses[0].palette,
-  boss_ink:cgbPalette(Buffer.from([color,gazeColor,rom[offset(0x32,0x804b+68-56)],rom[offset(0x32,0x97c4)]]))};
+  boss_ink:cgbPalette(Buffer.from([color,gazeColor,rom[offset(0x32,0x804b+68-56)],rom[offset(0x32,0x97c4)],red]))};
 }
 // BB61/BBA8 scatters forty 8x8 cells. Pack their actual ink, including
 // partially occupied rows, into transparent 8x16 pairs on VRAM bank 1.
@@ -202,7 +205,7 @@ export async function liveCommandAssets(rom,gen,profiles){
   // a different image simply because its monster ID occurs elsewhere.
   check(Buffer.from(c.m.subarray(0x7da7,0x7daf)).equals(Buffer.from(p.types)),'Enemy property/spatial slot identity');
   for(let i=0;i<8;i++)if(p.types[i]!==255)check((records[i*64+44]&135)===(128|i),'Enemy property slot flags');
-  const bank=121+Math.floor((p.profile-4)/24),name='live_enemy_records'+p.profile;
+  const bank=profiles.length>72?[121,122,123,30][Math.floor((p.profile-4)/30)]:121+Math.floor((p.profile-4)/24),name='live_enemy_records'+p.profile;
   if(!groups.has(bank))groups.set(bank,[]);groups.get(bank).push({name,records});descriptors.push({name,bank,flags});proof.push({profile:p.profile,bank,source:'31/A400,A4F6..A65D',sha256:hash(records)});
  }
  const files=[];for(const [bank,rows]of groups){const file=gen+'/live-command'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+rows.map(({name,records})=>'const uint8_t '+name+'[]={'+[...records]+'};').join('\n'));files.push(file);}

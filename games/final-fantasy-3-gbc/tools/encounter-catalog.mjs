@@ -14,7 +14,7 @@ export function eventEncounterCatalog(rom){
 const at=(b,c)=>16+b*8192+(c&8191);
 // Nonzero world pages use the high byte in both map and formation tables.
 export function journeyCatalog(rom,worldRoute=false,region){
- const maps=(worldRoute?(region===undefined?[107,256+181]:[region?437:107]):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(region===undefined?[107,108,437,438,404]:region?[437,438,404]:[107,108]):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
@@ -22,6 +22,12 @@ export function journeyCatalog(rom,worldRoute=false,region){
  if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57]]:[[37,24]]){
   const sector=(x>>5)+(y>>5)*(region?8:4);
   maps.push({map:255,world:region,group:rom[at(46,region?0x9d00:0x9cf0)+sector],background:0,sector});
+ }
+ if(worldRoute&&region!==undefined){
+  for(const vehicle of (region?[2,3,4]:[2,3])){
+   const group=rom[at(46,(region?0x9d43:0x9d40)+vehicle-2)];
+   maps.push({map:255,world:region,vehicle,group,background:0});
+  }
  }
  const groups=[],terrain=new Map();
  for(const {world,group:id,background} of maps){
