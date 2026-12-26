@@ -166,7 +166,7 @@ class Program {
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<(journeyMode?180000:24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime "+(story?Status():""));
-  if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime stone="+Num("stone_error")+" live="+Num("live_party_error"));
+  if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
   if(stockMode&&Num("command_phase")==1&&Core.GetMemoryValue(39,0x5000+1009)<4&&((Num("animation_video_owner")==18&&Num("strike_picture")!=0)||Num("animation_video_owner")==28)&&Num("party_pending")==0){string pic=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64)+Mem(45,0,64)+Core.GetMemoryValue(7,0xff40);stockStable=pic==stockPicture?stockStable+1:0;stockPicture=pic;uint serialNow=Num("command_serial",2);if(stockStable>=2&&serialNow!=stockShotSerial){stockShotSerial=serialNow;Audit.TakeScreenshot();roundShots.Add(new{label="attack-"+serialNow,owner=Num("animation_video_owner"),canonical=Bytes("ff3_game_state",1024),serial=serialNow,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}else{stockStable=0;stockPicture="";}
 
@@ -228,7 +228,16 @@ class Program {
     entries.Add(new{boss,frames,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     uint lastTurn=0;
+    bool appearing=false;int reveals=0;
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
+     if(c.TryGetProperty("worldBoot",out _)&&Num("scene_formation",2)==327&&Num("scene_phase")==3){
+      if(Num("reserve_active")!=0){
+       if(!appearing){Note("calling-"+reveals);appearing=true;}
+      }else if(appearing){
+       Note("reveal-"+reveals++);appearing=false;
+       journeyTurns.Add(Mem(39,0x5000+808,15));
+      }
+     }
      if(boss&&Num("scene_phase")==3){
       uint turn=Num("turn_phase");
       if(turn==2&&lastTurn!=2&&(Core.GetMemoryValue(39,0x5000+818)&128)==0)journeyTurns.Add(Mem(39,0x5000+1446,4));
@@ -318,7 +327,11 @@ class Program {
     if(pass==0){
      Menu(1);Snapshot("cancel-prompt");Press(new Audit.Buttons{B=1});
      Assert(Num("world_save")==0,"Cancel save");Snapshot("cancelled");
-     if(!hein&&!c.TryGetProperty("inside",out _)){
+     if(c.TryGetProperty("wait",out var idleFrames))Idle(idleFrames.GetInt32());
+     if(c.TryGetProperty("outside",out var path)){
+      Walk(255,path.GetString()!);Snapshot("post-battle");
+      Walk(255,"U");
+     }else if(!hein&&(!c.TryGetProperty("inside",out _)||c.GetProperty("reinforce").GetBoolean())){
       Walk(255,"RRRRRRRRRR");Snapshot("east");Walk(255,"LLLLLLLLLL");Snapshot("west");
       Walk(255,"LRU");
      }else Walk(255,hein?"DU":"U");

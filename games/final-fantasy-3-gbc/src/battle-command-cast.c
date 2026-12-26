@@ -5,6 +5,33 @@
 #include "battle-command-cast.h"
 #include "command-cast-assets.h"
 #include "inventory.h"
+#ifdef FF3_WORLD
+#define RESERVE_COMMAND
+#include "world-extra.h"
+/* AF77/B065 consumes an accuracy roll before B936. A4FE owns a
+ * fresh record, but the presentation slot stays empty until B93A. */
+static uint8_t reinforce(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v){
+ uint8_t i,n,first,*a=s->records[s->actor];
+ memset(c,0,sizeof(*c));memset(v,0,sizeof(*v));memset(f,0,sizeof(*f));
+ memset(s->actor_status,0,32);memset(f->messages,255,20);memset(v->messages,255,20);
+ memset(f->target_number,255,4);memset(v->numbers,255,32);
+ f->split_id=f->status_message=v->status_message=c->target=c->sub_name=255;
+ c->effect=v->effect=20;c->attacker=s->actor+124;c->flags=192;
+ s->script=1;s->escape=0;s->target=128;a[44]&=231;
+ v->spell=72;memcpy(v->properties,cast_properties+576,8);
+ ff3_battle_random(rng,1,0,99,&n);
+ for(i=0;i<6&&s->types[i]!=255;i++);
+ if(i==6){
+  c->name=c->mask=v->mask=255;v->hit=c->hit=a[47];v->messages[0]=f->messages[0]=68;
+  return 1;
+ }
+ first=rng->counter[1];
+ do{ff3_battle_random(rng,1,0,3,&n);if(!n&&first==rng->counter[1])return 0;}while(!n);
+ s->dead[i]=0;memcpy(s->records[4+i],reserve_record,64);s->records[4+i][44]=128+i;
+ c->mask=v->mask=n;c->name=200;c->hit=v->hit=1;
+ return 1;
+}
+#endif
 #include "episode-item.h"
 uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) FF3_STATE_BANKED {
  uint8_t i,used,equipped,count=0,pending[64];memcpy(pending,bag,64);
@@ -69,6 +96,9 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
   mask=a[47]=128>>(s->actor-4);flags=a[48]=128;
  }
  if((a[1]&192)||(a[2]&225)||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
+#ifdef FF3_WORLD
+ if(s->actor>=4&&cmd==72&&(a[44]&16)&&flags==128)return reinforce(s,rng,f,c,v);
+#endif
  if(a[44]&16){item=0;id=cmd;}
  else if(a[44]&8){item=1;id=FF3_ITEM_EFFECT(cmd);}
  else if(cmd>=200){item=0;id=cmd-200;if(s->actor<4){if(level>=8||((cmd-206)%7==0&&cmd>=206))return 0;debit=1;}}

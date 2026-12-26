@@ -3,6 +3,11 @@
 #include <string.h>
 #include "battle-terrain.h"
 #include "terrain-assets.h"
+#ifdef FF3_WORLD
+#include "world-extra.h"
+#include "battle-encounter.h"
+void ff3_party_palette(uint8_t,uint8_t,uint8_t,const uint8_t*) NONBANKED;
+#endif
 #include "text-vblank.h"
 extern uint8_t terrain_active_profile,terrain_base_tile;
 extern uint8_t __at(0xd100) terrain_source[256];
@@ -13,6 +18,13 @@ void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
 void ff3_terrain_load(uint8_t profile) BANKED {uint8_t page,bank,i,row,offset;const TerrainAsset*a;
  if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}terrain_active_profile=profile;a=terrain_assets+profile;terrain_base_tile=a->base;
  if(terrain_base_tile>256-2*TERRAIN_TILES){terrain_fault=2;return;}
+#ifdef FF3_WORLD
+ if(scene_background==2||scene_background==7){
+  const uint8_t*bg=scene_background==2?outdoor2:outdoor7;
+  ff3_party_copy(195,bg,terrain_source,256);ff3_native_service();
+  ff3_party_copy(195,bg+256,text_staging,8);ff3_party_palette(1,2,1,text_staging);
+ }else
+#endif
  ff3_party_copy(a->bank,a->source,terrain_source,256);
 #ifndef FF3_WORLD
  memset((void*)0xd5a0,0xa8,16);

@@ -33,7 +33,9 @@ export function worldRegion(rom,state){
  const gate=world?0x850:0x810,songIndex=world?(world-1)*8:0;
  const gates=rom.subarray(gate,gate+64),exits=rom.subarray(0x890,0x910);
  const song=rom[0x76037+songIndex],sound=rom[0x76057+songIndex]|128;
- return {world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
+ const sectors=rom.subarray(world?0x5dd10:0x5dd00,world?0x5dd50:0x5dd10);
+ const rate=rom[world?0x5dd5b:0x5dd57];
+ return {sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
 }
 export function worldSlot(rom,battery,slot){
  check(battery.length===8192&&Number.isInteger(slot)&&slot>=1&&slot<=3,'NES battery slot 1..3');
@@ -45,19 +47,19 @@ export function worldSlot(rom,battery,slot){
 }
 export async function bindWorld(rom,battery,slot){
  const info=worldSlot(rom,battery,slot),{state,counter,region:r}=info;
- const base=ROOT+'/build/scene-world/ff3-scene-layout';
+ const base=ROOT+'/build/'+(r.world?'scene-surface':'scene-world')+'/ff3-scene-layout';
  const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
  const at=190*16384,resources=194*16384;
  check(symbols._ff3_world_step&&bytes.subarray(at,195*16384).every(v=>v===255),'Reserved world banks 190..194');
  r.cells.copy(bytes,at);
  // The layout is consumed by story-world.inc. No pre-rendered screens.
  for(const [offset,part]of [[0,r.meta],[512,r.attr],[640,r.collision],[896,r.palette],[1024,r.graphics],
-   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter])],[5184,r.gates],[5248,r.exits],[6144,state]]){
+   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5376,r.sectors],[5184,r.gates],[5248,r.exits],[6144,state]]){
   part.copy(bytes,resources+offset);
  }
  bytes.fill(0,334,336);bytes.writeUInt16BE(bytes.reduce((sum,v)=>sum+v,0)&65535,334);
  checkGbc(bytes,256,0x1b,3);
- const file=ROOT+'/build/scene-world/ff3-world-'+r.world+'-'+slot+'-'+hash(state).slice(0,12)+'.gbc';
+ const file=base.slice(0,base.lastIndexOf('/'))+'/ff3-world-'+r.world+'-'+slot+'-'+hash(state).slice(0,12)+'.gbc';
  await fs.writeFile(file,bytes);return {...info,bytes,file,symbols};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

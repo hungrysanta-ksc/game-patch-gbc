@@ -1,6 +1,7 @@
 // 2F/B33E -> BB0A -> BB5E: the map is rebuilt from surviving slots before
 // the 37-picture wipe. Pattern identity is NOT an enemy identity. All frame
 // observations below are private verification oracles, never ROM movies.
+import {reinforcementPlane} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {residentEnemy,enemyOffset,storyPlacement} from './battle-resident-bg.mjs';
@@ -13,13 +14,22 @@ export function deathMachine(rom,options={}){
  // the resident 61..63 black-mask glyphs; command-entry CHR is not that set.
  const c=m.c;c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=13;m.call(0xbf1e);
  c.banks=[0x2e,0x2f,0x3e,0x3f];c.m[0x7cf6]=0x17;
+ if(o.reserve)reinforcementPlane(m);
  const p={...o,frames:[],initialPpu:Buffer.from(m.ppu.bytes),bgPalette:cgbPalette(c.m.subarray(0x7cf7,0x7d07))};
  p.enemyXOffset=enemyOffset(f.layout,f.counts,o.back,o.formation);
- const {dy,bottom=dy,gap}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;if(dy)p.enemyYOffsets=[dy,bottom];
+ const {dy,bottom=dy,gap,columns}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;p.columns=columns;if(dy||bottom)p.enemyYOffsets=[dy,bottom];
  if(o.formation===0)p.enemyYOffsets=[-4,-6];
  return {m,f,p};
 }
 export function sourceCoordinate(p,x,y){
+ if(p.columns){
+  const [edge,width,gap]=p.columns,z=p.back?159-x:x;
+  for(let i=0;i<2;i++){
+   const at=edge+i*(width+gap);
+   if(z>=at&&z<at+gap)return [-1,0];
+   if(z>=at+gap)x+=p.back?gap:-gap;
+  }
+ }
  if(p.gap){const z=p.back?159-x:x;const at=p.gap===6?44:76;if(z>=at&&z<at+p.gap)return [-1,0];if(z>=at+p.gap)x+=p.back?p.gap:-p.gap;}
  x-=p.enemyXOffset??0;
  return [p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),48+Math.floor((y+.5)*8/7)];
@@ -105,14 +115,14 @@ export function deathMayChange(bounds,back,x,previous,mask,first=false){
 }
 // Static spatial stamps for every possible source tile column. These are
 // projections of three ROM glyphs, not pictures indexed by animation time.
-export function deathStamps(back,glyphs,enemyXOffset=0,gap=0){
+export function deathStamps(back,glyphs,enemyXOffset=0,gap=0,columns){
  const b=Buffer.alloc(32*8*20);
  for(let cursor=0;cursor<32;cursor++)for(let row=0;row<8;row++)for(let x=0;x<160;x++){
-  const [sx]=sourceCoordinate({back,enemyXOffset,gap},x,0);if(deathPixelVisible(back,cursor,glyphs,sx,48+row))b[(cursor*8+row)*20+(x>>3)]|=128>>(x&7);
+  const [sx]=sourceCoordinate({back,enemyXOffset,gap,columns},x,0);if(deathPixelVisible(back,cursor,glyphs,sx,48+row))b[(cursor*8+row)*20+(x>>3)]|=128>>(x&7);
  }return b;
 }
 export function deathCapacity(a,frames){
- const cells=deathCells(a),stamps=deathStamps(a.p.back,a.glyphs,a.p.enemyXOffset,a.p.gap),slots=[...a.types.keys()].filter(i=>a.types[i]!==255);
+ const cells=deathCells(a),stamps=deathStamps(a.p.back,a.glyphs,a.p.enemyXOffset,a.p.gap,a.p.columns),slots=[...a.types.keys()].filter(i=>a.types[i]!==255);
  const combinations=Array.from({length:3**slots.length},(_,n)=>{const b=Array(8).fill(0);for(const slot of slots){b[slot]=n%3;n=n/3|0;}return b;});
  let peak=0,witness;
  for(const frame of frames){

@@ -50,6 +50,9 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  }
  for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==(uint8_t)scene_formation&&encounter_bounds[selected][14]==(scene_formation>>8))break;
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
+#ifdef FF3_WORLD
+ if(!encounter_bounds[selected][15]&&(scene_background==2||scene_background==7)){}else
+#endif
  if(scene_background!=encounter_bounds[selected][15]){encounter_error=2;return 0;}
  party_work=2;ff3_native_service();
  for(i=0;i<4;i++){ff3_motion_rng_copy((scene_rng_seed&2)>>1,i*64,r->table+(uint16_t)i*64);ff3_native_service();}

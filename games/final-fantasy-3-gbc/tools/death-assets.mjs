@@ -5,7 +5,7 @@ import {sourceDeath} from './battle-command-source.mjs';
 export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=false){
  const generated=[],rows=[],decl=[],proof=[],banks=[],traces=[false,true].map(back=>sourceDeath(rom,back).trace.filter((_,i)=>!(i&1)).slice(0,37)),stampSets=new Map();
  for(const p of profiles){
-  const [formation,...key]=p.key,back=!!key[4],a=deathOwnership(rom,{formation,counts:key.slice(0,4),back}),cells=deathCells(a);
+  const [formation,...key]=p.key,back=!!key[4],a=deathOwnership(rom,{formation,counts:key.slice(0,4),back,reserve:p.reserve}),cells=deathCells(a);
   // Same source normal patterns as the combined loader (flash appends only).
   const source=await fs.readFile(gen+'/encounter'+p.profile+'.c','utf8'),pattern=Buffer.from(source.match(/encounter_patterns\d+\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number));
   check(pattern.subarray(0,a.base.patterns.length).equals(a.base.patterns),'Death/entry pattern identity');
@@ -17,9 +17,9 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const bytes=Buffer.concat(cells.map(c=>{const b=Buffer.alloc(40);b.set([c.x,c.y,c.tile,c.attr,c.object?.tile??0,c.object?.attr??12]);c.parts.forEach((p,i)=>{b[6+i*17]=p.owner;b.set(p.sy,7+i*17);b.set(p.bits,15+i*17);});return b;}));
   const bounds=deathBounds(a);
   const present=cells.reduce((bits,c)=>c.parts.reduce((v,p)=>v|p.owner,bits),0);
-  const dx=Math.abs(a.p.enemyXOffset),gap=a.p.gap,stampKey=dx*8+gap;
-  const stamps=Buffer.concat([deathStamps(false,a.glyphs,dx,gap),deathStamps(true,a.glyphs,-dx,gap)]);
-  if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:32+stampSets.size,name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
+  const dx=Math.abs(a.p.enemyXOffset),gap=a.p.gap,stampKey=a.p.columns?[dx,...a.p.columns].join('_'):dx*8+gap;
+  const stamps=Buffer.concat([deathStamps(false,a.glyphs,dx,gap,a.p.columns),deathStamps(true,a.glyphs,-dx,gap,a.p.columns)]);
+  if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampSets.size<10?32+stampSets.size:196+stampSets.size-10,name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
   const stamp=stampSets.get(stampKey);check(stamp.stamps.equals(stamps),'Shared source death mask glyphs');
   const name='death_cells'+p.profile,size=bytes.length+bounds.length;check(size<=16384,'Death ROM bank capacity');
   if(!banks.length||banks.at(-1).bytes+size>16384)banks.push({bank:172+banks.length+(banks.length>=10?1:0),bytes:0,lines:[]});

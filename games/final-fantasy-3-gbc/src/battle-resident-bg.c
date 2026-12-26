@@ -5,6 +5,10 @@
 #include <string.h>
 #include "battle-resident-bg.h"
 #include "resident-bg-assets.h"
+#ifdef FF3_WORLD
+#define RESERVE_ENTRY
+#include "world-extra.h"
+#endif
 #include "text-vblank.h"
 #include "memory.h"
 #include "platform.h"
@@ -100,12 +104,20 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
 static uint8_t contains(uint8_t origin,uint8_t coarse){uint8_t delta;if(origin>=56)return 0;delta=coarse+56-origin;if(delta>=56)delta-=56;return delta<12;}
 void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_RESIDENT_BANKED {
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=resident_bg_assets+active_profile;const uint8_t*r;
+#ifdef RESERVE_PLANES
+ {extern volatile uint16_t scene_formation;
+  if(!resident_fixed&&scene_formation==327)a=reserve_entry+(s->battle_type==0x88);
+ }
+#endif
  if((s->enemy_scroll&15)||page>1){resident_error=3;return;}
  scroll=(uint16_t)(s->enemy_scroll>>4)*14+((s->enemy_table&1)?224:0);if(scroll>=448)scroll-=448;
  coarse=scroll>>3;
 #ifdef FF3_SCENE_LAYOUT
  if(resident_fixed&&(resident_dead||stone_live)){
   if(scroll){resident_error=5;return;}
+  /* A settled logical origin can still point inside the previous 56-tile
+   * ring. The new plane is published at zero with the next OAM page. */
+  resident_scroll=0;
   if(cached[page]!=0){if(!ff3_enemy_build(page,0,0,0)){resident_error=6;return;}cached[page]=0;resident_map_bytes+=704;resident_map_updates++;}
   ff3_enemy_saved(page,oam+96);resident_page=page;resident_scroll=0;return;
  }

@@ -5,11 +5,14 @@ local started=auditStartHash~=nil
 apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
 local seedCaptures={}
-local calls,poses={},{}
+local calls,poses,reveals={},{},{}
 if journeyAudit then
  -- Count the actual VBlanks at OAM publication. Debugger steps can end
  -- on either side of an IRQ and cannot establish the B2CC cadence.
  emu.addMemoryCallback(function(_,v)
+  if worldAudit and v==0 and read(sym.scene_phase)==3 and read(sym.reserve_active)~=0 then
+   reveals[#reveals+1]=read(sym.reserve_frame)
+  end
   if v==0 and read(sym.scene_phase)==3 and read(sym.defeat_phase)==3
     and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) and #poses<5 then
    poses[#poses+1]=read(sym.sys_time)+256*read(sym.sys_time+1)
@@ -51,6 +54,7 @@ emu.addEventCallback(function()
     if #batch==12 then emu.log(table.concat(batch,' '));batch={} end
    end
    if #batch>0 then emu.log(table.concat(batch,' ')) end
+   if #reveals>0 then emu.log('world-reveals:'..table.concat(reveals,',')) end
    emu.log('journey-poses:'..table.concat(poses,','))
   end
   for _,capture in ipairs(seedCaptures) do emu.log(capture) end

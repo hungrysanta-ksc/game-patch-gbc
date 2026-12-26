@@ -1,6 +1,8 @@
 // 3D/BD4D chooses a formation; 2F/A02A,A0C8,9FAA then derive the
 // counts/layout. Compile spatial resources for every count in the current
 // field's complete group, never an entry/action movie or a fallback picture.
+import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement-source.mjs';
+import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {encounterCatalog,journeyCatalog} from './encounter-catalog.mjs';
 import {storySites} from './story-field-source.mjs';
@@ -16,13 +18,13 @@ import {strikeAssets} from './battle-strike-assets.mjs';
 import {effectsAssets} from './battle-effects-assets.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 const at=(b,c)=>16+b*8192+(c&8191);
-export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false}={}){
+export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
- const catalog=journey?journeyCatalog(rom,worldRoute):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
+ const catalog=journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=map===181?storySites(rom):[];
+ const events=map===181&&!worldRoute?storySites(rom):[];
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
    check(ids[0]===event.monster&&ranges.join()==='17,0,0,0','F7 monster and counts');
@@ -35,7 +37,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
- const plans=[],slash=[],odin=summonProgram(rom,16).body;
+ const extra=[],entries=[],terrainOwners=new Map();
+ const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
  const add=(file,type,row)=>{if(!descriptors.has(file))descriptors.set(file,{type,rows:[]});descriptors.get(file).rows.push(row);};
  for(const [j,p]of profiles.entries()){
@@ -49,11 +52,23 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   p.enemyXOffset=enemyOffset(p.tailSeed[64],p.counts,p.back,p.formation);
   const {dy,bottom=dy}=storyPlacement(p.formation,p.counts,p.back);
-  if(dy)p.enemyYOffsets=[dy,bottom];
+  if(dy||bottom)p.enemyYOffsets=[dy,bottom];
   if(p.formation===0)p.enemyYOffsets=[-4,-6];
+  let entry;
+  if(worldRoute&&p.formation===327){
+   entry=residentEnemy(p);
+   const {m}=initializedBattle(rom,{...p,terrain:84,rows:[0,1,0,1]});
+   m.call(0xb469);m.call(0xb304);reinforcementPlane(m);
+   p.initialPpu=Buffer.from(m.ppu.bytes);p.frames=[];p.reserve=true;
+  }
   const bg=residentEnemy(p),hit=hitFlashAssets(rom,p,bg);
+  if(entry){
+   const key='reserve_entry'+Number(p.back);
+   extra.push([key,shareEntry(entry,bg)]);
+   entries.push('{0,'+key+','+key+'+1232,0,0,'+entry.objects.length+',195}');
+  }
   for(let slot=0;slot<8;slot++){
-   const plan=p.tailSeed[51+slot]===255&&journey?Buffer.alloc(10):slashPlan(hit.objects.subarray(slot*64,slot*64+64),odin);
+   let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(hit.objects.subarray(slot*64,slot*64+64),odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
    let k=plans.findIndex(q=>q.equals(plan));
    if(k<0){k=plans.length;plans.push(plan);}
    slash.push(k);
@@ -63,7 +78,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // ROM DMA requires a 16-byte source boundary. Patterns lead their bank;
   // variable-length seeds and byte-copy resources follow, never precede them.
   const values={patterns:bg.patterns,seed:p.seed,input:p.initial,tail:p.tailSeed,status:p.statusSeed,maps:bg.maps,objects:bg.residual,palette:bg.palette,...Object.fromEntries(Object.entries(ground).filter(([k])=>['map','attributes','bindings','luts','spans','source'].includes(k)).map(([k,v])=>['terrain_'+k,v])),...Object.fromEntries(Object.entries(hit).map(([k,v])=>['hit_'+k,v]))};
-  const size=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);check(size<=16384&&bank<256,'Encounter ROM bank capacity');
+  const fields=['map','attributes','bindings','luts','spans','source'];
+  const code=hash(Buffer.concat(fields.map(k=>values['terrain_'+k])));
+  if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
+  const owner=terrainOwners.get(code);
+  if(owner.i!==i)for(const k of fields)delete values['terrain_'+k];
+  const size=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);check(size<=16384&&bank<256,'Encounter ROM bank capacity '+i+' '+size);
   const name=k=>'encounter_'+k+i;for(const k of Object.keys(values))decl.push('extern const uint8_t '+name(k)+'[];');
   const file=gen+'/encounter'+i+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+Object.entries(values).map(([k,b])=>'const uint8_t '+name(k)+'[]={'+[...(b.length?b:Buffer.from([0]))]+'};').join('\n'));generated.push(file);
   add('party-video-assets.h','PartyVideoAsset','{'+[name('seed'),name('input'),'party_tiles'+base,'party_palette'+base,bank]+'}');
@@ -71,17 +91,30 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // live loader. These descriptor pointers are never read using the seed bank.
   add('status-video-assets.h','StatusVideoAsset','{'+[name('tail'),name('status'),'party_blocks'+base,'party_command_palette'+base,p.commandBlocks.length,bank,0]+'}');
   add('resident-bg-assets.h','ResidentBgAsset','{'+['patterns','maps','objects','palette'].map(name)+','+[bg.patterns.length,bg.objects.length,bank]+'}');
-  add('terrain-assets.h','TerrainAsset','{'+['map','attributes','bindings','luts','spans','source'].map(k=>name('terrain_'+k))+','+[bg.stats.tiles,bank]+'}');
+  add('terrain-assets.h','TerrainAsset','{'+fields.map(k=>'encounter_terrain_'+k+owner.i)+','+[bg.stats.tiles,owner.bank]+'}');
   add('hit-assets.h','HitFlashAsset','{'+['maps','objects','attributes','normal'].map(k=>name('hit_'+k))+','+bank+'}');
-  proof.push({profile:i,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyXOffset:p.enemyXOffset,enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
+  proof.push({profile:i,reserve:p.reserve,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyXOffset:p.enemyXOffset,enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
+ }
+ if(worldRoute){
+  const {record,fade}=reinforcementAssets(rom);
+  let baseline;
+  for(const terrain of [0,2,7]){
+   const p=statusVideoOracle(rom,{formation:60,counts:[2,0,0,0],terrain,back:false,partyStatus:[0,0,0,0]}),t=terrainAssets(p,true);
+   baseline??=t;
+   check(['map','attributes','bindings','luts','spans'].every(k=>t[k].equals(baseline[k])),'Shared outdoor bindings');
+   extra.push(['outdoor'+terrain,Buffer.concat([t.source,p.bgPalette.subarray(16,24)])]);
+  }
+  const path=gen+'/world-extra.c';
+  await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
+  await fs.writeFile(gen+'/world-extra.h',extra.map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
  for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+profiles.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);
  for(const [j,p]of profiles.entries())if(p.enemyYOffsets)for(let slot=0;slot<8;slot++){
   const dy=p.enemyYOffsets[slot&1],dx=columnShift(p.formation,p.counts,p.back,slot);
   for(const [name,min,max]of [['centers',15,111],['impact_centers',15,116],['arrow_centers',14,117]]){const at=j*32+slot*4+3;strikes[name][at-1]+=dx;strikes[name][at]=Math.max(min,Math.min(max,strikes[name][at]+dy));}
-  effects.values.anchors[j*16+slot*2]+=dx;
-  effects.values.anchors[j*16+slot*2+1]+=dy;
+  effects.values.anchors[j*16+slot*2]=Math.max(0,Math.min(128,effects.values.anchors[j*16+slot*2]+dx));
+  effects.values.anchors[j*16+slot*2+1]=Math.min(136,effects.values.anchors[j*16+slot*2+1]+dy);
  }
  for(const [file,prefix,values,names]of [['strike54','strike',strikes,['centers','impact_centers','arrow_centers','angles']],['effects','effect',effects.values,['seeds','anchors']]]){
   let s=await fs.readFile(battle+'/generated/'+file+'.c','utf8');

@@ -106,7 +106,10 @@ export function slashPlan(objects,body){
  }
  const plan=pack(rest,[]);check(plan,'Complete Odin flash plane');return plan;
 }
-export function summonProgram(data,n){
+// Retain all 34 tall objects and Y=24. The transparent halves must
+// avoid the color fragments of every A738 target in this region.
+export function summonProgram(data,n,region){
+ const bands=region===3?[0,0,0,4,2,4,3,3,2,2,1,3,8]:region===0?[0,0,0,6,3,3,2,2,0,0,2,5,9]:slashBands;
  const id=Math.floor(n/3),tall=id>=5||n===5,h=tall?16:8,frames=[],post=[],body=[],patterns=[],pages=[],commands=[];
  const src=summonGraphics(data,id,n%3,false,({pc,z,branch,tiles,audio,fade})=>{
   if(!branch||![0xf8b2,0xf8c7,0xf8be,0x89d9,0x8bea].includes(pc))return;
@@ -130,7 +133,7 @@ export function summonProgram(data,n){
  const {width,height,map,resources:r}=src;
  const glyph=v=>v===255?blank:r.chr.subarray((v&63)*16,((v&63)+1)*16);
  if(tall){
-  const p=n===16?solve(src,slashBands):packed(src);check(p&&p.objects.length<=34,'Body packing '+n);
+  const p=n===16?solve(src,bands):packed(src);check(p&&p.objects.length<=34,'Body packing '+n);
   for(const [x,y,a,b] of p.objects)body.push([p.top+8*y,160-8*width+8*x,tile(glyph(a),glyph(b)),(a===255?b:a)>>6]);
  }else{
   for(const [i,v]of map.entries())if(v!==255)body.push([56-4*height+8*Math.floor(i/width),160-8*width+8*(i%width),tile(glyph(v)),v>>6]);
@@ -282,10 +285,10 @@ export function summonProgram(data,n){
  check(bytes.length<=16384,'Emitter size '+n+' '+bytes.length);
  return {bytes,shifts,inks,commands,pages,patterns,palettes,body,tail,src,frames:frames.length,highest,sounds};
 }
-export async function familyAssets(data,gen){
+export async function familyAssets(data,gen,region){
  let header='',files=[];
  for(let n=0;n<24;n++)if(n<12||n>=15){
-  const {bytes}=summonProgram(data,n),file=gen+'/summon'+n+'.c';
+  const {bytes}=summonProgram(data,n,region),file=gen+'/summon'+n+'.c';
   await fs.writeFile(file,'#pragma bank '+(205+n)+'\n#include <stdint.h>\nconst uint8_t '+resource(n)+'[]={'+[...bytes]+'};\n');
   header+='extern const uint8_t '+resource(n)+'[];\n';files.push(file);
  }

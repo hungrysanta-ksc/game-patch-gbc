@@ -26,11 +26,11 @@ import {ROOT,input,hash,check,checkGbc} from './source.mjs';
 import {commonModules,fieldModules,battleModules,overlayBase,relocateField,parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
 import {episodeArgs,episodeItem} from './episode-item.mjs';
 const project=episodeArgs(process.argv);
-const world=process.argv.includes('--world');
+const surface=process.argv.includes('--surface'),world=surface||process.argv.includes('--world');
 const journey=world||process.argv.includes('--journey');
 const dungeon=journey||process.argv.includes('--dungeon');
 check(!project||dungeon&&!journey,'Episode requires its own integrated dungeon build');
-const {data,local}=await input(),episode=project?await episodeItem(data,local.text,project):null,out=ROOT+'/build/'+(world?'scene-world':journey?'scene-journey':episode?'scene-episode':dungeon?'scene-dungeon':'scene-layout'),gen=out+'/generated',field=ROOT+'/build/exploration',battle=ROOT+'/build/battle-effects';await fs.mkdir(gen,{recursive:true});
+const {data,local}=await input(),episode=project?await episodeItem(data,local.text,project):null,out=ROOT+'/build/'+(surface?'scene-surface':world?'scene-world':journey?'scene-journey':episode?'scene-episode':dungeon?'scene-dungeon':'scene-layout'),gen=out+'/generated',field=ROOT+'/build/exploration',battle=ROOT+'/build/battle-effects';await fs.mkdir(gen,{recursive:true});
 const run=promisify(execFile),compiler=local.gbdk+'/bin/lcc.exe',lock=JSON.parse(await fs.readFile(ROOT+'/spec/toolchain.json'));check(hash(await fs.readFile(compiler))===lock.gbdk.lccSha256,'Pinned compiler');
 const evidence=[];for(const [dir,name,key]of [[field,'ff3-exploration','romSha256'],[battle,'ff3-battle-effects-video','videoRomSha256']]){const r=JSON.parse(await fs.readFile(dir+'/report.json')),rom=await fs.readFile(dir+'/'+name+'.gbc');check(hash(rom)===r[key],'Input diagnostic identity');evidence.push({name,sha256:r[key]});}
 // Common generated headers must agree except the original audio diagnostic
@@ -44,14 +44,14 @@ let dungeonReport;
 if(dungeon){
  const entry=dungeonEntry(data),assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  assets.dialogue={diagnostic:{world:entry.world,map:entry.map}};
- const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:[[0,107],[3,181]]}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
+ const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181]]:[[0,107]]}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
  await fs.writeFile(gen+'/exploration-config.h',scene.config+'#define FIELD_NATIVE_ENCOUNTERS 1\n');await fs.writeFile(gen+'/exploration-art.h',scene.art);
  let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',header);
  await fs.writeFile(out+'/field-entry.json',JSON.stringify(dungeonReport,null,2));
 }
 const counts=array('asset_counts'),offsets=array('asset_offsets'),present=array('asset_present');check(counts&&offsets&&present,'Field catalog syntax');
 const original=await fs.readFile(field+'/ff3-exploration.gbc'),banks=new Map();present.forEach((v,i)=>{if(v)banks.set(i,original.subarray(i*16384,(i+1)*16384));});
-const relocated=relocateField(banks,counts,offsets),generated=await familyAssets(data,gen);
+const relocated=relocateField(banks,counts,offsets),generated=await familyAssets(data,gen,world?(surface?3:0):undefined);
 generated.push(...await liveItemAssets(data,local.text,gen,episode));
 generated.push(await restartAssets(data,local.text,gen));
 generated.push(await liveStoneAssets(data,gen));
@@ -62,7 +62,7 @@ const mr=JSON.parse(await fs.readFile(battle+'/magic-residency.json'));
 const partyResources=livePartyAssets(data);
 await fs.writeFile(gen+'/live-party-assets.h','#include <stdint.h>\n'+Object.keys(partyResources).map(n=>'extern const uint8_t '+n+'[];').join('\n')+'\n');
 for(const bank of [15,78]){const file=gen+'/live-party'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+Object.entries(partyResources).filter(([n])=>(n==='equipment_properties')===(bank===15)).map(([n,b])=>'const uint8_t '+n+'[]={'+[...b]+'};').join('\n'));generated.push(file);}
-generated.push(...await encounterScreenAssets(data,gen,battle,{journey,worldRoute:world,map:dungeon?181:29,maps:dungeon?[181,111,115,112,22,113]:[29]}));
+generated.push(...await encounterScreenAssets(data,gen,battle,{journey,worldRoute:world,region:surface?3:0,map:dungeon?181:29,maps:dungeon?[181,111,115,112,22,113]:[29]}));
 generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles,journey,world));
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
@@ -71,10 +71,10 @@ await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
 await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world));
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).formations);
-const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
+const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 check(ui.rect.length===42,'Integrated action window variants');
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
-for(const id of [0x5d4,0x5f2,0x501,0x515,0x520,0x521,0x522,0x523,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
+for(const id of [...(world?[]:[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
 const stoneSurface=stoneSurfaceContract(stoneSurfaces(data),ui);
 for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles){
@@ -90,7 +90,7 @@ await fs.writeFile(gen+'/battle-select-tables.h',selectionTables(data).header);
 const menuProfile=JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles;
 if(journey)await fs.writeFile(gen+'/journey-offsets.h',journeyOffsets(menuProfile));
 const hands=[];let menuHand;
-for(const p of menuProfile){const v=originalSelectionView(data,{formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
+for(const p of menuProfile){const v=originalSelectionView(data,{reserve:p.reserve,formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
 await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\n'+learnedSpellAssets(data));
 const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,anchors:Buffer.from(hands),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];

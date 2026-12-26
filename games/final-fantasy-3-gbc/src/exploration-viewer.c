@@ -35,10 +35,16 @@ BANKED
  if(scene_mode&&scene_phase==4){
   /* F7 saved its next instruction before entering the battle. */
   if(scene_mode==3){field.trigger=0;field.error=0;scene_rng_ready=2;}
+#ifdef FF3_WORLD
+  if(story_world){if(!ff3_world_restore()){scene_fault=4;return;}}else
+#endif
   if(!ff3_field_restore_display()){scene_fault=4;return;}
   ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
   old=joypad();field.previous=neskeys(old);field.pressed=0;
   ff3_scene_song(story_active?map_workspace.properties[10]:FIELD_SONG);
+#ifdef FF3_WORLD
+  if(story_world)ff3_event_audio(255);
+#endif
   if(scene_event_resume&&(scene_result&64)){
    if(!ff3_npc_after_battle(scene_event_id,scene_event_world,scene_event_resume,ff3_game_state)){scene_fault=8;return;}
    field.mode=3;

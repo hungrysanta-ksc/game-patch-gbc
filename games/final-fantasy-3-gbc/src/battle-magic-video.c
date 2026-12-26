@@ -123,7 +123,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #ifdef FF3_SCENE_LAYOUT
  /* The local BB68 dictionary shares the code bank. Its linker address
   * has no 16-byte alignment guarantee for CGB DMA. */
- if((patterns==boss_flame||patterns==bolt_tiles)&&bank==65){
+ if((patterns==boss_flame||patterns==bolt_tiles
+#ifdef FF3_BLIZZARD
+  ||patterns==ice_tiles
+#endif
+  )&&bank==65){
   for(at=0;at<pool_bytes;at+=256){
    uint16_t n=pool_bytes-at;if(n>256)n=256;
    memcpy(text_staging,patterns+at,n);ff3_text_copy(1,0x8000+at,text_staging,n);ff3_native_service();
@@ -283,15 +287,31 @@ static uint8_t backdrop(void){
  * Full-height projection uses Y=0..127, including the original tail. */
 static uint8_t flame(void){
  uint8_t i,j,mirror,*out,bolt=animation_state.spell==59;
+#ifdef FF3_BLIZZARD
+ uint8_t ice=animation_state.spell==58;
+#endif
  party_work=2;
  if(!phase){
   mask=animation_state.hit;sound(255);
   if(!mask){publish(party_page);phase=4;goto pending_flame;}
   picture.enemy=0;bank=65;patterns=bolt?bolt_tiles:boss_flame;pool_bytes=bolt?sizeof(bolt_tiles):sizeof(boss_flame);
+#ifdef FF3_BLIZZARD
+  if(ice){patterns=ice_tiles;pool_bytes=sizeof(ice_tiles);}
+#endif
   if(!borrow()){magic_error=1;goto bad_flame;}
   if(bolt&&retained+sizeof(bolt_oam)/4>40){magic_error=7;goto bad_flame;}
-  for(i=0;i<128;i++)if(packed[i]+(bolt?bolt_lines[i]:2)>10){magic_error=7;goto bad_flame;}
-  memcpy(text_staging,bolt?bolt_palette:boss_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+#ifdef FF3_BLIZZARD
+  if(ice){
+   if(retained+sizeof(ice_a)/4>40||retained+sizeof(ice_b)/4>40){magic_error=7;goto bad_flame;}
+   for(i=0;i<144;i++)if(packed[i]+ice_lines[i]>10){magic_error=7;goto bad_flame;}
+   memcpy(text_staging,ice_palette,8);
+  }else
+#endif
+  {
+   for(i=0;i<128;i++)if(packed[i]+(bolt?bolt_lines[i]:2)>10){magic_error=7;goto bad_flame;}
+   memcpy(text_staging,bolt?bolt_palette:boss_palette,8);
+  }
+  ff3_text_palette_range(0,3,1,text_staging);
   if(!clear()){magic_error=2;goto bad_flame;}
   sound(animation_state.sound);frame_count=0;phase=12;
  }else if(frame_count<32){
@@ -300,6 +320,14 @@ static uint8_t flame(void){
    mirror=(party_state.battle_type==0x88)^!!(frame_count&4);
    prepared_page=party_page^1;out=prepared_page?party_oam1:party_oam0;
    memset(out,0,160);
+#ifdef FF3_BLIZZARD
+   if(ice){
+    j=(frame_count&4)?sizeof(ice_b):sizeof(ice_a);
+    memcpy(out,(frame_count&4)?ice_b:ice_a,j);
+    if(party_state.battle_type==0x88)for(i=0;i<j;i+=4){out[i+1]=168-out[i+1];out[i+3]^=32;}
+    out+=j;
+   }else
+#endif
    if(bolt){
     if(!(frame_count&4)){
      memcpy(out,bolt_oam,sizeof(bolt_oam));
@@ -327,7 +355,17 @@ void ff3_magic_reset(void) BANKED {phase=magic_error=magic_tall=magic_prepare_st
 uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #ifdef FF3_SCENE_LAYOUT
  if(animation_state.flags&128){
+#ifdef FF3_WORLD
+  /* 33/BB18 requests sound on success. The image belongs to B93A. */
+  if(animation_state.magic==6&&animation_state.spell==72){
+   if(animation_state.targets!=255)sound(animation_state.sound);
+   return 1;
+  }
+#endif
   if(animation_state.magic==11&&(animation_state.spell==77||animation_state.spell==68||animation_state.spell==69))return backdrop();
+#ifdef FF3_BLIZZARD
+  if(animation_state.magic==17&&animation_state.spell==58&&phase!=3&&phase!=5)return flame();
+#endif
   if(((animation_state.magic==16&&animation_state.spell==57)||(animation_state.magic==18&&animation_state.spell==59))&&phase!=3&&phase!=5)return flame();
  }
 #endif

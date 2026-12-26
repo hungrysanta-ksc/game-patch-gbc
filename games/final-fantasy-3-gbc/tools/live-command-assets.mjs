@@ -140,6 +140,58 @@ export function enemySpellAssets(rom,tiles){
  return {boss_flame:Buffer.concat(cells),boss_pair:indices,boss_palette:poses[0].palette,
   boss_ink:cgbPalette(Buffer.from([color,gazeColor,rom[offset(0x32,0x804b+68-56)],rom[offset(0x32,0x97c4)]]))};
 }
+// BB61/BBA8 scatters forty 8x8 cells. Pack their actual ink, including
+// partially occupied rows, into transparent 8x16 pairs on VRAM bank 1.
+export function blizzardAssets(rom,tiles){
+ const source=magicSource(rom,{spell:58,enemySpecial:17,mask:240,profile:0});
+ const poses=source.frames.filter(f=>f.pc===0xbb94),patterns=[],lines=Buffer.alloc(144),objects=[];
+ check(poses.length===32&&source.sounds.length===2,'BB61 cadence');
+ for(let i=0;i<32;i++)check(poses[i].raw.equals(poses[i&4].raw),'BB61 two states');
+ for(const f of [poses[0],poses[4]]){
+  const raw=f.raw,oam=[],used=Buffer.alloc(144),dots=[];
+  for(let j=0;j<160;j+=4){
+   const [y,t,a,x]=raw.subarray(j,j+4);
+   check(x>=200&&x<=240&&y>=24&&y<=144&&!((x|y)&7)&&a===3&&t>=73&&t<=76,'Blizzard cell');
+   for(let h=0;h<8;h++)for(let w=0;w<8;w++){
+    const at=(t-73)*16+2*h,v=((tiles[at]>>(7-w))&1)|(((tiles[at+1]>>(7-w))&1)<<1);
+    if(v)dots.push([x-80+w,y-24+h,v]);
+   }
+  }
+  dots.sort(([x,y],[u,v])=>y-v||x-u);
+  const memo=new Map();
+  function pack(ids){
+   if(!ids.length)return [];
+   const key=ids.join();
+   if(memo.has(key))return memo.get(key);
+   const [left,y]=dots[ids[0]],plans=[];
+   for(let x=Math.max(120,left-7);x<=Math.min(160,left);x++){
+    const inside=[],rest=[];
+    for(const id of ids){
+     const [u,v]=dots[id];(u>=x&&u<x+8&&v<y+16?inside:rest).push(id);
+    }
+    if(plans.some(p=>inside.every(id=>p.inside.includes(id))))continue;
+    plans.push({x,y,inside,rest});
+   }
+   const best=plans.filter(p=>!plans.some(q=>q!==p&&p.inside.every(id=>q.inside.includes(id))))
+    .map(p=>[p,...pack(p.rest)]).sort((a,b)=>a.length-b.length)[0];
+   memo.set(key,best);return best;
+  }
+  for(const {x,y,inside} of pack(dots.map((_,i)=>i))){
+   const tile=Buffer.alloc(32);
+   for(const i of inside){
+    const [u,v,c]=dots[i];
+    for(let b=0;b<2;b++)if(c&(1<<b))tile[2*(v-y)+b]|=128>>(u-x);
+   }
+   let id=patterns.findIndex(p=>p.equals(tile));
+   if(id<0)id=patterns.push(tile)-1;
+   oam.push(16+y,x,id*2,11);
+   for(let k=y;k<y+16;k++){used[k]++;lines[k]=Math.max(lines[k],used[k]);}
+  }
+  objects.push(Buffer.from(oam));
+ }
+ check(patterns.length<=64&&objects.every(o=>o.length<=120)&&Math.max(...lines)<=6,'Blizzard OAM budget');
+ return {ice_tiles:Buffer.concat(patterns),ice_a:objects[0],ice_b:objects[1],ice_lines:lines,ice_palette:poses[0].palette};
+}
 export async function liveCommandAssets(rom,gen,profiles){
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
  const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[];
@@ -170,9 +222,9 @@ export async function liveCommandAssets(rom,gen,profiles){
  const shield=records[37].subarray(384,448);
  check(records.every(b=>shield.equals(b.subarray(384,448))),'B589 shared reflect patterns');
  const start=offset(0x32,0x9453);
- const reflect={...lightningAssets(rom,records[59]),...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
+ const reflect={...(profiles.some(p=>p.reserve)?blizzardAssets(rom,records[58]):{}),...lightningAssets(rom,records[59]),...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
   reflect_tiles:Buffer.concat([0,2,1,3].map(i=>shield.subarray(i*16,i*16+16)))};
- await fs.writeFile(gen+'/reflect-assets.h',Object.entries(reflect).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
+ await fs.writeFile(gen+'/reflect-assets.h',(reflect.ice_a?'#define FF3_BLIZZARD 1\n':'')+Object.entries(reflect).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  const arrays={spiral_sine:sine,spiral_angles:angles,spiral_tiles:spiral.subarray(0,32),spiral_palette:spiral.subarray(512,520)};
  await fs.writeFile(gen+'/spiral-assets.h',Object.entries(arrays).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  await fs.writeFile(gen+'/quake-assets.h','static const uint8_t quake_tiles[]={'+[...quake.subarray(0,192)]+'};\nstatic const uint8_t quake_palette[]={'+[...quake.subarray(512,520)]+'};\n');

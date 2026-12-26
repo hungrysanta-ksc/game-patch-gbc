@@ -20,6 +20,12 @@ volatile uint8_t death_video_picture;
 volatile uint16_t death_prepare_max,death_preparations;
 volatile uint32_t death_prepare_ticks;
 static uint8_t active;
+#ifdef FF3_WORLD
+#define RESERVE_FADE
+#include "world-extra.h"
+extern volatile uint8_t reserve_next,reserve_active;
+extern uint8_t reserve_frame;
+#endif
 /* After command/status commit, before another animation owner. Persistent
  * removed mask is in battle DATA; settled residual OAM is WRAM6[0,128).
  * Both COW pools live above immutable patterns AND both terrain pages. */
@@ -109,9 +115,55 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  elapsed=ff3_clock_now()-begin;death_prepare_ticks+=elapsed;if(elapsed>death_prepare_max)death_prepare_max=elapsed;death_preparations++;return 1;
 }
 void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}
-void ff3_death_video_reset(void) BANKED {active=resident_dead=death_video_error=0;death_video_picture=255;death_prepare_max=death_preparations=0;death_prepare_ticks=0;ff3_cell_pool_reset();}
+void ff3_death_video_reset(void) BANKED {
+#ifdef FF3_WORLD
+ reserve_frame=reserve_next=reserve_active=0;
+#endif
+ active=resident_dead=death_video_error=0;death_video_picture=255;death_prepare_max=death_preparations=0;death_prepare_ticks=0;ff3_cell_pool_reset();}
 static void publish(uint8_t page){next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
+#ifdef FF3_WORLD
+/* B93A/B96F builds one new plane. A pair of small HBlank tables in
+ * the idle death workspace projects B9A7's two 55-line repeats.
+ * $D600..D683 and $D800..D8DF have no outstanding consumer here. */
+static uint8_t appear(void){
+ uint8_t i,v,base,other,page,*out,*wave=(uint8_t*)0xd600,*lines;
+ base=resident_page<<3;other=base^8;
+ party_work=3;ff3_native_service();
+ if(!reserve_frame){
+  if(effect_signed||!command_phase||resident_scroll||active)goto fault;
+  v=ff3_live_reinforce();if(!v)goto fault;
+  resident_dead&=~v;effect_freeze_cache_valid=0;
+  if(!ff3_enemy_build(resident_page^1,0,0,0))goto fault;
+  /* No summoned slot has separate OBJ pixels. Preserve the existing
+   * actor fragments during the scan, then publish the canonical OAM. */
+  memset(wave,base,132);memset(wave+80,other,52);
+  for(i=0;i<8;i++)wave[48+reserve_fade[i]]=other;
+  while(native_request){ff3_native_service();__asm halt __endasm;}
+  native_argument=7;native_request=7;
+ }
+ if(reserve_frame==77){
+  reserve_next=0;page=party_page^1;out=page?party_oam1:party_oam0;
+  memcpy(out,animation_base,160);memcpy(out+128,residual,32);
+  resident_page^=1;ff3_live_stone_objects(out,1);ff3_terrain_prepare(resident_page);
+  publish(page);ff3_resident_retain();reserve_frame=0;party_work=0;return 1;
+ }
+ v=reserve_active==1?113:1;lines=(uint8_t*)(0xd800u+v);
+ memset(lines,base,108);
+ if(reserve_frame){
+  const uint8_t*rows=wave+reserve_frame-1;
+  for(i=0;i<84;i++){
+   lines[15+i]=rows[reserve_rows[i]];
+   if(!(i&31))ff3_native_service();
+  }
+ }
+ reserve_next=v;reserve_frame++;publish(party_page);party_work=0;return 0;
+ fault:death_video_error=9;party_work=0;return 3;
+}
+#endif
 uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
+#ifdef FF3_WORLD
+ if(owner==12)return appear();
+#endif
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
  if(!active){
   /* Layout 9 also occurs on an ordinary, non-boss encounter. */
