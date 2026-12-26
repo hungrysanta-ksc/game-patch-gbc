@@ -64,6 +64,10 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
  if(s->actor<4&&!(a[44]&24)&&(a[44]&135)==s->actor&&cmd>=206&&(cmd-206)%7==0&&!(a[1]&192)&&!(a[2]&225))
   return summon(s,rng,f,c,v,party,level);
+ /* 9E9F reserves the actor itself only at execution. A7E4 has no target. */
+ if(s->actor>=4&&cmd==77&&(a[44]&159)==s->actor+140&&!(a[1]&192)&&!(a[2]&225)&&!mask&&!flags){
+  mask=a[47]=128>>(s->actor-4);flags=a[48]=128;
+ }
  if((a[1]&192)||(a[2]&225)||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
  if(a[44]&16){item=0;id=cmd;}
  else if(a[44]&8){item=1;id=FF3_ITEM_EFFECT(cmd);}
@@ -78,6 +82,7 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  if(!stage_cast(s,v,party,id,item,cmd,hits,mask,none))return 0;
  /* 9F33 -> A367/A3BB -> A65E -> AF77. Validate once, then preserve
   * original MP-before-filter / inventory-after-filter ordering. */
+
  if(debit)a[7+level]--;
  v->mask=ff3_status_targets(s,mask,flags&128,item?FF3_ITEM_EFFECT(cmd):id,item);
  if(slot!=255){if(!--bag[slot+32])bag[slot]=0;}
@@ -93,6 +98,7 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
   if(slot!=255){bag[slot]=cmd;bag[slot+32]++;}
   return 0;
  }
+ if(id==77&&v->effect==20)c->target=255;
  c->effect=v->effect;c->mask=v->mask;c->hit=v->hit;c->sub_name=v->status_message;
  memcpy(f->messages,v->messages,20);f->split_id=255;f->critical=0;return 1;
 }

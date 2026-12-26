@@ -40,5 +40,5 @@ end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameb
 -- Re-emit retained observations at the final paused boundary. Later log
 -- traffic can evict an earlier dump; this does not advance emulated time.
 emu.addEventCallback(function()
- if (tcRead(sym.scene_cycles)>=3 and tcRead(sym.scene_phase)==1) or tcRead(sym.scene_phase)==5 then emu.log('turn-cycle-count:'..#tcRows..'\n'..table.concat(tcRows,'\n'));emu.log('turn-number-count:'..#tcNumberRows..'\n'..table.concat(tcNumberRows,'\n'));if tcAllNumbers then emu.log('turn-attack-number-count:'..#tcAttackRows..'\n'..table.concat(tcAttackRows,'\n')) end end
+ if ((tcRead(sym.scene_cycles)>=3 or (tcFamily and tcFamily>=0 and tcRead(sym.scene_cycles)==1)) and tcRead(sym.scene_phase)==1) or tcRead(sym.scene_phase)==5 then emu.log('turn-cycle-count:'..#tcRows..'\n'..table.concat(tcRows,'\n'));emu.log('turn-number-count:'..#tcNumberRows..'\n'..table.concat(tcNumberRows,'\n'));if tcAllNumbers then emu.log('turn-attack-number-count:'..#tcAttackRows..'\n'..table.concat(tcAttackRows,'\n')) end end
 end,emu.eventType.codeBreak)

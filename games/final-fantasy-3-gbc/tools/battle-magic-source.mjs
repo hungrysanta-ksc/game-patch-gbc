@@ -3,10 +3,10 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {check} from './source.mjs';
-export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,itemActor=null,formation=3,counts,offsets=[0,0],quake=null,spiral=false,jobs,traceParty,reflect,traceCast,targets=mask}){
+export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,itemActor=null,formation=3,counts,offsets=[0,0],quake=null,spiral=false,jobs,traceParty,reflect,traceCast,enemySpecial=0,targets=mask}){
  const {m}=initializedBattle(rom,{formation,counts,rows,jobs,terrain:0,back:profile>=2,partyStatus:profile&1?[2,4,16,1]:[0,0,0,0]}),c=m.c;
  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
- c.m[0x7e88]=spell;c.m[0x7e9d]=quake?2:spiral?1:0;c.m[0x7e9a]=enemy?64:itemActor===null?128:0;c.m[0x7e99]=c.m[0x7e9b]=mask;c.m[0x52]=0;c.m[0xcc]=traceCast?0:enemy||itemActor!==null?1:0;if(traceCast)c.m[0x7e89]=targets;c.m[0x7eb8]=0;c.m[0xc9]=0;c.m[0xca]=animationAssets(rom).tables.sounds[spell];
+ c.m[0x7e88]=spell;c.m[0x7e9d]=enemySpecial|| (quake?2:spiral?1:0);c.m[0x7e9a]=enemySpecial?(spell===77?192:128):enemy?64:itemActor===null?128:0;c.m[0x7e99]=c.m[0x7e9b]=mask;c.m[0x52]=0;c.m[0xcc]=traceCast?0:enemy||itemActor!==null?1:0;if(traceCast)c.m[0x7e89]=targets;c.m[0x7eb8]=0;c.m[0xc9]=0;c.m[0xca]=animationAssets(rom).tables.sounds[spell];
  if(reflect)c.m.set(reflect,0x7eb8);
  const scroll=[];let shaking=false;
  if(quake){
@@ -19,6 +19,8 @@ export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,i
   // presentationMachine intercepts NMI waits. Execute the actual pending-sound
   // fragment there with interrupt-preserved registers; audio VM is a separate oracle.
   if(this.pc===0xfb80){const saved=[this.a,this.x,this.y,this.p,this.pc];this.pc=0xfaf6;while(this.pc!==0xfb05)step();[this.a,this.x,this.y,this.p,this.pc]=saved;}
+  if(enemySpecial&&this.banks[1]===0x33&&[0x8785,0xbb85,0xbb94,0x879f].includes(this.pc))
+   frames.push({pc:this.pc,ink:this.m[0x7d07],chr:Buffer.from(m.ppu.bytes.subarray(0x1000,0x2000)),raw:Buffer.from(this.m.subarray(0x200,0x2a0)),palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20))});
   // Observe the actual step and item waits before the temporary OAM
   // exchange. A callback keeps the optional trace out of game assets.
   if(traceCast&&this.banks[1]===0x33&&[0xb0e6,0xb10d,0xb129,0xb288,0xb308,0xb31b].includes(this.pc)){
@@ -38,7 +40,7 @@ export function magicSource(rom,{profile,spell,mask,rows=[0,1,0,1],enemy=false,i
    frames.push({pc:this.pc,target,props:this.m[0x7e8b],x,y,raw,enemy,offset:offsets[target&1],chr:Buffer.from(m.ppu.bytes.subarray(0x1000,0x2000)),palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20))});}step();};
  // B15E -> B38E advances the item user before B68D reads party coordinates.
  if(itemActor!==null){c.x=c.m[0x95]=itemActor;c.m[0x7e98]=128>>itemActor;}
- m.call(0xb15e);check(frames.length&&(spiral||frames[0].pc===0xac40)&&frames.at(-1).pc===0xbb12,'Original ordinary magic owner boundaries');
+ m.call(0xb15e);if(enemySpecial)return {frames,sounds};check(frames.length&&(spiral||frames[0].pc===0xac40)&&frames.at(-1).pc===0xbb12,'Original ordinary magic owner boundaries');
  if(spiral)return {frames,sounds};
  if(quake)return {frames,sounds,scroll,counters:Buffer.from(c.m.subarray(0x15,0x18))};
  return {frames,sounds,scope:'Complete ordinary B15E execution; explicit animation waits selected separately from loader/NMI transfer waits. Includes B5BF reflect waits when routed.'};

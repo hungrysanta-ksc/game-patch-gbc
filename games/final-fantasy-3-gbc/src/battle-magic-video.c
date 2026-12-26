@@ -120,6 +120,14 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
  if(paired||retained<residual)return 0;
  if(retained)ff3_text_copy(0,0x84a0+(uint16_t)((retained-1)&248)*32,text_staging,(uint16_t)(((retained-1)&7)+1)*32);
  /* B589 ownership: upload the dictionary once, before any effect uses it. */
+#ifdef FF3_SCENE_LAYOUT
+ /* The local BB68 dictionary shares the code bank. Its linker address
+  * has no 16-byte alignment guarantee for CGB DMA. */
+ if(patterns==boss_flame&&bank==65){
+  memcpy(text_staging,boss_flame,sizeof(boss_flame));
+  ff3_text_copy(1,0x8000,text_staging,sizeof(boss_flame));
+ }else
+#endif
  ff3_text_rom_copy(1,0x8000,bank,patterns,pool_bytes);
 #ifdef FF3_SCENE_LAYOUT
  if(magic_reflect_mask){
@@ -225,8 +233,76 @@ static uint8_t shield(void){
  publish(prepared_page);return 1;
 }
 #endif
+#ifdef FF3_SCENE_LAYOUT
+/* 33/BB23 -> 32/877F. Replace the BG backdrop only. The window uses
+ * palette 3. Keep every other entry, including enemy palette accents. */
+static uint8_t backdrop(void){
+ uint8_t i,j,ok;
+ if(!phase){
+  if(!animation_state.hit)return 1;
+  party_work=2;
+  for(i=0;i<24;i++){
+   ok=0;
+   while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){BCPS_REG=i;packed[i]=BCPD_REG;ok=1;}}}
+  }
+  frame_count=0;phase=11;sound(animation_state.sound);
+ }
+ party_work=2;
+ if((frame_count&3)==1||(frame_count&3)==2){
+  memcpy(text_staging,packed,24);
+  if((frame_count&3)==1)for(j=0;j<24;j+=8)memcpy(text_staging+j,boss_ink,2);
+  ff3_text_palette_range(1,0,3,text_staging);
+ }
+ ff3_native_service();publish(party_page);party_work=0;
+ if(++frame_count==32){phase=0;return 1;}
+ return 0;
+}
+/* 33/BB68. Preserve 32 source cells in 16 pairs. Flash orientation
+ * changes every four waits. Foreground flame owns the first 16 OBJs.
+ * Full-height projection uses Y=0..127, including the original tail. */
+static uint8_t flame(void){
+ uint8_t i,j,mirror,*out;
+ party_work=2;
+ if(!phase){
+  mask=animation_state.hit;sound(255);
+  if(!mask){publish(party_page);phase=4;goto pending_flame;}
+  picture.enemy=0;bank=65;patterns=boss_flame;pool_bytes=sizeof(boss_flame);
+  if(!borrow()){magic_error=1;goto bad_flame;}
+  for(i=0;i<128;i++)if(packed[i]>8){magic_error=7;goto bad_flame;}
+  memcpy(text_staging,boss_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  if(!clear()){magic_error=2;goto bad_flame;}
+  sound(animation_state.sound);frame_count=0;phase=12;
+ }else if(frame_count<32){
+  if(frame_count&3)publish(party_page);
+  else{
+   mirror=(party_state.battle_type==0x88)^!!(frame_count&4);
+   prepared_page=party_page^1;out=prepared_page?party_oam1:party_oam0;
+   memset(out,0,160);
+   for(i=0;i<16;i++){
+    j=i^mirror;out[0]=16+(i>>1)*16;
+    /* BB94 spans both rows at source X 216/224 or 23/31.
+     * Apply the same hardware offsets as ff3_party_oam_v6. */
+    out[1]=(party_state.battle_type==0x88?15:144)+(i&1)*8;
+    out[2]=boss_pair[j];out[3]=mirror?43:11;out+=4;
+   }
+   memcpy(out,base,retained*4);publish(prepared_page);
+  }
+  frame_count++;
+ }else{
+  if(!clear()){magic_error=2;goto bad_flame;}phase=3;
+ }
+ pending_flame:party_work=0;return 0;
+ bad_flame:party_work=0;return 3;
+}
+#endif
 void ff3_magic_reset(void) BANKED {phase=magic_error=magic_tall=magic_prepare_stage=magic_prepare_ahead=effect_keep_head=0;}
 uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
+#ifdef FF3_SCENE_LAYOUT
+ if(animation_state.flags&128){
+  if(animation_state.magic==11&&animation_state.spell==77)return backdrop();
+  if(animation_state.magic==16&&animation_state.spell==57&&phase!=3&&phase!=5)return flame();
+ }
+#endif
  if(phase==6){uint8_t result=ff3_item_pose_video(1);if(result==1)phase=0;return result;}
  if(!phase){
   /* Item and enemy ordinary bodies share B68D, not the precast. */

@@ -201,25 +201,45 @@ const combined=process.argv.includes('--lost-target');
 check(!combined||group===35&&mixed&&casterKO,'Use --cast --group=35 --reflect --caster-ko --lost-target');
 const boss=process.argv.includes('--boss'),raster=boss||process.argv.includes('--raster');
 check(!raster||position,'Use --position for raster/boss fixtures');
-const castDir=position?[boss?'summon-boss':raster?'summon-raster':'summon-pos',formation,seed,tier,summonJob,actor+1,back?'back':'front'].join('-'):family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
+const foe=process.argv.find(a=>a.startsWith('--foe='))?.slice(6),escapeReturn=process.argv.includes('--escape-return'),filtered=process.argv.includes('--filtered');
+check(!foe||position&&formation===3&&seed===22&&['hein','hein-2','hein-3','amon','hein-shift','amon-shift'].includes(foe),'Use --foe=hein|hein-2|hein-3|amon|hein-shift|amon-shift with --position=3,22,1');
+check(!escapeReturn||position&&tier===1&&summonJob===15&&!foe&&!boss,'Escape needs the first conjurer level');
+check(!filtered||position&&actor<3&&!foe,'Filtered party needs a living caster');
+const castDir=position?[foe?'ai-'+foe:escapeReturn?'escape':filtered?'filtered':boss?'summon-boss':raster?'summon-raster':'summon-pos',formation,seed,tier,summonJob,actor+1,back?'back':'front'].join('-'):family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
 const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(denseCast?castDir:menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
 const rom=dir+'/ff3-scene-layout.gbc',built=JSON.parse(await fs.readFile(dir+'/report.json')),romSha256=hash(await fs.readFile(rom));check(romSha256===built.romSha256,'Exact linked ROM');
 const coreSha256=hash(await fs.readFile(local.mesenCore));check(coreSha256==='1ba99d2c848e007c60cbd7fceca058440758eb44837a93a6724d29d72723c994','Pinned native core');
 const symbols=Object.fromEntries(Object.entries(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
 const layout=checkSceneLayout(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))),config=out+'/config.json',output=out+'/result.json';let home;
 let entryProfile=46;
+const controlled={foe,escapeReturn,filtered};
+if(foe){
+ const {battleCpu}=await import('./battle-placement-source.mjs');
+ const {physicalRng}=await import('./battle-physical-source.mjs');
+ const loader=battleCpu(data,0x18);
+ const {formationRecords}=await import('./battle-resource-contracts.mjs');
+ const encounter=formationRecords(data)[foe.startsWith('hein')?83:365];
+ check(encounter.countRanges.join()==='17,0,0,0'&&encounter.flags===192,'Single boss formation');
+ controlled.monster=encounter.monsters[0];
+ controlled.foeFlags=(encounter.flags>>7)|((encounter.flags&64)<<1);
+ loader.m[0x7d6b]=controlled.monster;loader.m.set(physicalRng(data),0x7be3);loader.m.set([17,0,239],0x15);
+ loader.a=loader.y=0;loader.call(0xa4f6);
+ controlled.foeRecord=Buffer.from(loader.m.subarray(0x7675,0x76b5)).toString('hex');
+ controlled.cursor=foe==='hein-2'?2:foe==='hein-3'?3:1;
+ controlled.counter=loader.m[0x16];controlled.clock=foe.endsWith('-shift')?1:255;
+}
 if(position){
  const {encounterEntryOriginal}=await import('./encounter-entry-source.mjs');
  const {profiles}=JSON.parse(await fs.readFile(dir+'/encounter-resources.json'));
  const {counts}=encounterEntryOriginal(data,formation,seed,Buffer.alloc(1024));
  entryProfile=profiles.find(p=>p.key.join()===[formation,...counts,0].join()).profile;
 }
-if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(config));check(old.romSha256===romSha256&&old.coreSha256===coreSha256&&old.position===position&&!!old.boss===boss&&(!denseCast||old.caster===actor&&old.back===back&&!!old.mixed===mixed&&!!old.casterKO===casterKO&&!!old.lastHero===lastHero&&(old.queued??'')===queued&&(old.learned??0)===learned&&!!old.cure===cure&&(old.family??-1)===family&&(old.summonJob??0)===summonJob&&(old.group??0)===group&&!!old.vanished===vanished&&!!old.combined===combined),'Fresh dense evidence');home=old.home;}
+if(process.argv.includes('--reuse')){const old=JSON.parse(await fs.readFile(config));check(old.romSha256===romSha256&&old.coreSha256===coreSha256&&old.position===position&&Object.entries(controlled).every(([k,v])=>old[k]===v)&&!!old.boss===boss&&(!denseCast||old.caster===actor&&old.back===back&&!!old.mixed===mixed&&!!old.casterKO===casterKO&&!!old.lastHero===lastHero&&(old.queued??'')===queued&&(old.learned??0)===learned&&!!old.cure===cure&&(old.family??-1)===family&&(old.summonJob??0)===summonJob&&(old.group??0)===group&&!!old.vanished===vanished&&!!old.combined===combined),'Fresh dense evidence');home=old.home;}
 else {
  home=await fs.mkdtemp(ROOT+'/.local/mesen-stone-dense-');
  const animation=animationSeed(23,{flags:64});for(let i=0;i<8;i++)animation.writeUInt16LE(9999,48+i*2);
  const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
- const turnAudit=denseCast?'\nlocal tcFamily='+(family>=0?actor:-1)+'\nlocal tcCommand='+symbols.ff3_live_command_update+'\nlocal tcTurn='+symbols.ff3_live_turn_update+'\nlocal tcScript='+symbols.ff3_script_video+'\nlocal tcNumberStart='+symbols.ff3_numerals_start+'\nlocal tcNumberAck='+symbols.ff3_animation_ack+'\n'+await fs.readFile(ROOT+'/tools/turn-cycle-audit.lua','utf8'):'';
+ const turnAudit=denseCast?'\nlocal tcFamily='+(foe?128:family>=0?actor:-1)+'\nlocal tcCommand='+symbols.ff3_live_command_update+'\nlocal tcTurn='+symbols.ff3_live_turn_update+'\nlocal tcScript='+symbols.ff3_script_video+'\nlocal tcNumberStart='+symbols.ff3_numerals_start+'\nlocal tcNumberAck='+symbols.ff3_animation_ack+'\n'+await fs.readFile(ROOT+'/tools/turn-cycle-audit.lua','utf8'):'';
  const audit='local sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+'\nlocal memoryDmaBegin='+symbols.ff3_text_wram_dma_begin+'\nlocal memoryDmaEnd='+symbols.ff3_text_wram_dma_end+'\n'+await memoryAudit()+turnAudit+`
  -- Diagnostic intervention only, before original count/selection consumers.
  local mem=emu.memType.gameboyDebug
@@ -256,10 +276,11 @@ else {
  end,emu.callbackType.write,0xfe00,0xfe9f,emu.cpuType.gameboy)
  emu.addEventCallback(function()if ${!!position} then emu.log('summon-publications:'..table.concat(publications,','))end;emu.log('dense-oam:'..writes..','..bad..','..visible);if #badSamples>0 then emu.log('dense-bad:'..table.concat(badSamples,','))end;emu.log('dense-automatic:'..table.concat(automatic,','))end,emu.eventType.codeBreak)
  `;
- await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,boss,vanished,combined,caster:actor,back,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
+ await fs.writeFile(config,JSON.stringify({dll:local.mesenCore,home,rom,romSha256,coreSha256,symbols,fieldBytes:layout.fieldBytes,auditPath,audit,output,commands:false,death:false,denseCast,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,boss,...controlled,vanished,combined,caster:actor,back,denseMenu:menu,items:menu,stone:!menu,denseStone:!menu,stoneRefresh:[],denseRefresh:{animation:animationSeed(22,{flags:128,previous:Array(8).fill(255),status:[72,0,72,0,72,0,72,0]}).toString('hex'),script:scriptSeed(0,{speed:8,effect:22,result:2,messages:[]}).toString('hex')},denseNumbers:{animation:animation.toString('hex'),script:scriptSeed(5,{speed:8,messages:[]}).toString('hex')}}));
  const run=promisify(execFile),env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
- const batch=position&&process.argv.includes('--position-batch');
- const runner=batch?ROOT+'/build/position-runner':out+'/verifier';
+ const outcome=position&&process.argv.includes('--outcome-batch');
+ const batch=outcome||position&&process.argv.includes('--position-batch');
+ const runner=outcome?ROOT+'/build/outcome-runner':batch?ROOT+'/build/position-runner':out+'/verifier';
  const jobs=batch?[]:[[['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','--output',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],'build.log']];
  jobs.push([[runner+'/VerifyDungeon.dll',config],'run.log']);
  for(const [args,file]of jobs){try{const r=await run(local.dotnet,args,{cwd:ROOT,env,timeout:1200000,maxBuffer:8e6});await fs.writeFile(out+'/'+file,r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+file,(e.stdout||'')+(e.stderr||''));throw e;}}
@@ -283,6 +304,7 @@ for(let i=0;i<actual.entries.length;i++){
  }
  else if(!lastHero)ordered.push(actual.shots[i+1]);
 }
+if(escapeReturn){check(actual.shots[1]?.label==='escape','Automatic return');ordered.push(actual.shots[1]);}
 if(!lastHero&&family<0)ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
 const mapAssets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),fieldEntry=JSON.parse(await fs.readFile(dir+'/field-entry.json'));
 for(const shot of actual.shots){const expected=fieldPixels(data,mapAssets,{exploration:fieldEntry},shot),file=files[ordered.indexOf(shot)];check(screenshotRgb(await fs.readFile(home+'/Screenshots/'+file)).equals(expected),'Original field pixels after dense release '+shot.label);}
@@ -329,12 +351,12 @@ if(menu){
    if(boss)check(actual.commands.some(v=>Buffer.from(v.records,'hex')[819]&128),'Controlled boss flag reached the action core');
    check(e.formation===formation&&e.seed===seed&&e.profile===entryProfile+Number(back)&&!e.first,'Expected spatial key and regular turn');
   }
-  runs.push(await auditDenseCast({actor,back,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,vanished,combined,ownerLog,data,actual,log:lastHero||family>=0?log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
+  runs.push(await auditDenseCast({controlled,actor,back,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,vanished,combined,ownerLog,data,actual,log:lastHero||family>=0?log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
  }else await verifyInput();
  const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
  check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
  const uninitialized=(await fs.readFile(out+'/run.log','utf8')).match(/Uninitialized memory read:/g)?.length??0;
- const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:boss?'Controlled formation and boss bit before enemy selection. Native menu, branch, action and handoff.':family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:foe?'ROM-loaded boss in slot one of the eight-foe test layout. Native turn, spell, visuals and commit.':escapeReturn?'Chocobo escape through automatic field return and party commit.':filtered?'One KO before menu selection. Check the surviving targets, effect and audio.':boss?'Controlled formation and boss bit before enemy selection. Native menu, branch, action and handoff.':family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
  await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');

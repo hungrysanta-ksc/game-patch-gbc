@@ -43,6 +43,9 @@ class Program {
  bool loss=vanished||combined||(group!=0&&mixed&&!casterKO);
  bool cure=learned==40&&c.GetProperty("cure").GetBoolean();
  bool position=c.TryGetProperty("position",out _);
+ bool foe=c.TryGetProperty("foeRecord",out var foeRecord);
+ bool escaped=c.TryGetProperty("escapeReturn",out var returnArg)&&returnArg.GetBoolean();
+ bool filtered=c.TryGetProperty("filtered",out var filterArg)&&filterArg.GetBoolean();
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
  bool denseMenu=c.TryGetProperty("denseMenu",out var denseOptionMenu)&&denseOptionMenu.GetBoolean();
  bool stockMode=c.TryGetProperty("stockMode",out var stockOption)&&stockOption.GetBoolean();
@@ -118,7 +121,7 @@ class Program {
    if(denseMenu){
     uint game=Addr("ff3_game_state");
     Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+384,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
-    if(group!=0&&cycle==0){
+    if(group!=0&&!foe&&cycle==0){
      uint a=game+256+(uint)castSlot*64,level=family>=0?(uint)family/3:group==27?4u:group==35?2u:1u;
      if(family>=0)for(uint k=0;k<8;k++){
       Core.SetMemoryValue(7,a+48+k*2,0);Core.SetMemoryValue(7,a+49+k*2,0);Core.SetMemoryValue(7,a+263+k,0);
@@ -161,7 +164,7 @@ class Program {
      uint a=game+256+i*64;
      Core.SetMemoryValue(7,a+2,(byte)(cycle==2||i%2==0||(learned!=0||group!=0)&&i==castSlot?0:16));
      if(cure&&cycle==0&&i==0)Core.SetMemoryValue(7,a+2,4);
-     if(lastHero&&i!=castSlot){
+     if((lastHero&&i!=castSlot)||(filtered&&i==3)){
       Core.SetMemoryValue(7,a+2,128);Core.SetMemoryValue(7,a+12,0);Core.SetMemoryValue(7,a+13,0);continue;
      }
      if(lastHero)Core.SetMemoryValue(7,a+24,70);
@@ -214,6 +217,23 @@ class Program {
       Core.SetMemoryValue(39,address+3,(byte)(i==0||loss&&i==7?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0||loss&&i==7?0:7));
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
+     if(foe){
+      // Supply the ROM-loaded record and incoming AI state. Leave
+      // reservation, target, order, effects and commit to the cartridge.
+      var record=Convert.FromHexString(foeRecord.GetString()!);
+      Assert(record.Length==64&&Core.GetMemoryValue(39,0x5000+808)==0,"Boss fixture slot");
+      for(uint k=0;k<64;k++)Core.SetMemoryValue(39,0x5100+k,record[k]);
+      Core.SetMemoryValue(39,0x5000+819,c.GetProperty("foeFlags").GetByte());
+      Core.SetMemoryValue(39,0x5000+1426,c.GetProperty("clock").GetByte());
+      Core.SetMemoryValue(39,0x5000+1427,c.GetProperty("cursor").GetByte());
+      // Type 3 is vacant in 02/03/03/00. Isolate the boss from the
+      // second occupant of type 0 without changing the graphics profile.
+      Core.SetMemoryValue(39,0x5000+808,3);
+      Core.SetMemoryValue(39,0x5000+1431,c.GetProperty("monster").GetByte());
+      Core.SetMemoryValue(7,Addr("message_monsters"),3);
+      Core.SetMemoryValue(7,Addr("message_monsters")+11,c.GetProperty("monster").GetByte());
+      Core.SetMemoryValue(7,Addr("battle_rng_cursor")+2,c.GetProperty("counter").GetByte());
+     }
      if(position&&c.TryGetProperty("boss",out var boss)&&boss.GetBoolean())
       Core.SetMemoryValue(39,0x5000+819,(byte)(Core.GetMemoryValue(39,0x5000+819)|128));
      Put("menu_request",1);
@@ -221,7 +241,8 @@ class Program {
      Shot("start");
      void Guard(){Press("D","guard-row");Press("A","guard");}
      if(!lastHero)for(int i=0;i<castSlot;i++)Guard();
-     if(group==27){Press("D","magic");Press("A","book");Press("A","all");}
+     if(foe)Guard();
+     else if(group==27){Press("D","magic");Press("A","book");Press("A","all");}
      else if(learned!=0){
       void Pick(string prefix){
        Press("A",prefix+"book");
@@ -249,7 +270,7 @@ class Program {
      Assert(Core.GetMemoryValue(39,0x5000+1504)==(vanished?1:255),"Initial target reservation");
      Press("A","all");
      }
-     if(!lastHero)for(int i=castSlot+1;i<4;i++){
+     if(!lastHero)for(int i=castSlot+1;i<(filtered?3:4);i++){
       if(loss&&i==2){Press("D","opener-row");Press("A","opener-list");Press("A","opener-target");Press("A","opener");continue;}
       if(i!=2||string.IsNullOrEmpty(queued)){Guard();continue;}
       Press("D","pending-row");
@@ -260,20 +281,27 @@ class Program {
       }
       Press("A","pending");
      }
-     Assert(Num("menu_enabled")==3,"Turn submitted");
+     Assert(Num("menu_enabled")==3,"Turn submitted "+Num("menu_enabled")+"/"+Num("turn_phase"));
      uint command=0,frame=0;int start=frames;bool casting=false;
      while(Num("menu_enabled")!=1||Num("turn_phase")!=1||Num("command_serial",2)==0||Num("party_pending")!=0||Num("party_work")!=0||Core.GetMemoryValue(39,keyAddress+1)!=8){
       Frame();Healthy("cast");
       if(family>=0&&casting&&(Num("command_serial",2)!=command||Num("command_phase")==0||Num("command_phase")==3)){
-       Assert(Num("command_error")==0&&Num("action_blocked")==0,"Summon handoff");done=true;return;
+       Assert(Num("command_error")==0&&Num("action_blocked")==0,"Summon handoff");
+       if(escaped){
+        Assert(Core.GetMemoryValue(39,0x5000+816)==2,"Chocobo escape result");
+        Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==1,"Automatic escape return",1400);
+        Assert(F(0)==f[0]&&F(1)==f[1]&&Mem(7,0xd000,2031)==map&&Num("scene_rng_ready")==2,"Escape restores map and encounter owner");
+        FieldShot("escape");
+       }
+       done=true;return;
       }
       if(lastHero&&Num("command_phase")==3)break;
       if(Num("command_error")+Num("action_blocked")!=0||Num("command_phase")==3||frames-start>9000)
        throw new Exception($"Cast blocked {frames} serial={command} phase={Num("command_phase")} cmd={Num("command_error")} block={Num("action_blocked")} message={Num("message_source",2)} owner={Num("animation_video_owner")} strike={Num("strike_error")} picture={Num("animation_video_frames",2)} dense={Num("dense_state")} magic={Num("magic_error")} freeze={Num("effect_freeze_error")} hit={Num("hit_error")} death={Num("death_video_error")} anim={Num("animation_video_error")} turn={Num("turn_phase")}");
       uint current=Num("command_serial",2);
       if(current!=command){
-       command=current;frame=0;casting=Core.GetMemoryValue(39,0x5000+1009)==castSlot;
-       commands.Add(new{cycle,command,frames,call=Mem(39,0x5000+1008,11),records=Mem(39,0x5000,828),cast=Mem(39,0x5000+1280,69),rng=Bytes("battle_rng_cursor",4),order=Mem(39,0x5000+1408,18),canonical=Bytes("ff3_game_state",1024)});
+       command=current;frame=0;casting=Core.GetMemoryValue(39,0x5000+1009)==(foe?128:castSlot);
+       commands.Add(new{cycle,command,frames,ai=Mem(39,0x5000+1426,6),call=Mem(39,0x5000+1008,11),records=Mem(39,0x5000,828),cast=Mem(39,0x5000+1280,69),rng=Bytes("battle_rng_cursor",4),order=Mem(39,0x5000+1408,18),canonical=Bytes("ff3_game_state",1024)});
       }
       uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
       if(casting&&picture!=frame){
@@ -293,7 +321,7 @@ class Program {
          Audit.TakeScreenshot();return new{cycle,command,owner,picture,repeated,scroll=Num("quake_scroll"),cursor=Bytes("battle_rng_cursor",4),frames=published,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),plan=Bytes("dense_records",144),count=Num("dense_count"),initial=Bytes("dense_initial",32),screen=ItemScreen()};
         }
         bool held=false;
-        if(wand||group!=0&&(owner==30||owner==29)&&picture==firstCharge){
+        if(wand||!foe&&group!=0&&(owner==30||owner==29)&&picture==firstCharge){
          // A short wait may already publish the NEXT picture. Preserve
          // both physical samples in that case with distinct timestamps.
          var first=wand?Capture(false):null;

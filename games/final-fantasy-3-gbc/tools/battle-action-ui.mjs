@@ -28,7 +28,7 @@ export function projectMessageWindows(descriptors){
  // ROM coordinates/widths, explicitly adapted for V6 after live PPU checks.
  return descriptors.map(d=>({x:Math.round((d.x-8)*2/3/8)*8,y:8+Math.round((d.y-152)/2),w:Math.ceil(d.width*2/3/8)*8,h:14,source:d}));
 }
-export function originalActionUi(ui,flow,text,{smallHp=false}={}){
+export function originalActionUi(ui,flow,text,{smallHp=false,wideAction=false}={}){
  const tiles=flow.menuTiles,palette=flow.menuPalette;
  check(flow.frames[0].sourceUi[11]===247&&flow.frames[0].sourceUi[30]===249,'Observed original HP frame endpoints');
  check(smallHp,'V6 four-row layout requires the approved compact HP digits');
@@ -39,6 +39,7 @@ export function originalActionUi(ui,flow,text,{smallHp=false}={}){
   drawOriginalUiText(hp,112,tiles,ui.hp[i].value,hpTextX,3+i*8,{compact:true,hangul:text.glyphs});
  }
  const layers=[{x:48,y:8,w:112,h:38,pixels:hp},...projectMessageWindows(flow.windowDescriptors).map((r,i)=>{
+  if(wideAction&&i===1&&ui.windows[i].reduce((w,id)=>w+battleTextAdvance(id),0)>r.w-7)r={...r,x:32,w:72};
   const pixels=compactOriginalBox(tiles,r.w,r.h);drawOriginalUiText(pixels,r.w,tiles,ui.windows[i],4,3,{hangul:text.glyphs});return {...r,pixels};
  })];
  return {palette,layers,smallHp,frameSource:'Observed NES PPU + ROM 34/8E83 rectangles; graphics 01 F7..FF; palette 3',layout:{...v6Ui,top:106,height:38}};

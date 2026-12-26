@@ -45,6 +45,11 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #define cast ((Ff3StatusCast*)(battle_workspace.map+445))
 #define prior (battle_workspace.map+514)
 #define loadout (battle_workspace.map+522)
+#define enemy_plan ((Ff3EnemyPlan*)(battle_workspace.map+650))
+/* WRAM5 1426..1431 follows the 18-byte order and precedes the collector.
+ * Only the two counters and the four type IDs survive action workspaces. */
+#define PLAN_OFFSET 1426
+extern uint8_t message_monsters[12];
 #define turn ((Ff3Turn*)(battle_workspace.map+445))
 #define collection ((Ff3Party*)(battle_workspace.map+445))
 /* Check renderer capability before costs, canonical records or RNG change. */
@@ -56,7 +61,9 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
   id=r[46]-200;
   return !(party_motion.status[a]&~0x17)&&(live_status_magic[id]||id%7==6)&&r[14-id/7];
  }
- id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
+ id=r[46];if(a<4||(r[44]&24)!=16||id>=88)return 0;
+ if(id==77)return !r[47]&&!r[48];
+ if((r[48]&128)||(!live_status_magic[id]&&id!=57))return 0;
  return 1;
 }
 static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t*b=p;uint16_t size;
@@ -76,6 +83,16 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  memcpy(battle_result->types,status_tail.types,8);for(i=0;i<8;i++)battle_result->remaining+=battle_result->types[i]!=255;
  for(i=0;i<4;i++)if(battle_result->records[i][1]&1)battle_result->near|=128>>i;
  battle_result->first=encounter_first;battle_result->flags=a->flags;battle_result->message=255;
+ memcpy(enemy_plan->ids,message_monsters+8,4);
+ for(i=0;i<4;i++)if(enemy_plan->ids[i]==0xb4||enemy_plan->ids[i]==0xd2)break;
+ if(i<4){
+  uint8_t j;
+  for(j=0;j<4;j++){ff3_motion_rng_copy(battle_rng_cursor.variant,j*64,rng->table+(uint16_t)j*64);ff3_native_service();}
+  memcpy(rng->counter,battle_rng_cursor.counter,3);
+ }
+ ff3_turn_entry(battle_result,rng,enemy_plan);
+ if(!transfer(PLAN_OFFSET,enemy_plan,sizeof(*enemy_plan),1))return 0;
+ if(i<4)memcpy(battle_rng_cursor.counter,rng->counter,3);
  if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;memset(fight,0,sizeof(*fight));if(!transfer(832,fight,sizeof(*fight),1)||!transfer(1020,fight,4,1))return 0;command_ready=1;return 1;
 }
 void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;const uint8_t*e;
@@ -130,6 +147,9 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
   if(a<4&&!(battle_result->records[a][44]&24))level=7-(battle_result->records[a][46]-200)/7;
   if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,level,ff3_game_state+256)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
+  if(a>=4&&cast->spell==77&&call->effect==20){
+   enemy_plan->clock=255;if(!transfer(PLAN_OFFSET,enemy_plan,1,1))goto done;
+  }
  }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover,a<4?loadout:0)){command_error=5;goto done;}
  /* A300 may replace a dead/stone/jumping party reservation. Validate the
   * resulting visible target while records and RNG are still local scratch,
@@ -243,7 +263,11 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
  }
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
- if(op==1){ff3_turn_begin(battle_result);if(!ff3_turn_enemies(battle_result,rng)){turn_error=6;goto done;}
+ if(op==1){
+  if(!transfer(PLAN_OFFSET,enemy_plan,sizeof(*enemy_plan),0))goto memory_error;
+  enemy_plan->clock++;ff3_turn_begin(battle_result);
+  if(!ff3_turn_enemies(battle_result,rng,enemy_plan)){turn_error=6;goto done;}
+  if(!transfer(PLAN_OFFSET,enemy_plan,2,1))goto memory_error;
   if(!transfer(0,battle_result,sizeof(*battle_result),1))goto memory_error;
   memset(collection,0,55);collection->phase=255;if(!transfer(1440,collection,55,1))goto memory_error;
  }else{
