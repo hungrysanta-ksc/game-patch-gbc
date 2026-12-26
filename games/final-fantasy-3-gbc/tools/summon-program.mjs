@@ -12,7 +12,10 @@ const resource=n=>'summon_program_'+n;
 const poses=new Map();
 // Each run of the same palette admits vertical pairs or a transparent
 // half above/below a single cell. Search the minimum-size column plans
-// against the six residual enemy objects in the dense V6 formation.
+// against the per-band maximum across registered encounter planes.
+// Reserve all 16 scanlines even for a transparent half. The 6 physical
+// spill slots can carry 8 fragments, but rows must fit before reuse.
+export const spillBands=[0,0,0,2,2,1,2,2,1,0,1,3,2];
 function solve(s){
  const {width:w,height:h,map}=s,cols=[],lines=new Uint8Array(144),add=(y,n)=>{for(let i=y;i<y+16;i++)lines[i]+=n;};
  for(let x=0;x<w;x++){
@@ -29,18 +32,23 @@ function solve(s){
   column(0,[]);cols.push(plans);
  }
  cols.sort((a,b)=>a.length-b.length);
- for(let top of [24,16,32,12])for(let off of [0,-8]){
-  lines.fill(0);for(const y of [24,24,40,56,80,88])add(y+off,1);
+ for(let top of [24,16,32,8,0]){
+  const seen=new Set();
+  lines.fill(0);spillBands.forEach((v,i)=>lines.fill(v,8*i,8*i+8));
   if(h===10)for(let y=32;y<80;y++)lines[y]++;let objects=[];
   function pick(i){
    if(i===cols.length)return true;
+   const key=i+':'+lines.filter((_,j)=>!(j%8)).join();
+   if(seen.has(key))return false;
+   seen.add(key);
    for(let os of cols[i]){
+    if(os.some(o=>top+8*o[1]<0||top+8*o[1]>88))continue;
     for(let o of os)add(top+8*o[1],1);
     if(Math.max(...lines)<=10&&pick(i+1)){objects.push(...os);return true;}
     for(let o of os)add(top+8*o[1],-1);
    }return false;
   }
-  if(pick(0))return {objects,top,lines,off};
+  if(pick(0))return {objects,top,lines};
  }
 }
 function packed(s){
@@ -71,10 +79,8 @@ export function summonProgram(data,n){
  };
  const {width,height,map,resources:r}=src;
  const glyph=v=>v===255?blank:r.chr.subarray((v&63)*16,((v&63)+1)*16);
- let off=0;
  if(tall){
   const p=packed(src);check(p&&p.objects.length<=34,'Body packing '+n);
-  off=p.off;
   for(const [x,y,a,b] of p.objects)body.push([p.top+8*y,160-8*width+8*x,tile(glyph(a),glyph(b)),(a===255?b:a)>>6]);
  }else{
   for(const [i,v]of map.entries())if(v!==255)body.push([56-4*height+8*Math.floor(i/width),160-8*width+8*(i%width),tile(glyph(v)),v>>6]);
@@ -141,7 +147,9 @@ export function summonProgram(data,n){
  }
  function push(row){
   const prev=commands.at(-1);
-  if(prev&&prev[0]<255&&!row[5]&&!row[6]&&row.slice(1).every((v,i)=>v===prev[i+1]))prev[0]++;
+  // 32/874C branches past the 16-frame hold on failure. Never fold
+  // the first effect hold into the tenth 8E56 entrance picture.
+  if(commands.length!==10&&prev&&prev[0]<255&&!row[5]&&!row[6]&&row.slice(1).every((v,i)=>v===prev[i+1]))prev[0]++;
   else commands.push(row);
  }
  const mainColor=color(cgbPalette(r.palette));
@@ -193,7 +201,7 @@ export function summonProgram(data,n){
  const start=16+length+palettes.length*32;
  const offsets=[];let ptr=start+pages.length*2;
  for(const p of pages){offsets.push(ptr&255,ptr>>8);ptr+=p.length;}
- const meta=Buffer.from([tall?1:0,length>>4,palettes.length,ptr&255,ptr>>8,commands.length&255,commands.length>>8,off&255,src.audio[1]&127,tail.length,body.length,src.draws,src.audio.length-1,0,0,0]);
+ const meta=Buffer.from([tall?1:0,length>>4,palettes.length,ptr&255,ptr>>8,commands.length&255,commands.length>>8,0,src.audio[1]&127,tail.length,body.length,src.draws,src.audio.length-1,0,0,0]);
  const bytes=Buffer.concat([meta,...patterns,...palettes,Buffer.from(offsets),...pages,Buffer.from(commands.flat()),Buffer.from(tail.flat())]);
  check(bytes.length<=16384,'Emitter size '+n+' '+bytes.length);
  return {bytes,commands,pages,patterns,palettes,body,tail,src,frames:frames.length,highest,sounds};
