@@ -286,6 +286,11 @@ native_busy=1;if(native_request==255)start(1);else if(native_request&&!native_pl
   * Publish the latest completed event only after refill/yield. All consumed
   * events are still observed independently; no game tick is skipped. */
  if(snapshot_due&&!text_transfer_busy
+#ifdef FF3_SCENE_LAYOUT
+  /* WRAM2 diagnostic copies mask IE and switch out the per-line D100
+   * table. Coalesce snapshots only. TIMA, mixing and output stay live. */
+  &&!(STAT_REG&8)
+#endif
 #ifdef FF3_COMPOSITION_CACHE
   &&!AUDIO_CACHE_REQUEST
 #endif

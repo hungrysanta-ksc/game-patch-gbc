@@ -20,7 +20,8 @@ export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows
  z[0x7e9a]=flags&128?0:64;z[0x7e98]=128>>actor;
  z[0x7e99]=z[0x7e9b]=flags&128?240:flags&64?255:128;
  z[0x95]=actor;z[0xb8]=0;z[0xc9]=0;
- let irqWaits=0;
+ const scans=[];
+ let irqWaits=0,raster=[];
  const waits={},audio=[],resources={},entry=rom.readUInt16LE(offset(50,0x80da+2*index));
  const tiles=(start,n)=>{
   const block=Buffer.alloc(n*16);
@@ -33,10 +34,13 @@ export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows
   if(walk&&this.banks[1]===0x33&&this.pc===0xbea0)walk.push(partyOamInput(this));
   // FB79 waits for the IRQ to clear $00. Supply only the completion
   // edge. This counter does not attest to raster timing on real hardware.
+  if(this.banks[0]===50&&(this.pc===0x80b2||this.pc===0x8b64))raster.push(this.a);
   if(this.pc===0xfb7b&&z[0]){z[0]=0;irqWaits++;}
   if(this.banks[0]===50&&this.pc===0x8e21)fade=true;
   if(this.pc===0xfb80){
    if(observe&&branch)observe({pc:z[0x101+c.s]|z[0x102+c.s]<<8,z,branch,tiles,audio,nmi:true,fade});
+   if(raster.length)scans.push(raster);
+   raster=[];
    const saved=[this.a,this.x,this.y,this.p,this.pc];this.pc=0xfaf6;
    while(this.pc!==0xfb05)step();
    [this.a,this.x,this.y,this.p,this.pc]=saved;
@@ -78,7 +82,7 @@ export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows
   }
   resources.origin={x,y};
  }
- return {entry,flags,waits,irqWaits,audio,resources,map,width,height,cells:cells.length,draws:(z[21]-17)&255};
+ return {entry,flags,scans,waits,irqWaits,audio,resources,map,width,height,cells:cells.length,draws:(z[21]-17)&255};
 }
 export function summonAssets(rom){
  const a=[0,1,2].map(k=>summonGraphics(rom,4,k)),r=a[0].resources,{map,width,height,cells}=a[0];

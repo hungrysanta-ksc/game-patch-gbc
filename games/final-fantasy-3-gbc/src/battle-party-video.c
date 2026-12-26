@@ -89,6 +89,10 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
  SCX_REG=0;
 #endif
 #ifdef FF3_SCENE_LAYOUT
+ /* Rewind the HBlank reader on held pictures too. The first line
+  * is terrain. D1FE is SCX for line 1, D1FF points at line 2. */
+ {extern volatile uint8_t quake_scroll;
+  if(quake_scroll&128){*(volatile uint8_t*)0xd1fe=0;*(volatile uint8_t*)0xd1ff=(quake_scroll<<1)|1;}}
  ff3_live_item_vblank();ff3_dense_vblank(party_pending);
 #endif
  if(!party_pending||ly<144||(STAT_REG&3)!=1)return;
@@ -103,7 +107,10 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
 #ifdef FF3_RESIDENT_BG
 #ifdef FF3_TERRAIN
 #ifdef FF3_SCENE_LAYOUT
- {extern volatile uint8_t quake_scroll,quake_next;if(quake_scroll||quake_next)LYC_REG=quake_next?10:11;quake_scroll=quake_next;}
+ {extern volatile uint8_t quake_scroll,quake_next;if((quake_scroll^quake_next)&128)STAT_REG=quake_next&128?8:64;
+  if(quake_scroll||quake_next)LYC_REG=quake_next?10:11;
+  quake_scroll=quake_next;
+  if(quake_scroll&128)*(volatile uint8_t*)0xd1ff=(quake_scroll<<1)|1;}
 #endif
  terrain_scroll=resident_scroll;ff3_terrain_publish();
  if(terrain_fault){party_error=20+terrain_fault;party_pending=0;return;}

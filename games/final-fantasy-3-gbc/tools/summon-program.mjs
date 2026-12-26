@@ -16,7 +16,10 @@ const poses=new Map();
 // Reserve all 16 scanlines even for a transparent half. The 6 physical
 // spill slots can carry 8 fragments, but rows must fit before reuse.
 export const spillBands=[0,0,0,2,2,1,2,2,1,0,1,3,2];
-function solve(s){
+// $A738 can split a mixed-color cell between two residuals. Keep the
+// normal entrance capacity as well as the selected enemy's active bands.
+const slashBands=[0,0,0,2,2,3,3,2,1,1,1,3,2];
+function solve(s,bands=spillBands){
  const {width:w,height:h,map}=s,cols=[],lines=new Uint8Array(144),add=(y,n)=>{for(let i=y;i<y+16;i++)lines[i]+=n;};
  for(let x=0;x<w;x++){
   let plans=[],min=h;
@@ -34,7 +37,7 @@ function solve(s){
  cols.sort((a,b)=>a.length-b.length);
  for(let top of [24,16,32,8,0]){
   const seen=new Set();
-  lines.fill(0);spillBands.forEach((v,i)=>lines.fill(v,8*i,8*i+8));
+  lines.fill(0);bands.forEach((v,i)=>lines.fill(v,8*i,8*i+8));
   if(h===10)for(let y=32;y<80;y++)lines[y]++;let objects=[];
   function pick(i){
    if(i===cols.length)return true;
@@ -55,6 +58,52 @@ function packed(s){
  const key=s.map.toString('hex');
  if(!poses.has(key))poses.set(key,solve(s));
  return poses.get(key);
+}
+// Only the 88-row actor plane scrolls. V6 has seven pixels of lateral
+// clearance in both orientations. Scale the displacement, never the art.
+export function summonRows(n,writes){
+ const wave=n===3;
+ check(writes.length===(wave?109:4),'Original scroll writes');
+ return Buffer.from(Array.from({length:88},(_,y)=>{
+  const line=48+Math.floor((y+.5)*8/7);
+  const value=writes[wave?line-40:Math.min(3,Math.floor((line-45)/24))]<<24>>24;
+  return Math.round(value*7/(wave?15:24))&255;
+ }));
+}
+
+// Compile placement, not imagery. The two nibbles address 8x8 source
+// fragments in the existing A738 map. Zero is a transparent half.
+export function slashPlan(objects,body){
+ const rest=[];
+ for(let j=0;j<16;j++){
+  const [y,x,,a]=objects.subarray(j*4);
+  if(y)rest.push({y:(y-16)/8,x,a,id:j+1});
+ }
+ const capacity=slashBands.map((_,i)=>10-body.filter(([y])=>y<=8*i&&y+16>8*i).length);
+ const used=capacity.map(()=>0);
+ check(rest.length<=10,'Flash fragment bound');
+ function pack(left,placed){
+  if(!left.length){
+   const slots=placed.slice().sort((a,b)=>a.y-b.y);
+   let at=0;
+   for(let j=6;j<slots.length;j++){
+    at=Math.max(at+6,slots[j-6].y*8+18);
+    if(at>slots[j].y*8-4)return null;
+   }
+   const out=Buffer.alloc(10);out.set(slots.map(s=>s.pair));return out;
+  }
+  const [h,...tail]=left;
+  for(const lower of [0,1]){
+   const y=h.y-lower;
+   if(y<0||y>=12||used[y]>=capacity[y]||used[y+1]>=capacity[y+1])continue;
+   const next=!lower&&tail.find(q=>q.x===h.x&&q.a===h.a&&q.y===y+1);
+   used[y]++;used[y+1]++;
+   const r=pack(tail.filter(q=>q!==next),[...placed,{y,pair:lower?h.id<<4:h.id|((next?.id??0)<<4)}]);
+   used[y]--;used[y+1]--;
+   if(r)return r;
+  }
+ }
+ const plan=pack(rest,[]);check(plan,'Complete Odin flash plane');return plan;
 }
 export function summonProgram(data,n){
  const id=Math.floor(n/3),tall=id>=5||n===5,h=tall?16:8,frames=[],post=[],body=[],patterns=[],pages=[],commands=[];
@@ -80,7 +129,7 @@ export function summonProgram(data,n){
  const {width,height,map,resources:r}=src;
  const glyph=v=>v===255?blank:r.chr.subarray((v&63)*16,((v&63)+1)*16);
  if(tall){
-  const p=packed(src);check(p&&p.objects.length<=34,'Body packing '+n);
+  const p=n===16?solve(src,slashBands):packed(src);check(p&&p.objects.length<=34,'Body packing '+n);
   for(const [x,y,a,b] of p.objects)body.push([p.top+8*y,160-8*width+8*x,tile(glyph(a),glyph(b)),(a===255?b:a)>>6]);
  }else{
   for(const [i,v]of map.entries())if(v!==255)body.push([56-4*height+8*Math.floor(i/width),160-8*width+8*(i%width),tile(glyph(v)),v>>6]);
@@ -156,7 +205,22 @@ export function summonProgram(data,n){
  // 8E56 and 8E36 shift by a tile per wait. The viewport clips
  // whole entering columns. Only complete stationary objects use OAM.
  for(let i=9;i>=0;i--)push([1,bodyIndex,empty,i*8,0,0,0,mainColor,0,0]);
- let flash=0;
+ const shifts=[],inks=[];
+ // The original writes after each FB80 edge, including the last one.
+ // Index by the issuing wait, not the following NMI observation.
+ const raster=n===3||n===17;
+ // Palette selector 1 borrows the current encounter palette, including
+ // its terrain, instead of installing the compiler's test formation.
+ if([4,7,8,16,18].includes(n)){
+  const at=n===18?12:8;
+  index(inks,cgbPalette(frames[0].bg.subarray(at,at+4)));
+ }
+ check(src.scans.length===(n===3?128:n===17?96:0),'IRQ stream '+n);
+ function index(table,bytes){
+  let k=table.findIndex(b=>b.equals(bytes));
+  if(k<0){k=table.length;table.push(bytes);}
+  check(k<255,'Palette/scroll directory');return k+1;
+ }
  for(const [i,f] of frames.entries()){
   const {parts,target}=emit(f,i);
   let b=bodyIndex,dx=0,dy=0,mode=0;
@@ -178,11 +242,22 @@ export function summonProgram(data,n){
   const draws=(f.cursor-baseCursor)&255;baseCursor=f.cursor;
   const sound=Number(f.sound>sounds);sounds+=sound;
   if(n===8&&sounds)mode=sounds;
-  if(n===3)flash=(i>=16&&i<112?15:Math.min(i,127-i))&15;
-  else if(n===17&&i>=40)flash=Math.min(24,(i-40)>>1);
-  else flash=0;
-  const bg=[4,16].includes(n)?((i&&((i-1)&4)===0)?1:0):f.pal[0]!==15?2:0;
-  push([1,b,section(parts),dx&255,dy&255,sound,draws,color(cgbPalette(f.pal)),mode,flash|bg<<6]);
+  let control=f.pal[0]!==15?128:0;
+  if(raster){
+   control=0;
+   const line=src.scans[i-(n===17?40:0)];
+   if(line){
+    control=index(shifts,summonRows(n,line));
+    if(n===17)mode=i<=104?0:1+((i-105)>>3);
+   }
+  }else if([4,7,8,16,18].includes(n)){
+   // $7CFF (palette 2) or $7D03 (palette 3). Preserve the
+   // backdrop independently of the selected plane.
+   const at=n===18?12:8;
+   const on=n===18?i>=32:(n===7||n===8)?i>=16&&i<25:true;
+   control=(on?index(inks,cgbPalette(f.bg.subarray(at,at+4))):0)|(f.pal[0]!==15?128:0);
+  }
+  push([1,b,section(parts),dx&255,dy&255,sound,draws,color(cgbPalette(f.pal)),mode,control]);
   highest=Math.max(highest,parts.length+(b===empty?0:body.length));
  }
  // Some palette-only branches queue the effect before their first
@@ -202,9 +277,9 @@ export function summonProgram(data,n){
  const offsets=[];let ptr=start+pages.length*2;
  for(const p of pages){offsets.push(ptr&255,ptr>>8);ptr+=p.length;}
  const meta=Buffer.from([tall?1:0,length>>4,palettes.length,ptr&255,ptr>>8,commands.length&255,commands.length>>8,0,src.audio[1]&127,tail.length,body.length,src.draws,src.audio.length-1,0,0,0]);
- const bytes=Buffer.concat([meta,...patterns,...palettes,Buffer.from(offsets),...pages,Buffer.from(commands.flat()),Buffer.from(tail.flat())]);
+ const bytes=Buffer.concat([meta,...patterns,...palettes,Buffer.from(offsets),...pages,Buffer.from(commands.flat()),Buffer.from(tail.flat()),...shifts,...inks]);
  check(bytes.length<=16384,'Emitter size '+n+' '+bytes.length);
- return {bytes,commands,pages,patterns,palettes,body,tail,src,frames:frames.length,highest,sounds};
+ return {bytes,shifts,inks,commands,pages,patterns,palettes,body,tail,src,frames:frames.length,highest,sounds};
 }
 export async function familyAssets(data,gen){
  let header='',files=[];

@@ -222,6 +222,10 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
  for(const equipped of [0,1])for(const qty of [0,1,254,255])for(const empty of [0,1]){const b=commandCastSeed(rom);b[Q.operation]=1;b[Q.bag+7]=empty?0:170;b[Q.bag+39]=qty;
   for(let i=0;i<4;i++){b[i*64+62]=equipped;b[i*64+63]=170;b[i*64+46]=[4,6,7,5][i];}add('confirm-returns-all-reservations',b);}
  for(const lastEmpty of [false,true]){const b=commandCastSeed(rom);b[Q.operation]=1;b.fill(166,Q.bag,Q.bag+32);if(lastEmpty)b[Q.bag+31]=0;b[63]=170;b[127]=171;add('corrupt-reservations-atomic-reject',b);}
+ for(const {tag,state,counters} of rows.slice())if(tag.startsWith('summon-')||tag==='titan'){
+  const b=Buffer.from(state);b[R.flags]|=128;
+  rows.push({tag:'boss-'+tag,state:b,counters});
+ }
  return rows;
 }
 export function commandCastFixtures(rom){const table=physicalRng(rom),chunks=[],counts={};let previous=Buffer.alloc(COMMAND_CAST_BYTES),negativeOffset;

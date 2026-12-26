@@ -260,6 +260,10 @@ _item_audio_irq_begin:
  __endasm;
 #ifdef FF3_SCENE_LAYOUT
  __asm
+ ; A per-line SCX lease has the same preemption needs as the footer.
+ ldh a,(_STAT_REG)
+ bit 3,a
+ jp nz,_item_clock_irq
  ld a,(_item_video_active)
  cp #1
  jr nz,90303$

@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import {ROOT,check,hash,input} from './source.mjs';
 import {parseSymbols} from './scene-link-layout.mjs';
-import {summonProgram,spillBands} from './summon-program.mjs';
+import {summonProgram,spillBands,slashPlan} from './summon-program.mjs';
 import {denseSchedule} from './battle-dense-oam-audit.mjs';
 import {summonGraphics} from './battle-summon-source.mjs';
 
@@ -19,6 +19,18 @@ function table(key,start,size){
 const rows=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
 const bandPeak=spillBands.map(()=>0),planes=profiles.map(({profile,key,residualObjects:n,types})=>{
  const spill=table('encounter_objects'+profile,0,n*5);
+ // The displacement budget applies to visible dots, including the
+ // off-center fragments. Prove the margin for each linked plane.
+ const map=table('encounter_maps'+profile,0,616),tiles=table('encounter_patterns'+profile,0,4096);
+ function margin(x,t){
+  for(let k=0;k<8;k++)if(x+k<7||x+k>152)
+   check(!tiles.subarray(16*t,16*t+16).some(v=>v&(128>>k)),'Raster edge '+profile+'/'+x+'/'+t);
+ }
+ for(let y=0;y<11;y++)for(const x of [0,19])margin(x*8,map[y*56+x]);
+ for(let i=0;i<n;i++){
+  check(!(spill[i*5+4]&96),'Unflipped split source');
+  margin(spill.readUInt16LE(i*5),spill[i*5+3]);
+ }
  const ys=rows(n,i=>spill[5*i+2]),centers=table('strike_centers',profile*32,32);
  const targets=types.flatMap((v,i)=>v===255?[]:[i]);
  check(n<=8&&ys.every(y=>!(y&7)&&y>=0&&y<=88),'Residual capacity '+profile);
@@ -122,19 +134,32 @@ function inspect(p,n){
    if(top!==null)for(let i=0;i<9;i++)add(top+8*Math.floor(i/3),8);
    const count=ys.length+program.body.length+(top===null?0:9);record(count,top===null?count:impactSlots);
   }
- }else for(const [,b,f,dx,dy,,,,mode]of program.commands){
+ }else for(const [,b,f,dx,dy,,,,mode,ctrl]of program.commands){
   const body=program.pages[b].filter(([y,x])=>(x+dx)%(n===17&&mode===9?160:256)<=152&&((y+dy)&255)+h<=104);
   const fx=program.pages[f],my=Math.max(0,...fx.map(q=>q[0]));
-  const slots=mode&&fx.length?n===8?[mode-1]:targets:[null];
+  const flash=[4,7,16].includes(n)&&(ctrl&127),raster=(n===3||n===17)&&ctrl;
+  const slots=flash?targets:mode&&fx.length?n===8?[mode-1]:targets:[null];
   for(const slot of slots){
    lines.fill(0);
-   for(const y of ys)add(y,h);
+   let retained=ys,limit=program.tall?6:8;
+   if(flash){
+    const raw=table('encounter_hit_objects'+profile,slot*64,64);
+    if(n===16){
+     const pairs=[...slashPlan(raw,body)].filter(Boolean);
+     retained=pairs.map(v=>raw[4*((v&15||v>>4)-1)]-(v&15?16:24));
+     const refs=pairs.flatMap(p=>[p&15,p>>4]).filter(Boolean).sort((a,b)=>a-b);
+     check(refs.join()===rows(raw.filter((v,i)=>!(i&3)&&v).length,i=>i+1).join(),'Every occupied slash half');
+    }else{
+     retained=[...raw.filter((v,i)=>!(i&3)&&v)].map(y=>y-16);limit=10;
+    }
+   }else if(raster){retained=ys.flatMap(y=>[y,y]);limit=16;}
+   for(const y of retained)add(y,raster?8:h);
    for(const [y]of body)add((y+dy)&255,h);
    const shift=slot===null||n===22?0:Math.max(0,Math.min(96-my,centers[4*slot+3]-((my+8)>>1)));
    const active=n===8&&mode&&!targets.includes(slot)?[]:fx;
    for(const [y]of active)add(y+shift,h,true);
    const moving=body.length+active.length;
-   record(moving+ys.length,moving+Math.min(ys.length,program.tall?6:8));
+   record(moving+retained.length,moving+Math.min(retained.length,limit));
   }
  }
  return {profile,n,peak,logical,physical,cases};

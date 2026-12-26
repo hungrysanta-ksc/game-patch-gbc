@@ -36,6 +36,36 @@ test('Special escape and instant KO refuse bosses',async()=>{
   assert.equal(r.result,0);assert.equal(r.failed,1);assert.equal(r.message,59);
  }
 });
+test('Boss status immunity and $7E93 are separate across all 24 source results',async()=>{
+ const {data}=await input();
+ for(let level=0;level<8;level++)for(const [job,start]of [[15,0],[15,73],[19,0]]){
+  const r=summonReference(data,level,job,start,{boss:true}),n=r.attack-91;
+  assert.equal(r.mp,2);
+  assert.equal(!!r.failed,[0,17,22].includes(n));
+  if([3,6,18].includes(n))assert.equal(r.hit,0);
+  if([4,7,8,16].includes(n))assert.equal(r.hit,r.mask);
+ }
+});
+test('Raw $2005 writes cover every wave and all four sword bands in both orientations',async()=>{
+ const {data}=await input();
+ for(const back of [false,true]){
+  const wave=summonGraphics(data,1,0,back),blade=summonGraphics(data,5,2,back);
+  assert.equal(wave.scans.length,128);
+  for(const [i,line]of wave.scans.entries()){
+   assert.equal(line.length,109);
+   // The very first write is above the V6 enemy crop.
+   const width=i<16?Math.max(0,i-1):i<112?15:127-i;
+   assert.equal(Math.max(...line.slice(1)),width);
+   assert.deepEqual(line.slice(1,-16),line.slice(17));
+  }
+  assert.equal(blade.scans.length,96);
+  for(const [a,b,c,d]of blade.scans){
+   assert.equal(a,c);assert.equal(b,d);assert.equal(a^b,255);
+  }
+  assert.deepEqual(blade.scans.slice(64),Array(32).fill(blade.scans[64]));
+  assert.deepEqual(summonGraphics(data,5,2,back,null,{failed:true}).scans,[]);
+ }
+});
 test('B050 reaches all 24 actual graphics branches and posts their sound requests',async()=>{
  const {data}=await input();
  for(let n=0;n<24;n++){

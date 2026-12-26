@@ -72,6 +72,7 @@ static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,ui
 }
 uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask) BANKED {
  const DeathAsset*a;const ResidentBgAsset*b;const HitFlashAsset*h;uint8_t i,j,bits,id,n=0,affected;uint16_t at,address,begin=ff3_clock_now(),elapsed;
+ uint8_t summon_flash=flash&128;flash&=127;
  if(party_profile<4||party_profile>=DEATH_PROFILES+4||page>1||flash>8||resident_scroll||effect_signed){death_video_error=2;return 0;}
  a=death_assets+party_profile-4;b=resident_bg_assets+party_profile;h=hit_flash_assets+party_profile;
  affected=resident_dead|(d?mask:0);
@@ -95,6 +96,10 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
   if(!bits){ff3_native_service();continue;}at=(uint16_t)cell[1]*32+cell[0];map[at]=pattern(b,map[at]);
   for(j=0;j<16;j++)if(residual[j*4]==32+cell[1]*8&&residual[j*4+1]==8+cell[0]*8){id=pattern(b,residual[j*4+2]);if(id)residual[j*4+2]=id;else residual[j*4]=0;break;}
   if(death_video_error)return 0;ff3_native_service();
+ }
+ /* B050 borrows the hit stencil, not the menu's BG palette 3. */
+ if(summon_flash){
+  for(at=352;at<704;at++){if(!(at&63))ff3_native_service();if(map[at]==11)map[at]=12;}
  }
  if(!ff3_live_stone_map(map,residual,page)){death_video_error=8;return 0;}
  if(!ff3_cell_pool_finish()){death_video_error=1;return 0;}address=page?0x9c40:0x9840;

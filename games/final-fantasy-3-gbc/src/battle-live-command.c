@@ -157,7 +157,9 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
    uint8_t n=cast->spell-91;
    animation_state.summon=1;animation_state.summon_attack=(n/3)*16+n%3;
    animation_state.spell=55-(n/3)*7;
-   animation_state.magic=cast->messages[0]==59;
+   /* Only B658/B688/B6B0 report failure via $7E93. A resisted
+    * ailment can clear every hit bit and still play its animation. */
+   animation_state.magic=(n==0||n==17||n==22)&&cast->messages[0]==59;
   }
   memcpy(animation_state.numbers,cast->numbers,32);
   /* Ordinary B68D and summon rows never coexist. Keep the original

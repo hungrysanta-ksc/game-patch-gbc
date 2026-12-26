@@ -100,6 +100,11 @@ static void measured(void){uint8_t ly=LY_REG;if(ly>text_transfer_max_ly)text_tra
  * Ordinary updates remain 128 bytes; double-speed initial loads use 256.
  * Other descriptors reference WRAM. The owner prevents main/ISR reentry. */
 static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
+#ifdef FF3_SCENE_LAYOUT
+ /* No work can start while a visible line is scanned. Do not hold
+  * off the next SCX latch just to discover that the DMA must wait. */
+ if((STAT_REG&8)&&LY_REG<144)return;
+#endif
  CRITICAL{if(pending&&!owner&&ready()){owner=1;taken=1;}}
  if(!taken)return;
  if(pending==1||pending==6||pending==7

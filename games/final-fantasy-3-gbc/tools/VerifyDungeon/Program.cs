@@ -214,6 +214,8 @@ class Program {
       Core.SetMemoryValue(39,address+3,(byte)(i==0||loss&&i==7?1:208));Core.SetMemoryValue(39,address+4,(byte)(i==0||loss&&i==7?0:7));
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
+     if(position&&c.TryGetProperty("boss",out var boss)&&boss.GetBoolean())
+      Core.SetMemoryValue(39,0x5000+819,(byte)(Core.GetMemoryValue(39,0x5000+819)|128));
      Put("menu_request",1);
      Until(()=>{Healthy("start");return (Num("dense_state")==2||position&&Num("dense_state")==0)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
      Shot("start");

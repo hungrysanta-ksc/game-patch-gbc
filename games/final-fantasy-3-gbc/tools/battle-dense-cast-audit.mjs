@@ -1,3 +1,4 @@
+import {cgbPalette} from './field-source.mjs';
 import {summonProgram} from './summon-program.mjs';
 import {summonGraphics} from './battle-summon-source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
@@ -332,11 +333,11 @@ function summonScreen(f){
  // physical LCDC in that frame determines its object height.
  if(!(f.screen.lcdc&4)||f.dense<2)return f.screen;
  const initial=buf(f.initial),raw=buf(f.screen.oam),plan=buf(f.plan),tail=Buffer.from(initial);
- check(f.count>=1&&f.count<=2&&!initial.subarray(0,8).some(Boolean),'Tall spill count');
+ check(f.count>=1&&f.count<=4&&!initial.subarray(0,8).some(Boolean),'Tall spill count');
  const logical=[raw.subarray(0,136),initial.subarray(8)];
  for(let i=0;i<f.count;i++){
   const [line,at]=plan.subarray(6*i),q=plan.subarray(6*i+2,6*i+6);
-  check(at===136+4*i&&line===48+8*i&&line>initial[at-128]&&line+20<=q[0],'Complete 16-row spill lifetime');
+  check(at===136+4*i&&(!i||line>=plan[6*i-6]+4)&&line>initial[at-128]&&line+20<=q[0],'Complete 16-row spill lifetime');
   q.copy(tail,at-128);logical.push(q);
  }
  check(raw.subarray(136).equals(tail.subarray(8)),'Physical bottom slots');
@@ -361,7 +362,7 @@ async function summonBudget(poses,read){
 }
 async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e,party,cast,before,after,frames,poses,numbers,deaths,q,job,dead,book}){
  const p=summonProgram(data,family),steps=back?16:8,entry=steps+82+33;
- const full=poses[entry+9],home=poses.at(-1),fail=cast[C.messages]===59||family===18&&!cast[C.hit];
+ const full=poses[entry+9],home=poses.at(-1),fail=([0,17,22].includes(family)&&cast[C.messages]===59)||(family===18&&!cast[C.hit]);
  const tail=fail?0:p.tail.length*cast[C.mask].toString(2).replaceAll('0','').length;
  const dash=family===0&&!fail;
  const expected=entry+10+(fail?0:p.frames)+(dash?17:33+steps+1)+(p.tail.length?tail+1:0);
@@ -376,8 +377,18 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
  // Verify every publication, not just a peak. Translate the retained
  // fragments back to their original 8x8 tiles and compare both halves.
  const retained=objects(buf(poses[0].screen.oam).subarray(128));
+ const colors=cgbPalette(Array.from({length:64},(_,i)=>i));
+ const baseColors=buf(full.screen.bgPalette).subarray(0,16);
+ const shades=Array.from({length:5},(_,depth)=>cgbPalette(Array.from({length:8},(_,i)=>{
+  const code=Array.from({length:64},(_,j)=>j).find(j=>colors.readUInt16LE(2*j)===baseColors.readUInt16LE(2*i));
+  return code>=16*depth?code-16*depth:15;
+ })));
  const height=p.bytes[0]?16:8;
- let pos=entry;
+ let pos=entry,scans=0,flashes=0;
+ const selected=Math.clz32(cast[C.mask])-24;
+ const target=[4,7,16].includes(family),all=[8,18].includes(family);
+ const mark=target?linked('encounter_hit_maps'+e.profile,selected*704,704):null;
+ const fragments=target?objects(linked('encounter_hit_objects'+e.profile,selected*64,64)):null;
  for(const cmd of p.commands){
   if(fail&&pos===entry+10)break;
   const expectedBody=[];
@@ -388,11 +399,57 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
   const fx=family===8&&cmd[8]&&!(cast[C.mask]&(128>>(cmd[8]-1)))?[]:objectsFromPage(p.pages[cmd[2]]);
   for(let j=0;j<cmd[0];j++){
    const f=poses[pos++],os=objects(buf(summonScreen(f).oam));
-   check(!!(f.screen.lcdc&4)===(height===16)&&os.length===expectedBody.length+fx.length+retained.length,'All visible cells '+f.picture);
+   const raster=(family===3||family===17)&&cmd[9],ink=(target||all)&&(cmd[9]&127);
+   const count=target&&ink?(height===16?null:fragments.length):retained.length;
+   check(!!(f.screen.lcdc&4)===(height===16&&!raster)&&(count===null||os.length===expectedBody.length+fx.length+count*(raster?2:1)),'All visible cells '+f.picture+'/'+os.length);
    check(expectedBody.every((cell,i)=>os[i].equals(Buffer.from(cell))),'All moving body cells '+f.picture);
    for(const [i,[,,t,a]]of fx.entries()){
     const q=os[i+expectedBody.length];
     check(q[2]===t&&q[3]===(a^(back?32:0))&&q[0]>=16&&q[0]+height<=120&&q[1]>=8&&q[1]<=160,'Effect dots '+f.picture);
+   }
+   if(raster){
+    const writes=p.src.scans[scans++],wave=family===3;
+    const rows=Array.from({length:88},(_,y)=>{
+     const nes=48+Math.floor((y+.5)*8/7),at=wave?nes-40:Math.min(3,Math.floor((nes-45)/24));
+     return (back?-1:1)*Math.round((writes[at]<<24>>24)*7/(wave?15:24));
+    });
+    const depth=wave||scans<=65?0:1+Math.floor((scans-66)/8);
+    check(buf(f.screen.bgPalette).subarray(0,16).equals(shades[depth])&&buf(f.screen.objPalette).subarray(32,48).equals(shades[depth]),'8C70 BG and residual fade '+f.picture);
+    // Move the original fragments directly in RGB space. The reference
+    // does not use the native halves, pattern offsets, or ISR buffer.
+    const expected=screen({...f.screen,rows,firstFragment:expectedBody.length,
+     oam:Buffer.concat([...os.slice(0,expectedBody.length),...retained])},true);
+    const actualPixels=await read(f),bad=expected.findIndex((v,i)=>v!==actualPixels[i]);
+    check((f.scroll&128)&&bad===-1,'IRQ scanout '+f.picture+' at '+Math.floor(bad/3)%160+','+Math.floor(bad/480)+' scroll '+f.scroll);
+    if(scans===36)await save('raster',f);
+    await save('line-'+scans,f);
+    continue;
+   }
+   if(ink){
+    const bg=buf(f.screen.bgPalette),obj=buf(f.screen.objPalette),offset=family===18?24:16;
+    const pal=ink===1?buf(full.screen.bgPalette).subarray(offset,offset+8):p.inks[ink-1];
+    const first=target?32:0;
+    check(bg.subarray(first+2,first+8).equals(pal.subarray(2))&&obj.subarray(target?58:34,target?64:40).equals(pal.subarray(2)),'Source flash colors '+f.picture);
+    flashes++;
+    await save('line-'+flashes,f);
+    if(all){
+     check(bg.subarray(10,16).equals(pal.subarray(2))&&obj.subarray(42,48).equals(pal.subarray(2)),'Both live enemy palettes '+f.picture);
+     if(flashes===3)await save('flash',f);
+    }
+    if(target){
+     const ram=buf(f.screen.vram),addr=(f.screen.lcdc&8?0x1c40:0x1840);
+     check(ram.subarray(addr,addr+352).equals(mark.subarray(0,352))&&ram.subarray(8192+addr,8192+addr+352).equals(mark.subarray(352).map(v=>v===11?12:v)),'A738 selected-only map '+f.picture);
+     const pieces=[];
+     for(const [y,x,t,a]of os.slice(expectedBody.length+fx.length))for(let d=0;d<height;d+=8){
+      const at=(a&8?8192:0)+16*t+d*2,tile=ram.subarray(at,at+16);
+      if(tile.some(Boolean))pieces.push([y+d,x,a&7,tile.toString('hex')].join());
+     }
+     const wanted=fragments.map(([y,x,t,a])=>[y,x,a&7,ram.subarray(8192+t*16,8208+t*16).toString('hex')].join());
+     check(pieces.sort().join()===wanted.sort().join(),'All target fragments '+f.picture);
+     check((await read(f)).equals(screen(summonScreen(f),true)),'Native target flash '+f.picture);
+     if(flashes===3)await save('flash',f);
+     continue;
+    }
    }
    for(const [i,a]of retained.entries()){
     const q=os[os.length-retained.length+i];
@@ -408,6 +465,8 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
    }
   }
  }
+ check(scans===(fail?0:p.src.scans.length),'One native publication per IRQ sequence');
+ check(!home.scroll&&buf(home.screen.bgPalette).equals(buf(poses[0].screen.bgPalette)),'Restored scroll and BG colors');
  check(pos===entry+10+(fail?0:p.frames),'Program length');
  if(tail){
   let at=poses.length-tail-1;
@@ -450,7 +509,7 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
  const effect=fail?home:p.tail.length?poses.at(-10):
   moving.reduce((best,f)=>countFx(f)>countFx(best)?f:best,moving[Math.floor(moving.length*.5)]);
  for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:full,effect,home}))await save(key,f);
- return {family,actor,job,back,kind:family%3,failed:fail,digitCount,mask:cast[C.mask],hit:cast[C.hit],mp:[3,2],dead,damage,...budget,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
+ return {family,actor,job,back,scans,flashes,boss:!!(before.records[R.flags]&128),kind:family%3,failed:fail,digitCount,mask:cast[C.mask],hit:cast[C.hit],mp:[3,2],dead,damage,...budget,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
 }
 // 2F/B38E, 33/BEA0 and AFB0. Compare the selected member throughout
 // the walk, then the 40+1+40 caster and wand publications. B02A uses
