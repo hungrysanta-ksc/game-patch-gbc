@@ -51,13 +51,18 @@ void ff3_entry_rules(FF3BattleRng *rng,Ff3Entry *s) FF3_STATE_BANKED {
 }
 /* 35/A487..A50A. Keep the original underflow and equality behavior: an
  * exact-zero result does not set dead here; final death processing is later. */
-void ff3_cannon_prepare(FF3BattleRng *rng,Ff3Cannon *s) FF3_STATE_BANKED {
- uint8_t i,*p;uint16_t hp,damage,result;for(i=0;i<32;i++){s->numbers[i]=255;s->status[i]=0;}s->effect=0x15;
- for(i=0;i<8;i++){p=s->monsters+(uint16_t)i*64;if(p[1]&128)continue;
-  damage=250u+random(rng,62);s->numbers[i*2]=(uint8_t)damage;s->numbers[i*2+1]=damage>>8;
+void ff3_cannon_roll(FF3BattleRng *rng,uint8_t *records,uint8_t *numbers,uint8_t *target) FF3_STATE_BANKED {
+ uint8_t i,*p;uint16_t hp,damage,result;for(i=0;i<32;i++)numbers[i]=255;for(i=0;i<16;i++)target[i]=0;
+ for(i=0;i<8;i++){p=records+(uint16_t)i*64;if(p[1]&128)continue;
+  damage=250u+random(rng,62);numbers[i*2]=(uint8_t)damage;numbers[i*2+1]=damage>>8;
   hp=p[3]|((uint16_t)p[4]<<8);result=hp-damage;p[3]=(uint8_t)result;p[4]=result>>8;
-  if(hp<damage){p[1]=128;s->status[i*2]=128;}
- }s->side=64;
+  if(hp<damage){p[1]=128;target[i*2]=128;}
+ }
+}
+void ff3_cannon_prepare(FF3BattleRng *rng,Ff3Cannon *s) FF3_STATE_BANKED {
+ uint8_t i;for(i=16;i<32;i++)s->status[i]=0;
+ ff3_cannon_roll(rng,s->monsters,s->numbers,s->status);
+ s->effect=0x15;s->side=64;
 }
 /* 31/A300..A367, including the original four-slot exhaustion test even
  * for an eight-enemy pool and slot 4's alias of the exhausted marker. */

@@ -123,6 +123,13 @@ void ff3_field_step(uint8_t d) BANKED {
   field.next=0;
 #endif
  }else if(story_active&&(field.next&128)){
+#ifdef FF3_WORLD
+  if(field.property==240){
+   uint8_t trigger=ff3_cabin_step();
+   if(trigger==2)return;
+   if(!trigger){blocked();field.blocked++;return;}
+  }else
+#endif
   if(!ff3_story_stairs()){
 #ifdef FF3_WORLD
    blocked();field.blocked++;

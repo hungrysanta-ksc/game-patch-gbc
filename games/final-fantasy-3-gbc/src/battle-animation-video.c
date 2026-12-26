@@ -103,6 +103,122 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
  publish:
  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
 }
+#ifdef FF3_WORLD
+#include <gb/cgb.h>
+#include "battle-workspace.h"
+#include "battle-motion-sprites.h"
+#include "cannon-assets.h"
+extern volatile uint8_t native_request,native_argument;
+/* Cannon and summon/magic rows are mutually exclusive actions. */
+#define cannon_frame animation_state.rows[0]
+#define cannon_error animation_state.rows[1]
+/* 84C9 owns the shared numeral CHR range until AD2B replaces it.
+ * D200..D302 holds the live RNG, D310..D3AF the retained object page.
+ * Neither is needed after the last palette restore. */
+#define shot_rng ((FF3BattleRng*)battle_workspace.map)
+#define shot_page (battle_workspace.map+272)
+#define shot_saved (battle_workspace.map+432)
+#define blast_x animation_state.rows[2]
+#define blast_y animation_state.rows[3]
+static void salvo_point(uint8_t visible){
+ uint8_t x,y;
+ ff3_battle_random(shot_rng,0,16,128,&x);ff3_battle_random(shot_rng,0,47,111,&y);
+ if(visible){blast_x=x;blast_y=y;}
+}
+/* Use the original sprites, including transparent and reflected quadrants.
+ * Only translate their common origin into the 120 x 102 effect area. */
+static uint8_t salvo_plan(void){
+ uint8_t i,n=0,k=16,*o;
+ memset(shot_page,0,160);
+ for(i=0;i<40;i++){
+  o=animation_base+4*i;if(!o[0])continue;
+  if((i>=8&&i<16)||(i>=26&&i<32)){
+   memcpy(animation_source+4*n,o,4);n++;
+  }else{
+   if(k==32)return 0;
+   memcpy(shot_page+4*k,o,4);k++;
+  }
+ }
+ /* Eight initial slots and the bottom actor reuse the same hardware
+  * records after their final scanline. Keep enemy accents fixed. */
+ if(!ff3_dense_begin(animation_source,n))return 0;
+ memcpy(shot_page+128,animation_source+128,32);
+ memset(animation_lines,0,144);
+ for(i=0;i<40;i++)if(animation_base[4*i]){
+  uint8_t y=animation_base[4*i]-16,j;
+  if(y>136)return 0;
+  for(j=0;j<8;j++)animation_lines[y+j]++;
+ }
+ return 1;
+}
+static void salvo_publish(uint8_t page,uint8_t colors){
+ next_page=page;party_pending=1;
+ if(colors)ff3_text_palette_range(1,0,2,text_staging);
+ while(party_pending){ff3_native_service();__asm halt __endasm;}
+}
+static uint8_t salvo(void){
+ uint8_t i,j,t,x,y,n,ok,page,*out,*o,shape,flash=0;
+ const uint8_t *q;
+ party_work=2;ff3_native_service();
+ if(!cannon_frame){
+  if(!strike_rng_ready||effect_signed||dense_state||!salvo_plan()){cannon_error=1;return 3;}
+  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,shot_rng->table+(uint16_t)i*64);ff3_native_service();}
+  memcpy(shot_rng->counter,battle_rng_cursor.counter,3);
+  for(i=0;i<16;i++){
+   ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){BCPS_REG=i;shot_saved[i]=BCPD_REG;ok=1;}}}
+  }
+  memcpy(text_staging,cannon_shot,8);ff3_text_palette_range(0,3,1,text_staging);
+  memcpy(text_staging,cannon_tiles,256);ff3_text_copy(0,0x8df0,text_staging,256);
+  memcpy(text_staging,cannon_tiles+256,128);ff3_text_copy(0,0x8ef0,text_staging,128);
+  while(native_request){ff3_native_service();__asm halt __endasm;}
+  native_argument=0;native_request=7;
+ }
+ page=party_page^1;out=page?party_oam1:party_oam0;
+ if(cannon_frame==96){
+  memcpy(battle_rng_cursor.counter,shot_rng->counter,3);
+  ff3_dense_stop();memcpy(out,animation_base,160);
+  memcpy(text_staging,shot_saved,16);salvo_publish(page,1);
+  party_work=0;return 1;
+ }
+ t=cannon_frame;memcpy(out,shot_page,160);
+ if(t<32){
+  n=4;x=(uint16_t)(173-3*t)*104/240;
+  y=(uint16_t)(uint8_t)(97+cannon_angle[t])*87/137;
+  for(i=0;i<4;i++){
+   o=out+4*i;o[0]=y+16+((i&2)?7:0);o[1]=x+8+((i&1)<<3);o[2]=243+i;o[3]=3;
+  }
+ }else{
+  if(t==32){
+   memcpy(text_staging,cannon_blast,8);ff3_text_palette_range(0,3,1,text_staging);
+   salvo_point(1);
+  }
+  /* 854D advances both phase counters on even frames. The second
+   * vector is not drawn by the cannon, but it still consumes RNG 0. */
+  shape=((t-32)/2+3)&3;
+  if(!(t&1)){if(!shape)salvo_point(1);if(shape==2)salvo_point(0);}
+  n=shape?16:4;q=cannon_shapes+cannon_indices[shape];
+  x=(uint16_t)(blast_x+(shape?0:8))*(shape?88:104)/(shape?224:240);
+  y=(uint16_t)(blast_y+(shape?1:9))*(shape?70:86)/(shape?120:136);
+  for(i=0;i<n;i++,q+=4){
+   o=out+4*i;o[0]=y+16+q[0]-(shape?0:8);o[1]=x+8+q[1]-(shape?0:8);
+   o[2]=q[2];o[3]=q[3];
+  }
+  /* 87AD advances the two enemy palettes together. */
+  memcpy(text_staging,shot_saved,16);
+  for(i=0;i<2;i++)memcpy(text_staging+i*8+2,cannon_wheel+(t&3)*8+2,6);
+  flash=1;
+ }
+ /* 848E places the bottom pair seven lines below the top pair.
+  * Both pairs count on their shared line. Blast rows are disjoint. */
+ for(i=0;i<n;i+=n==16?4:2){
+  y=out[i*4]-16;if(y>136){cannon_error=2;return 3;}
+  if(t<32&&!i&&animation_lines[y+7]>6){cannon_error=3;return 3;}
+  for(j=0;j<8;j++)if(animation_lines[y+j]>(n==16?6:8)){cannon_error=3;return 3;}
+ }
+ ff3_native_service();salvo_publish(page,flash);cannon_frame++;party_work=0;
+ return 0;
+}
+#endif
 void ff3_animation_video_reset(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  dense_state=dense_count=dense_error=0;
@@ -140,6 +256,12 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
  if(animation_video_owner==7){if(!ff3_live_party_refresh(animation_state.status)){animation_video_error=8;return 3;}
   if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}
  if(animation_video_owner==10||animation_video_owner==13||animation_video_owner==12){uint8_t r=ff3_death_video(animation_video_owner);if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
+#endif
+#ifdef FF3_WORLD
+ if(animation_video_owner==36){
+  uint8_t r=salvo();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}
+  return r;
+ }
 #endif
  if(animation_video_owner==18){uint8_t r=ff3_strike_video();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
  if(animation_video_owner==21){uint8_t r=ff3_guard_video();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}

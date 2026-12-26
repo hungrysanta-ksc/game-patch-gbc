@@ -57,6 +57,22 @@ export function worldDoors(rom){
  }
  return doors;
 }
+// 3A/918D numbers all event cells in scan order. 93BA then maps
+// that index to a 2C/8880 switch list, distinct from a staircase.
+export function cabinRoute(rom){
+ const {groups:g}=makeMapAssets(rom,{verify:false}),id=rom[0x850],p=g.properties[256+id];
+ check(id===rom[0x810]&&id===180&&p.equals(g.properties[id]),'Shared gate zero');
+ const t=g.layout[g.selection[id+256][0]],c=stateCpu(rom),m=c.m,col=g.collision[p[0]>>5];
+ const triggers=0x18010+rom.readUInt16LE(0x20210+p[15]*2),cells=[];
+ c.banks[0]=58;m.set(t,0x7400);m[0x78]=3;
+ for(let k=128;k<256;k++)m[0x500+k]=col[2*rom[0x753d1+k-128]+1];
+ c.call(0x918d);
+ for(let i=0;i<t.length;i++)if(col[t[i]*2+1]===240)cells.push([i&31,i>>5,rom[triggers+(m[0x500+m[0x7400+i]]&15)]]);
+ const stairs=cells.find(r=>r[2]===61);
+ check(stairs&&commands(rom,91).map(c=>c.op).join()==='193,193,199,252,201,248,194,252,206,253,200,255'&&
+  commands(rom,163).map(c=>c.op).join()==='240,203,253,255','Ladder and helm event programs');
+ return {id,stairs};
+}
 export function storyHeader(rom,worldRoute=false){
  const a=storySites(rom),exit=worldExit(rom),hide=commands(rom,72).filter(q=>q.op===245).map(q=>q.operand);
  const gate=commands(rom,183);
@@ -67,8 +83,12 @@ export function storyHeader(rom,worldRoute=false){
   const id=map+(map>=181||map===148?256:0),base=0x4010+16*id;
   return [map>=181||map===148?3:0,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
- if(worldRoute)return 'static const uint8_t story_doors[][4]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
+ if(worldRoute){
+  const {id,stairs}=cabinRoute(rom);
+  for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
+  return '#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+'};\nstatic const uint8_t story_doors[][4]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
   'static const uint8_t story_move[]={'+[...rom.subarray(0x761da,0x761de)]+'};\n';
+ }
  check(rows[2][3]===a[1].map&&rows[3][3]===a[1].map,'Both Eureka entrances lead to the same room');
  const named=(name,b)=>'static const uint8_t '+name+'[]={'+[...b]+'};\n';
  return '#define STORY_KEY '+gate[0].operand+'\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+

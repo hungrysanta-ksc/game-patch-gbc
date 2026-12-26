@@ -1,3 +1,5 @@
+import {cgbPalette} from './field-source.mjs';
+import {convertTiles} from './map-assets.mjs';
 import {check} from './source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
@@ -82,4 +84,94 @@ export function openingCases(rom){const cases=[];const add=(name,options,edit,sh
 export function openingFixtures(rom){const cases=openingCases(rom),chunks=[],counts={};let events=0;
  for(const row of cases){const trace=openingReference(rom,row.state,row),n=Buffer.alloc(2);n.writeUInt16LE(trace.length);chunks.push(row.state,n);for(const r of trace)chunks.push(Buffer.from([r.kind,r.value,r.buttons]),r.state);events+=trace.length;counts[row.name]=(counts[row.name]||0)+1;}
  return {bytes:Buffer.concat(chunks),cases:cases.length,events,counts,negativeOffset:openingSize+2+3,script:openingScript(rom)};
+}
+
+// 32/84C9 uses one projectile, four pointer-selected blast shapes,
+// two OBJ palettes, and the same 87AD color wheel for BG 0 and 1.
+// Observe the mapper/PPU transfer, never link a captured OAM sequence.
+export function cannonResources(rom){
+ openingScript(rom);
+ let active=false,tiles,shot,blast,angle=[],sounds=[],rolls=[],waits=0;
+ fullOpeningReference(rom,{
+  onRequest:e=>{active=e.kind===1&&e.value===36;},
+  onSetup:({c})=>{
+   const step=c.step.bind(c),write=c.write.bind(c);
+   c.step=function(){
+    if(active&&this.pc===0x8507&&this.banks[0]===50)angle.push(this.m[0x8d]);
+    if(active&&this.pc===0xfbef)rolls.push([this.x,this.a]);
+    step();
+   };
+   c.write=(a,v)=>{if(active&&a===0x7f49)sounds.push(v);write(a,v);};
+  },
+  capture:(b,c,p)=>{
+   if(!active||b.reason!=='before-NMI-wait')return;
+   waits++;
+   if(c.m[0x201]===0x4d){
+    tiles=convertTiles(p.bytes.subarray(0x1390,0x1510));
+    shot=cgbPalette(p.bytes.subarray(0x3f1c,0x3f20));
+   }
+   if(c.m[0x201]===0x45)blast=cgbPalette(p.bytes.subarray(0x3f1c,0x3f20));
+  }
+ });
+ check(tiles?.length===384&&shot&&blast&&angle.length===32&&waits===105&&sounds.join()==='128','84C9 projectile and explosion transfers');
+ check(rolls.length===34&&rolls.every((r,i)=>r.join()===(i&1?'47,111':'16,128')),'8608 random operands');
+ const shapes=[],indices=[];
+ for(let i=0;i<4;i++){
+  const t=offset(50,rom.readUInt16LE(offset(50,0x8f8f)+i*2)),n=i?16:4;
+  check(rom[t+n*4]===255,'85B7 terminator');
+  indices.push(shapes.length);
+  for(let j=0;j<n*4;j+=4){
+   const [y,tile,attr,x]=rom.subarray(t+j,t+j+4);
+   check(tile>=1&&tile<=20&&(attr&63)===3&&x<=24&&y<=24,'85B7 blast shape');
+   shapes.push(y,x,222+tile,3|((attr&192)>>1));
+  }
+ }
+ const ball=rom.subarray(offset(50,0x91d7),offset(50,0x91d7)+16);
+ check([...ball].join()==='255,0,0,0,255,0,0,8,7,0,0,0,7,0,0,8','848E projectile quadrant order');
+ const wheel=Buffer.concat(Array.from({length:4},(_,i)=>cgbPalette([15,...[0,1,2].map(j=>6+16*((i+j)&3))])));
+ return {tiles,shot,blast,angle:Buffer.from(angle),shapes:Buffer.from(shapes),indices:Buffer.from(indices),wheel};
+}
+export function cannonHeader(rom){
+ return Object.entries(cannonResources(rom)).map(([key,b])=>'static const uint8_t cannon_'+key+'[]={'+[...b]+'};\n').join('');
+}
+
+// Independent verification of 807E and 84C9. Draw all four original
+// quadrants and every explosion part before 8511/8544 clear the shadow.
+export function cannonReference(rom,entry,party){
+ const {formation,counts,table,rng}=entry;
+ check(!entry.first&&!entry.type,'87BE vehicle excludes surprise');
+ const {m}=initializedBattle(rom,{formation,counts,back:false,rows:[0,0,0,0],terrain:0,partyState:party});
+ const c=m.c;
+ c.banks=[52,53,62,63];c.m[0x7cf6]=26;c.m.set(table,0x7be3);c.m.set(rng.subarray(1),0x15);c.call(0xa487);
+ const numbers=Buffer.from(c.m.subarray(0x7e4f,0x7e6f)),records=Buffer.from(c.m.subarray(0x7675,0x7875));
+ const counters=Buffer.from(c.m.subarray(0x15,0x18));
+ let active=false,hash=0,objects=0,frames=0,after;
+ fullOpeningReference(rom,{
+  onRequest:(e,cpu)=>{
+   if(active)after=Buffer.from(cpu.m.subarray(0x15,0x18));
+   active=e.kind===1&&e.value===36;
+   if(active){cpu.m.set(table,0x7be3);cpu.m.set(counters,0x15);}
+  },
+  onSetup:({c:cpu})=>{
+   const step=cpu.step.bind(cpu);
+   cpu.step=function(){
+    if(active&&this.banks[0]===50&&(this.pc===0x850a||this.pc===0x853d)){
+     const parts=[],page=Buffer.alloc(64);
+     for(let i=512;i<576;i+=4){
+      const [y,t,a,x]=this.m.subarray(i,i+4);if(y<152)parts.push({x,y:y+1,a,t});
+     }
+     check(parts.length===4||parts.length===16,'Full cannon shape');
+     const xs=parts.map(v=>v.x),ys=parts.map(v=>v.y),x=Math.min(...xs),y=Math.min(...ys);
+     const w=Math.max(...xs)-x+8,h=Math.max(...ys)-y+8;
+     const dx=Math.floor(x*(120-w)/(256-w))-x,dy=Math.floor(y*(102-h)/(152-h))-y;
+     for(const [i,v]of parts.entries())page.set([v.y+16+dy,v.x+8+dx,v.t+166,(v.a&3)|((v.a&192)>>1)],i*4);
+     for(const v of page)hash=(Math.imul(hash,33)+v)>>>0;
+     frames++;objects+=parts.length;
+    }
+    step();
+   };
+  }
+ });
+ check(frames===96&&after[0]===((counters[0]+34)&255),'84C9 duration and RNG 0 calls');
+ return {frames,hash,objects,numbers,records,counters,after};
 }

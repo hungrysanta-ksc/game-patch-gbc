@@ -6,10 +6,30 @@ apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
 local seedCaptures={}
 local calls,poses,reveals={},{},{}
+local salvos={}
 if journeyAudit then
  -- Count the actual VBlanks at OAM publication. Debugger steps can end
  -- on either side of an IRQ and cannot establish the B2CC cadence.
  emu.addMemoryCallback(function(_,v)
+  if worldAudit and v==0 and read(sym.scene_phase)==3 and read(sym.action_enabled)==1
+    and read(sym.action_script)==3 and read(sym.command_phase)==1 then
+   local action=read(sym.action_script+24) -- op, after wait and kind
+   local owner=read(sym.animation_video_owner)
+   if owner==36 and action==11 then
+    local frame=read(sym.animation_state+80)
+    if frame==0 then salvos[#salvos+1]={h=0,frames=0,digits=0} end
+    local shot=salvos[#salvos]
+    if shot and frame<96 then
+     local page=read(sym.party_page)==0 and sym.party_oam0 or sym.party_oam1
+     if frame~=shot.frames then shot.invalid=true end
+     for i=0,63 do shot.h=(shot.h*33+read(page+i))&0xffffffff end
+     shot.frames=shot.frames+1
+    end
+   elseif owner==28 and action==12 and #salvos>0 then
+    local shot=salvos[#salvos]
+    shot.digits=shot.digits+1
+   end
+  end
   if worldAudit and v==0 and read(sym.scene_phase)==3 and read(sym.reserve_active)~=0 then
    reveals[#reveals+1]=read(sym.reserve_frame)
   end
@@ -54,6 +74,9 @@ emu.addEventCallback(function()
     if #batch==12 then emu.log(table.concat(batch,' '));batch={} end
    end
    if #batch>0 then emu.log(table.concat(batch,' ')) end
+   for i,shot in ipairs(salvos) do
+    emu.log('world-salvo:'..i..':'..shot.frames..':'..shot.digits..':'..shot.h..':'..(shot.invalid and 1 or 0))
+   end
    if #reveals>0 then emu.log('world-reveals:'..table.concat(reveals,',')) end
    emu.log('journey-poses:'..table.concat(poses,','))
   end

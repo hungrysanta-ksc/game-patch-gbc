@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
+import {encounterEntryOriginal} from './encounter-entry-source.mjs';
+import {cannonReference,cannonResources} from './battle-opening-source.mjs';
 import {bindWorld} from './world-source.mjs';
 import {sourceSeal,sourceValid,stateCpu} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
@@ -51,23 +53,36 @@ if(!process.argv.includes('--built')&&!process.argv.includes('--reuse'))await ru
 if(probes){
  // Separate capability test only. AE5C seals mounted copies of the supplied
  // party. The two real playthroughs never enter here or edit their state.
- check(!reuse&&!r.world,'Use a floating continent slot for vehicle probes');
+ check(!reuse,'Run fresh vehicle probes');
  const results=[];
- for(let v=1;v<=7;v++){
+ for(let v=r.world?7:1;v<=7;v++){
   const copy=Buffer.from(batteryInput),party=Buffer.from(state);
   if(v===5||v===6)party[32]=(party[32]&~65)|(v===5?1:64);
   const valid=i=>{const attr=r.collision[r.cells[i]*2];return (attr&192)===64&&(attr&r.travel[v][0])!==r.travel[v][0];};
-  const cell=r.cells.findIndex((_,i)=>i>0&&valid(i)&&valid(i-1));
-  check(cell>0,'Two adjacent passable cells');
-  const seeded=sourceSeal(data,party,[0,v,(cell-7)&255,((cell>>8)-7)&255]);
+  const cell=r.world?r.cells.findIndex(t=>{
+   const a=r.collision[2*t];
+   return (a&129)&&!(a&r.travel[7][0]);
+  }):r.cells.findIndex((_,i)=>i>0&&valid(i)&&valid(i-1));
+  check(cell>=0,'Vehicle probe terrain');
+  const seeded=sourceSeal(data,party,[r.world,v,(cell-7)&255,((cell>>8)-7)&255]);
   seeded.copy(copy,slot*1024);
   const variant=await bindWorld(data,copy,slot,{write:false});
   const rom=out+'/vehicle-'+v+'.gbc',output=out+'/probe'+v+'.json',config=output+'.config',romSha256=hash(variant.bytes);
   await fs.writeFile(rom,variant.bytes);
-  await fs.writeFile(config,JSON.stringify({worldBoot:0,vehicleProbe:v,journey:'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+  await fs.writeFile(config,JSON.stringify({worldBoot:0,vehicleProbe:v,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
   await run([runner+'/VerifyDungeon.dll',config]);
   const actual=JSON.parse(await fs.readFile(output)),[start,end]=actual.storyShots;
-  check(actual.done&&actual.romSha256===romSha256&&start.state===seeded.toString('hex')&&actual.commands.length===2,'Probe boot');
+  check(actual.done&&actual.romSha256===romSha256&&start.state===seeded.toString('hex'),'Probe boot');
+  if(r.world){
+   const cabin=Buffer.from(end.state,'hex'),f=Buffer.from(end.field,'hex'),cpu=stateCpu(data);
+   cpu.m.set(seeded,0x6000);cpu.a=r.collision[2*r.cells[cell]];cpu.call(0xc295);
+   check(!end.world&&end.label==='locked'&&f[24]===180&&f[79]===7&&cabin[43]===cpu.m[0x602b]&&
+    (cabin[43]&128)&&(cabin[40]&16)&&actual.commands.length===1,'C292 locks the ladder over forbidden ground');
+   const sound=await auditJourneyAudio(data,dir,actual,await fs.readFile(output+'.audit.log','utf8'));
+   check(sound.requests.some(q=>q.op===2&&q.arg===33)&&!sound.requests.some(q=>q.op===7&&q.arg===62),'No disembark sound');
+   results.push({vehicle:v,cell,locked:true,frames:actual.frames,writes:sound.bus[6]});continue;
+  }
+  check(actual.commands.length===2,'Probe step count');
   const cpu=stateCpu(data);cpu.banks=[46,61,62,63];cpu.m.set(seeded,0x6000);cpu.m[0x42]=v;
   const initial=Buffer.from(start.field,'hex');
   cpu.m[0xf5]=initial[14];cpu.m[0xf6]=initial[15];cpu.m[0xf7]=initial[76];
@@ -144,7 +159,7 @@ for(let pass=0;pass<2;pass++){
    cpu.m[0x78]=r.world;cpu.m[0x42]=v;
    cpu.m[0xf5]=buf(a.field)[14];cpu.m[0xf6]=buf(a.field)[15];cpu.m[0xf7]=buf(a.field)[76];
    let battles=0;
-   for(const [i,step] of actual.commands.slice(r.world?0:2,r.world?undefined:-1).entries()){
+   for(const [i,step] of actual.commands.slice(r.world?3:2,r.world?undefined:-1).entries()){
     const f=buf(step.after),prev=cpu.m[0xf7],x=xy(a)[0]-(i&1),y=xy(a)[1];
     cpu.m[0x27]=x-7;cpu.m[0x28]=y-7;
     const t=2*r.cells[256*y+xy(a)[0]-1+(i&1)];
@@ -157,6 +172,18 @@ for(let pass=0;pass<2;pass++){
    }
    const wins=actual.shots.filter(s=>s.label==='return'&&s.result===64);
    check(battles===actual.entries.length&&battles>0&&wins.length===battles&&wins.at(-1).party===progress.state,'Natural mounted victory and party restoration');
+  }
+  if(r.world){
+   const cabin=get('cabin-return');
+   check(!cabin.world&&buf(cabin.field)[24]===r.gates[0]&&buf(cabin.field)[79]===7&&
+    !(buf(cabin.state)[43]&128),'C292 flying entrance and safe landing');
+   check(buf(ashore.state).subarray(4,8).join()===[1,...landing,3].join(),'CE parked at world location');
+   if(!pass){
+    const room=get('cabin'),helm=get('helm');
+    check(!room.world&&buf(room.field)[24]===180&&buf(room.field)[79]===0&&
+     actual.commands.slice(0,3).every(s=>buf(s.after)[24]===180)&&
+     buf(helm.field)[0]-buf(room.field)[0]===3&&actual.shots.some(s=>s.label==='launch'),'C942 through helm dialogue');
+   }
   }
   if(!r.world)check(buf(ashore.state)[1]===36&&buf(ashore.state)[2]===24,'Park ship');
  }else{
@@ -256,10 +283,34 @@ for(let pass=0;pass<2;pass++){
  }
  serial=serial>=99?1:serial+1;
  const {bus,requests,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+ const salvos=[],observed=new Map([...log.matchAll(/world-salvo:(\d+):(\d+):(\d+):(\d+):(\d+)/g)].map(m=>[Number(m[1]),m.slice(2).map(Number)]));
+ const mountedBattles=ride&&r.world?actual.entries:[];
+ check(observed.size===mountedBattles.length,'One cannon script per Invincible encounter, none on foot or at sea');
+ if(ride&&r.world){
+  for(const [op,arg]of [[2,33],[7,62]])check(requests.some(q=>q.op===op&&q.arg===arg),'Cabin music and ladder sound');
+  check(requests.filter(q=>q.op===7&&q.arg===0).length>=mountedBattles.length,'84C9 cannon sound');
+ }
+ const tiles=mountedBattles.length?cannonResources(data).tiles:null;
+ for(const [i,a]of mountedBattles.entries()){
+  const party=buf(a.party),entry=encounterEntryOriginal(data,a.formation,a.seed,party,7);
+  const ref=cannonReference(data,entry,party),shot=label=>actual.shots.find(s=>s.label===label+'-'+i);
+  const start=shot('projectile'),got=start.salvo,blast=shot('explosion'),damage=shot('salvo-damage');
+  check(buf(a.counts).equals(Buffer.from(entry.counts))&&a.type===entry.type,'87BE mounted formation');
+  check(buf(got.rng).equals(Buffer.from([entry.rng[0],...ref.counters]))&&buf(got.records).equals(ref.records),'A487 RNG and full enemy records');
+  check(buf(got.state).subarray(48,80).equals(ref.numbers)&&buf(got.tiles).equals(tiles),'Every damage slot and projectile tile');
+  check(observed.get(i+1)?.join()===[ref.frames,32,ref.hash,0].join(),'84C9 OAM, order and number duration '+observed.get(i+1)+' vs '+ref.hash);
+  check(buf(damage.numerals.tiles).equals(numerals),'Restore all three numeral sets before damage');
+  check(buf(damage.numerals.rng).equals(Buffer.from([entry.rng[0],...ref.after])),'8608 final random stream');
+  check(start.frames<blast.frames&&blast.frames<damage.frames&&damage.frames<shot('salvo-menu').frames,'Projectile, explosion, numbers, input');
+  salvos.push({formation:a.formation,frames:ref.frames,objects:ref.objects,hash:ref.hash,
+   damage:Array.from({length:8},(_,n)=>ref.numbers.readUInt16LE(n*2)).filter(n=>n!==65535)});
+ }
  if(!pass&&reinforce)check(requests.some(q=>q.op===7&&q.arg===7),'B87E reinforcement sound');
  for(const [op,arg]of ride?[[2,r.travel[r.world?7:3][3]],[7,r.travel[r.world?7:3][4]&127],[2,r.song],[7,23]]:[[2,r.song],[7,19],[2,properties[10]],[7,20],[7,23]])check(requests.some(q=>q.op===op&&q.arg===arg),'Source music/effect '+arg);
  const directory=actual.home+'/Screenshots/';
  const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ for(const s of actual.shots.filter(s=>/^(launch|projectile-|explosion-|salvo-damage-|salvo-menu-)/.test(s.label)))
+  await fs.copyFile(directory+files[photo+s.shot],out+'/'+pass+'-'+s.label+'.png');
  let pixels=0;
  for(const s of actual.storyShots){
   const path=directory+files[photo+s.shot];
@@ -269,6 +320,17 @@ for(let pass=0;pass<2;pass++){
   const groups=s.world?{...g,properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[tiles],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]}:{...g};
   const leader=256+initial[14],status=initial[leader+2],graphic=status&32?22:status&8?23:initial[leader]&63;
   groups.npcGraphics=[...g.npcGraphics];groups.npcGraphics[0]=g.npcGraphics[graphic];
+  // The LCD can still hold the previous OAM page when the next
+  // alternating NPC order has already been composed. Require an exact
+  // match to both the hardware OAM bytes and the rendered pixels.
+  if(!s.world&&buf(s.field)[24]===180){
+   const owner=buf(s.field);
+   for(const clock of [s.oamClock,s.oamClock-1]){
+    owner[73]=clock;
+    if(fieldOam(data,{},owner,buf(s.part1),buf(s.part2)).oam.toString('hex')===s.screen.oam)break;
+   }
+   s.field=owner.toString('hex');
+  }
   const render=frame=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map:s.world?0:buf(s.field)[24]+(r.world?256:0),paletteBytes:Buffer.concat([r.player,r.vehiclePalette])}},{...s,...s.screen,...frame});
   const pixelsNow=screenshotRgb(await fs.readFile(path));
   // Step may stop between composition and DMA. Both measured flying
@@ -287,6 +349,6 @@ for(let pass=0;pass<2;pass++){
   check(candidates.some(ref=>ref.equals(pixelsNow)),'Every source pixel '+s.label);pixels+=160*144;
  }
  photo+=actual.shots.length+actual.storyShots.length;
- report.push({pass,targets,summonDots,reinforcements:actual.journeyTurns.length,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:expected[20],frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+ report.push({pass,targets,salvos,summonDots,reinforcements:actual.journeyTurns.length,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:expected[20],frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
 }
 await fs.writeFile(out+'/verified.json',JSON.stringify(report,null,2));console.log(report);

@@ -21,11 +21,11 @@ static uint8_t record[64],*game;
 static FF3Asset source;
 static uint8_t fail(uint8_t error){npc_error=error;npc_active=0;return 0;}
 static uint8_t read(uint16_t at,void *dest,uint16_t count){if(!ff3_asset_read(&source,at,dest,count))return fail(31);return 1;}
-uint8_t ff3_npc_select(uint8_t world,uint8_t id,uint8_t *state) BANKED {
+static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t table){
  uint8_t p[2],at=0,code,match;uint16_t pointer;
  npc_error=0;npc_active=0;npc_event=0;npc_world=world;game=state;
  if(id>=224)return fail(30);
- if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(0x200+(world?512u:0u)+(uint16_t)id*2,p,2))return fail(31);
+ if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(table+(uint16_t)id*2,p,2))return fail(31);
  pointer=p[0]|((uint16_t)p[1]<<8);if(pointer<0x8000||pointer>0xbfc0)return fail(31);
  if(!read(pointer-0x8000,record,64))return 0;
  // 92F3 finds the unconditional fallback, then copies exactly 32 dialogue IDs.
@@ -34,9 +34,12 @@ uint8_t ff3_npc_select(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  at=0;while(at<64){match=1;while(at<64&&(code=record[at++])!=255){if(!!(game[0x20+((code&127)>>3)]&(1<<(code&7)))!=!!(code&128))match=0;}if(at>=64)return fail(31);code=record[at++];if(match){npc_event=code;return 1;}}
  return fail(31);
 }
-uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
+uint8_t ff3_npc_select(uint8_t world,uint8_t id,uint8_t *state) BANKED {
+ return select_record(world,id,state,world?0x400:0x200);
+}
+static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t table){
  uint8_t p[2],op,arg;uint16_t scan;
- ff3_text_close();if(!ff3_npc_select(world,id,state))return 0;
+ ff3_text_close();if(!select_record(world,id,state,table))return 0;
  if(!npc_event)return 1; /* E9DD: event zero means no event. */
  if(npc_event>=254||!read(0x600+(uint16_t)npc_event*2,p,2))return fail(31);
  scan=p[0]|((uint16_t)p[1]<<8);if(scan<0x8000||scan>=0xc000)return fail(31);npc_pc=scan-0x8000;scan=npc_pc;
@@ -54,13 +57,18 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  while(1){if(!read(scan++,&op,1))return 0;if(op==255)break;
 #ifdef FF3_EXPLORATION
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_WORLD
+  if(field.map==180&&((table==0x880&&npc_event==91)||(id==141&&npc_event==163))){
+   if(!supported(op)&&(op<192||op>201)&&op!=203&&op!=206&&op!=248&&op!=253)return fail(32);
+  }else
+#endif
   if(story_site){
    if(!supported(op)&&!(op>=192&&op<=199)&&op!=0xd0&&op!=0xd1&&op!=0xe2&&op!=0xe7&&(op<244||op>250))return fail(32);
    if(!(scan&15))ff3_native_service();
   }else
 #endif
   if(!supported(op))return fail(32);
-  if(op<228)continue;
+  if(op<228||op==253)continue;
 #else
   if(op<240||op>243)return fail(32);
 #endif
@@ -72,6 +80,18 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  return ff3_npc_resume();
 #endif
 }
+uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
+ return start_record(world,id,state,world?0x400:0x200);
+}
+#ifdef FF3_WORLD
+uint8_t ff3_npc_trigger(uint8_t world,uint8_t id,uint8_t *state) BANKED {
+ /* 9274 updates the vehicle/status switches before 9319. */
+ uint8_t status=state[258]&state[322]&state[386]&state[450];
+ state[46]=(state[46]&63)|((status&32)<<1)|((status&8)<<4);
+ state[33]&=127;state[47]=(state[47]&195)|(field.vehicle==7?32:0);
+ return start_record(world,id,state,0x880);
+}
+#endif
 #ifdef FF3_EXPLORATION
 #ifdef FF3_SCENE_LAYOUT
 /* Resume at the already advanced D261 pointer, never reselect the NPC or
@@ -132,6 +152,9 @@ uint8_t ff3_npc_frame(void) BANKED {
  op=e[1];arg=e[2];
 #ifdef FF3_SCENE_LAYOUT
  if(op==0xf8){ff3_event_audio(arg);return 1;}
+#ifdef FF3_WORLD
+ if((npc_event==91||npc_event==163)&&op>=192&&ff3_cabin_event(op))return !field.error;
+#endif
  if(story_site){
   if(op==0xf7){
    scene_event_id=npc_event;scene_event_world=npc_world;scene_event_index=story_site-1;

@@ -11,6 +11,11 @@ extern volatile uint8_t scene_event_id,scene_event_index,scene_event_world;
 uint8_t ff3_encounter_site(uint8_t world,uint8_t map,uint8_t npc,uint8_t event,uint16_t resume) BANKED;
 uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED;
 extern volatile uint8_t scene_background,scene_rng_seed,scene_rng_ready;
+#ifdef FF3_WORLD
+/* Before the first action there are no summon row assignments. */
+#include "battle-animation-video.h"
+#define cannon_pending animation_state.rows[7]
+#endif
 extern uint8_t encounter_type,encounter_first,encounter_counts[4],encounter_error;
 uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED;
 uint8_t ff3_encounter_prepare(void) BANKED;
