@@ -12,7 +12,7 @@ import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]}={}){
+export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -111,6 +111,25 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  if(items){
   const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
+  // Cross-checked 0520+monster with the Japanese paired dictionary.
+  if(journey)for(const id of [66,67,68,70,175,176,177,178]){
+   const name=labels.get('MSG_MON_NAME_'+(id>=175?id-5:id));
+   check(name,'Missing journey monster '+id);messages.set(0x520+id,glyphs(name));
+  }
+  if(journey){
+   for(const [id,key] of [[0x4f4,'30'],[0x4f6,'05']]){
+    const name=labels.get('MSG_MAGIC_NAME_'+key),icon=text.analysis.entries[id].raw[0];
+    check(name.startsWith(icon===0x75?'<IC_BMGC>':'<IC_WMGC>'),'Encounter spell school');
+    messages.set(id,[icon,...glyphs(name.slice(9))]);
+   }
+   messages.set(0x503,glyphs(labels.get('MSG_MON_ATK_05')));
+   messages.set(0x50c,glyphs(labels.get('MSG_MON_ATK_14')));
+   messages.set(0x50d,glyphs(labels.get('MSG_MON_ATK_14')));
+   messages.set(0x675,glyphs(labels.get('MSG_SYSTEM_188').slice(0,2)+' 중 방어 불가'));
+  }
+  if(journey)messages.set(0x65c,glyphs(labels.get('MSG_SYSTEM_492')));
+  messages.set(0x63e,glyphs(labels.get('MSG_SYSTEM_020')));
+  messages.set(0x63f,glyphs(labels.get('MSG_SYSTEM_021')));
   if(drops.length){
    // 9205 message IDs remain the lookup key. Assemble the short NES
    // notices from the user's private glossary; the newer release has

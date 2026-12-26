@@ -32,7 +32,7 @@ class Program {
  int learned=denseCast&&c.TryGetProperty("learned",out var school)?school.GetInt32():0;
  int group=denseCast&&c.TryGetProperty("group",out var groupId)?groupId.GetInt32():0;
  int family=c.TryGetProperty("family",out var branchId)?branchId.GetInt32():-1;
- using var wait=family>=0&&OperatingSystem.IsWindows()?new EventWaitHandle(false,EventResetMode.AutoReset):null;
+ using var wait=(family>=0||c.TryGetProperty("journey",out _))&&OperatingSystem.IsWindows()?new EventWaitHandle(false,EventResetMode.AutoReset):null;
  if(wait!=null){
   var handle=CreateTimer(IntPtr.Zero,IntPtr.Zero,2,0x100002);
   if(handle.IsInvalid)handle.Dispose();else{wait.SafeWaitHandle=handle;poll=wait;}
@@ -46,6 +46,7 @@ class Program {
  bool eventBattle=c.TryGetProperty("eventId",out var eventId),foe=c.TryGetProperty("foe",out _);
  var victories=new List<object>();
  int frames=0;
+ bool journeyMode=c.TryGetProperty("journey",out _);
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
  bool castle=story&&eventId.GetByte()==142;
  var storyShots=new List<object>();
@@ -120,12 +121,13 @@ class Program {
  }
  // Confirmed numerals rotate even when no key is held. Pair the
  // just-scanned screen with its own OAM before DMA also in plain menus.
- void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(17,0);}
+ void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0){Step(8);frames+=7;}
+  else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
-  Assert(frames<24000,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
+  Assert(frames<(journeyMode?90000:24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime "+(story?Status():""));
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime stone="+Num("stone_error")+" live="+Num("live_party_error"));
-  uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||story&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
+  uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
   if(stockMode&&Num("command_phase")==1&&Core.GetMemoryValue(39,0x5000+1009)<4&&((Num("animation_video_owner")==18&&Num("strike_picture")!=0)||Num("animation_video_owner")==28)&&Num("party_pending")==0){string pic=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64)+Mem(45,0,64)+Core.GetMemoryValue(7,0xff40);stockStable=pic==stockPicture?stockStable+1:0;stockPicture=pic;uint serialNow=Num("command_serial",2);if(stockStable>=2&&serialNow!=stockShotSerial){stockShotSerial=serialNow;Audit.TakeScreenshot();roundShots.Add(new{label="attack-"+serialNow,owner=Num("animation_video_owner"),canonical=Bytes("ff3_game_state",1024),serial=serialNow,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}else{stockStable=0;stockPicture="";}
 
   var t=Core.GetTimingInfo(7);audio.Add(new{master=t.clock,rate=t.rate,timer=Num("native_clock",2),consumed=Bytes("native_consumed",12),frame=frames});
@@ -144,6 +146,82 @@ class Program {
  }
  try{
   Core.InitDll();Core.InitializeEmu(Text("home"),IntPtr.Zero,IntPtr.Zero,true,true,true,true);Audit.ConfigureVideo();Core.SetEmulationConfig(new Core.Speed{speed=0,turbo=0,rewind=100});Assert(Core.LoadRom(Text("rom"),IntPtr.Zero),"ROM load");Core.InitializeDebugger();Core.Pause();Wait(()=>Core.IsExecutionStopped()&&Core.IsPaused());
+  if(c.TryGetProperty("journey",out var journey)){
+   // No debugger writes, including at boot. Walk each map with joypad
+   // input and allow any naturally selected fights to interrupt the trip.
+   bool hein=journey.GetString()=="hein";
+   File.WriteAllText(Text("output")+".progress","");
+   for(int i=0;Num("scene_phase")!=1||F(26)!=165;i++){Assert(i<700&&(Num("state_ready")!=165||Num("scene_fault")==0),"Journey boot "+Status());Step();}
+   audioBase=Bytes("native_consumed",12);
+   script=Audit.LoadScript("journey",Text("auditPath"),"local auditStartHash="+BitConverter.ToUInt16(Convert.FromHexString(audioBase),10)+"\n"+Text("audit"),-1);
+   Assert(script>=0,"Journey bus observer");
+   void Note(string label){
+    Console.WriteLine($"{label} frame={frames} map={F(24)} xy={(F(0)+7)&63},{(F(1)+7)&63} formation={Num("scene_formation",2)} cycles={Num("scene_cycles")}");
+    File.AppendAllText(Text("output")+".progress",label+" "+frames+" "+Num("scene_formation",2)+"\n");
+    shots.Add(new{label,frames,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile"),result=Num("scene_result")});
+    Audit.TakeScreenshot();
+   }
+   void JourneyFrame(){
+    Frame();
+    if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")}\n");
+    if(Num("scene_phase")==3&&Num("party_ready")==165){
+     foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
+      Assert(Num(key)==0,$"{key}={Num(key)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+    }
+   }
+   void Battle(bool boss){
+    uint cycle=Num("scene_cycles");
+    for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){Assert(i<1400,"Entry "+Status());JourneyFrame();}
+    if(boss){
+     // Wait for hardware publication, since input ownership precedes the
+     // command window and the four hand tiles by multiple VBlanks.
+     for(int i=0;!Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89);i++){
+      Assert(i<360,"Boss command hand "+Status());JourneyFrame();
+     }
+     JourneyFrame();JourneyFrame();
+    }
+    Note(boss?"boss":"random");
+    entries.Add(new{boss,frames,formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
+    if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");return;}
+    for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
+     Assert(i<18000&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
+     // The optional castle route uses the party's Run command. This chooses
+     // a menu row only. A8BC/A954 still own the roll and the outcome.
+     bool run=c.TryGetProperty("run",out var flee)&&flee.GetBoolean()&&hein&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
+     byte push=(byte)(i%10<5?1:0);
+     Audit.SetInputOverrides(0,run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push});JourneyFrame();
+    }
+    Keys("");JourneyFrame();Note("return");
+   }
+   void Walk(byte id,string path){
+    Assert(F(24)==id,"Map "+id);Note("map");
+    foreach(char direction in path){
+     int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
+     string before=Bytes("field",79);
+     Keys(direction.ToString());
+     for(int t=0;;t++){
+      Assert(t<180,"Step "+direction+" "+Status());JourneyFrame();
+      if(F(5)!=0||F(10)!=0)Keys("");
+      if((F(28)|(F(29)<<8))!=steps&&F(5)==0)break;
+     }
+     Keys("");
+     var after=Bytes("field",79);
+     commands.Add(new{before,after});
+     if(F(10)==32||Num("scene_phase")!=1)Battle(false);
+     else if(F(10)!=0||Num("story_transition")!=0){
+      for(int t=0;Num("story_revision")==revision;t++){Assert(t<600,"Stair "+Status());JourneyFrame();}
+     }
+     JourneyFrame();JourneyFrame();
+    }
+   }
+   if(hein){Walk(142,"UURURRUUURRRRRRRRRRDDDDDRDDDDDDRRDDDRRUU");Walk(143,"UURRRUUUUULLLUU");Walk(139,"UUUUU");}
+   else{Walk(236,floorRoute);Walk(237,bossRoute);}
+   Note("approach");
+   for(int t=0;Num("scene_phase")==1;t++){
+    Assert(t<900,"Talk "+Status());Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(t%12<6?1:0)});JourneyFrame();
+   }
+   Keys("");Battle(true);Keys("");JourneyFrame();JourneyFrame();done=true;return;
+  }
   for(int i=0;Num("state_ready")!=0xa5;i++){Assert(i<600,"Boot");Step();}Put("state_start",story?(castle?7u:8u):6u);Until(()=>Num("scene_phase")==1&&F(26)==0xa5,"Field boot");
   Assert((story?F(24)==(castle?139:236):F(24)==181&&F(25)==6)&&Num("scene_rng_ready")==2,"Source map/rate and live seed");audioBase=Bytes("native_consumed",12);var b=Convert.FromHexString(audioBase);int initialHash=b[10]|b[11]<<8;
   script=Audit.LoadScript("dungeon",Text("auditPath"),"local auditStartHash="+initialHash+"\nlocal dungeonAudit=true\n"+Text("audit")+"\nemu.log('dungeon-audit-ready')\nemu.addEventCallback(function() if emu.read(sym.scene_cycles,emu.memType.gameboyDebug)>=3 and emu.read(sym.scene_phase,emu.memType.gameboyDebug)==1 then emu.log('dungeon-detail-ready') end end,emu.eventType.codeBreak)\n",-1);Assert(script>=0,"Audit load");var initialAudit=new StringBuilder(65536);Audit.GetScriptLog(script,initialAudit,65536);Assert(initialAudit.ToString().Contains("dungeon-audit-ready"),"Audit initialized: "+initialAudit);FieldShot("boot");

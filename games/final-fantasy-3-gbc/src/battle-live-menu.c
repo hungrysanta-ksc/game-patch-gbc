@@ -23,6 +23,9 @@ extern uint8_t __at(0xd6a0) animation_base[160];
 #include "text-vblank.h"
 #include "live-menu-assets.h"
 #include "strike-assets.h"
+#ifdef FF3_ROUTE
+#include "journey-offsets.h"
+#endif
 uint8_t menu_request,menu_enabled,menu_error;
 static uint8_t menu_clock,hand_x,hand_y;
 typedef struct {Ff3Target target;uint8_t row,held,repeat;} Menu;
@@ -106,6 +109,14 @@ static uint8_t numerals(uint8_t*out,uint8_t n){
   x=(back?248-q[3]:q[3])-16;y=q[0]-39;
   if(status_tail.layout==9){x=(uint16_t)x*2/3;y=(uint16_t)y*2/3+26;}
   else{x-=((x+7)>>3);y-=((y+7)>>3);y+=25;}
+#ifdef FF3_ROUTE
+  /* 9F11 uses the same target column as the enemy plane. The first
+   * confirmation can project to x=0 in hardware OAM coordinates. */
+  {const uint8_t*d=journey_offsets[party_profile-4];
+   x+=d[0];if(i>=d[3])x+=d[2];y+=d[1];
+   if(x<8)x=8;
+  }
+#endif
   if(x<8||x>160)return 0;
   out[n*4]=y;out[n*4+1]=back?168-x:x;
   out[n*4+2]=q[1];out[n*4+3]=q[2];n++;
@@ -138,6 +149,30 @@ static uint8_t menu_plan(uint8_t*out,uint8_t moving){
  }
  return !dense_error;
 }
+#ifdef FF3_ROUTE
+/* 9F11 leaves two transparent CHR 0 records per unaffected member.
+ * Reuse only these holes on fresh stationary pages. Keep all six actor
+ * records and the enemy residuals at their original offsets for BE89.
+ * This avoids 21 timed rewrites in the castle's five-enemy back attack. */
+static uint8_t single_page(uint8_t*out,uint8_t n,uint8_t digits){
+ uint8_t i,j=0,need=n+digits-36,xy[2],id=0;
+ for(i=0;i<8;i++)if(!out[i*4+2]&&!(out[i*4+3]&24))j++;
+ if(j<need)return 0;
+ if(digits&&!numerals(animation_base,0)){menu_error=14;return 1;}
+ if(menu_enabled==1)hand(animation_base+digits*4,hand_x,hand_y);
+ else{
+  while(!(hand_x&(128>>id)))id++;
+  ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
+  if(xy[0]>144||xy[1]>128){menu_error=4;return 1;}
+  hand(animation_base+digits*4,xy[0],xy[1]);
+ }
+ for(i=j=0;j<need;i++)if(!out[i*4+2]&&!(out[i*4+3]&24)){
+  memcpy(out+i*4,animation_base+j*4,4);j++;
+ }
+ if(n<40)memcpy(out+n*4,animation_base+j*4,(40-n)*4);
+ return 1;
+}
+#endif
 void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first=0,limit=8,count=0,digits=0,moving=menu_enabled==4;
  if(menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
  if(!menu_enabled||menu_enabled>9)return;
@@ -148,6 +183,9 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
   if(!hand_x){menu_error=5;return;}
   for(i=0;i<8;i++)if(hand_x&(128>>i))count++;
  }
+#ifdef FF3_ROUTE
+ if(!dense_state&&n+digits>36&&(menu_enabled==1||(menu_enabled==2&&count==1&&!(hand_y&8)))&&single_page(out,n,digits))return;
+#endif
  if(moving||menu_enabled==7){
   if(n+digits<=40){
    if(dense_state)ff3_dense_stop();
@@ -271,7 +309,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
   if(key==2){if(!collect(2,0,0,0))return;m.row=0;step(actor,1);show();}
-  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=20&&cmd!=21){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
+  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=20&&cmd!=21){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
    if(cmd==4){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
    else if(cmd==21){
     if(!move(819,&raw,1,0))return;

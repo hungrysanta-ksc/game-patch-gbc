@@ -123,9 +123,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #ifdef FF3_SCENE_LAYOUT
  /* The local BB68 dictionary shares the code bank. Its linker address
   * has no 16-byte alignment guarantee for CGB DMA. */
- if(patterns==boss_flame&&bank==65){
-  memcpy(text_staging,boss_flame,sizeof(boss_flame));
-  ff3_text_copy(1,0x8000,text_staging,sizeof(boss_flame));
+ if((patterns==boss_flame||patterns==bolt_tiles)&&bank==65){
+  for(at=0;at<pool_bytes;at+=256){
+   uint16_t n=pool_bytes-at;if(n>256)n=256;
+   memcpy(text_staging,patterns+at,n);ff3_text_copy(1,0x8000+at,text_staging,n);ff3_native_service();
+  }
  }else
 #endif
  ff3_text_rom_copy(1,0x8000,bank,patterns,pool_bytes);
@@ -234,6 +236,25 @@ static uint8_t shield(void){
 }
 #endif
 #ifdef FF3_SCENE_LAYOUT
+/* 32/97AC..97CC. The action owns the staging area until both
+ * VBlank writes retire. Preserve palette 3 (window) and every ink. */
+#ifdef FF3_SCENE_LAYOUT
+void ff3_critical_flash(void) BANKED {
+ uint8_t i,ok,n=24;
+#ifdef FF3_ROUTE
+ extern volatile uint16_t scene_formation;
+ if(scene_formation==335)n=56;
+#endif
+ for(i=0;i<n;i++){
+  ok=0;
+  while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){BCPS_REG=i;text_staging[64+i]=BCPD_REG;ok=1;}}}
+ }
+ memcpy(text_staging,text_staging+64,n);
+ for(i=0;i<n;i+=8)if(i!=24)memcpy(text_staging+i,boss_ink+6,2);
+ ff3_native_service();ff3_text_palette_range(1,0,n>>3,text_staging);
+ ff3_native_service();ff3_text_palette_range(1,0,n>>3,text_staging+64);
+}
+#endif
 /* 33/BB23 -> 32/877F. Replace the BG backdrop only. The window uses
  * palette 3. Keep every other entry, including enemy palette accents. */
 static uint8_t backdrop(void){
@@ -250,7 +271,7 @@ static uint8_t backdrop(void){
  party_work=2;
  if((frame_count&3)==1||(frame_count&3)==2){
   memcpy(text_staging,packed,24);
-  if((frame_count&3)==1)for(j=0;j<24;j+=8)memcpy(text_staging+j,boss_ink,2);
+  if((frame_count&3)==1)for(j=0;j<24;j+=8)memcpy(text_staging+j,boss_ink+(animation_state.spell==68?4:animation_state.spell==69?2:0),2);
   ff3_text_palette_range(1,0,3,text_staging);
  }
  ff3_native_service();publish(party_page);party_work=0;
@@ -261,15 +282,16 @@ static uint8_t backdrop(void){
  * changes every four waits. Foreground flame owns the first 16 OBJs.
  * Full-height projection uses Y=0..127, including the original tail. */
 static uint8_t flame(void){
- uint8_t i,j,mirror,*out;
+ uint8_t i,j,mirror,*out,bolt=animation_state.spell==59;
  party_work=2;
  if(!phase){
   mask=animation_state.hit;sound(255);
   if(!mask){publish(party_page);phase=4;goto pending_flame;}
-  picture.enemy=0;bank=65;patterns=boss_flame;pool_bytes=sizeof(boss_flame);
+  picture.enemy=0;bank=65;patterns=bolt?bolt_tiles:boss_flame;pool_bytes=bolt?sizeof(bolt_tiles):sizeof(boss_flame);
   if(!borrow()){magic_error=1;goto bad_flame;}
-  for(i=0;i<128;i++)if(packed[i]>8){magic_error=7;goto bad_flame;}
-  memcpy(text_staging,boss_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  if(bolt&&retained+sizeof(bolt_oam)/4>40){magic_error=7;goto bad_flame;}
+  for(i=0;i<128;i++)if(packed[i]+(bolt?bolt_lines[i]:2)>10){magic_error=7;goto bad_flame;}
+  memcpy(text_staging,bolt?bolt_palette:boss_palette,8);ff3_text_palette_range(0,3,1,text_staging);
   if(!clear()){magic_error=2;goto bad_flame;}
   sound(animation_state.sound);frame_count=0;phase=12;
  }else if(frame_count<32){
@@ -278,7 +300,13 @@ static uint8_t flame(void){
    mirror=(party_state.battle_type==0x88)^!!(frame_count&4);
    prepared_page=party_page^1;out=prepared_page?party_oam1:party_oam0;
    memset(out,0,160);
-   for(i=0;i<16;i++){
+   if(bolt){
+    if(!(frame_count&4)){
+     memcpy(out,bolt_oam,sizeof(bolt_oam));
+     if(party_state.battle_type==0x88)for(i=0;i<sizeof(bolt_oam);i+=4){out[i+1]=168-out[i+1];out[i+3]^=32;}
+     out+=sizeof(bolt_oam);
+    }
+   }else for(i=0;i<16;i++){
     j=i^mirror;out[0]=16+(i>>1)*16;
     /* BB94 spans both rows at source X 216/224 or 23/31.
      * Apply the same hardware offsets as ff3_party_oam_v6. */
@@ -299,8 +327,8 @@ void ff3_magic_reset(void) BANKED {phase=magic_error=magic_tall=magic_prepare_st
 uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #ifdef FF3_SCENE_LAYOUT
  if(animation_state.flags&128){
-  if(animation_state.magic==11&&animation_state.spell==77)return backdrop();
-  if(animation_state.magic==16&&animation_state.spell==57&&phase!=3&&phase!=5)return flame();
+  if(animation_state.magic==11&&(animation_state.spell==77||animation_state.spell==68||animation_state.spell==69))return backdrop();
+  if(((animation_state.magic==16&&animation_state.spell==57)||(animation_state.magic==18&&animation_state.spell==59))&&phase!=3&&phase!=5)return flame();
  }
 #endif
  if(phase==6){uint8_t result=ff3_item_pose_video(1);if(result==1)phase=0;return result;}
@@ -315,7 +343,9 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #else
   picture.enemy=0;if((animation_state.flags&64)||(!(animation_state.flags&128)&&!animation_state.item))return 2;
 #endif
-  if(animation_state.magic||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
+  /* BC3B entry 8 (Toad) uses B91A -> B937 -> B68D. The special
+   * sprite replacement after impact targets monsters only. */
+  if((animation_state.magic&&!(animation_state.magic==8&&animation_state.spell==46&&(animation_state.flags&192)==128))||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
   if(!(animation_state.flags&128)){uint8_t result=ff3_item_pose_video(0);if(result!=1)return result;}
   mask=animation_state.hit;party_work=2;
   /* An empty hit mask still has the original two waits and FF stop, but no

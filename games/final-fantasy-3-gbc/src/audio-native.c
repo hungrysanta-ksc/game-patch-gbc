@@ -267,7 +267,13 @@ native_busy=1;if(native_request==255)start(1);else if(native_request&&!native_pl
 #ifdef FF3_SCENE_LAYOUT
  &&cache_request==1
 #endif
- )?136u:FF3_AUDIO_AHEAD))break;
+ )?136u:
+#ifdef FF3_ROUTE
+ /* Command resolution and survivor rebuilds can outlast a normal
+  * picture. Reserve one additional VM tick for those batches only. */
+ (scene_video_owner==FF3_VIDEO_BATTLE&&cache_request==3)?274u:
+#endif
+ FF3_AUDIO_AHEAD))break;
 #endif
 #if defined(FF3_COMPOSITION_CACHE) && !defined(FF3_OPENING_VIDEO) && !defined(FF3_EFFECTS)
  /* Same two-tick cooperative yield used by exploration. Do not hold a due

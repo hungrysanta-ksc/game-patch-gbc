@@ -43,15 +43,17 @@ export function worldExit(rom){
 
 export function storyHeader(rom){
  const a=storySites(rom),exit=worldExit(rom),hide=commands(rom,72).filter(q=>q.op===245).map(q=>q.operand);
+ const gate=commands(rom,183);
+ check(gate[0].op===231&&gate[0].operand===157&&gate.some(q=>q.op===245&&q.operand===152),'B7 Eureka key and NPC switch');
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
- const rows=[139,173,235,236,237].map(map=>{
+ const rows=[139,173,235,236,237,142,143].map(map=>{
   const id=map+(map>=235?256:0),base=0x4010+16*id;
   return [map>=235?3:0,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
  check(rows[2][3]===a[1].map&&rows[3][3]===a[1].map,'Both Eureka entrances lead to the same room');
  const named=(name,b)=>'static const uint8_t '+name+'[]={'+[...b]+'};\n';
- return '#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
+ return '#define STORY_KEY '+gate[0].operand+'\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
  named('story_hide',hide)+named('story_move',rom.subarray(0x761da,0x761de))+
  '#define STORY_EXIT '+exit.index+'\n#define STORY_WORLD_SONG '+exit.song+'\n'+
  '#define STORY_ORIGIN_X '+(exit.x-16)+'\n#define STORY_ORIGIN_Y '+(exit.y-16)+'\n'+

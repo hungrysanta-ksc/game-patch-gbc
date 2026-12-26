@@ -114,7 +114,13 @@ static void publish(uint8_t page){next_page=page;party_pending=1;while(party_pen
 uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
  if(!active){
-  if(effect_signed||(!command_phase&&turn_phase!=6)||animation_state.layout==9||party_profile<4||party_profile>=DEATH_PROFILES+4)return 2;
+  /* Layout 9 also occurs on an ordinary, non-boss encounter. */
+#ifdef FF3_ROUTE
+  {extern volatile uint16_t scene_formation;if(animation_state.layout==9&&scene_formation!=44)return 2;}
+#else
+  if(animation_state.layout==9)return 2;
+#endif
+  if(effect_signed||(!command_phase&&turn_phase!=6)||party_profile<4||party_profile>=DEATH_PROFILES+4)return 2;
   if(!ff3_live_command_remove(animation_state.mask,owner==10)){death_video_error=6;return 3;}
   memset(death,0,sizeof(*death));death->back=death_assets[party_profile-4].back;
   if(!ff3_death_start(death)){death_video_error=7;return 3;}memcpy(previous_x,death->x,13);active=1;effect_freeze_cache_valid=0;
@@ -128,7 +134,11 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}
   active=0;ff3_resident_retain();party_work=0;return 1;
  }
- if(death->wait==2&&changed()){bg=resident_page^1;if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
+ if(death->wait==2&&changed()){
+#ifdef FF3_ROUTE
+  party_work=3;ff3_native_service();
+#endif
+  bg=resident_page^1;if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
   page=party_page^1;out=page?party_oam1:party_oam0;memcpy(out,animation_base,160);memset(out,0,32);memcpy(out+128,residual,32);resident_page=bg;ff3_live_stone_objects(out,1);ff3_terrain_prepare(bg);death_video_picture=death->frame;publish(page);
  }else {death_video_picture=death->frame;
   /* BB31 removes temporary numeral objects even before the stencil reaches

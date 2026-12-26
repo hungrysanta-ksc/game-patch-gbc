@@ -1,4 +1,9 @@
 #pragma bank 55
+#ifdef FF3_ROUTE
+#define ANGLE_BANK 29
+#else
+#define ANGLE_BANK 54
+#endif
 #include <string.h>
 #ifdef FF3_SCENE_LAYOUT
 #include "scene-loop.h"
@@ -90,6 +95,14 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
   if(kind[hand]==0||kind[hand]==9){if(!ff3_motion_fist(party_state.x[actor],party_state.y[actor],hand,party_state.battle_type==0x88,!!(party_motion.status[actor]&8),party_state.palette[actor]|party_state.override[actor],&battle_rng_cursor,animation_source+24)){strike_error=3;return 0;}/* A340 draws no fist for toad/mini, but retains both RNG draws. */if(party_motion.status[actor]&5)memset(animation_source+24,240,16);}
   else if(!ff3_motion_sprite(weapon,party_state.x[actor],party_state.y[actor],!!(party_motion.status[actor]&8),party_state.battle_type==0x88,3,animation_source+(reverse?0:24))){strike_error=3;return 0;}
   if(slice!=255){
+#ifdef FF3_SCENE_LAYOUT
+   /* 32/97B2 enters only on a real hit. $B7 suppresses the second
+    * flash across hands. A8B8 owns the independent ally reaction. */
+   if(strike_critical&&animation_state.target_enemy){
+    void ff3_critical_flash(void) BANKED;
+    ff3_critical_flash();strike_critical=0;
+   }
+#endif
    if(kind[hand]==0||kind[hand]==9){limit=14;if(!ff3_motion_claw_hit(slice,center[0],center[1],hand,party_state.battle_type==0x88,&battle_rng_cursor,hit_point,animation_source+40)){strike_error=3;return 0;}}
    else if(kind[hand]!=1){limit=14;if(!ff3_motion_impact(slice,center[0],center[1],hand,party_state.battle_type==0x88,&battle_rng_cursor,hit_point,animation_source+40)){strike_error=3;return 0;}}
    else if(!ff3_motion_slice(slice,center[0],center[1],hand,party_state.battle_type==0x88,animation_source+40)){strike_error=3;return 0;}
@@ -197,7 +210,7 @@ static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
   if(!(animation_state.magic_targets&bit))continue;
   ff3_native_service();
   if(*active&bit){
-   ff3_party_copy(54,strike_angles+(uint16_t)party_profile*32+actor*8+i,&a,1);
+   ff3_party_copy(ANGLE_BANK,strike_angles+(uint16_t)party_profile*32+actor*8+i,&a,1);
    ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+i*4,center,4);
    sy=(uint16_t)party_state.y[actor]+component(a,t*16);
    q[0]=sy+8+(sy>>8);q[3]=party_state.x[actor]+component(a+64,t*16)-16;
@@ -493,7 +506,10 @@ uint8_t ff3_strike_video(void) BANKED {uint8_t i,w,s,page,*out;
 #ifdef FF3_SCENE_LAYOUT
   if(scene_mode==3&&!command_phase&&animation_state.actor<4){const uint8_t*e=ff3_game_state+512+(uint16_t)animation_state.actor*64;strike_weapons[0]=e[3];strike_weapons[1]=e[5];}
 #endif
-  if(strike_critical||animation_state.actor>=4||animation_state.target>=(animation_state.target_enemy?8:4))return 2;
+#ifndef FF3_SCENE_LAYOUT
+  if(strike_critical)return 2;
+#endif
+  if(animation_state.actor>=4||animation_state.target>=(animation_state.target_enemy?8:4))return 2;
   for(i=0;i<2;i++){if(strike_weapons[i]>=88)return 2;ff3_party_copy(53,strike_props+strike_weapons[i]*3,kind+i,1);}
   bow_pair=(kind[0]==3&&kind[1]==8)||(kind[0]==8&&kind[1]==3);
   for(i=0;i<2;i++)if(!bow_pair&&kind[i]>2&&kind[i]!=4&&kind[i]!=5&&kind[i]!=6&&kind[i]!=7&&kind[i]!=9)return 2;
@@ -532,11 +548,11 @@ ff3_text_palette_range(0,3,1,text_staging);if(!publish(255,255))goto fault;phase
   if(bow_pair){
    party_state.pose[actor]=(hand?6:1)^((party_motion.status[actor]&8)?128:0);
    if(!ff3_party_actor_oam(&party_state,actor,raw_actor)){strike_error=2;goto fault;}
-   ff3_party_copy(54,strike_angles+(uint16_t)party_profile*32+actor*8+animation_state.target,&w,1);
+   ff3_party_copy(ANGLE_BANK,strike_angles+(uint16_t)party_profile*32+actor*8+animation_state.target,&w,1);
    if(!ff3_bow_begin(actor,party_state.x[actor],party_state.y[actor],hand,(party_state.battle_type==0x88)|((party_motion.status[actor]&8)?6:!animation_state.target_enemy?4:0),hits[hand],w,center)){strike_error=6;goto fault;}phase=7;
   }
   if(kind[hand]>=5&&kind[hand]<=7){
-   ff3_party_copy(54,strike_angles+(uint16_t)party_profile*32+actor*8+animation_state.target,&w,1);
+   ff3_party_copy(ANGLE_BANK,strike_angles+(uint16_t)party_profile*32+actor*8+animation_state.target,&w,1);
    if(!ff3_thrown_begin(actor,party_state.x[actor],party_state.y[actor],hand,(party_state.battle_type==0x88)|((party_motion.status[actor]&8)?6:!animation_state.target_enemy?4:0),kind[hand],hits[hand],w,center)){strike_error=6;goto fault;}phase=8;
   }
   if(kind[hand]==4)sound(0x8b); /* A1AD: once per hand, not per repeat. */
