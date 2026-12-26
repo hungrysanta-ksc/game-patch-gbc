@@ -5,6 +5,9 @@
 #include "platform.h"
 #include "npc-dialogue.h"
 #include "exploration-config.h"
+#ifdef FF3_SCENE_LAYOUT
+#include "story-field.h"
+#endif
 volatile FF3Exploration __at(0xdb70) field;
 typedef char field_reservation[sizeof(FF3Exploration)<=80?1:-1];
 void ff3_field_front(void) BANKED {
@@ -64,6 +67,9 @@ void ff3_field_tick(void) BANKED {
  /* E20F..E21D: finish this step, then dispatch before polling another key.
   * Real party/formation rendering is not attached yet. Retain the original
   * request and stop explicitly; never substitute a diagnostic battle profile. */
+#ifdef FF3_SCENE_LAYOUT
+ if(story_active&&(field.trigger==64||field.trigger==128)){story_transition=field.trigger;return;}
+#endif
  if(field.trigger&0xe0){if((field.trigger&0xe0)==0x20){ff3_field_battle_background();field.error=4;}else field.error=2;return;}
  /* E32E checks the previously latched A before D219 polls directions. */
  if(field.pressed&0x80){field.pressed=0;ff3_field_front();
@@ -74,9 +80,25 @@ void ff3_field_tick(void) BANKED {
  /* B item/guest, Start menu and Select party cycling need their own original
   * consumers. Never reinterpret them as ordinary-NPC dialogue. */
  if(field.pressed&0x70){field.error=3;return;}
- d=field.keys&15;if(!d)return;field.direction=d;ff3_field_front();
+ d=field.keys&15;if(d)ff3_field_step(d);
+}
+void ff3_field_step(uint8_t d) BANKED {
+ field.direction=d;
+#ifdef FF3_SCENE_LAYOUT
+ if(story_active)field.render_dirty=1;
+#endif
+ ff3_field_front();
  if(ff3_field_touch()){blocked();field.blocked++;return;}
  properties();if(field.error)return;
+#ifdef FF3_SCENE_LAYOUT
+ if(story_world){
+  if(field.target_x<6||field.target_x>25||field.target_y<5||field.target_y>26||(field.next&1)){blocked();field.blocked++;return;}
+  field.next=0;
+ }else if(story_active&&(field.next&128)){
+  if(!ff3_story_stairs()){field.error=2;return;}
+  field.next=0;
+ }else
+#endif
  if(field.next&128){field.error=2;return;}
  if(field.next&64)ff3_field_encounter(npc_active);
  if(!ff3_field_terrain()){field.blocked++;return;}

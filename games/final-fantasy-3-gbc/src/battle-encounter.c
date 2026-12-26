@@ -18,6 +18,14 @@ void ff3_native_service(void) NONBANKED;
 uint8_t encounter_type,encounter_first,encounter_counts[4],encounter_error;
 static uint8_t selected;
 uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;if(world)return 0;for(i=0;i<ENCOUNTER_MAPS;i++)if(encounter_maps[i]==map)return 1;return 0;}
+uint8_t ff3_encounter_site(uint8_t world,uint8_t map,uint8_t npc,uint8_t event,uint16_t resume) BANKED {
+ uint8_t i;
+ for(i=0;i<EVENT_BATTLES;i++){
+  const uint8_t*r=event_battles[i];
+  if(r[0]==event&&r[2]==!!world&&r[6]==map&&r[7]==npc&&resume==(r[4]|((uint16_t)r[5]<<8)))return r[1]+1;
+ }
+ return 0;
+}
 /* 3B/B70F takes the operand from the script. 2E/9E8E selects its
  * page from the caller's world, independently of the terrain owner. */
 uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED {
@@ -25,6 +33,7 @@ uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED {
  for(i=0;i<EVENT_BATTLES;i++){
   const uint8_t*r=event_battles[i];
   if(r[0]==event&&r[1]==index&&r[2]==world){
+   scene_background=r[8];
    scene_event_resume=r[4]|((uint16_t)r[5]<<8);
    return ((uint16_t)world<<8)|r[3];
   }
@@ -35,7 +44,10 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  uint8_t i,j,k,n;Ff3Entry entry;FF3BattleRng*r=(FF3BattleRng*)battle_workspace.map;
  encounter_error=0;strike_rng_ready=0;
  if(scene_rng_ready!=1){encounter_error=1;return 0;}
- if(scene_background!=ENCOUNTER_BACKGROUND){encounter_error=2;return 0;}
+ if(scene_event_resume){
+  for(i=0;i<EVENT_BATTLES;i++)if(event_battles[i][0]==scene_event_id&&event_battles[i][1]==scene_event_index)break;
+  if(i==EVENT_BATTLES||event_battles[i][8]!=scene_background){encounter_error=2;return 0;}
+ }else if(scene_background!=ENCOUNTER_BACKGROUND){encounter_error=2;return 0;}
  for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==(uint8_t)scene_formation&&encounter_bounds[selected][14]==(scene_formation>>8))break;
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
  party_work=2;ff3_native_service();

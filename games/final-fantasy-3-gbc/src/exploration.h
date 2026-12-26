@@ -30,6 +30,7 @@ uint8_t ff3_field_touch(void) BANKED;
 uint8_t ff3_field_talk(void) BANKED;
 uint8_t ff3_field_terrain(void) BANKED;
 void ff3_field_pixel(void) BANKED;
+void ff3_field_step(uint8_t direction) BANKED;
 void ff3_field_tick(void) BANKED;
 void ff3_field_init(void) BANKED;
 void ff3_field_encounter(uint8_t event) BANKED;

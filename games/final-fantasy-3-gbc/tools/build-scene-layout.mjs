@@ -4,6 +4,7 @@ import {originalSelectionView} from './battle-select-view-source.mjs';
 import {commandCastAssets} from './battle-command-cast-source.mjs';
 import {deathAssets} from './death-assets.mjs';
 import {restartAssets} from './battle-restart-source.mjs';
+import {storyHeader} from './story-field-source.mjs';
 import {encounterScreenAssets} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
@@ -63,6 +64,7 @@ generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
+await fs.writeFile(gen+'/story-field-data.h',storyHeader(data));
 await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text));
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).formations);

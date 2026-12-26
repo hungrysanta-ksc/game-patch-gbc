@@ -99,7 +99,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  tx=((field.camera_x>>3)-4)&127;ty=((field.camera_y>>3)-4)&127;
  if(boot){DISPLAY_OFF;field.cache_x=tx;field.cache_y=ty;for(i=0;i<32;i++){row((ty+i)&127,1);
 #ifdef FF3_SCENE_LAYOUT
-   if(scene_mode&&scene_phase==4)ff3_native_service();
+   if(scene_mode&&(scene_phase==4||scene_phase==1))ff3_native_service();
 #endif
   }
   if(!ff3_asset_open(FF3_NPC_GRAPHICS,FIELD_GRAPHIC,&a)||!ff3_asset_read(&a,0,text_staging,256)){field.error=7;return 0;}

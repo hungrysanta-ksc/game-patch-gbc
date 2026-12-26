@@ -59,17 +59,32 @@ export function victoryReference(rom,{state,records,ids,counts,uses,rng}){
  for(let i=0;i<32;i++){result[192+i]=m[0x60c0+2*i];result[224+i]=m[0x60c1+2*i];}
  return {state:result,messages,counter:Buffer.from(m.subarray(0x15,0x18))};
 }
+// The GBC field window has 18 cells. Respect authored line breaks and
+// wrap before a word so punctuation cannot fall onto an otherwise empty page.
+export function eventLines(text){
+ return text.replaceAll('<P>','').replaceAll('\\n','\n').split('\n').flatMap(line=>{
+  const rows=[];
+  while(line.length>18){
+   let cut=line.lastIndexOf(' ',18);
+   if(cut<=0)cut=/^[!?.…,。]/.test(line.slice(18))?17:18;
+   rows.push(line.slice(0,cut));line=line.slice(cut).trimStart();
+  }
+  return [...rows,line];
+ }).join('\n');
+}
 export async function eventTextHeader(config){
  const read=async category=>parseTsv(await fs.readFile(config.translationDir+'/'+category+'_ko.txt','utf8'));
  const story=await read('story_mes'),system=await read('system'),font=fontMap(await fs.readFile(config.font));
  const line=i=>story.get('E0060_01_205_a_'+String(i).padStart(2,'0'));
- const rows=[[144,system.get('MSG_SYSTEM_274')],[169,[1,2,3,4,5].map(line).join('\\n')],
-  [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)],[162,line(10)],[232,story.get('E0259_00_320_a_03')]];
+ const lines=(prefix,n)=>Array.from({length:n},(_,j)=>story.get(prefix+String(j+1).padStart(2,'0'))).join('\\n');
+ const forest=(...ids)=>ids.map(i=>story.get('E0061_00_091_a_'+i)).join('\\n');
+ const rows=[[744,lines('E0060_00_205_a_',4)],[969,lines('E0259_00_320_a_',2)],[144,system.get('MSG_SYSTEM_274')],[169,[1,2,3,4,5].map(line).join('\\n')],
+  [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)+'\\n'+line(10)],[162,forest(11,12,13,14,15)],[163,forest(16,17)],[232,story.get('E0259_00_320_a_03')]];
  const bytes=[],index=[];
  for(const [id,text] of rows){
   check(text&&!text.includes('undefined'),'Event text '+id);
   const start=bytes.length;
-  for(const ch of text.replaceAll('<P>','').replaceAll('\\n','\n')){
+  for(const ch of eventLines(text)){
    const v=ch==='\n'?1:0x8000+glyphFor(ch,font);bytes.push(v&255,v>>8);
   }
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');

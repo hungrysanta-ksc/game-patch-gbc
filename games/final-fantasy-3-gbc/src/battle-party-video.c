@@ -95,7 +95,11 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
   * is terrain. D1FE is SCX for line 1, D1FF points at line 2. */
  {extern volatile uint8_t quake_scroll;
   if(quake_scroll&128){*(volatile uint8_t*)0xd1fe=0;*(volatile uint8_t*)0xd1ff=(quake_scroll<<1)|1;}}
- ff3_live_item_vblank();ff3_dense_vblank(party_pending);
+ ff3_live_item_vblank();
+ /* 1 publishes on this blank. A scheduled victory page retains the
+  * current sprites for the earlier blanks, including the dense owner. */
+ if(party_pending>1){party_pending--;ff3_dense_vblank(0);return;}
+ ff3_dense_vblank(party_pending);
 #endif
  if(!party_pending||ly<144||(STAT_REG&3)!=1)return;
 #if defined(FF3_EFFECTS) && defined(FF3_TERRAIN)

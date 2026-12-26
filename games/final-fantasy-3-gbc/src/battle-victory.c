@@ -128,8 +128,17 @@ extern uint8_t ff3_game_state[1024];
 extern volatile uint8_t party_work,party_error;
 void ff3_party_refresh_present(void) BANKED;
 #define random_state ((FF3BattleRng*)0xd600)
-static void until(uint16_t start,uint8_t frames){
- while((uint16_t)(sys_time-start)<frames){service();__asm halt __endasm;}
+/* Arm the prepared page several blanks ahead. A busy audio tick can
+ * straddle the previous frame without slipping the requested OAM swap. */
+static void schedule_pose(uint16_t start,uint8_t frames){
+ uint16_t elapsed;
+ while((uint16_t)(sys_time-start)<(uint8_t)(frames-5)){service();__asm halt __endasm;}
+ next_page=party_page^1;
+ __critical {
+  elapsed=sys_time-start;
+  party_pending=elapsed<frames?frames-elapsed:1;
+ }
+ while(party_pending){service();__asm halt __endasm;}
 }
 /* B284..B2F5. Reuse normal pose 2 and load the six extra tiles per job
  * only after command icons and attack tiles have been released. */
@@ -160,9 +169,7 @@ static uint8_t cheer(void){
       !ff3_party_actor_oam_v6(text_staging,party_state.battle_type==0x88,i,next+32+i*24))return 0;
    service();
   }
-  until(start,k==4?52:31);
-  next_page=party_page^1;party_pending=1;
-  while(party_pending){service();__asm halt __endasm;}
+  schedule_pose(start,k==4?53:32);
   memcpy(party_motion.pose,party_state.pose,4);
   start+=32;
  }
