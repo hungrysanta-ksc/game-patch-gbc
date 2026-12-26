@@ -66,6 +66,12 @@ static void sound(uint8_t v){while(native_request){ff3_native_service();__asm ha
 static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0;int16_t y,end;
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
  effect_keep_head=1;
+#ifdef FF3_BLIZZARD
+ /* BB61 is drawn above the stationary party. Keep the head, footer
+  * and conflicting foot rows in OBJ, but leave the other feet in the
+  * same BG cells as their bodies. The cache key includes this mode. */
+ if(patterns==ice_tiles&&bank==65)effect_keep_head=FF3_FREEZE_BLIZZARD;
+#endif
 #ifdef FF3_SCENE_LAYOUT
  /* The outer column in 32/9C1A slot order reaches the front-row
   * B38E step. Include this retention policy in the freeze cache key. */

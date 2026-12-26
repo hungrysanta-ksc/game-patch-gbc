@@ -39,18 +39,21 @@ static void row(uint8_t y,uint8_t boot){uint16_t a=0x9800u+(uint16_t)(y&31)*32;
  else ff3_field_strip(a,1);
 }
 #ifdef FF3_WORLD
-/* 3B/B8A6 replaces only the first matching tile each invocation.
- * Keep the 32x32 room authoritative. Refresh just its two cached
- * character rows through the normal VBlank queue. */
+/* E715 publishes one changed metatile. Reuse the strip queue to refresh
+ * just the two affected character rows and drain before window transfers. */
+void ff3_field_refresh_tile(uint16_t i,uint8_t tile) BANKED {
+ uint8_t y=(i>>5)*2,j;
+ map_workspace.tiles[i]=tile;
+ for(j=0;j<2;j++,y++)if(((y-field.cache_y)&127)<32)row(y,0);
+ ff3_field_flush();
+}
+/* 3B/B8A6 replaces only the first matching tile each invocation. */
 void ff3_open_passage(uint8_t tile) BANKED {
- uint16_t i;uint8_t y,j;
+ uint16_t i;
  for(i=0;i<1024;i++){
   if(!(i&127))ff3_native_service();
   if(map_workspace.tiles[i]!=tile)continue;
-  map_workspace.tiles[i]=tile+2;
-  y=(i>>5)*2;
-  for(j=0;j<2;j++,y++)if(((y-field.cache_y)&127)<32)row(y,0);
-  ff3_field_flush();return;
+  ff3_field_refresh_tile(i,tile+2);return;
  }
 }
 #endif
@@ -221,7 +224,11 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  field.camera_x=((((uint16_t)((field.x+7)&63)<<4)+field.subx)-72)&1023;
  field.camera_y=((((uint16_t)((field.y+7)&63)<<4)+field.suby)-64)&1023;
  tx=((field.camera_x>>3)-4)&127;ty=((field.camera_y>>3)-4)&127;
- if(boot){DISPLAY_OFF;field.cache_x=tx;field.cache_y=ty;for(i=0;i<32;i++){row((ty+i)&127,1);
+ if(boot){DISPLAY_OFF;
+#ifdef FF3_WORLD
+  if(!story_world)ff3_treasure_restore();
+#endif
+  field.cache_x=tx;field.cache_y=ty;for(i=0;i<32;i++){row((ty+i)&127,1);
 #ifdef FF3_SCENE_LAYOUT
    if(scene_mode&&(scene_phase==4||scene_phase==1))ff3_native_service();
 #endif

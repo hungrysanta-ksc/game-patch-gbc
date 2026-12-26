@@ -1,0 +1,73 @@
+import fs from 'node:fs/promises';
+import {check} from './source.mjs';
+import {cgbPalette} from './field-source.mjs';
+import {convertTiles} from './map-assets.mjs';
+import {fontMap,glyphFor} from './korean-text.mjs';
+import {stateCpu} from './state-source.mjs';
+
+// DD06 -> DFD6, DFF8, E092 and E1B0. Keep individual tiles in their
+// original order. The field can page in any job, not just the boot party.
+export function menuArt(rom){
+ const at=(b,p)=>16+b*8192+(p&8191);
+ const bytes=(b,p,n)=>rom.subarray(at(b,p),at(b,p)+n);
+ const graphics=p=>convertTiles(bytes(40+(p>=0xa000),p,96));
+ const poses=[];
+ for(let i=0;i<22;i++){
+  const p=rom.readUInt16LE(at(63,0xe0c7+2*i));
+  check(p>=0x8000&&p+224<=0xbae0,'E092 menu pose pointer');
+  poses.push(graphics(p),graphics(p+128));
+ }
+ // 3C/8136 uses a separate six-tile block for death, frog and mini.
+ poses.push(...[0xbae0,0xbb40,0xbba0].map(graphics));
+ const characters=Buffer.concat(poses),hand=convertTiles(bytes(13,0xb440,64));
+ const palettes=cgbPalette(bytes(63,0xe1c8,20)),jobColors=bytes(60,0x82d8,25);
+ const start=0x30010+rom.readUInt16LE(0x30010+2*0x14a),list=rom.subarray(start,start+187);
+ for(let i=0;i<22;i++){
+  const p=i*8+(i>>1);
+  check(list.subarray(p,p+8).equals(Buffer.from([21,i&1?15:1,30,i,16,72+i,31,i])),'014A choice, job, proficiency and cost '+i);
+  if(i&1)check(list[p+8]===(i===21?0:1),'014A line ending');
+ }
+ // Check each six-part pose and palette against the original OAM writer.
+ const c=stateCpu(rom);
+ for(let actor=0;actor<4;actor++)for(let job=0;job<22;job++)for(const status of [0,8,32,64,128]){
+  const a=actor*64;c.m[0x6100+a]=job;c.m[0x6102+a]=status;c.m[0x7f]=a;c.m[0x26]=0;c.call(0x9698);
+  const base=status===128?72:status===32?78:status===8?84:actor*18+(status===64?6:0);
+  const color=status&192?3:status===32?2:jobColors[job||actor&&21+actor];
+  for(let i=0;i<6;i++)check(c.m.subarray(512+i*4,516+i*4).every((v,k)=>v===[16+(i>>1)*8,base+i,color,176+(i&1)*8][k]),'9698 character OAM '+[actor,job,status,i]);
+ }
+ const units=convertTiles(bytes(13,0xb5c0,32));
+ for(let i=0;i<32;i+=2)units[i]|=255^units[i+1];
+ return {characters,hand,palettes,jobColors,units};
+}
+export async function worldNames(header,text){
+ const font=fontMap(await fs.readFile(text.font));
+ const names=['루네스','아르크','레피아','잉구스'].flatMap(s=>[...[...s].map(c=>glyphFor(c,font)),255,255,255]);
+ const re=/dialogue_names\[\]=\{[0-9,]+\}/;
+ check(re.test(header),'Expected generated field name slots');
+ return header.replace(re,'dialogue_names[]={'+names+'}');
+}
+export async function fieldMenuHeader(rom,text){
+ const art=menuArt(rom),map=fontMap(await fs.readFile(text.font));
+ const table=new Map((await fs.readFile(text.translationDir+'/system_ko.txt','utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split('\t')));
+ const jobs=Array.from({length:22},(_,i)=>table.get('MSG_JOB_NAME_'+String(i+1).padStart(2,'0')).replaceAll(' ',''));
+ check(jobs.every(s=>s.length<=4),'Menu job name width');
+ const gear=JSON.parse(await fs.readFile(text.itemNames,'utf8')).entries.slice(0,152);
+ check(gear.length===152&&gear.every((e,i)=>e.id===i&&e.reviewed),'Reviewed equipment');
+ const labels=[...jobs,'아이템','마법','장비','상태','대열','직업','저장','장비해제','직업을 변경할까요?','예','아니오','장비를 모두 벗어야','직업을 바꿀 수 있습니다','캐퍼시티가 부족합니다!','레벨이 부족합니다!','장비를 벗었습니다','소지품이 가득 찼습니다','오른손','머리','왼손','몸','팔'];
+ const strings=[...labels,...gear.map(e=>e.ko.replaceAll(' ',''))];
+ // The left column holds weapons. The right column holds armour, with
+ // the final tile reserved for the frame. Names must fit without clipping.
+ check(strings.slice(labels.length).every((s,id)=>s.length<=(id<0x62?8:7)),'Equipment label width');
+ // The full job list is drawn before the modal. Both sets of glyphs
+ // remain resident even where the modal covers the underlying text.
+ // 9 frame/blank + 3 name + 4 CP/unit + 2 button tiles + 2 per
+ // job for skill and cost. Cost <= 4*(15+15), thus two colon pairs.
+ for(const message of [[30,31,32],[33,34],[35],[36]]){
+  const unique=new Set([...jobs,...message.map(i=>labels[i])].join(''));
+  check(9+3+4+2+2*jobs.length+2+unique.size<=127,'Job window exceeds VRAM tile cache');
+ }
+ const words=[],index=strings.map(s=>{const at=words.length;words.push(...[...s].map(c=>glyphFor(c,map)),0);return at;});
+ words.push(...Array(16).fill(0)); // bounded label copy for the last entry
+ const array=(k,b,t='uint8_t')=>'const '+t+' field_menu_'+k+'[]={'+[...b]+'};\n';
+ return Object.entries(art).map(([k,b])=>array(k,b)).join('')+array('index',index,'uint16_t')+array('words',words,'uint16_t');
+}

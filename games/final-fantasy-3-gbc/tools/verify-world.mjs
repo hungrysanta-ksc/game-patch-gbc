@@ -5,6 +5,8 @@ import {auditFlee} from './battle-menu-motion.mjs';
 import {input,ROOT,hash,check} from './source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {cannonReference,cannonResources} from './battle-opening-source.mjs';
+import {journeyCatalog,crystalRooms} from './encounter-catalog.mjs';
+import {labyrinthPaths} from './story-field-source.mjs';
 import {bindWorld,fireWarpAssets} from './world-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {rewardTables,victoryReference} from './battle-victory-source.mjs';
@@ -17,11 +19,28 @@ import {fieldOam,fieldPixels} from './exploration-pixels.mjs';
 import {deathOwnership} from './battle-death-resources.mjs';
 import {residentColor} from './battle-resident-bg.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
+import {sourceJobChange,sourceUnequip} from './field-jobs-source.mjs';
+const single=process.argv.includes('--job-single'),limits=process.argv.includes('--job-limits');
+const jobs=single||limits||process.argv.includes('--jobs');
+check(!(limits&&single),'Choose one job test');
 const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
 const growth=process.argv.includes('--fire-growth'),fireLoss=process.argv.includes('--fire-loss');
 check([growth,fireLoss,process.argv.includes('--fire')].filter(Boolean).length<=1,'Choose one fire room route');
-const flee=process.argv.includes('--flee'),fire=growth||fireLoss||process.argv.includes('--fire'),maze=process.argv.includes('--maze');
+const northJobs=process.argv.includes('--north-jobs'),northGate=northJobs||process.argv.includes('--north-chests');
+const chests=northGate||process.argv.includes('--labyrinth-chests'),labyrinth=chests||process.argv.includes('--labyrinth');
+if(chests){
+ // The verified slot has both boxes open. Restore only the two unopened
+ // bits on an in-memory copy and reseal it with the original checksum.
+ const slot=Number(process.argv[3]),s=batteryInput.subarray(slot*1024,(slot+1)*1024);
+ check(slot===3&&sourceValid(data,s,slot)&&s[8]===3,'Labyrinth chest probe requires surface slot 3');
+ s[109]|=6;
+ // A short, independent return-trip test begins at the original north
+ // exit. The long route keeps the actual southern save coordinates.
+ const exit=data[0x4010+442*16+11]&63;
+ sourceSeal(data,s,northGate?[3,0,data[0x890+exit]-7,data[0x8d0+exit]-7]:[s[8],s[11],s[9],s[10]]).copy(s);
+}
+const flee=process.argv.includes('--flee'),fire=growth||fireLoss||process.argv.includes('--fire'),maze=labyrinth||process.argv.includes('--maze');
 const passage=process.argv.includes('--passage'),deep=fire||maze||passage||process.argv.includes('--deep'),titan=process.argv.includes('--titan'),earth=titan||process.argv.includes('--earth');
 if(growth){
  // Isolated victory/warp coverage for the low-level cave slot. Feed the
@@ -52,12 +71,39 @@ if(titan){
  s[39]&=~4;s[33]&=~8;s[179]|=2;
  sourceSeal(data,s,[s[8],s[11],s[9],s[10]]).copy(batteryInput,slot*1024);
 }
+if(single){
+ // A non-progressive crystal mask is only possible with edited data.
+ const s=batteryInput.subarray(3072,4096);
+ check(Number(process.argv[3])===3&&sourceValid(data,s,3)&&s[8]===3,'Single job needs the surface slot');
+ s[33]=(s[33]&224)|2;
+ sourceSeal(data,s,[3,s[15],s[9],s[10]]).copy(s);
+}
+if(limits){
+ // Explicit stress copy, never a change to the player's file. Force all
+ // unlocks and zero CP. Try dead, petrified and transformed party members.
+ const s=batteryInput.subarray(3072,4096);
+ check(Number(process.argv[3])===3&&sourceValid(data,s,3)&&s[8]===3,'Job limits need the surface slot');
+ sourceUnequip(data,s,3).state.copy(s);s[33]|=31;s[27]=0;
+ for(const [i,status] of [128,64,32,8].entries())s[258+i*64]=status;
+ s.writeUInt16LE(0,268);
+ sourceSeal(data,s,[3,s[15],s[9],s[10]]).copy(s);
+}
 const {file:baseFile,bytes,state,counter,region:r,slot,symbols:all}=await bindWorld(data,batteryInput,Number(process.argv[3]),{write:false});
 const symbols=Object.fromEntries(Object.entries(all).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
+// Even when formations and terrain are already linked, the banked
+// A-button/step dispatcher must admit every new room's full property ID.
+const regions=journeyCatalog(data,true,r.world).maps.map(e=>e.map+(e.world?256:0));
+regions.push(crystalRooms[+!!r.world]);
+const mapTable=Buffer.alloc(regions.length*2);
+regions.forEach((id,i)=>mapTable.writeUInt16LE(id,i*2));
+const dispatchBank=symbols.ff3_encounter_map>>>16;
+check(dispatchBank&&bytes.subarray(dispatchBank*16384,(dispatchBank+1)*16384).includes(mapTable),
+ 'Stale encounter map table. Rebuild this world cartridge before walking it.');
 const longFlight=process.argv.includes('--long-flight');
 check(!longFlight||r.world===3,'Long flight requires the surface cartridge');
 const ride=longFlight||process.argv.includes('--ride'),floor=flee||deep||process.argv.includes('--floor');
 check(!passage||!r.world&&!ride,'Passage check requires the cave slot');
+check(!jobs||!(ride||floor||probes||earth),'Use --jobs as a separate route');
 check(!flee||(!ride&&!r.world&&!deep),'Flee test uses the first four steps of 108');
 check(!fire||(!r.world&&!ride&&!passage),'Fire room requires the cave slot');
 check(!maze||(r.world===3&&!ride&&!passage),'Maze requires the surface slot');
@@ -73,7 +119,8 @@ if(deep){
  stairs.push(down,walk,reverse(walk),reverse(down));
 }
 if(flee)stairs[1]='DDRRLLUU';
-if(maze){
+if(labyrinth)stairs.push(...labyrinthPaths(data,chests));
+else if(maze){
  // 183 and 150 have separate room IDs. Walk into 184's lower loop
  // and return via the paired stair, not a synthetic parent pop.
  const corridor='RRRRDDDDDDDDLLLLDDDDRRRRRRRRDDDD';
@@ -86,7 +133,7 @@ const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
 check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
 check(!outside||!reinforce,'Choose a single verification route');
 const fight=outside||reinforce||process.argv.includes('--battle');
-const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
+const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(single?'-single':limits?'-limits':jobs?'-jobs':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(single?'/single-':limits?'/limits-':jobs?'/jobs-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 // Each process reboots the same cartridge three times. A concurrent route
 // must never replace that file between the battery save and resume.
@@ -157,16 +204,69 @@ if(probes){
  await fs.writeFile(out+'/verified.json',JSON.stringify(results,null,2));console.log(results);
  process.exit(0);
 }
-for(let worldBoot=0;worldBoot<(passage||fireLoss?1:3)&&!reuse;worldBoot++){
+for(let worldBoot=0;worldBoot<(single||limits?1:jobs||northGate?2:passage||fireLoss?1:3)&&!reuse;worldBoot++){
  const config=out+'/boot'+worldBoot+'.json',output=out+'/result'+worldBoot+'.json';
  const path=home+'/Saves/'+rom.split('/').at(-1).replace('.gbc','.srm');
  if(worldBoot===2){
   // Corrupt only this isolated test cartridge after two verified generations.
   const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
  }
- await fs.writeFile(config,JSON.stringify({worldBoot,ride,longFlight,deep,run:flee,fire,fireLoss,maze,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await fs.writeFile(config,JSON.stringify({worldBoot,jobs,limits,single,northGate,northJobs,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
  await run([runner+'/VerifyDungeon.dll',config]);
- if(!passage&&!fireLoss)await fs.copyFile(path,output+'.srm');
+ if(!passage&&!fireLoss&&!limits)await fs.copyFile(path,output+'.srm');
+}
+if(jobs){
+ const {auditFieldMenu}=await import('./field-menu-audit.mjs');
+ const results=[];let restored;
+ for(let boot=0;boot<(single||limits?1:2);boot++){
+  const file=out+'/result'+boot+'.json',actual=JSON.parse(await fs.readFile(file));
+  check(actual.done&&actual.boots===1&&actual.romSha256===romSha256,'Job test cartridge');
+  const shot=label=>actual.storyShots.find(s=>s.label===label);
+  const party=label=>Buffer.from(shot(label).state,'hex');
+  const same=(a,label)=>{const b=party('job-'+label);check(a.equals(b),'Menu state '+label+' '+a.findIndex((v,i)=>v!==b[i]));};
+  const s=party('start');check(s.equals(restored??state),'Job battery restore');
+  if(single){
+   const opened=sourceJobChange(data,s,0,0,false);
+   check(opened.count===1,'Single unlocked job');
+   same(opened.state,'list');same(opened.state,'singleton');same(sourceJobChange(data,s,0).state,'field');
+   const sound=await auditJourneyAudio(data,dir,actual,await fs.readFile(file+'.audit.log','utf8'));
+   results.push({boot,...await auditFieldMenu(data,local,actual),frames:actual.frames,writes:sound.bus[6],timerSpreadMs:sound.timerSpreadMs});
+   continue;
+  }
+  if(limits){
+   same(s,'dead');same(s,'stone');
+   const mini=sourceJobChange(data,s,3,21,false);
+   check(mini.count===22&&mini.check===0x72,'Maximum choice and capacity check');
+   for(const label of ['last','capacity','wrap'])same(mini.state,label);
+   same(sourceJobChange(data,s,3).state,'field');
+   const sound=await auditJourneyAudio(data,dir,actual,await fs.readFile(file+'.audit.log','utf8'));
+   check(sound.requests.filter(q=>q.op===7&&q.arg===6).length>=2,'Dead and petrified selection sounds');
+   results.push({boot,...await auditFieldMenu(data,local,actual),frames:actual.frames,writes:sound.bus[6],timerSpreadMs:sound.timerSpreadMs});
+   continue;
+  }
+  const opened=sourceJobChange(data,s,0,1,false);
+  same(opened.state,'list');
+  if(!boot){
+   const last=sourceJobChange(data,s,0,opened.count-1,false);
+   check(last.check===0x71,'Equipped rejection');same(last.state,'equipped');
+   const exit=sourceJobChange(data,s,0);same(exit.state,'exit');
+   const empty=sourceUnequip(data,exit.state,0);check(empty.result===0x6e,'Remove all');
+   same(empty.state,'empty');
+   const ask=sourceJobChange(data,empty.state,0,1,false);check(ask.check===0x70,'Confirmed job');
+   for(const label of ['warrior','ask','cancel'])same(ask.state,label);
+   const changed=sourceJobChange(data,empty.state,0,1);same(changed.state,'changed');same(changed.state,'field');
+   const save=Buffer.from(changed.state);save[20]=counter[0]===85&&counter[1]===170?counter[2]:1;
+   restored=sourceSeal(data,save,[s[8],s[15],s[9],s[10]]);
+   same(restored,'saved');
+   check((await fs.readFile(file+'.srm')).subarray((slot-1)*1024,slot*1024).equals(restored),'Battery after job');
+  }else{
+   check(opened.check===0,'Same job');same(opened.state,'same');same(sourceJobChange(data,s,0).state,'field');
+  }
+  const sound=await auditJourneyAudio(data,dir,actual,await fs.readFile(file+'.audit.log','utf8'));
+  check(sound.requests.some(q=>q.op===7&&q.arg===5),'Menu sound');
+  results.push({boot,...await auditFieldMenu(data,local,actual),job:s[256],capacity:s[27],choices:opened.count,frames:actual.frames,writes:sound.bus[6],timerSpreadMs:sound.timerSpreadMs});
+ }
+ await fs.writeFile(out+'/verified.json',JSON.stringify(results,null,2));console.log(results);process.exit(0);
 }
 const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
 // Check the linked, relocated assets, including the rear formation for
@@ -196,6 +296,132 @@ for(let pass=0;pass<(passage||fireLoss?1:2);pass++){
  const output=out+'/result'+pass+'.json',actual=JSON.parse(await fs.readFile(output)),log=await fs.readFile(output+'.audit.log','utf8');
  check(actual.done&&actual.boots===1&&actual.romSha256===romSha256,'Cold cartridge boot');
  const get=label=>actual.storyShots.find(s=>s.label===label),start=get('start'),dungeon=get('dungeon'),returned=get(passage?'cave-back':'returned'),moved=get('moved');
+ function verifyWalk(map,path){
+  const cpu=stateCpu(data),m=cpu.m;
+  const walk=actual.commands.filter(s=>buf(s.before)[24]===map);
+  const tiles=g.layout[g.selection[map+256][0]],col=g.collision[g.properties[map+256][0]>>5];
+  check(walk.length===path.length&&walk.length>0,'Walk length on '+map);
+  for(const [i,s] of walk.entries()){
+   const f=buf(s.before),a=buf(s.after),d=path[i];
+   check(a[4]===({L:2,R:1,U:8,D:4})[d]&&((a[0]-f[0])&63)===(((d==='R')-(d==='L'))&63)&&
+    ((a[1]-f[1])&63)===(((d==='D')-(d==='U'))&63),'Walk '+map+' step '+i);
+   const prop=col[2*tiles[((a[1]+7)&63)*32+((a[0]+7)&63)]];
+   if((prop&192)!==64)continue;
+   m[0x78]=f[23];m[0x48]=map;m[0xf8]=data[0x73e10+256+map];m[0x6c]=m[0xab]=0;
+   m[0xf5]=f[14];m[0xf6]=f[15];m[0xf7]=f[76];m[0x6a]=f[77];cpu.call(0xbdb9);
+   check(m[0xf5]===a[14]&&m[0xf6]===a[15]&&m[0xf7]===a[76]&&m[0x6a]===a[77]&&m[0xab]===a[10],'BDB9 encounter '+map+' step '+i);
+  }
+  return walk.length;
+ }
+ async function auditPictures(){
+  const directory=actual.home+'/Screenshots/';
+  const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  for(const s of actual.shots.filter(s=>(s.label==='random'&&[82,364].includes(s.formation))||/^(box-|fire-guard-|guardians-|crystal-|launch|projectile-|explosion-|salvo-damage-|salvo-menu-)/.test(s.label)))
+   await fs.copyFile(directory+files[photo+s.shot],out+'/'+pass+'-'+s.label+'.png');
+  let pixels=0;
+  for(const s of actual.storyShots){
+   const path=directory+files[photo+s.shot];
+   await fs.copyFile(path,out+'/'+pass+'-'+s.label+'.png');
+   if(['cancel-prompt','confirm','saved'].includes(s.label))continue;
+   const tiles=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
+   const groups=s.world?{...g,properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[tiles],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]}:{...g};
+   if(s.label==='open-rock'){
+    const l=g.selection[109][0],t=Buffer.from(g.layout[l]),cpu=stateCpu(data);
+    cpu.banks=[58,59,62,63];cpu.m.set(t,0x7400);
+    for(const pc of [0xb5ad,0xb5b2,0xb5ad,0xb5b2]){
+     if(!cpu.m.subarray(0x7400,0x7800).includes(pc===0xb5ad?91:92))continue;
+     segment(cpu,pc,0xb8c9);
+    }
+    groups.layout=[...g.layout];groups.layout[l]=Buffer.from(cpu.m.subarray(0x7400,0x7800));
+   }
+   const party=buf(s.state),leader=256+party[14],status=party[leader+2],graphic=status&32?22:status&8?23:party[leader]&63;
+   groups.npcGraphics=[...g.npcGraphics];groups.npcGraphics[0]=g.npcGraphics[graphic];
+   // The LCD can still hold the previous OAM page when the next
+   // alternating NPC order has already been composed. Require an exact
+   // match to both the hardware OAM bytes and the rendered pixels.
+   if(!s.world&&!s.flight&&[109,110,180].includes(buf(s.field)[24])){
+    const owner=buf(s.field);
+    for(const clock of [s.oamClock,s.oamClock-1,s.oamClock-2]){
+     owner[73]=clock;
+     if(fieldOam(data,{},owner,buf(s.part1),buf(s.part2)).oam.toString('hex')===s.screen.oam)break;
+    }
+    s.field=owner.toString('hex');
+   }
+   const render=frame=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map:s.world?0:buf(s.field)[24]+(r.world?256:0),paletteBytes:Buffer.concat([r.player,r.vehiclePalette])}},{...s,...s.screen,...frame});
+   const pixelsNow=screenshotRgb(await fs.readFile(path));
+   // Step may stop between composition and DMA. Both measured vehicle or NPC
+   // pages must be legal D8D3 frames within the two-tick catch-up bound.
+   // The PNG must exactly match one of those two physical pages.
+   const pages=s.flight?[s.flight,{oam:s.screen.oam,oamClock:s.oamClock}]:[];
+   const candidates=pages.map(page=>{
+    for(let delay=0;delay<=2;delay++){
+     const frame={...page,oamClock:(page.oamClock-delay)&255};
+     const owner=buf(s.field);
+     if(!s.world){owner[73]=frame.oamClock;frame.field=owner.toString('hex');}
+     const ref=fieldOam(data,{},owner,buf(s.part1),buf(s.part2),s.world?{...s,...frame}:null);
+     if(ref.oam.toString('hex')===frame.oam)return render(frame);
+    }
+    throw Error('Unmatched animated OAM '+s.label);
+   });
+   if(!pages.length)candidates.push(render({}));
+   check(candidates.some(ref=>ref.equals(pixelsNow)),'Every source pixel '+s.label);pixels+=160*144;
+  }
+  photo+=actual.shots.length+actual.storyShots.length;
+  return pixels;
+ }
+ if(northGate){
+  const s=buf(start.state),gate=get('northern-entry'),exit=get('labyrinth-exit');
+  const tile=r.cells[(r.y+1)*256+r.x],index=g.properties[442][11]&63;
+  check(s.equals(expected)&&s[15]===0&&xy(start).join()===xy(exit).join()&&
+   xy(exit).join()===[r.exits[index],r.exits[index+64]].join()&&r.gates[r.collision[2*tile+1]]===185,'North landing and gate');
+  const landing=(label,id)=>{
+   const q=get(label),p=g.properties[id+256],f=buf(q.field);
+   check(!q.world&&f[24]===id&&((f[0]+7)&63)===(p[0]&31)&&((f[1]+7)&63)===(p[1]&31),'Northern gate '+label);
+  };
+  landing('northern-entry',185);
+  const {originalTreasure}=await import('./treasure-source.mjs');
+  const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+  if(!pass){
+   const wins=actual.shots.filter(s=>s.label==='return'&&s.result===64);
+   check(actual.entries.length>0&&wins.length===actual.entries.length,'Northern natural encounters won');
+   if(northJobs){
+    const party=buf(gate.state),actor=party[14]>>6,empty=sourceUnequip(data,party,actor),change=sourceJobChange(data,empty.state,actor,1);
+    check(actor===1&&empty.result===0x6e&&change.check===0x70&&change.state.equals(buf(get('new-leader').state)),'Indoor equipment and job change');
+    const {livePartyAssets,livePartyOriginal}=await import('./live-party-source.mjs');
+    const {live_party_patterns:patterns}=livePartyAssets(data);
+    for(const e of actual.entries){
+     const active=buf(e.party);
+     if(e.type===136)active[512+party[14]+15]^=1;
+     const live=livePartyOriginal(data,active),status=live.normalized[actor*2];
+     // AA00 selects the current job's second tile block after death.
+     // The field job persists even if the new warrior has fallen.
+     const variant=status&4?44:status&1?45:status&128?23:1;
+     check(active[256+party[14]]===1&&buf(e.leaderEntry.tiles).equals(patterns.subarray(variant*224,(variant+1)*224)),
+      'AA00 leader tiles at command input '+variant);
+     const record=live.records.subarray(party[14],party[14]+64);
+     check(record.equals(buf(e.leaderEntry.record)),'AA16 live leader record '+e.formation);
+    }
+    check(buf(exit.state)[256+party[14]]===1,'Changed job after leaving the dungeon');
+   }
+   landing('labyrinth-reverse',151);landing('labyrinth-last',186);landing('labyrinth-north',185);
+   const steps=verifyWalk(185,stairs[11])+verifyWalk(151,'U')+verifyWalk(186,stairs.slice(8,11).join(''));
+   check(steps===75&&requests.filter(q=>q.op===7&&q.arg===63).length>=2,'North walk and both sounds');
+   for(const [x,item] of [[11,29],[21,5]]){
+    const label='box-'+x,before=get(label+'-before'),after=get(label+'-after');
+    const ref=originalTreasure(data,buf(before.state),3,186,x,16);
+    check(ref?.state.equals(buf(after.state))&&ref.item===item&&ref.text===345&&ref.tile===125&&
+     actual.shots.some(s=>s.label===label+'-notice')&&!originalTreasure(data,buf(get('labyrinth-north').state),3,185,x,16),'Northern F549 '+x);
+   }
+   const shot=buf(exit.state);shot[20]=serial;
+   expected=sourceSeal(data,shot,[3,0,r.x-7,r.y-7]);
+   check(expected.equals(buf(get('saved').state))&&expected.equals((await fs.readFile(output+'.srm')).subarray((slot-1)*1024,slot*1024)),'Save on north shore');
+  }else{
+   for(const x of [11,21])check(!originalTreasure(data,buf(gate.state),3,185,x,16),'Chest persisted across power cycle');
+  }
+  const pixels=await auditPictures();
+  report.push({pass,frames:actual.frames,opened:pass?[]:[29,5],maps:actual.storyShots.map(s=>buf(s.field)[24]),encounters:actual.entries.map(e=>e.formation),pixels,writes:bus[6],timerSpreadMs,bus});
+  continue;
+ }
  if(fireLoss){
   const last=actual.shots.at(-1),entry=actual.entries.at(-1),room=get('fire');
   check(start.world===1&&buf(start.state).equals(expected)&&buf(room.field)[24]===149&&!(buf(room.state)[35]&64),'Original unmodified cave save');
@@ -211,7 +437,7 @@ for(let pass=0;pass<(passage||fireLoss?1:2);pass++){
  const begin=xy(start),landing=passage?null:xy(ride?get('ashore'):returned),saved=passage?null:xy(progress);
  const gain=offset=>buf((ride?progress:returned).state).readUIntLE(offset,3)-expected.readUIntLE(offset,3);
  const rewards={gil:gain(28),xp:[259,323,387,451].map(gain)};
- let gate,id,properties,bossDeath,summonDots=0,warpFrames=0;
+ let gate,id,properties,bossDeath,mazeReport,summonDots=0,warpFrames=0;
  check(start.world===1&&buf(start.state).equals(expected)&&begin.every((v,j)=>v===((expected[9+j]+7)&255)),'Slot and camera coordinates');
  const mounted=ride&&pass===0;
  if(ride){
@@ -265,12 +491,28 @@ for(let pass=0;pass<(passage||fireLoss?1:2);pass++){
      const hall=get('maze-lower'),paired=get('maze-paired');
      check(buf(hall.field)[24]===184&&position(hall)==='1,3'&&
       buf(paired.field)[24]===150&&position(paired)==='30,3','184 and 150 paired landings');
-     const walk=actual.commands.filter(s=>buf(s.before)[24]===184);
-     check(walk.length===stairs[7].length&&walk.length>1&&walk.every((s,i)=>{
-      const f=buf(s.before),a=buf(s.after),d=stairs[7][i];
-      return a[4]===({L:2,R:1,U:8,D:4})[d]&&((a[0]-f[0])&63)===(((d==='R')-(d==='L'))&63)&&
-       ((a[1]-f[1])&63)===(((d==='D')-(d==='U'))&63);
-     }),'Walk the lower corridor and return by its source stair');
+     const lowerSteps=verifyWalk(184,stairs[7]);
+     if(labyrinth){
+      const top=get('labyrinth-exit'),north=get('labyrinth-north'),opened=[];
+      for(const [label,map] of [['labyrinth-last',186],['labyrinth-north',185],['labyrinth-reverse',151]]){
+       const s=get(label),p=g.properties[map+256];
+       check(!s.world&&buf(s.field)[24]===map&&position(s)===[p[0]&31,p[1]&31].join(),'Map property landing '+map);
+      }
+      const exit=g.properties[442][11]&63,[x,y]=xy(top),tile=r.cells[(y+1)*256+x];
+      check(top.world&&x===r.exits[exit]&&y===r.exits[64+exit]&&(r.collision[2*tile]&129)===128&&
+       r.gates[r.collision[2*tile+1]]===185&&top.state===north.state,'Northern world exit and C1BB return gate');
+      if(chests){
+       const {originalTreasure}=await import('./treasure-source.mjs');
+       for(const [x,item] of [[11,29],[21,5]]){
+        const label='box-'+x,before=get(label+'-before'),after=get(label+'-after');
+        const ref=originalTreasure(data,buf(before.state),3,186,x,16);
+        check(ref?.state.equals(buf(after.state))&&ref.item===item&&ref.text===345&&ref.tile===125&&
+         actual.shots.some(s=>s.label===label+'-notice')&&!originalTreasure(data,buf(north.state),3,185,x,16),'F549 chest and 185 persistence '+x);
+        opened.push(item);
+       }
+      }
+      mazeReport={steps:lowerSteps+verifyWalk(186,stairs.slice(8,11).join(''))+verifyWalk(185,stairs[11])+verifyWalk(151,stairs[12]),north:[x,y],opened};
+     }
     }
     check(buf(get('maze-back').field)[24]===149&&position(get('maze-back'))==='29,3','183 returns through 149');
     check(buf(get('detour').field)[24]===219&&position(get('detour'))==='10,17'&&
@@ -539,61 +781,10 @@ for(let pass=0;pass<(passage||fireLoss?1:2);pass++){
    }
   }
  }
+ if(mazeReport?.opened.length)check(requests.filter(q=>q.op===7&&q.arg===63).length>=mazeReport.opened.length,'Treasure sounds');
  if(!pass&&reinforce)check(requests.some(q=>q.op===7&&q.arg===7),'B87E reinforcement sound');
  for(const [op,arg]of ride?[[2,r.travel[r.world?7:3][3]],[7,r.travel[r.world?7:3][4]&127],[2,r.song],[7,23]]:[[2,r.song],[7,19],[2,properties[10]],[7,20],[7,23]])check(requests.some(q=>q.op===op&&q.arg===arg),'Source music/effect '+arg);
- const directory=actual.home+'/Screenshots/';
- const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- for(const s of actual.shots.filter(s=>(s.label==='random'&&[82,364].includes(s.formation))||/^(fire-guard-|guardians-|crystal-|launch|projectile-|explosion-|salvo-damage-|salvo-menu-)/.test(s.label)))
-  await fs.copyFile(directory+files[photo+s.shot],out+'/'+pass+'-'+s.label+'.png');
- let pixels=0;
- for(const s of actual.storyShots){
-  const path=directory+files[photo+s.shot];
-  await fs.copyFile(path,out+'/'+pass+'-'+s.label+'.png');
-  if(['cancel-prompt','confirm','saved'].includes(s.label))continue;
-  const tiles=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
-  const groups=s.world?{...g,properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[tiles],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]}:{...g};
-  if(s.label==='open-rock'){
-   const l=g.selection[109][0],t=Buffer.from(g.layout[l]),cpu=stateCpu(data);
-   cpu.banks=[58,59,62,63];cpu.m.set(t,0x7400);
-   for(const pc of [0xb5ad,0xb5b2,0xb5ad,0xb5b2]){
-    if(!cpu.m.subarray(0x7400,0x7800).includes(pc===0xb5ad?91:92))continue;
-    segment(cpu,pc,0xb8c9);
-   }
-   groups.layout=[...g.layout];groups.layout[l]=Buffer.from(cpu.m.subarray(0x7400,0x7800));
-  }
-  const leader=256+initial[14],status=initial[leader+2],graphic=status&32?22:status&8?23:initial[leader]&63;
-  groups.npcGraphics=[...g.npcGraphics];groups.npcGraphics[0]=g.npcGraphics[graphic];
-  // The LCD can still hold the previous OAM page when the next
-  // alternating NPC order has already been composed. Require an exact
-  // match to both the hardware OAM bytes and the rendered pixels.
-  if(!s.world&&!s.flight&&[109,110,180].includes(buf(s.field)[24])){
-   const owner=buf(s.field);
-   for(const clock of [s.oamClock,s.oamClock-1,s.oamClock-2]){
-    owner[73]=clock;
-    if(fieldOam(data,{},owner,buf(s.part1),buf(s.part2)).oam.toString('hex')===s.screen.oam)break;
-   }
-   s.field=owner.toString('hex');
-  }
-  const render=frame=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map:s.world?0:buf(s.field)[24]+(r.world?256:0),paletteBytes:Buffer.concat([r.player,r.vehiclePalette])}},{...s,...s.screen,...frame});
-  const pixelsNow=screenshotRgb(await fs.readFile(path));
-  // Step may stop between composition and DMA. Both measured vehicle or NPC
-  // pages must be legal D8D3 frames within the two-tick catch-up bound.
-  // The PNG must exactly match one of those two physical pages.
-  const pages=s.flight?[s.flight,{oam:s.screen.oam,oamClock:s.oamClock}]:[];
-  const candidates=pages.map(page=>{
-   for(let delay=0;delay<=2;delay++){
-    const frame={...page,oamClock:(page.oamClock-delay)&255};
-    const owner=buf(s.field);
-    if(!s.world){owner[73]=frame.oamClock;frame.field=owner.toString('hex');}
-    const ref=fieldOam(data,{},owner,buf(s.part1),buf(s.part2),s.world?{...s,...frame}:null);
-    if(ref.oam.toString('hex')===frame.oam)return render(frame);
-   }
-   throw Error('Unmatched animated OAM '+s.label);
-  });
-  if(!pages.length)candidates.push(render({}));
-  check(candidates.some(ref=>ref.equals(pixelsNow)),'Every source pixel '+s.label);pixels+=160*144;
- }
- photo+=actual.shots.length+actual.storyShots.length;
- report.push({pass,targets,escapes,salvos,summonDots,warpFrames,bossDeath,growthProbe:growth||undefined,reinforcements:actual.journeyTurns.length,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:passage?null:expected[20],frames:actual.frames,pixels,lavaSteps,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+ const pixels=await auditPictures();
+ report.push({pass,targets,escapes,salvos,summonDots,warpFrames,bossDeath,mazeReport,growthProbe:growth||undefined,reinforcements:actual.journeyTurns.length,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:passage?null:expected[20],frames:actual.frames,pixels,lavaSteps,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
 }
 await fs.writeFile(out+'/verified.json',JSON.stringify(report,null,2));console.log(report);

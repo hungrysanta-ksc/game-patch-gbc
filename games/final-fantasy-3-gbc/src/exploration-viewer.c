@@ -143,8 +143,8 @@ BANKED
 #ifdef FF3_WORLD
   /* On a mounted resume let the field song take the request slot first. */
   if(engine!=255){ff3_event_audio(engine);engine=255;}
-  if(world_save||((pressed&J_START)&&story_world&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
-   ff3_world_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
+  if(world_save||field_menu_phase||((pressed&J_START)&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
+   ff3_field_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
   }
 #endif
   if(field.mode==2){advance();if(pressed&(J_A|J_B)){

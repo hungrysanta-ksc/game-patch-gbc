@@ -122,7 +122,10 @@ void ff3_field_tick(void) BANKED {
 #endif
   if(ff3_field_talk()){field.face=field.slot;field.mode=1;field.talks++;return;}
   properties();
-#ifndef FF3_WORLD
+#ifdef FF3_WORLD
+  /* EA35 gives the facing NPC priority over E917's treasure test. */
+  if(field.next&128)ff3_treasure_check();
+#else
   if(field.next&128)field.error=2;
 #endif
   field.next=field.current;return;

@@ -62,6 +62,31 @@ export function worldDoors(rom){
  }
  return doors;
 }
+// Verification inputs only. Room 151 starts one step below the south
+// stair. 185 and 186 share the plane, but have different spawn points.
+export function labyrinthPaths(rom,chests=false){
+ const {groups:g}=makeMapAssets(rom,{verify:false}),c=stateCpu(rom),reverse={U:'D',D:'U',L:'R',R:'L'};
+ const south='RRRRDDDDDDDDLLLLDDDDRRRRRRRRDDDD'+'R'.repeat(14)+'UUUUUURRRRRRR'+'D'.repeat(15)+'L'.repeat(28)+'UUUUU';
+ const north=[...south.slice(0,-1)].reverse().map(d=>reverse[d]).join('')+'L';
+ const steps=[
+  [184,south,2,23],[186,chests?'UUUUUUUULLLULU':'UUUUUUUURRRURU',chests?12:20,16],
+  [186,chests?'DRDRRRRRRURU':'',20,16],[186,'ULULLLUUUUUUUUUU',16,4],
+  [185,'DDDDDDDDDRRRDRDDLDLLLDDDDDDDDDDD',16,29],[151,north,0,3]
+ ];
+ let last,x,y;
+ for(const [map,path,tx,ty] of steps){
+  const i=map+256,p=g.properties[i],tiles=g.layout[g.selection[i][0]],col=g.collision[p[0]>>5];
+  if(last!==map){last=map;x=p[0]&31;y=p[1]&31;c.m[0xa5]=col[2*tiles[y*32+x]]&3;}
+  for(const [j,d] of [...path].entries()){
+   x+=(d==='R')-(d==='L');y+=(d==='D')-(d==='U');
+   const k=col[2*tiles[32*y+x]];
+   if(k&128)check(j===path.length-1,'Only the destination can be a door');
+   else{c.a=c.m[0x44]=k;c.call(0xe3b4);check(!(c.p&1),'E3B4 blocked '+[map,x,y]);}
+  }
+  check(x===tx&&y===ty,'Labyrinth endpoint '+[map,x,y]);
+ }
+ return steps.map(s=>s[1]);
+}
 // 3A/918D numbers all event cells in scan order. 93BA then maps
 // that index to a 2C/8880 switch list, distinct from a staircase.
 export function cabinRoute(rom){

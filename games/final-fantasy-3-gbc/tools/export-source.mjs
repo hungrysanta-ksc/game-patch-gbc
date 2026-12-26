@@ -1,6 +1,8 @@
 // Explicit publication allowlist. Never enumerate build/evidence/private inputs.
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
+ 'src/field-jobs.c','src/field-jobs.h','src/field-menu.c','src/field-menu-art.c','tools/field-jobs-source.mjs','tools/field-menu-source.mjs','tools/field-menu-audit.mjs','tests/field-jobs.test.mjs','docs/field-jobs.md',
+ 'src/field-treasure.c','tools/treasure-source.mjs','tests/treasure.test.mjs','docs/treasure.md',
  'tools/reinforcement-source.mjs','src/story-world.inc','tools/world-source.mjs','tools/verify-world.mjs','tools/journey-audio.mjs','tests/world.test.mjs','docs/world.md',
  'tools/journey-save.mjs','tools/verify-journey.mjs','tests/journey.test.mjs','docs/story-journey.md',
  'src/story-field.c','src/story-field.h','tools/story-field-source.mjs','tools/story-field-audit.mjs','tests/story-field.test.mjs','docs/story-field.md',

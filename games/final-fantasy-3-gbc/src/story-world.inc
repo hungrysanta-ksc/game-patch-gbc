@@ -246,7 +246,7 @@ void ff3_world_menu(uint8_t pressed) BANKED {
  uint8_t p[4],ok;
  if(!world_save){
   if(!story_world||!(pressed&J_START))return;
-  ff3_field_flush();ff3_event_audio(0x97);
+  ff3_field_flush();
   if(ff3_text_open_source(0x14c))world_save=1;
   return;
  }
