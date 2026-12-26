@@ -11,7 +11,12 @@ local function tcHook(address,callback)
 end
 tcHook(tcCommand,function()
  if tcRead(sym.command_request)~=0 then tcSnap('A')
- elseif tcRead(sym.command_phase)==2 and tcRead(sym.action_request)==0 and tcRead(sym.action_enabled)==0 then tcSnap('C') end
+ elseif tcRead(sym.command_phase)==2 and tcRead(sym.action_request)==0 and tcRead(sym.action_enabled)==0 then
+  tcSnap('C')
+  if tcFamily and tcFamily>=0 and emu.read(0x5000+1009,39)==tcFamily then
+   emu.log('turn-cycle-count:'..#tcRows..'\n'..table.concat(tcRows,'\n'))
+  end
+ end
 end)
 tcHook(tcTurn,function()
  local op=tcRead(sym.turn_request)

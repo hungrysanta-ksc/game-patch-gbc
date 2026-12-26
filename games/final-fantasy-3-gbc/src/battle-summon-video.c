@@ -55,6 +55,11 @@ static void tint(const uint8_t*src,uint8_t shift,uint8_t fade){
  }
  ff3_text_palette_range(0,0,4,text_staging);
 }
+void ff3_summon_restore(uint8_t i) BANKED {
+ if(!i){memcpy(text_staging,school,256);ff3_text_copy(0,0x8490,text_staging,256);}
+ if(i<16)tint(colors,i+1,0);
+ else{memcpy(text_staging,saved,32);ff3_text_palette_range(0,0,4,text_staging);}
+}
 static uint8_t draw(void){
  uint8_t i=battle_rng_cursor.counter[0]++;
  if(point[3]!=(i>>6)){ff3_motion_rng_copy(battle_rng_cursor.variant,i&192,work);point[3]=i>>6;}
@@ -106,11 +111,16 @@ static void scatter(void){
 }
 /* 2F/B050, 32/8CEF. Page ownership changes only after the previous
  * sprites have disappeared. Reuse static pages for every held wait. */
+uint8_t ff3_family_step(uint8_t begin) BANKED;
 uint8_t ff3_summon_body(uint8_t t) BANKED {
  uint8_t k=animation_state.summon_kind,page=party_page^1,*out=page?party_oam1:party_oam0;
  uint8_t end=k==2?124:110,i;
  const uint8_t*pal=titan_colors+16*k;
- if(animation_state.summon_id!=4||k>2)return 0;
+ if(animation_state.summon_id>=8||k>2)return 0;
+ if(animation_state.summon_id!=4){
+  if(t==32)work[576]=0;
+  if(t>=33)return ff3_family_step(!work[576]);
+ }
  if(!t){save_colors();point[3]=255;}
  if(t<32){
   if(t<16)tint(colors,t+1,0);

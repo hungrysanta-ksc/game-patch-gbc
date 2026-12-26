@@ -73,7 +73,21 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   * roll, numeral or status cure. Read maximum MP from the canonical party,
   * write current HP/MP to the battle owner; field commit belongs to the end. */
  /* 31/BA9C routes the summon-specific effect numbers. */
- if(e>=37&&e<=39)e=0;
+ if(e>=25&&e<=48){
+  if(e==26)return hits; /* B657: failed kick */
+  if(e==28||e==31||e==43)e=4;
+  else if(e==34)e=1;
+  else if(e==40){if(hits)t[38]++;else ineffective(f);return hits;}
+  else if(e==46){
+   uint16_t sum;
+   if(!hits){ineffective(f);return hits;}
+   if(t[25]==255||t[30]==255||t[23]>=16||t[28]>=16){ineffective(f);return hits;}
+   sum=t[25]+(uint16_t)mask;t[25]=sum>255?255:sum;
+   sum=t[30]+(uint16_t)mask+(sum&0xff00);t[30]=sum>255?255:sum;
+   t[23]+=hits;if(t[23]>16)t[23]=16;t[28]+=hits;if(t[28]>16)t[28]=16;
+   return hits;
+  }else e=0;
+ }
  if(!e)return elemental(r,f,a,t,c,hits,count);
  if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  /* 31/B233 branches to the same B23F restorative routine on living targets. */
@@ -133,7 +147,7 @@ static uint8_t* redirect(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,uint8_t*t,u
 }
 void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  uint8_t *a,*t,*original,i,index,base,limit,ai,ti,hits,count=0,stat,chance,raw,at;uint16_t n;
- a=s->records[s->actor];base=((c->spell>=103&&c->spell<=105?s->target:a[48])&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
+ a=s->records[s->actor];base=((c->spell>=91&&c->spell<=114?s->target:a[48])&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
  c->hit=c->mask;
  c->effect=20;c->message_kind=0;c->status_message=255;memset(c->numbers,255,32);memset(c->messages,255,20);s->script=1;
  /* AF83 item caller bypasses silence/toad and starts with its ROM multiplier. */
@@ -144,7 +158,7 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
   }
  }
  a[44]&=231;memset(f,0,sizeof(*f));memset(f->messages,255,20);f->status_message=255;f->boss=s->flags;f->target_mask=c->mask;
- if(c->spell>=103&&c->spell<=105){
+ if(c->spell>=91&&c->spell<=114){
   /* A027..A063 reuses $1A for doubled job level before writing
    * both +00 and +0F. The temporary 13th actor never occupies a slot. */
   f->target[0]=f->target[15]=a[15]<<1;f->target[16]=a[16]<<1;f->target[17]=a[17]<<1;
@@ -169,6 +183,17 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
    stat=a[(c->properties[5]&16)?17:16];chance=(stat>>1)+c->properties[1];if(f->actor_status[0]&4)chance>>=1;
    f->actual_hits[0]=1+(stat>>4)+(a[15]>>5)+(a[0]>>4);hits=ff3_physical_hits(rng,f->actual_hits[0],chance);
    if(((a[51]&224)>>3)&c->properties[0])hits+=hits/5;
+  }
+  /* B658/B688/B6B0 consume the first selected slot's hit rolls
+   * then return directly through B4CF without the normal death pass. */
+  if(c->spell==91||c->spell==108||c->spell==113){
+   uint8_t roll=255;
+   if(!(f->boss&128))ff3_battle_random(rng,1,0,99,&roll);
+   if(roll>=(c->spell==91?80:60))f->messages[0]=59;
+   else if(c->spell==91)s->result=2;
+   else if(c->spell==108){for(at=0;at<16;at+=2)s->target_status[at]|=128;}
+   else{t[3]=t[4]=0;s->target_status[ti]|=128;}
+   break;
   }
   original=t;f->actor[9]=f->target_status[0]; /* B1D3 retains the original $64. */
   if(!c->properties[4]){

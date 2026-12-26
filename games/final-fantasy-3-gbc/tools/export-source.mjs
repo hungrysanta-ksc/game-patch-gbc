@@ -1,7 +1,7 @@
 // Explicit publication allowlist. Never enumerate build/evidence/private inputs.
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
- 'src/battle-summon-video.c','tools/battle-summon-source.mjs','tests/battle-summon.test.mjs','docs/battle-summons.md',
+ 'src/battle-summon-family.c','tools/summon-program.mjs','src/battle-summon-video.c','tools/battle-summon-source.mjs','tests/battle-summon.test.mjs','docs/battle-summons.md',
  'tools/rpg-catalog.mjs','tools/build-rpg-database.mjs','tools/maker-project.mjs','tools/rpg-browser.html',
  'tools/episode-item.mjs','src/episode-item.h','tests/episode-item.test.mjs','docs/episode-item.md','docs/shared-item-targets.md',
  'tools/verify-ff6tools.mjs','tests/rpg-catalog.test.mjs','docs/maker-database.md',

@@ -20,7 +20,7 @@ export function commandCastSeed(rom,spell=18,options={}){const b=Buffer.alloc(CO
 // arithmetic. Unsupported effects cannot spend MP/items or advance RNG.
 export function resolvedCommandCast(rom,b){const s=b.subarray(0,828),actor=s[R.actor];if(actor>=12||s[R.result])return;
  const a=s.subarray(actor*64,actor*64+64),cmd=a[46],flags=a[48],{t,weapons}=commandCastAssets(rom);let item=0,id,hits=0,none=false;
- if(actor<4&&cmd===227&&b[Q.level]===4&&a[11]&&!a[47]&&!flags&&!(a[44]&24)&&(a[44]&135)===actor&&!(a[1]&192)&&!(a[2]&225))return {summon:true,v:Buffer.alloc(69)};
+ if(actor<4&&b[Q.level]<8&&cmd===255-7*b[Q.level]&&a[7+b[Q.level]]&&!a[47]&&!flags&&!(a[44]&24)&&(a[44]&135)===actor&&!(a[1]&192)&&!(a[2]&225))return {summon:true,v:Buffer.alloc(69)};
  if((a[1]&192)||(a[2]&225)||!a[47]||(flags&63)||(!(flags&128)&&(a[47]&15))||(a[44]&135)!==(actor<4?actor:actor+124))return;
  if(a[44]&16)id=cmd;else if(a[44]&8){item=1;id=cmd;}else if(cmd>=200){id=cmd-200;if(actor<4&&(b[Q.level]>=8||(cmd>=206&&(cmd-206)%7===0)))return;}else return;
  if(item){if(!id||(id>=87&&id<152)||id>=200)return;if(id<87){id=weapons[id*8+4]&127;hits=1;none=id===127;}
@@ -61,7 +61,7 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
   if(resolved.summon){
    const index=c.m[0x7e94],attack=91+(index>>4)*3+(index&15);
    v.set(commandCastAssets(rom).t.properties.subarray(attack*8,attack*8+8));v[C.spell]=attack;
-   out[R.target]=c.m[0x7875+48];
+   out[R.target]=c.m[0x7875+48];out[R.result]=c.m[0x78d3];
   }
   v[C.mask]=c.m[0x7e99];v[C.hit]=c.m[0x7e9b];v[C.messageKind]=c.m[0x54];v[C.effect]=c.m[0x7ec2];v.set(c.m.subarray(0x7e4f,0x7e6f),C.numbers);v.set(c.m.subarray(0x78da,0x78ee),C.messages);v[C.statusMessage]=c.m[0x78d9];out.set(v,Q.cast);
   out.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],0],Q.command);
@@ -72,7 +72,7 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
   // Keep the live $6E pointer after 9DE4. Recreating it from the
   // party slot alone would lose the recursive target flags.
   summonResult=Buffer.from(out.subarray(0,Q.cast));
-  segment(c,0x9369,0x93b6);
+  if(!(out[R.result]&2))segment(c,0x9369,0x93b6);
   summonResult.set(c.m.subarray(0x7575,0x7875));
   summonResult.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);
   summonResult[R.near]=c.m[0x7cec];
@@ -80,6 +80,11 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  return {state:out,ok:1,summonResult,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(let level=0;level<8;level++)if(level!==4)for(const job of [15,19,20])for(const n of [0,73,130]){
+  const b=commandCastSeed(rom,55-level*7,{actor:1});b[Q.level]=level;b[Q.party+64]=job;
+  b[71+level]=3;b[111]=b[112]=0;
+  rows.push({tag:'summon-'+level,state:b,counters:[17,n,239]});
+ }
  for(const actor of [0,1,2,3])for(const job of [15,19,20])for(const n of [0,73]){
   const b=commandCastSeed(rom,27,{actor});b[Q.level]=4;b[Q.party+actor*64]=job;
   const a=b.subarray(actor*64);a[11]=3;a[47]=a[48]=0;

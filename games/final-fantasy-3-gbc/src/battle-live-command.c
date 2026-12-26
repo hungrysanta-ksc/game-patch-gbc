@@ -54,7 +54,7 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
   return LIVE_PARTY_ITEM(id)||LIVE_SHARED_ITEM(id);}
  if(a<4&&!(r[44]&24)&&r[46]>=200){
   id=r[46]-200;
-  return !(party_motion.status[a]&~0x17)&&(live_status_magic[id]||id==27)&&r[14-id/7];
+  return !(party_motion.status[a]&~0x17)&&(live_status_magic[id]||id%7==6)&&r[14-id/7];
  }
  id=r[46];if(a<4||(r[44]&24)!=16||(r[48]&128)||id>=88||!live_status_magic[id])return 0;
  return 1;
@@ -153,9 +153,11 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  ff3_command_animation(battle_result,fight,call,&animation_state,status_tail.layout);
  magic_reflect_mask=0;
  if(casting){action_script.item=cast->item;animation_state.spell=cast->spell;animation_state.magic=cast->properties[6];animation_state.item=cast->item;
-  if(cast->spell>=103&&cast->spell<=105&&call->effect==20){
-   animation_state.summon=1;animation_state.summon_attack=0x40+cast->spell-103;
-   animation_state.spell=27;
+  if(cast->spell>=91&&cast->spell<=114&&call->effect==20){
+   uint8_t n=cast->spell-91;
+   animation_state.summon=1;animation_state.summon_attack=(n/3)*16+n%3;
+   animation_state.spell=55-(n/3)*7;
+   animation_state.magic=cast->messages[0]==59;
   }
   memcpy(animation_state.numbers,cast->numbers,32);
   /* Ordinary B68D and summon rows never coexist. Keep the original
@@ -165,7 +167,9 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
    * 93CD/9408 commit instead of deriving previous from cured records. */
  }
  if(casting||status_action){memcpy(animation_state.previous,prior,8);memcpy(animation_state.status,prior,8);}
- command_request=0;command_phase=1;command_serial++;action_request=1;
+ /* The escape bit skips script $0D, so there is no 9369 status
+  * commit to release this command. Phase 2 still waits for cleanup. */
+ command_request=0;command_phase=(action_script.result&2)?2:1;command_serial++;action_request=1;
  done:party_work=0;
 }
 static void end_turn(void){uint8_t i,n;

@@ -32,7 +32,7 @@ uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint
    * Neither the item reservation nor the MP owner runs here. */
   if(op==9){
    i=p.actor;
-   if(p.command[i]!=21||args[0]>=56||(args[0]==27?(args[1]||args[2]):(args[0]%7==6||!args[1]))||
+   if(p.command[i]!=21||args[0]>=56||(args[0]%7==6?(args[1]||args[2]):!args[1])||
       (args[2]&63)||(!(args[2]&128)&&(args[1]&15))||p.used[i]||
       !s->records[i][14-args[0]/7])return 0;
    p.action[3*i]=p.command[i]=200+args[0];

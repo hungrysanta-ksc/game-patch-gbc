@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
+import {summonProgram} from '../tools/summon-program.mjs';
 import {summonReference} from '../tools/battle-command-cast-source.mjs';
 import {summonGraphics} from '../tools/battle-summon-source.mjs';
 import {offset} from '../tools/render-budget-source.mjs';
@@ -47,5 +48,36 @@ test('B050 reaches all 24 actual graphics branches and posts their sound request
   assert.equal(s.audio[0],159);assert.ok(s.audio.slice(1).every(v=>v===(128|data[offset(47,0xafc0+n)])));
   assert.equal(s.audio.length,n===8?9:[9,15,21].includes(n)?5:2);
   assert.equal(s.irqWaits,n===3?128:n===17?384:0);
+ }
+});
+
+
+test('B050 dictionaries cover every source cell, wait and effect request for the other seven summons',async()=>{
+ const {data}=await input();
+ for(let n=0;n<24;n++)if(n<12||n>=15){
+  const {src,body,bytes,commands,tail,patterns,frames,highest}=summonProgram(data,n);
+  const height=bytes[0]?16:8,lines=new Uint8Array(144);
+  assert.ok(bytes.length<=16384&&bytes[1]<=96&&highest+6<=40);
+  assert.equal(commands.reduce((sum,r)=>sum+r[0],0),10+frames);
+  assert.equal(commands.reduce((sum,r)=>sum+r[6],0),src.draws);
+  assert.equal(commands.reduce((sum,r)=>sum+r[5],0)+(tail.length?4:0),src.audio.length-1);
+  for(const y of [24,24,40,56,80,88])for(let i=0;i<height;i++)lines[y+i]++;
+  const actual=new Map(),expected=new Map();
+  for(const [y,x,t,a]of body){
+   for(let i=0;i<height;i++)lines[y+i]++;
+   for(let i=0;i<height/8;i++){
+    const tile=patterns[(t-16)/(height/8)].subarray(i*16,i*16+16);
+    if(!tile.some(Boolean))continue;
+    const key=[y+8*i,x].join();
+    assert.ok(!actual.has(key));actual.set(key,[a,tile]);
+   }
+  }
+  const top=Math.min(...[...actual.keys()].map(k=>Number(k.split(',')[0])));
+  for(const [i,v]of src.map.entries())if(v!==255){
+   const key=[top+8*Math.floor(i/src.width),160-8*src.width+8*(i%src.width)].join(),at=(v&63)*16;
+   expected.set(key,[v>>6,src.resources.chr.subarray(at,at+16)]);
+  }
+  assert.deepEqual(actual,expected,'Full body and palette '+n);
+  assert.ok(Math.max(...lines)<=10);
  }
 });

@@ -81,6 +81,8 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
   // 31/A09D can enqueue a critical hit on the way to 34/9DE4.
   [0x654,'9350d2de8e05f31b8a1049c27386874d3f19937384a6bb3d0e3a70b7f893a3db','supplement','FF3_BATTLE_CRITICAL',
    '8675f37a4d5e7b6e5118de3ef72fc78545d141863a962f5ad0113ced7b032596','ce0f7baccd8d56827cbe799f7bf29f087949b87726e8d56c07c2ad2edfb59ff2'],
+  [0x117,'52bd767afe28013b449c6b515d8d386c46289ab92022430963b653f1c60d428e','system','MSG_SYSTEM_237',
+   'fcdfef63f80d411ffaeb45f73fbd2cc84b360f70a2de9452240e2bb05e244702','cddf82b5f6a552e2bbd4ab7ba3c69d7c83079a2e640f1ec01391804a9ebf8d0a'],
   [0x116,'1656c80957a7098e3f9d27a2c99ffc718f86780451cb59bfbef3f399dc18e4a0','system','MSG_SYSTEM_243',
    '9623bd8603dd4863afe94753d92b308c08c159a573120df65a6e917d1c026f7b','15949bd498ad1c7f0dbb38c0bab611dd43a9e22a3e827f2c3b725dc856bef548'],
   [0x11a,'b9be96a226ddbbdc35ca8bd6d225d00650b9b2b63821d520ae5d7d77d5bec415','system','MSG_SYSTEM_236',
@@ -105,16 +107,19 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
  if(items){
   const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
-  const name=labels.get('MSG_MAG_INF_53').match(/- (.+?)[을를] 소환/);
-  const spell=labels.get('MSG_MAGIC_NAME_53');
-  check(name&&spell.startsWith('<IC_SMGC>')&&text.analysis.entries[0x4e3].raw[0]===0x72,'Titan label');
-  messages.set(0x4e3,[0x72,...glyphs(spell.slice(9))]);
-  for(let i=0;i<3;i++){
-   const entry=text.analysis.entries[0x613+i];
-   check(entry.raw.subarray(+(i<2)).equals(text.analysis.entries[0x615].raw),'Shared summon name');
-   messages.set(0x613+i,[...(i<2?[entry.raw[0]]:[]),...glyphs(name[1])]);
-   messages.set(0x6a4+i,glyphs(labels.get('MSG_SYSTEM_'+(159+i))));
+  for(let level=0;level<8;level++){
+   const name=labels.get('MSG_MAG_INF_'+(49+level)).match(/- (.+?)[을를] 소환/);
+   const spell=labels.get('MSG_MAGIC_NAME_'+(49+level)),id=0x4c8+55-level*7;
+   check(name&&spell.startsWith('<IC_SMGC>')&&text.analysis.entries[id].raw[0]===0x72,'Summon label '+level);
+   messages.set(id,[0x72,...glyphs(spell.slice(9))]);
+   for(let i=0;i<3;i++){
+    const n=3*level+i,entry=text.analysis.entries[0x607+n];
+    check(entry.raw.subarray(+(i<2)).equals(text.analysis.entries[0x609+level*3].raw),'Shared summon name '+n);
+    messages.set(0x607+n,[...(i<2?[entry.raw[0]]:[]),...glyphs(name[1])]);
+    messages.set(0x698+n,glyphs(labels.get('MSG_SYSTEM_'+(147+n))));
+   }
   }
+  messages.set(0x65b,glyphs(labels.get('MSG_SYSTEM_053')));
  }
  if(episode){
   check(items && episode.width<=rectangles[2].w-7,'Episode action window size');
