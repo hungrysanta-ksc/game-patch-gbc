@@ -12,6 +12,8 @@ uint8_t ff3_ride_tick(void) BANKED;
 uint8_t ff3_world_group(void) BANKED;
 uint8_t ff3_world_restore(void) BANKED;
 uint8_t ff3_world_step(void) BANKED;
+extern volatile uint8_t field_menu_phase,field_menu_choice,field_menu_actor,field_menu_pick;
+void ff3_field_menu(uint8_t pressed) BANKED;
 void ff3_world_menu(uint8_t pressed) BANKED;
 #endif
 uint8_t ff3_story_resume(void) BANKED;

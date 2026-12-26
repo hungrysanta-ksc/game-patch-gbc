@@ -1,4 +1,5 @@
 import {check} from './source.mjs';import {stateCpu} from './state-source.mjs';import {fieldAddresses} from './exploration-source.mjs';import {npcSprites} from './npc-motion-source.mjs';
+import {originalTreasureTiles} from './treasure-source.mjs';
 // Player tile/attribute/animation decisions execute the NES renderer. Only the
 // viewport anchor and the CGB tile/palette numbering change below.
 export function fieldOam(rom,assets,f,part1,part2,s){
@@ -32,9 +33,10 @@ export function fieldPixels(rom,assets,report,s){
  check(s.oam===expected.oam.toString('hex'),'Original OAM composition '+s.label);check(Buffer.from(s.scroll,'hex').equals(Buffer.from([expected.cameraY&255,expected.cameraX&255])),'Camera latch '+s.label);
  for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
  if(assets.world)assets.world.vehicles.copy(gfx,512);
+ const cells=s.world===0&&s.state&&'world' in assets?originalTreasureTiles(rom,p,g.layout[layout],f[23],Buffer.from(s.state,'hex')):g.layout[layout];
  const out=Buffer.alloc(160*144*3),o=expected.oam;
  for(let y=0;y<144;y++)for(let x=0;x<160;x++){
-  const wx=(expected.cameraX+x)&1023,wy=(expected.cameraY+y)&1023,m=(wx>=512||wy>=512)?p[3]:g.layout[layout][(wy>>4)*32+(wx>>4)],tile=g.metas[set][m*4+((wy>>3)&1)*2+((wx>>3)&1)],at=tile*16+(wy&7)*2,bit=7-(wx&7),bc=((bgTiles[at]>>bit)&1)|(((bgTiles[at+1]>>bit)&1)<<1);let value=g.palette[map].readUInt16LE((g.attributes[set][m]*4+bc)*2);
+  const wx=(expected.cameraX+x)&1023,wy=(expected.cameraY+y)&1023,m=(wx>=512||wy>=512)?p[3]:cells[(wy>>4)*32+(wx>>4)],tile=g.metas[set][m*4+((wy>>3)&1)*2+((wx>>3)&1)],at=tile*16+(wy&7)*2,bit=7-(wx&7),bc=((bgTiles[at]>>bit)&1)|(((bgTiles[at+1]>>bit)&1)<<1);let value=g.palette[map].readUInt16LE((g.attributes[set][m]*4+bc)*2);
   for(let i=0;i<40;i++){const j=i*4,sx=o[j+1]-8,sy=o[j]-16,attr=o[j+3];if(x<sx||x>=sx+8||y<sy||y>=sy+8)continue;const px=attr&32?7-x+sx:x-sx,py=attr&64?7-y+sy:y-sy,t=o[j+2]*16+py*2,k=7-px,color=((gfx[t]>>k)&1)|(((gfx[t+1]>>k)&1)<<1);if(!color)continue;if(!(attr&128)||!bc)value=pal.readUInt16LE(((attr&7)*4+color)*2);break;}
   const color=rgb(value);for(let k=0;k<3;k++)out[(y*160+x)*3+k]=color[k];
  }

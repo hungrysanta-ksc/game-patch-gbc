@@ -250,7 +250,11 @@ class Program {
      JourneyFrame();JourneyFrame();
     }
     Note(boss?"boss":"random");
-    entries.Add(new{boss,frames,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
+    // The indoor job-change probe follows the second member into each
+    // battle. Capture both the live bank-5 record and all 14 VRAM tiles.
+    var leaderEntry=c.TryGetProperty("northJobs",out var probeLeader)&&probeLeader.GetBoolean()
+     ?new{record=Mem(39,0x5040,64),tiles=Mem(43,0xf0,224)}:null;
+    entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     uint lastTurn=0;
     bool appearing=false;int reveals=0,scanout=0;
@@ -400,14 +404,113 @@ class Program {
      Assert(F(5)==0&&Num("story_transition")==0&&Num("text_transfer_busy")==0,"Stable "+label);
      StoryShot(label,before);Console.WriteLine(label+" "+Status()+" menu="+Num("world_save"));
     }
+    void MenuKey(char key){
+     Press(key switch{
+      'S'=>new Audit.Buttons{Start=1},'A'=>new Audit.Buttons{A=1},'B'=>new Audit.Buttons{B=1},
+      'D'=>new Audit.Buttons{Down=1},'U'=>new Audit.Buttons{Up=1},'L'=>new Audit.Buttons{Left=1},
+      'R'=>new Audit.Buttons{Right=1},_=>throw new ArgumentException("Menu input")
+     });
+     for(int i=0;Num("text_transfer_busy")!=0;i++){Assert(i<240,"Window transfer "+Status());Idle(1);}
+     Idle(3);
+    }
     void Menu(uint target){
-     Press(new Audit.Buttons{Start=1});
+     MenuKey('S');MenuKey('U');
+     Assert(Num("field_menu_phase")==1&&Num("field_menu_choice")==5+target,"A597 save exclusion "+Status());
+     MenuKey(target==0?'B':'A');
      if(target!=0)Until(()=>Num("world_save")!=0,"Wait for save window",120);
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
     Assert(Num("world_loaded")==Math.Min(pass,1)&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    uint Box(uint x)=>Core.GetMemoryValue(7,Addr("map_workspace")+16*32+x);
+    void OpenBox(uint x,string direction,uint item){
+     string key="box-"+x;
+     Keys(direction);Until(()=>F(4)==(direction=="L"?2:1),"Face "+key,80);Idle();
+     Assert(F(5)==0&&Box(x)==124,"Unopened "+key);
+     Snapshot(key+"-before");
+     Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+     Until(()=>F(19)==2&&Num("text_visible")==1,"Open "+key+" "+Status(),300);Idle();
+     Assert(Box(x)==125&&Num("npc_text_id",2)==345&&Core.GetMemoryValue(7,Addr("text_context")+4)==item,"Treasure "+key);
+     Note(key+"-notice");Press(new Audit.Buttons{A=1});
+     Until(()=>F(19)==0&&Num("text_visible")==0,"Close "+key,180);Snapshot(key+"-after");
+     var once=Bytes("ff3_game_state",1024);
+     Press(new Audit.Buttons{A=1});
+     Assert(Num("text_visible")==0&&F(19)==0&&Bytes("ff3_game_state",1024)==once,"No repeat "+key);
+    }
+    if(c.TryGetProperty("northGate",out var northern)&&northern.GetBoolean()){
+     var routeNorth=c.GetProperty("stairs");
+     Walk(255,"D");Snapshot("northern-entry");
+     Assert(F(24)==185&&Box(11)==(pass==0?124:125)&&Box(21)==(pass==0?124:125),"Saved flags at 185");
+     if(pass==0){
+      if(c.TryGetProperty("northJobs",out var changeLeader)&&changeLeader.GetBoolean()){
+       // Slot 3 has the second member leading the party. Select that
+       // member independently in each pane. No party or battle writes.
+       foreach(char key in "SDDADADDAABDDDADARAAB")MenuKey(key);
+       Assert(Num("field_menu_phase")==0&&Num("world_save")==0,"Indoor job change");
+       Snapshot("new-leader");
+      }
+      Walk(185,routeNorth[11].GetString()!);Snapshot("labyrinth-reverse");
+      Walk(151,"U");Snapshot("labyrinth-last");
+      Walk(186,routeNorth[8].GetString()!);OpenBox(11,"L",29);
+      Walk(186,routeNorth[9].GetString()!);OpenBox(21,"R",5);
+      Walk(186,routeNorth[10].GetString()!);Snapshot("labyrinth-exit");
+      Menu(1);MenuKey('A');Assert(Num("world_save")==2,"Northern save");Snapshot("saved");
+      MenuKey('B');Walk(255,"D");Snapshot("labyrinth-north");
+      Assert(F(24)==185&&Box(11)==125&&Box(21)==125,"Re-enter shared treasure layout");
+     }else{
+      Walk(185,"U");Snapshot("labyrinth-exit");
+     }
+     Idle(45);done=true;return;
+    }
+    if(c.TryGetProperty("jobs",out var jobProbe)&&jobProbe.GetBoolean()){
+     void Inputs(string keys,string label,uint phase,uint msg=0){
+      foreach(char key in keys)MenuKey(key);
+      Assert(Num("field_menu_phase")==phase&&Num("field_menu_message")==msg,"Menu "+label+" "+Num("field_menu_phase")+" msg="+Num("field_menu_message")+" item="+Num("field_menu_pick")+" "+Status());
+      Snapshot("job-"+label);
+     }
+     if(c.TryGetProperty("limits",out var limitProbe)&&limitProbe.GetBoolean()){
+      Inputs("SUUAA","dead",1);
+      Inputs("ADA","stone",1);
+      Inputs("AUAL","last",3);
+      Assert(Num("field_menu_actor")==3&&Num("field_menu_pick")==21,"Wrapped to last job");
+      Inputs("A","capacity",3,0x72);
+      Inputs("BR","wrap",3);
+      Assert(Num("field_menu_pick")==0,"Wrapped to first job");
+      Inputs("BB","field",0);
+      Idle(45);done=true;return;
+     }
+     Inputs("SUU","main",1);
+     Inputs("A","party",2);
+     Inputs("A","list",3);
+     if(c.TryGetProperty("single",out var onlyJob)&&onlyJob.GetBoolean()){
+      foreach(char key in "UDLR"){
+       MenuKey(key);
+       Assert(Num("field_menu_pick")==0,"Single job cursor "+key);
+      }
+      Inputs("","singleton",3);
+      Inputs("BB","field",0);
+      Idle(45);done=true;return;
+     }
+     if(pass==0){
+      Inputs("LA","equipped",3,0x71);
+      Inputs("BB","exit",1);
+      Inputs("UUUAA","equipment",4);
+      Inputs("DDA","remove",4,0x6e);
+      Inputs("A","empty",4);
+      Inputs("BDDDAAR","warrior",3);
+      Inputs("A","ask",3,0x70);
+      Inputs("B","cancel",3);
+      Inputs("AA","changed",1);
+      Inputs("B","field",0);
+      Menu(1);MenuKey('A');Assert(Num("world_save")==2,"Job save");
+      Snapshot("job-saved");MenuKey('B');
+     }else{
+      Inputs("RA","same",3);
+      Inputs("BB","field",0);
+     }
+     Idle(45);done=true;return;
+    }
     if(c.TryGetProperty("vehicleProbe",out var probeId)){
      Assert(F(79)==probeId.GetInt32(),"Mounted NES slot");
      if(!hein){
@@ -565,7 +668,20 @@ class Program {
       }else{
        if(c.TryGetProperty("maze",out var mazeRoute)&&mazeRoute.GetBoolean()){
         Walk(183,new string('R',30));Snapshot("maze-lower");
-        Walk(184,route[7].GetString()!);Snapshot("maze-paired");
+        Walk(184,route[7].GetString()!);
+        if(c.TryGetProperty("labyrinth",out var full)&&full.GetBoolean()){
+         bool chests=c.GetProperty("chests").GetBoolean();
+         Snapshot("labyrinth-last");
+         Assert(Box(11)==(chests?124:125)&&Box(21)==(chests?124:125),"Slot chest state");
+         Walk(186,route[8].GetString()!);
+         if(chests){OpenBox(11,"L",29);Walk(186,route[9].GetString()!);OpenBox(21,"R",5);}
+         Walk(186,route[10].GetString()!);Snapshot("labyrinth-exit");
+         Walk(255,"D");Snapshot("labyrinth-north");
+         Assert(Box(11)==125&&Box(21)==125,"Re-enter shared chest plane");
+         Walk(185,route[11].GetString()!);Snapshot("labyrinth-reverse");
+         Walk(151,route[12].GetString()!);
+        }
+        Snapshot("maze-paired");
         Walk(150,new string('L',30));
        }else Walk(183,"RRRRLLLLL");
        Snapshot("maze-back");

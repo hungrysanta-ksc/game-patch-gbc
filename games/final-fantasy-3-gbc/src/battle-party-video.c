@@ -206,7 +206,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  if(menu_enabled==8){
   i=menu_step_actor();
   memcpy(target,party_page?party_oam1:party_oam0,160);
-  memset(target+96,0,32);
+  memset(target+96,0,FF3_MENU_DIGITS*4);
   party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];
   if(!ff3_party_actor_oam(&party_state,i,party_source+i*24)||
      !ff3_party_actor_oam_v6(party_source+i*24,party_state.battle_type==0x88,i,target+32)||
@@ -215,7 +215,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  }
  if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6||menu_enabled==9)){
   memcpy(target,party_page?party_oam1:party_oam0,160);
-  memset(target+32,0,96);
+  memset(target+32,0,64+FF3_MENU_DIGITS*4);
   if(!ff3_status_video_move_objects(target,0)){party_error=35;return;}
   ff3_native_service();goto oam_ready;
  }

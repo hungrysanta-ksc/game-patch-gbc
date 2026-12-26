@@ -43,6 +43,9 @@ void ff3_npc_schedule(void) BANKED;
 uint8_t ff3_npc_command(uint8_t op) BANKED;
 #ifdef FF3_WORLD
 void ff3_open_passage(uint8_t tile) BANKED;
+void ff3_field_refresh_tile(uint16_t cell,uint8_t tile) BANKED;
+void ff3_treasure_restore(void) BANKED;
+void ff3_treasure_check(void) BANKED;
 void ff3_fire_warp(void) BANKED;
 #endif
 uint8_t ff3_field_render(uint8_t boot) BANKED;

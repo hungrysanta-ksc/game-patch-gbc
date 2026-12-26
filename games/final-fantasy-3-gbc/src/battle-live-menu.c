@@ -129,6 +129,7 @@ static uint8_t numerals(uint8_t*out,uint8_t n){
 static uint8_t menu_plan(uint8_t*out,uint8_t moving){
  uint8_t i,n=0,first=8+hand_x*6;uint8_t*p;
  if(dense_state!=2||moving||menu_enabled==7){
+  uint8_t compact=FF3_MENU_DIGITS==2;
   /* Pose 9 starts eight rows later. The first two 3x2 cells can
    * use their owner's blank 9F11 icon slots until the next rebuild.
    * This removes two tight HBlank deadlines without delaying TIMA. */
@@ -137,15 +138,20 @@ static uint8_t menu_plan(uint8_t*out,uint8_t moving){
      !out[2]&&!out[6]&&out[34]==1&&out[38]==2){
    memcpy(out,out+32,8);i=10;
   }
+  /* Keep the first six enemy fragments in slots 26..31 AFTER copying
+   * all actor records. Only the last two need timed reuse. Preserve the
+   * full 16-hand reservation even when a group target is selected. */
   for(;i<40;i++){
+   if(compact&&i>=32&&i<38)continue;
    if(moving&&i>=first&&i<first+6)continue;
    p=out+i*4;
    if(*p&&(p[2]||(p[3]&8))){memcpy(animation_base+n*4,p,4);n++;}
   }
   if(!ff3_dense_begin(animation_base,n))return 0;
   if(moving){memmove(out+32,out+first*4,24);menu_enabled=8;}
+  if(compact)memcpy(out+104,out+128,24);
   memcpy(out+128,animation_base+128,32);
-  memset(out+(moving?56:32),0,moving?72:96);
+  memset(out+(moving?56:32),0,(compact?104:128)-(moving?56:32));
  }
  return !dense_error;
 }

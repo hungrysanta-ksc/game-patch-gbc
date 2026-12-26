@@ -238,7 +238,7 @@ static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
  /* AD2B must not merge differently colored feet and the next
   * actor's head in the same 8px background row. Retain the feet
   * as objects. Inspect the next row before stable compaction. */
- if(!effect_keep_head&&i>=8&&i<26&&(i-8)%6>=4&&o[0]&&o[2]&&
+ if((!effect_keep_head||effect_keep_head==FF3_FREEZE_BLIZZARD)&&i>=8&&i<26&&(i-8)%6>=4&&o[0]&&o[2]&&
     o[8]==o[0]+8&&o[9]==o[1]&&((o[11]^o[3])&7))return 1;
  /* B5B8 prone graphics are 3x2, not 2x3. Only keep the inner
   * columns reached by the enemy effect, plus the whole last slot
@@ -262,7 +262,7 @@ static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
 
  ||(stone_live&&ff3_live_stone_overlap(o[1]-8,o[0]-16))
 #endif
- ||(effect_keep_head&&(o[0]<32||(i-8)%6>=4)));}
+ ||(effect_keep_head&&(o[0]<32||(effect_keep_head!=FF3_FREEZE_BLIZZARD&&(i-8)%6>=4))));}
 static uint8_t gather(void){uint8_t i,x,y,xx,yy,j,k,p,*slot;uint16_t key,index;const uint8_t*o;cells=0;
  /* Exact 20 x 13 cell directory. The last four entries borrow seen[] before
   * its glyph-cache lifetime begins; no hash or new RAM reservation. */

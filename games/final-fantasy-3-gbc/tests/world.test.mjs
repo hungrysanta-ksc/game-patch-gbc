@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {convertTiles} from '../tools/map-assets.mjs';
+import {convertTiles,makeMapAssets} from '../tools/map-assets.mjs';
 import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
-import {cabinRoute,earthRoom,fireRoom,worldDoors} from '../tools/story-field-source.mjs';
+import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,worldDoors} from '../tools/story-field-source.mjs';
 import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
 import {gbcPoses} from '../tools/exploration-assets.mjs';
 import {risingBoss} from '../tools/battle-boss-cells.mjs';
@@ -26,7 +26,7 @@ import {deathMachine,deathOwnership} from '../tools/battle-death-resources.mjs';
 const {data}=await input();
 
 test('C0CD camera and C6A1 terrain retain actual gates and wrapped rows in both worlds',()=>{
- for(const [world,x,y,slot,gateY,id]of [[0,37,23,1,23,107],[3,196,49,3,48,181]]){
+ for(const [world,x,y,slot,gateY,id]of [[0,37,23,1,23,107],[3,196,49,3,48,181],[3,196,45,3,46,185]]){
   const battery=Buffer.alloc(8192),s=sourceInitialState(data);
   s[46]=world?63:1;
   const sealed=sourceSeal(data,s,[world,0,x-7,y-7]);sealed.copy(battery,slot*1024);
@@ -161,14 +161,28 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
   [0,109,3,1,149],[0,109,22,4,110],[0,109,10,23,149],[0,110,3,1,149],[0,110,22,4,110],[0,110,10,23,149],
   [3,181,2,3,182],[3,181,15,25,219],[3,182,30,3,183],[3,182,29,30,148],[3,148,2,3,182],[3,148,15,25,219],
   [3,183,0,3,149],[3,183,31,3,184],[3,149,30,3,183],[3,149,29,30,148],
-  [3,184,0,3,150],[3,184,2,23,186],[3,150,0,3,149],[3,150,31,3,184]]);
+  [3,184,0,3,150],[3,184,2,23,186],[3,150,0,3,149],[3,150,31,3,184],
+  [3,186,16,29,151],[3,185,16,29,151],[3,151,0,3,150],[3,151,2,23,186]]);
  const surface=journeyCatalog(data,true,3),floating=journeyCatalog(data,true,0);
  assert.ok(!floating.maps.some(m=>m.map===149));
- for(const [map,x,y,group] of [[149,29,3,154],[150,30,3,155],[184,1,3,157]]){
+ for(const [map,x,y,group] of [[149,29,3,154],[150,30,3,155],[184,1,3,157],[186,16,26,157],[185,16,5,157],[151,2,24,156]]){
   const p=0x4010+(256+map)*16,r=surface.maps.find(m=>m.map===map);
   assert.deepEqual([data[p]&31,data[p+1]&31,r.world,r.group,r.background],[x,y,3,group,84]);
  }
  assert.deepEqual(surface.groups.find(g=>g.id===157).slots,[329,330,330,330,329,329,328,328]);
+ assert.deepEqual(surface.groups.find(g=>g.id===156).slots,[328,328,329,329,329,328,330,330]);
+});
+
+test('E3B4 permits both labyrinth routes and E2DA lands on the north side',()=>{
+ for(const chests of [false,true]){
+  const paths=labyrinthPaths(data,chests);
+  assert.deepEqual(paths.map(s=>s.length),[107,14,chests?12:0,16,32,107]);
+ }
+ const c=stateCpu(data),{groups:g}=makeMapAssets(data,{verify:false}),i=256+186;
+ c.banks=[58,59,62,63];c.m[0x78]=3;
+ c.m.set(g.properties[i],0x780);c.m.set(g.layout[g.selection[i][0]],0x7400);
+ c.call(0x918a);assert.equal(c.m[0x730],10);segment(c,0xe2da,0xe2f5);
+ assert.deepEqual([c.m[0x27]+7,c.m[0x28]+7],[196,45]);
 });
 
 test('C6AD, CD7E, A006 and BC68 apply to each saved vehicle, including the air flag',()=>{

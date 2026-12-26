@@ -7,6 +7,9 @@ import {deathAssets} from './death-assets.mjs';
 import {restartAssets} from './battle-restart-source.mjs';
 import {vehicleHeader} from './world-source.mjs';
 import {journeyOffsets} from './battle-resident-bg.mjs';
+import {fieldMenuHeader,worldNames} from './field-menu-source.mjs';
+import {fieldJobAssets} from './field-jobs-source.mjs';
+import {treasureHeader} from './treasure-source.mjs';
 import {storyHeader} from './story-field-source.mjs';
 import {encounterScreenAssets} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
@@ -25,7 +28,7 @@ import {explorationAssets} from './exploration-assets.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
 import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {ROOT,input,hash,check,checkGbc} from './source.mjs';
-import {commonModules,fieldModules,battleModules,overlayBase,relocateField,parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
+import {commonModules,fieldModules,worldModules,battleModules,overlayBase,relocateField,parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
 import {episodeArgs,episodeItem} from './episode-item.mjs';
 const project=episodeArgs(process.argv);
 const surface=process.argv.includes('--surface'),world=surface||process.argv.includes('--world');
@@ -46,9 +49,9 @@ let dungeonReport;
 if(dungeon){
  const entry=dungeonEntry(data),assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  assets.dialogue={diagnostic:{world:entry.world,map:entry.map}};
- const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
+ const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
  await fs.writeFile(gen+'/exploration-config.h',scene.config+'#define FIELD_NATIVE_ENCOUNTERS 1\n');await fs.writeFile(gen+'/exploration-art.h',scene.art);
- let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',header);
+ let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',world?await worldNames(header,local.text):header);
  await fs.writeFile(out+'/field-entry.json',JSON.stringify(dungeonReport,null,2));
 }
 const counts=array('asset_counts'),offsets=array('asset_offsets'),present=array('asset_present');check(counts&&offsets&&present,'Field catalog syntax');
@@ -72,7 +75,12 @@ generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
 if(world)await fs.writeFile(gen+'/cannon-assets.h',cannonHeader(data));
-await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world));
+if(world){
+ await fs.writeFile(gen+'/field-menu-art.h',await fieldMenuHeader(data,local.text));
+ await fs.writeFile(gen+'/field-job-assets.h',fieldJobAssets(data).header);
+ await fs.writeFile(gen+'/field-treasure.h',await treasureHeader(data));
+}
+await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world,data));
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).formations);
 const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
@@ -104,7 +112,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...commonModules.map(n=>[n,null]),...fieldModules.map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];

@@ -1,6 +1,14 @@
 #ifndef FF3_LIVE_MENU_H
 #define FF3_LIVE_MENU_H
 #include <gb/gb.h>
+/* 9F11 reserves one numeral per target on the current page. Route
+ * layout 7 has only two enemy positions. The other six positions may
+ * retain enemy fragments until the next complete BE89 projection. */
+#ifdef FF3_ROUTE
+#define FF3_MENU_DIGITS ((status_tail.layout==7 && encounter_counts[0]+encounter_counts[1]+encounter_counts[2]+encounter_counts[3]<=2)?2u:8u)
+#else
+#define FF3_MENU_DIGITS 8u
+#endif
 extern uint8_t menu_request,menu_enabled,menu_error;
 void ff3_live_menu_poll(void) BANKED;
 void ff3_live_menu_objects(uint8_t*out) BANKED;

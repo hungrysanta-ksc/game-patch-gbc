@@ -4,6 +4,9 @@
 extern uint8_t effect_signed,effect_freeze_error;
 /* Ordinary magic preserves terrain-overlapping heads as original OBJ. */
 extern uint8_t effect_keep_head,effect_retained;
+/* BB61 has up to 30 tall objects. Reuse AD2B's safe foot cells in
+ * the signed BG, retaining mixed rows without its numeral OAM lease. */
+#define FF3_FREEZE_BLIZZARD 3
 /* Scene teardown invalidates this only after effect_signed has been released. */
 extern uint8_t effect_freeze_cache_valid;
 uint8_t ff3_effect_freeze(void) BANKED;

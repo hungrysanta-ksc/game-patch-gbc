@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import {parseTsv,glyphFor,fontMap} from './korean-text.mjs';
+import {treasureText} from './treasure-source.mjs';
 import {check} from './source.mjs';
 import {offset} from './render-budget-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
@@ -72,7 +73,7 @@ export function eventLines(text){
   return [...rows,line];
  }).join('\n');
 }
-export async function eventTextHeader(config,world=false){
+export async function eventTextHeader(config,world=false,rom){
  const read=async category=>parseTsv(await fs.readFile(config.translationDir+'/'+category+'_ko.txt','utf8'));
  const story=await read('story_mes'),system=await read('system'),font=fontMap(await fs.readFile(config.font));
  const line=i=>story.get('E0060_01_205_a_'+String(i).padStart(2,'0'));
@@ -99,6 +100,11 @@ export async function eventTextHeader(config,world=false){
   for(const ch of eventLines(text)){
    const v=ch==='\n'?1:0x8000+glyphFor(ch,font);bytes.push(v&255,v>>8);
   }
+  bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
+ }
+ if(world)for(const [id,words] of await treasureText(rom,config,story,system,font)){
+  const start=bytes.length;
+  for(const v of words)bytes.push(v&255,v>>8);
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
  }
  return 'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n';

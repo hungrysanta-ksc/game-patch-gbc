@@ -36,7 +36,12 @@ uint8_t ff3_dense_begin(uint8_t*o,uint8_t count) BANKED {
  for(i=1;i<n;i++){t=slots[i];j=i;while(j&&slots[j-1]>t){slots[j]=slots[j-1];j--;}slots[j]=t;}
  for(i=0;i<n;i++)memcpy(o+128+i*4,o+slots[i]*4,4);
  for(i=8;i<count;i++){q=o+order[i]*4;best=255;when=255;
-  for(j=0;j<8;j++){ff3_native_service();r=o+slots[j]*4;line=r[0]-7;if(line<12)line=12;if(line<last+gap)line=last+gap;
+  /* Menu OBJ spans [Y-16,Y-9]. The HBlank of Y-8 is already
+   * outside it. Waiting through Y-7 can miss the last actor's first
+   * pair by one line when two allies are critical. Keep the non-menu
+   * margin, three-line menu spacing and new-object deadline intact. */
+  for(j=0;j<8;j++){ff3_native_service();r=o+slots[j]*4;line=r[0]-(gap==3?8:7);
+   if(line<12)line=12;if(line<last+gap)line=last+gap;
    if(q[0]<19||line>q[0]-19)continue;
    /* Preserve priority for any simultaneously intersecting rectangles. */
    for(k=0;k<8;k++)if(k!=j){r=o+slots[k]*4;if(r[0]<q[0]+8&&q[0]<r[0]+8&&r[1]<q[1]+8&&q[1]<r[1]+8&&((slots[k]<order[i])!=(k<j)))break;}
