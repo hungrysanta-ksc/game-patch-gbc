@@ -73,6 +73,11 @@ void ff3_field_tick(void) BANKED {
  if(field.trigger&0xe0){if((field.trigger&0xe0)==0x20){ff3_field_battle_background();field.error=4;}else field.error=2;return;}
  /* E32E checks the previously latched A before D219 polls directions. */
  if(field.pressed&0x80){field.pressed=0;ff3_field_front();
+#ifdef FF3_SCENE_LAYOUT
+  /* After F9, D566/D5A3 no longer dispatch either castle object.
+   * World terrain bits are not submap doors or a second F7 contact. */
+  if(story_world&&!ff3_story_access(0,142))return;
+#endif
   if(ff3_field_talk()){field.face=field.slot;field.mode=1;field.talks++;return;}
   properties();if(field.next&128)field.error=2;field.next=field.current;return;
  }

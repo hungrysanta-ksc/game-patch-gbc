@@ -13,9 +13,13 @@ export async function auditVictory(data,actual,read,save,mapAssets,fieldEntry){
  const shots=actual.victories,get=name=>shots.find(s=>s.label===name),result=get('result'),entry=actual.entries[0];
  const original=encounterEntryOriginal(data,entry.formation,entry.seed,buf(entry.before));
  const records=buf(result.records),uses=buf(result.uses),counts=buf(result.counts);
- const slots=buf(actual.menuShots.at(-1).ui).subarray(6,10),meter=battleCpu(data,0x1a);
- meter.m.set(slots,0x7ac3);meter.call(0x8271);
- check(uses.equals(meter.m.subarray(0x78f0,0x7900)),'8271 command accounting');
+ const meter=battleCpu(data,0x1a);
+ const decisions=actual.journey?actual.journeyTurns.map(buf):[buf(actual.menuShots.at(-1).ui).subarray(6,10)];
+ for(const slots of decisions){
+  check(slots.length===4,'Complete command slots');
+  meter.m.set(slots,0x7ac3);meter.call(0x8271);
+ }
+ check(uses.equals(meter.m.subarray(0x78f0,0x7900)),'8271 command accounting '+JSON.stringify([actual.journeyTurns,[...uses]]));
  check(counts.equals(buf(entry.counts))&&records[816]===64,'Actual 7DD3 totals and victory');
  const v=victoryReference(data,{state:buf(result.state),records,uses,counts,ids:buf(entry.monsters).subarray(8),
   rng:Buffer.concat([original.table,buf(result.rng).subarray(1)])});
@@ -40,8 +44,9 @@ export async function auditVictory(data,actual,read,save,mapAssets,fieldEntry){
  const poses=[];
  for(const name of ['cheer','rest','cheer-2','rest-2']){
   const s=get(name);check(s&&(await read(s)).equals(screen(s.screen)),'Victory pose publication '+name);
-  if(poses.length)check(s.frames-poses.at(-1)===32,'B2CC 32-frame pose interval '+name);
-  poses.push(s.frames);
+  const stamp=actual.journey?actual.poses[poses.length]:s.frames;
+  if(poses.length)check(((stamp-poses.at(-1))&65535)===32,'B2CC 32-frame pose interval '+name);
+  poses.push(stamp);
   for(let i=0;i<4;i++){
    const pose=buf(s.motion)[25+i],start=0x390+i*96;
    m.c.m[0x7d8b]=state[256+i*64];m.c.x=0;m.call(0xa96e);

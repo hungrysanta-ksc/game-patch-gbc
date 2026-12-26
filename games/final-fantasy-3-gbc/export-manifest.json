@@ -10,8 +10,8 @@
     },
     {
       "path": "tools/verify-journey.mjs",
-      "bytes": 9143,
-      "sha256": "25a5c593691313c48e45550af38b9ee9ae883d5f5a8eb24fabb56bdf8291e1cd",
+      "bytes": 12511,
+      "sha256": "5cd3f885cf791cf022ee9ba840aadba510cc8b2c846440688329e7e8fb8afbfc",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -22,8 +22,8 @@
     },
     {
       "path": "docs/story-journey.md",
-      "bytes": 6667,
-      "sha256": "573784a27b8154d8e5fe03cfcd63cffd8311e4a104bf1593c54fda8c09607745",
+      "bytes": 9533,
+      "sha256": "c7e35b92a5cbace8ea6d9df7459bbc647933999ad404c12631a51d5c30c16022",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -46,20 +46,20 @@
     },
     {
       "path": "tools/story-field-audit.mjs",
-      "bytes": 5828,
-      "sha256": "126ddc29c1df5e6258cf2a3cea7238253c8d0cf3e50af35b009a733363c5558b",
+      "bytes": 7780,
+      "sha256": "85c10232bb9937ace36abc6a92120c14bde7a4927c4897bb6e816868a5fe1e29",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tests/story-field.test.mjs",
-      "bytes": 2634,
-      "sha256": "afc4ece919ca156b10432e8d995b3f7d1a56005d4e12b9359c6830d906d7c43c",
+      "bytes": 3650,
+      "sha256": "0057798bf5424e04f6a306c32117fd0cee991b97b021c9728b5ac826e43e7cfa",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "docs/story-field.md",
-      "bytes": 5941,
-      "sha256": "152581870d6c15c2d9fbaf4eaeded830cc4bbe7df94a30b46461a8795c702f01",
+      "bytes": 5957,
+      "sha256": "73045c4809d45f0d2175efac9be526d09e88657fcbb17aed83345a8f7da118e3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -82,8 +82,8 @@
     },
     {
       "path": "tools/battle-victory-audit.mjs",
-      "bytes": 5185,
-      "sha256": "58336ea5ca21eed2fb814ec4a8cd40e3ca327950fc70c36fcd0387ff553f15c4",
+      "bytes": 5450,
+      "sha256": "d25b66f1eeebf7bed49ed9525e8377df4c81a446db306ecb341e408a6a79ed57",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -712,8 +712,8 @@
     },
     {
       "path": "tools/scene-roundtrip-audit.lua",
-      "bytes": 4315,
-      "sha256": "ea4e97dd37e9ba449ca038430cbca44a7ea32442c2911f91cfcbf8a6248f7472",
+      "bytes": 5459,
+      "sha256": "7d9a28318966b0f5edc5a2865a639eb86a75ea4147e5610c6d684b0cfd87d116",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3142,8 +3142,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 36378,
-      "sha256": "11f0fe996a59d835c14b7558e6b69ac3ce0724a6774665106cff4ec9a97ac515",
+      "bytes": 36530,
+      "sha256": "332a4248dfaea9741c7aed71d576a95b8f925d29dac2eeed92ef6d3f1b1ea7ad",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3166,8 +3166,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 133975,
-      "sha256": "0a26339efd953e42f4f3ff7764621db0e84b47ce8757489963e638810e8948d3",
+      "bytes": 134021,
+      "sha256": "99ccf862d92a8631f0175527a20840ebdc8709f7b4f12a8bc543ecba19eb4bf0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3178,8 +3178,8 @@
     },
     {
       "path": "docs/progress.md",
-      "bytes": 90489,
-      "sha256": "dfeafbf3fb43db5a581a3d556f14f7a1d1820250ecd51535a0f338b3216f55b8",
+      "bytes": 91025,
+      "sha256": "6b874e211f211e0eecaeecac1c07b21a5b0053156a98a43f7b86b068417bea16",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3700,8 +3700,8 @@
     },
     {
       "path": "src/exploration.c",
-      "bytes": 5903,
-      "sha256": "d0c1dbef2103978c5f547cdb024962dd6e06b5377705710eeaee293e5e06d5f7",
+      "bytes": 6123,
+      "sha256": "39b9ee540b23af750f48065f2cf249feee3378f61467b4ddb74112716adc8c11",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4697,7 +4697,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 40249,
-      "sha256": "741d0b1a57ca65d0ffb7acd6582372f8b9783b23b1ab00c1adfe900673c04055",
+      "sha256": "c5b3e7f322a5d441684dde6c13d1b8e244a6aabc39289a075c2afc3622887b30",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4876,8 +4876,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 93975,
-      "sha256": "478d52f32f6b1c21a894b815aff8aedb763f2c284002bbb898b681fb321fd90a",
+      "bytes": 97941,
+      "sha256": "2647808be19f5cffcfee2fda44cac715b9bb9a27d3ecf9c367b1cfe9d167e3ed",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
