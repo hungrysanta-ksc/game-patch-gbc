@@ -5,7 +5,11 @@
  * ready=2: generate approved GBC seed at the settled field boundary;
  * ready=1: latched seed (also exact-seed diagnostics); ready=0: diagnostic hold.
  * Default boot/return re-arms 2. Battle consumes 1 once. */
-extern volatile uint8_t scene_formation,scene_background,scene_rng_seed,scene_rng_ready;
+extern volatile uint16_t scene_formation;
+/* request=3 publishes an F7 caller at the settled field boundary. */
+extern volatile uint8_t scene_event_id,scene_event_index,scene_event_world;
+uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED;
+extern volatile uint8_t scene_background,scene_rng_seed,scene_rng_ready;
 extern uint8_t encounter_type,encounter_first,encounter_counts[4],encounter_error;
 uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED;
 uint8_t ff3_encounter_prepare(void) BANKED;

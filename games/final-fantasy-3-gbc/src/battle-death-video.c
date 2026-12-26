@@ -46,12 +46,13 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
 }
 /* Like the existing terrain stamp kernel: stay in fixed ROM while selecting
  * the immutable lookup bank once, rather than switching for every byte. */
-static void mask_cell(const Ff3Death*d,uint8_t mask,uint8_t back) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
- memset(erase,0,8);SWITCH_ROM(123);
+static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
+ const uint8_t*stamps=a->stamps;uint8_t back=a->back,bank=a->stamp_bank;
+ memset(erase,0,8);SWITCH_ROM(bank);
  for(p=0;p<2;p++){k=6+p*17;owner=cell[k];if(!owner||!((resident_dead|(d?mask:0))&owner))continue;
   for(y=0;y<8;y++){bits=cell[k+9+y];if(!bits)continue;
    if(resident_dead&owner)erase[y]|=bits;
-   else {j=cell[k+1+y];at=((uint16_t)d->x[(j-48)>>3]*8+(j&7))*20+cell[0]+(back?5120u:0u);erase[y]|=bits&~death_stamps[at];}
+   else {j=cell[k+1+y];at=((uint16_t)d->x[(j-48)>>3]*8+(j&7))*20+cell[0]+(back?5120u:0u);erase[y]|=bits&~stamps[at];}
   }
  }SWITCH_ROM(saved);
 }
@@ -90,7 +91,7 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
   for(i=0;i<b->count;i++){j=i*5;if(cell[j+1]||cell[j]>=160)continue;residual[n*4]=cell[j+2]+16;residual[n*4+1]=cell[j]+8;residual[n*4+2]=cell[j+3];residual[n*4+3]=cell[j+4];n++;}
  }
  for(i=next_cell(a->bank,a->cells,0,a->count,affected);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,affected)){
-  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);mask_cell(d,mask,a->back);bits=0;for(j=0;j<8;j++)bits|=erase[j];
+  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);mask_cell(d,mask,a);bits=0;for(j=0;j<8;j++)bits|=erase[j];
   /* Several enemies can precede the moving edge. A cell with no erase
    * bits still spent scan time and must yield to the audio producer. */
   if(!bits){ff3_native_service();continue;}at=(uint16_t)cell[1]*32+cell[0];map[at]=pattern(b,map[at]);

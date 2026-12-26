@@ -18,12 +18,22 @@ void ff3_native_service(void) NONBANKED;
 uint8_t encounter_type,encounter_first,encounter_counts[4],encounter_error;
 static uint8_t selected;
 uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;if(world)return 0;for(i=0;i<ENCOUNTER_MAPS;i++)if(encounter_maps[i]==map)return 1;return 0;}
+/* 3B/B70F takes the operand from the script. 2E/9E8E selects its
+ * page from the caller's world, independently of the terrain owner. */
+uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED {
+ uint8_t i;world=!!world;
+ for(i=0;i<EVENT_BATTLES;i++){
+  const uint8_t*r=event_battles[i];
+  if(r[0]==event&&r[1]==index&&r[2]==world)return ((uint16_t)world<<8)|r[3];
+ }
+ return 0xffff;
+}
 uint8_t ff3_encounter_prepare(void) BANKED {
  uint8_t i,j,k,n;Ff3Entry entry;FF3BattleRng*r=(FF3BattleRng*)battle_workspace.map;
  encounter_error=0;strike_rng_ready=0;
  if(scene_rng_ready!=1){encounter_error=1;return 0;}
  if(scene_background!=ENCOUNTER_BACKGROUND){encounter_error=2;return 0;}
- for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==scene_formation)break;
+ for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==(uint8_t)scene_formation&&encounter_bounds[selected][14]==(scene_formation>>8))break;
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
  party_work=2;ff3_native_service();
  for(i=0;i<4;i++){ff3_motion_rng_copy((scene_rng_seed&2)>>1,i*64,r->table+(uint16_t)i*64);ff3_native_service();}
@@ -37,11 +47,10 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  for(i=0,k=4;i<4;i++)for(j=0;j<encounter_counts[i];j++){
   if(k>=12){encounter_error=4;return 0;}entry.levels[k++]=encounter_bounds[selected][10+i];
  }
- /* Normal low-byte formations on foot. World/vehicle entry owners remain
-  * separately gated, not inferred from a stale save-position byte. */
+ entry.world=scene_formation>>8; /* 34/87C6 reads $7CEE. */
  ff3_entry_rules(r,&entry);encounter_type=entry.formation;encounter_first=entry.first;
  for(i=0;i<ENCOUNTER_KEYS;i++){
-  if(encounter_keys[i][0]!=scene_formation||encounter_keys[i][5]!=(encounter_type==0x88))continue;
+  if(encounter_keys[i][0]!=(uint8_t)scene_formation||encounter_keys[i][7]!=(scene_formation>>8)||encounter_keys[i][5]!=(encounter_type==0x88))continue;
   for(j=0;j<4&&encounter_keys[i][j+1]==encounter_counts[j];j++);
   if(j!=4)continue;
   scene_profile=encounter_keys[i][6];battle_rng_cursor.variant=(scene_rng_seed&2)>>1;memcpy(battle_rng_cursor.counter,r->counter,3);strike_rng_ready=1;scene_rng_ready=0;party_work=0;return 1;

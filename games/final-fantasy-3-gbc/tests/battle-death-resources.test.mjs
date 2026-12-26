@@ -24,9 +24,9 @@ test('absent slots in the original death mask are not physical cell owners',asyn
 });
 
 test('all 37 native mask positions match actual original DMA/PPU publications in both directions',async()=>{
- const {data}=await input();for(const formation of [0,3])for(const back of [false,true]){
-  const options={formation,back,...(formation===0?{counts:[4,0,0,0]}:{})},a=deathOwnership(data,options),stamps=deathStamps(back,a.glyphs),bounds=deathBounds(a);
-  for(const mask of [128,64,170,255]){
+ const {data}=await input();for(const formation of [0,3,83,365])for(const back of [false,true]){
+  const options={formation,back,...(formation===0?{counts:[4,0,0,0]}:{})},a=deathOwnership(data,options),stamps=deathStamps(back,a.glyphs,a.p.enemyXOffset),bounds=deathBounds(a);
+  for(const mask of formation>=83?[128]:[128,64,170,255]){
    const r=deathPictures(data,options,mask);
    const reuse=r.frames.map((f,i)=>!deathMayChange(bounds,back,f.x,r.frames[i?i-1:0].x,mask,!i));
    for(const f of r.frames)for(let y=0;y<88;y++)for(let x=0;x<160;x++){

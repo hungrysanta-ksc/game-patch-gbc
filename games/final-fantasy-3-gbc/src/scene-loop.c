@@ -8,7 +8,9 @@
 #include "text-vblank.h"
 volatile uint8_t scene_mode,scene_request,scene_phase,scene_fault;
 volatile uint8_t scene_cycles,scene_profile,scene_audio_boots;
-volatile uint8_t scene_formation,scene_background,scene_rng_seed,scene_rng_ready;
+volatile uint16_t scene_formation;
+volatile uint8_t scene_event_id,scene_event_index,scene_event_world;
+volatile uint8_t scene_background,scene_rng_seed,scene_rng_ready;
 extern volatile uint8_t native_request,native_argument;
 void ff3_native_service(void) NONBANKED;
 void field_legacy_main(void) BANKED;void battle_legacy_main(void) BANKED;

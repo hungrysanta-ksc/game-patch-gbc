@@ -15,10 +15,11 @@ const poses=new Map();
 // against the per-band maximum across registered encounter planes.
 // Reserve all 16 scanlines even for a transparent half. The 6 physical
 // spill slots can carry 8 fragments, but rows must fit before reuse.
-export const spillBands=[0,0,0,2,2,1,2,2,1,0,1,3,2];
+// The tall F7 pair adds spill coverage in bands 8 and 9.
+export const spillBands=[0,0,0,2,2,1,2,2,2,1,1,3,2];
 // $A738 can split a mixed-color cell between two residuals. Keep the
 // normal entrance capacity as well as the selected enemy's active bands.
-const slashBands=[0,0,0,2,2,3,3,2,1,1,1,3,2];
+const slashBands=[0,0,0,2,2,3,3,2,2,1,1,3,2];
 function solve(s,bands=spillBands){
  const {width:w,height:h,map}=s,cols=[],lines=new Uint8Array(144),add=(y,n)=>{for(let i=y;i<y+16;i++)lines[i]+=n;};
  for(let x=0;x<w;x++){

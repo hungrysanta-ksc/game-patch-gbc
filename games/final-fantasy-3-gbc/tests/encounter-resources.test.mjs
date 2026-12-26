@@ -32,3 +32,38 @@ test('every registered count/direction retains all source pixels within the join
 test('row placement rejects clipped opaque pixels instead of dropping them',async()=>{
  const {data}=await input(),p=partyEntryOracle(data,{formation:1,counts:[1,1,0,0]});assert.throws(()=>residentEnemy({...p,enemyYOffsets:[-4,-6]}),/Whole enemy dots/);
 });
+test('tall event formations keep the complete 7/8 plane, source palettes and effect origins',async()=>{
+ const {data}=await input(),counts=[1,0,0,0];
+ const {enemyOffset}=await import('../tools/battle-resident-bg.mjs');
+ const {originalSelectionView}=await import('../tools/battle-select-view-source.mjs');
+ const {strikeAssets}=await import('../tools/battle-strike-assets.mjs');
+ const {effectsAssets}=await import('../tools/battle-effects-assets.mjs');
+ const profiles=[];
+ for(const back of [false,true]){
+  const colors=[];
+  for(const formation of [83,365]){
+   const opts={formation,counts,back,terrain:8,partyStatus:[0,0,0,0]};
+   const p=partyEntryOracle(data,opts),before=residentEnemy(p);
+   p.enemyXOffset=enemyOffset(6,counts,back);
+   const bg=residentEnemy(p);
+   profiles.push(p);colors.push(bg.palette);
+   assert.equal(bg.objects.length,6);
+   for(let i=0;i<before.words.length;i++){
+    const x=(i%448+448+p.enemyXOffset)%448;
+    if(before.words[i])assert.ok(x>=10&&x<=149);
+    assert.equal(before.words[i],bg.words[i-i%448+x]);
+   }
+   const hand=originalSelectionView(data,opts).cursors[0];
+   assert.equal(hand.length,4);
+   assert.equal(Math.min(...hand.map(o=>o.x)),back?133:11);
+   hitFlashAssets(data,p,bg);assert.ok(bg.patterns.length/16+20<=256);
+  }
+  assert.notDeepEqual(colors[0],colors[1]);
+ }
+ const strikes=strikeAssets(data,profiles),{values}=effectsAssets(data,profiles);
+ for(const [i,p] of profiles.entries()){
+  const x=p.back?128:31;
+  for(const key of ['centers','impact_centers','arrow_centers'])assert.equal(strikes[key][i*32+2],x);
+  assert.equal(values.anchors[i*16],x-16);
+ }
+});

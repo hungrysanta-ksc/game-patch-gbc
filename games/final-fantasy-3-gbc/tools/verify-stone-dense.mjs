@@ -189,7 +189,7 @@ const position=process.argv.find(a=>a.startsWith('--position='))?.slice(11);
 const [formation,seed,tier]=(position??'3,22,0').split(',').map(Number);
 const family=position?(tier-1)*3:Number(process.argv.find(a=>a.startsWith('--family='))?.slice(9)??-1);
 const summonJob=Number(process.argv.find(a=>a.startsWith('--summon='))?.slice(9)??0);
-check(position===undefined||summonJob&&/^[0-3],\d{1,3},[1-8]$/.test(position)&&seed<=255&&!process.argv.some(a=>a.startsWith('--family=')),'Use --position=formation,seed,tier with --summon');
+check(position===undefined||summonJob&&/^(?:[0-3]|83|365),\d{1,3},[1-8]$/.test(position)&&seed<=255&&!process.argv.some(a=>a.startsWith('--family=')),'Use --position=formation,seed,tier with --summon');
 check(!summonJob||[15,19,20].includes(summonJob)&&denseCast&&!mixed&&!learned&&(position||actor===1)&&!process.argv.some(a=>a.startsWith('--group=')),'Use --cast --summon=15|19|20');
 const groupArg=process.argv.find(x=>x.startsWith('--group='));
 check(!groupArg||denseCast&&!learned&&/^--group=(35|45)$/.test(groupArg)&&(!mixed||groupArg==='--group=35'&&!queued&&!lastHero),'Use --cast --group=35|45 or --cast --group=35 --reflect [--caster-ko]');
@@ -202,7 +202,7 @@ check(!combined||group===35&&mixed&&casterKO,'Use --cast --group=35 --reflect --
 const boss=process.argv.includes('--boss'),raster=boss||process.argv.includes('--raster');
 check(!raster||position,'Use --position for raster/boss fixtures');
 const foe=process.argv.find(a=>a.startsWith('--foe='))?.slice(6),escapeReturn=process.argv.includes('--escape-return'),filtered=process.argv.includes('--filtered');
-check(!foe||position&&formation===3&&seed===22&&['hein','hein-2','hein-3','amon','hein-shift','amon-shift'].includes(foe),'Use --foe=hein|hein-2|hein-3|amon|hein-shift|amon-shift with --position=3,22,1');
+check(!foe||position&&formation===(foe.startsWith('hein')?83:365)&&seed===22&&['hein','hein-2','hein-3','amon','hein-shift','amon-shift'].includes(foe),'F7 caller and formation must agree');
 check(!escapeReturn||position&&tier===1&&summonJob===15&&!foe&&!boss,'Escape needs the first conjurer level');
 check(!filtered||position&&actor<3&&!foe,'Filtered party needs a living caster');
 const castDir=position?[foe?'ai-'+foe:escapeReturn?'escape':filtered?'filtered':boss?'summon-boss':raster?'summon-raster':'summon-pos',formation,seed,tier,summonJob,actor+1,back?'back':'front'].join('-'):family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
@@ -213,20 +213,13 @@ const symbols=Object.fromEntries(Object.entries(parseSymbols(await fs.readFile(r
 const layout=checkSceneLayout(parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'))),config=out+'/config.json',output=out+'/result.json';let home;
 let entryProfile=46;
 const controlled={foe,escapeReturn,filtered};
-if(foe){
- const {battleCpu}=await import('./battle-placement-source.mjs');
- const {physicalRng}=await import('./battle-physical-source.mjs');
- const loader=battleCpu(data,0x18);
- const {formationRecords}=await import('./battle-resource-contracts.mjs');
- const encounter=formationRecords(data)[foe.startsWith('hein')?83:365];
- check(encounter.countRanges.join()==='17,0,0,0'&&encounter.flags===192,'Single boss formation');
- controlled.monster=encounter.monsters[0];
- controlled.foeFlags=(encounter.flags>>7)|((encounter.flags&64)<<1);
- loader.m[0x7d6b]=controlled.monster;loader.m.set(physicalRng(data),0x7be3);loader.m.set([17,0,239],0x15);
- loader.a=loader.y=0;loader.call(0xa4f6);
- controlled.foeRecord=Buffer.from(loader.m.subarray(0x7675,0x76b5)).toString('hex');
- controlled.cursor=foe==='hein-2'?2:foe==='hein-3'?3:1;
- controlled.counter=loader.m[0x16];controlled.clock=foe.endsWith('-shift')?1:255;
+const eventBattle=formation===83||formation===365;
+if(eventBattle){
+ const {eventEncounterCatalog}=await import('./encounter-catalog.mjs');
+ const site=eventEncounterCatalog(data).find(e=>e.formation===formation);
+ Object.assign(controlled,{eventId:site.event,eventIndex:site.index,eventWorld:site.world,monster:site.monster});
+ if(foe)controlled.cursor=foe==='hein-2'?2:foe==='hein-3'?3:1;
+ if(foe)controlled.clock=foe.endsWith('-shift')?1:255;
 }
 if(position){
  const {encounterEntryOriginal}=await import('./encounter-entry-source.mjs');
@@ -245,7 +238,7 @@ else {
  local mem=emu.memType.gameboyDebug
  emu.addMemoryCallback(function()
   if emu.read(sym._current_bank,mem)==${symbols.ff3_encounter_prepare>>>16} and emu.read(sym.scene_cycles,mem)<2 then
-   emu.write(sym.scene_formation,${formation},mem);emu.write(sym.scene_rng_seed,${seed},mem)
+   ${eventBattle?'':'emu.write(sym.scene_formation,'+formation+',mem);'}emu.write(sym.scene_rng_seed,${seed},mem)
   end
  end,emu.callbackType.exec,${symbols.ff3_encounter_prepare&65535},${symbols.ff3_encounter_prepare&65535},emu.cpuType.gameboy)
  emu.addMemoryCallback(function(_,v)
@@ -356,7 +349,7 @@ if(menu){
  const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
  check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
  const uninitialized=(await fs.readFile(out+'/run.log','utf8')).match(/Uninitialized memory read:/g)?.length??0;
- const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:foe?'ROM-loaded boss in slot one of the eight-foe test layout. Native turn, spell, visuals and commit.':escapeReturn?'Chocobo escape through automatic field return and party commit.':filtered?'One KO before menu selection. Check the surviving targets, effect and audio.':boss?'Controlled formation and boss bit before enemy selection. Native menu, branch, action and handoff.':family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:eventBattle?'Registered F7 caller on test terrain. Seed, party, orientation and later AI clock/cursor controlled. Native turn, spell, visuals and commit.':escapeReturn?'Chocobo escape through automatic field return and party commit.':filtered?'One KO before menu selection. Check the surviving targets, effect and audio.':boss?'Controlled formation and boss bit before enemy selection. Native menu, branch, action and handoff.':family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
  await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');

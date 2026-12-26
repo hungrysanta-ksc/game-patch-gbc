@@ -1,5 +1,6 @@
 import {check} from './source.mjs';import {initializedBattle} from './battle-transition-source.mjs';import {formationPixels,adaptPoint} from './battle-placement-budget.mjs';import {scenePixels} from './battle-scene-pixels.mjs';import {convertTiles} from './map-assets.mjs';import {selectionTables} from './battle-select-source.mjs';import {rearX} from './battle-layout.mjs';
 const select=(c,p)=>{c.banks=[p*2,p*2+1,62,63];};
+import {enemyOffset} from './battle-resident-bg.mjs';
 export function originalSelectionView(rom,{back=false,actor=0,queued,handMasks,formation=0,counts=[2,0,0,0]}={}){
  const {m,f}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,jobs:[0,0,0,0]}),c=m.c;m.call(0xb469);
  c.m[0x57]=0;c.m[0x58]=0x61;c.m[0x5b]=0x75;c.m[0x5c]=0x75;c.m[0x6010]=4;c.m[0x7cf3]=1;c.m[0x7ce8]=255;c.m[0x7ceb]=0;
@@ -23,7 +24,7 @@ export function originalSelectionView(rom,{back=false,actor=0,queued,handMasks,f
   if(handMasks&&id<8)sourceHands.push(Buffer.from(c.m.subarray(0x220+(id&3)*16,0x230+(id&3)*16)));
   if(id<8&&env[8+id]===255){cursors.push([]);continue;}check(parts.length===4,'Original hand population '+id+' '+parts.length);
   const left=Math.min(...parts.map(p=>p.x)),top=Math.min(...parts.map(p=>p.y));let x,y;
-  if(id<8){const canonical=back?240-left:left;[x,y]=adaptPoint(f,canonical,top);x=rearX(back?144-x:x,layout,back);y-=2;}
+  if(id<8){const canonical=back?240-left:left;[x,y]=adaptPoint(f,canonical,top);x=rearX(back?144-x:x,layout,back)+enemyOffset(f.layout,counts,back);y-=2;}
   else{x=back?left-16:left-80;y=top-[44,72,100,128][id-8]+[7,31,55,79][id-8];}
   x=Math.max(0,Math.min(144,x));y=Math.max(0,Math.min(128,y+3));cursors.push(parts.map(p=>({...p,x:x+p.x-left,y:y+p.y-top})));
  }

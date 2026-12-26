@@ -32,6 +32,8 @@
 #endif
 #ifdef FF3_BOSS
 #include "battle-boss.h"
+#endif
+#if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
 #include "battle-entry-tail.h"
 extern Ff3EntryTail status_tail;
 #endif
@@ -280,7 +282,8 @@ static void reset_motion(void){const PartyVideoAsset*a=party_assets+party_profil
 #ifdef FF3_SCENE_LAYOUT
  if(scene_mode>=2&&!ff3_live_party_prepare()){party_error=80+live_party_error;return;}
  if(scene_mode==3){party_motion.battle_type=party_state.battle_type=encounter_type;ff3_encounter_names();if(!ff3_live_command_init()){party_error=90+command_error;return;}}
- if(scene_mode)ff3_scene_song(0x20); /* 2E/9D84: after actual party resources. */
+ /* 2E/9D6B..9D84 after monster graphics. Bit 6 selects the boss song. */
+ if(scene_mode)ff3_scene_song((status_tail.flags&64)?((status_tail.graphic&31)==8?0x28:0x2a):0x20);
 #endif
  if(!ff3_entry_start(&party_motion)){party_error=2;return;}present();
 }

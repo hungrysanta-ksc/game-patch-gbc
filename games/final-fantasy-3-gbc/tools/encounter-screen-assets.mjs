@@ -2,12 +2,12 @@
 // counts/layout. Compile spatial resources for every count in the current
 // field's complete group, never an entry/action movie or a fallback picture.
 import fs from 'node:fs/promises';
-import {encounterCatalog} from './encounter-catalog.mjs';
+import {encounterCatalog,eventEncounterCatalog} from './encounter-catalog.mjs';
 import {check,hash} from './source.mjs';
 import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
 import {statusVideoOracle} from './battle-status-video.mjs';
-import {residentEnemy} from './battle-resident-bg.mjs';
+import {residentEnemy,enemyOffset} from './battle-resident-bg.mjs';
 import {slashPlan,summonProgram} from './summon-program.mjs';
 import {hitFlashAssets} from './battle-hit-assets.mjs';
 import {terrainAssets} from './battle-terrain.mjs';
@@ -20,7 +20,13 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
- for(const formation of formations){const c=battleCpu(rom);c.m[0x7ced]=formation;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];bounds.push([formation,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16])]);
+ const events=map===181?eventEncounterCatalog(rom):[];
+ for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
+  if(event){
+   check(ids[0]===event.monster&&ranges.join()==='17,0,0,0','F7 monster and counts');
+   segment(c,0x9d6b,0x9d84);event.song=c.a;event.graphic=c.m[0x7d73];
+  }
+  bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
    const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&f.layout!==9,'Registered source placement');
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain:background,partyStatus:[0,0,0,0]}));}
@@ -30,12 +36,15 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
  const generated=[],descriptors=new Map(),decl=[],proof=[];
  const add=(file,type,row)=>{if(!descriptors.has(file))descriptors.set(file,{type,rows:[]});descriptors.get(file).rows.push(row);};
  for(const [j,p]of profiles.entries()){
-  const bank=128+j,i=4+j,base=p.back?2:0,ground=terrainAssets(p);
+  // Ordinary planes end at 171. The summon player occupies 230 and
+  // the shifted death stamps occupy 233. Keep each DMA source bank-local.
+  const bank=j<44?128+j:234+j-44,i=4+j,base=p.back?2:0,ground=terrainAssets(p);
   const shared=await fs.readFile(battle+'/generated/party'+base+'.c','utf8');
   for(const [name,bytes]of [['tiles',nativePartyTiles(p.chr)],['palette',p.pal],['blocks',p.commandBlocks],['command_palette',p.commandPalette]]){
    const match=shared.match(new RegExp('const uint8_t party_'+name+base+'\\[\\]=\\{([0-9,]*)\\}'));
    check(match&&Buffer.from(match[1].split(',').map(Number)).equals(bytes),'Exact shared party resource '+i+'/'+name);
   }
+  p.enemyXOffset=enemyOffset(p.tailSeed[64],p.counts,p.back);
   if(p.formation===0)p.enemyYOffsets=[-4,-6];
   const bg=residentEnemy(p),hit=hitFlashAssets(rom,p,bg);
   for(let slot=0;slot<8;slot++){
@@ -59,7 +68,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
   add('resident-bg-assets.h','ResidentBgAsset','{'+['patterns','maps','objects','palette'].map(name)+','+[bg.patterns.length,bg.objects.length,bank]+'}');
   add('terrain-assets.h','TerrainAsset','{'+['map','attributes','bindings','luts','spans','source'].map(k=>name('terrain_'+k))+','+[bg.stats.tiles,bank]+'}');
   add('hit-assets.h','HitFlashAsset','{'+['maps','objects','attributes','normal'].map(k=>name('hit_'+k))+','+bank+'}');
-  proof.push({profile:i,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
+  proof.push({profile:i,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyXOffset:p.enemyXOffset,enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
  }
  for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+profiles.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);
@@ -81,8 +90,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
  }
  check(plans.length<=256,'Flash plan ids');
  await fs.writeFile(gen+'/summon-flash.h','static const uint8_t slash_ids[]={'+slash+'}, slash_slots[]={'+Buffer.concat(plans).join()+'};\n');
- const keyRows=keys.map((k,j)=>'{'+[...k,4+j]+'}').join(',');
- await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint8_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\nstatic const uint8_t encounter_keys[][7]={'+keyRows+'};\nstatic const uint8_t encounter_bounds[][14]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');
- await fs.writeFile(gen+'/../encounter-resources.json',JSON.stringify({world,map,group,background,...catalog,bounds,profiles:proof,scope:'Complete registered same-terrain encounter groups, shared spatial resources only; source count/entry decision and actions execute at runtime.'},null,2));
+ const keyRows=keys.map((k,j)=>'{'+[k[0]&255,...k.slice(1),4+j,k[0]>>8]+'}').join(',');
+ await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define EVENT_BATTLES '+events.length+'\nstatic const uint8_t event_battles[][4]={'+(events.map(e=>'{'+[e.event,e.index,e.world,e.operand]+'}').join(',')||'{0}')+'};\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint8_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\nstatic const uint8_t encounter_keys[][8]={'+keyRows+'};\nstatic const uint8_t encounter_bounds[][15]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');
+ await fs.writeFile(gen+'/../encounter-resources.json',JSON.stringify({world,map,group,background,...catalog,events,bounds,profiles:proof,scope:'Complete registered same-terrain encounter groups, shared spatial resources only; source count/entry decision and actions execute at runtime.'},null,2));
  return generated;
 }

@@ -43,7 +43,7 @@ class Program {
  bool loss=vanished||combined||(group!=0&&mixed&&!casterKO);
  bool cure=learned==40&&c.GetProperty("cure").GetBoolean();
  bool position=c.TryGetProperty("position",out _);
- bool foe=c.TryGetProperty("foeRecord",out var foeRecord);
+ bool eventBattle=c.TryGetProperty("eventId",out var eventId),foe=c.TryGetProperty("foe",out _);
  bool escaped=c.TryGetProperty("escapeReturn",out var returnArg)&&returnArg.GetBoolean();
  bool filtered=c.TryGetProperty("filtered",out var filterArg)&&filterArg.GetBoolean();
  int castSlot=denseCast?c.GetProperty("caster").GetInt32():1;
@@ -177,13 +177,18 @@ class Program {
    }
    if(stoneMode){byte[] statuses=denseMode?new byte[]{64,64,64,64}:cycle==0?new byte[]{64,0,96,72}:cycle==1?new byte[]{72,0,96,64}:new byte[]{0,0,0,0};for(uint k=0;k<4;k++)Core.SetMemoryValue(7,Addr("ff3_game_state")+256+k*64+2,statuses[k]);}
    var before=Bytes("ff3_game_state",1024);uint steps=(uint)(F(28)|F(29)<<8);string direction="D";var begin=Core.GetTimingInfo(7);
-   while(Num("scene_phase")==1){int y=(F(1)+7)&63;if(F(5)==0){if(y>=27)direction="U";if(y<=19)direction="D";}Keys(direction);Frame();}Keys("");var dispatched=Core.GetTimingInfo(7);
+   if(eventBattle){
+    Put("scene_event_id",eventId.GetByte());Put("scene_event_index",c.GetProperty("eventIndex").GetByte());Put("scene_event_world",c.GetProperty("eventWorld").GetByte());
+    Put("scene_request",3);Until(()=>Num("scene_phase")!=1,"F7 event dispatch");
+   }else{
+    while(Num("scene_phase")==1){int y=(F(1)+7)&63;if(F(5)==0){if(y>=27)direction="U";if(y<=19)direction="D";}Keys(direction);Frame();}Keys("");
+   }var dispatched=Core.GetTimingInfo(7);
    Until(()=>Num("scene_phase")==3&&Num("party_request")==0&&Num("party_ready")==0xa5,"Natural battle load");
    var loaded=Core.GetTimingInfo(7);uint saved=0x7000+c.GetProperty("fieldBytes").GetUInt32()+0xb70;string field=Mem(39,saved,79);var f=Convert.FromHexString(field);Assert(f[24]==181&&f[25]==6&&f[78]==8&&f[2]==0&&f[3]==0&&f[5]==0,"Source dispatch after complete tile");
    while(Num("status_stage")!=2){Put("party_step",1);Until(()=>Num("party_step")==0,"Original entrance frame");}Frame();Frame();Audit.TakeScreenshot();
    var screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)};
    string party=Bytes("ff3_game_state",1024),map=Mem(39,0x7000+c.GetProperty("fieldBytes").GetUInt32(),2031);var ready=Core.GetTimingInfo(7);string returnParty=party;
-   entries.Add(new{cycle,before,party,field,steps,seed=Num("scene_rng_seed"),formation=Num("scene_formation"),background=Num("scene_background"),counts=Bytes("encounter_counts",4),type=Num("encounter_type"),first=Num("encounter_first"),rng=Bytes("battle_rng_cursor",4),profile=Num("party_profile"),screen,routeMs=(dispatched.clock-begin.clock)*1000.0/begin.rate,loadMs=(loaded.clock-dispatched.clock)*1000.0/dispatched.rate,entranceMs=(ready.clock-loaded.clock)*1000.0/loaded.rate});
+   entries.Add(new{cycle,before,party,field,steps,seed=Num("scene_rng_seed"),formation=Num("scene_formation",2),monsters=Bytes("message_monsters",12),initialPlan=Mem(39,0x5000+1426,6),initialEnemy=Mem(39,0x5100,64),background=Num("scene_background"),counts=Bytes("encounter_counts",4),type=Num("encounter_type"),first=Num("encounter_first"),rng=Bytes("battle_rng_cursor",4),profile=Num("party_profile"),screen,routeMs=(dispatched.clock-begin.clock)*1000.0/begin.rate,loadMs=(loaded.clock-dispatched.clock)*1000.0/dispatched.rate,entranceMs=(ready.clock-loaded.clock)*1000.0/loaded.rate});
 
    if(denseMenu&&cycle<(denseCast?1:2)){
     uint keyAddress=0x5000+1504+12;
@@ -209,7 +214,7 @@ class Program {
     if(denseCast){
      // Controlled party inputs, HP and initial Reflect flags. No changes to
      // target bits, turn order, damage, animation requests or RNG.
-     for(uint i=0;i<8;i++){
+     if(!eventBattle)for(uint i=0;i<8;i++){
       uint address=0x5000+64*(4+i);
       int reflect=loss?0x54:(!string.IsNullOrEmpty(queued)&&!c.GetProperty("back").GetBoolean()||group!=0&&casterKO&&c.GetProperty("back").GetBoolean()?0x27:0x55);
       if(mixed&&(reflect&(128>>(int)i))!=0)Core.SetMemoryValue(39,address+38,2);
@@ -218,23 +223,12 @@ class Program {
       Core.SetMemoryValue(39,address+5,208);Core.SetMemoryValue(39,address+6,7);
      }
      if(foe){
-      // Supply the ROM-loaded record and incoming AI state. Leave
-      // reservation, target, order, effects and commit to the cartridge.
-      var record=Convert.FromHexString(foeRecord.GetString()!);
-      Assert(record.Length==64&&Core.GetMemoryValue(39,0x5000+808)==0,"Boss fixture slot");
-      for(uint k=0;k<64;k++)Core.SetMemoryValue(39,0x5100+k,record[k]);
-      Core.SetMemoryValue(39,0x5000+819,c.GetProperty("foeFlags").GetByte());
-      Core.SetMemoryValue(39,0x5000+1426,c.GetProperty("clock").GetByte());
-      Core.SetMemoryValue(39,0x5000+1427,c.GetProperty("cursor").GetByte());
-      // Type 3 is vacant in 02/03/03/00. Isolate the boss from the
-      // second occupant of type 0 without changing the graphics profile.
-      Core.SetMemoryValue(39,0x5000+808,3);
-      Core.SetMemoryValue(39,0x5000+1431,c.GetProperty("monster").GetByte());
-      Core.SetMemoryValue(7,Addr("message_monsters"),3);
-      Core.SetMemoryValue(7,Addr("message_monsters")+11,c.GetProperty("monster").GetByte());
-      Core.SetMemoryValue(7,Addr("battle_rng_cursor")+2,c.GetProperty("counter").GetByte());
+      // Later turns can start at a different script cursor/barrier clock.
+      // The first turn keeps both values initialized by the cartridge.
+      if(c.GetProperty("clock").GetByte()!=255)Core.SetMemoryValue(39,0x5000+1426,c.GetProperty("clock").GetByte());
+      if(c.GetProperty("cursor").GetByte()!=1)Core.SetMemoryValue(39,0x5000+1427,c.GetProperty("cursor").GetByte());
      }
-     if(position&&c.TryGetProperty("boss",out var boss)&&boss.GetBoolean())
+     if(position&&!eventBattle&&c.TryGetProperty("boss",out var boss)&&boss.GetBoolean())
       Core.SetMemoryValue(39,0x5000+819,(byte)(Core.GetMemoryValue(39,0x5000+819)|128));
      Put("menu_request",1);
      Until(()=>{Healthy("start");return (Num("dense_state")==2||position&&Num("dense_state")==0)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,keyAddress+1)==8;},"Start turn",600);
