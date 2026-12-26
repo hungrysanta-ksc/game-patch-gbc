@@ -60,9 +60,15 @@ static void embark(uint8_t terrain){
 /* E6BE resolves a floor trigger before the physical step. Both 5B
  * and 5C move the player onto that very tile in their own script. */
 uint8_t ff3_story_step_trigger(void) BANKED {
- const uint8_t *site;
+ const uint8_t *site;uint8_t i;
  if(field.map==CABIN_MAP)site=cabin_ladder;
  else if(field.world==3&&field.map==earth_step[0])site=earth_step+1;
+ else if(!field.world&&field.map==FIRE_MAP){
+  for(i=0;i<sizeof(fire_steps)/sizeof(fire_steps[0]);i++)
+   if(field.target_x==fire_steps[i][0]&&field.target_y==fire_steps[i][1])break;
+  if(i==sizeof(fire_steps)/sizeof(fire_steps[0]))return 0;
+  site=fire_steps[i];
+ }
  else return 0;
  if(field.target_x!=site[0]||field.target_y!=site[1])return 0;
  if(npc_active)return npc_event==site[3]?1:0;
@@ -257,6 +263,9 @@ void ff3_world_menu(uint8_t pressed) BANKED {
 static uint8_t overworld(void){
  uint8_t i=map_workspace.properties[11]&63;
  if(story_transition==192){
+  /* B750 explicit F9 carries a destination. Terrain exits use the
+   * property row, which is zero for the fire crystal room. */
+  if(!field.world&&field.map==FIRE_MAP)i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }
  load_world(gate_x,gate_y);world_video();return ff3_field_render(1);

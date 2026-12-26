@@ -177,10 +177,12 @@ uint8_t ff3_story_stairs(void) BANKED {
 #ifdef FF3_WORLD
  if(field.property==64||field.property==80){
   uint8_t i;
-  for(i=0;i<sizeof(story_doors)/4;i++)if(story_doors[i][0]==field.map&&
-    story_doors[i][1]==field.target_x&&story_doors[i][2]==field.target_y)break;
-  if(i==sizeof(story_doors)/4)return 0;
-  destination=story_doors[i][3];
+  /* Map 149 exists on both pages. E2AF uses the current world's list. */
+  for(i=0;i<sizeof(story_doors)/sizeof(story_doors[0]);i++)
+   if(story_doors[i][0]==field.world&&story_doors[i][1]==field.map&&
+      story_doors[i][2]==field.target_x&&story_doors[i][3]==field.target_y)break;
+  if(i==sizeof(story_doors)/sizeof(story_doors[0]))return 0;
+  destination=story_doors[i][4];
  }
 #endif
 #ifdef FF3_WORLD

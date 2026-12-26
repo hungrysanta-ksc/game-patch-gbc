@@ -59,46 +59,46 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "b0d947c83a0cc2a7ca8f0bc2934d0beded1d0c88511c15456bff7cede3677ab9",
+      "sha256": "7f770ec0f311d61dce2320c9fc94d671557f45bec578afb3b8c5628d8b49eb05",
       "sites": [
         {
-          "line": 26,
+          "line": 29,
           "text": "uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 27,
+          "line": 30,
           "text": "uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 28,
+          "line": 31,
           "text": "uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 29,
+          "line": 32,
           "text": "uint8_t __at(0xd7d0) animation_linework[144];"
         },
         {
-          "line": 33,
+          "line": 36,
           "text": "uint8_t __at(0xd200) number_template[160];"
         },
         {
-          "line": 34,
+          "line": 37,
           "text": "uint8_t __at(0xd2a0) group_first[8];"
         },
         {
-          "line": 35,
+          "line": 38,
           "text": "uint8_t __at(0xd2a8) group_size[8];"
         },
         {
-          "line": 36,
+          "line": 39,
           "text": "int16_t __at(0xd2b0) group_adjust[8];"
         },
         {
-          "line": 39,
+          "line": 42,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 40,
+          "line": 43,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]
@@ -163,30 +163,30 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "ac79fa5d8fee85e386c73a3bf1c75f87ed9376e4bb4a53403b0ab2a19958abaa",
+      "sha256": "a5548b1ea9981c5364153a378a22b0e3db37397cf1a195caf44f350e7ffbb5c0",
       "sites": [
         {
-          "line": 44,
+          "line": 45,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 45,
+          "line": 46,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 46,
+          "line": 47,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 118,
+          "line": 119,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 121,
+          "line": 122,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 191,
+          "line": 223,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -489,10 +489,10 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "69b6f4cbaa91db5c0a029a0fa2b1bf8eb1e50f5ffce92412a68c1eb1603304b0",
+      "sha256": "02714bb9f8bdcdd9cfd97c647bae6073aed32d5ea7f75d032d0577e8d857ccfa",
       "sites": [
         {
-          "line": 36,
+          "line": 43,
           "text": "Ff3BattleWorkspace __at(0xd200) battle_workspace;"
         }
       ]
@@ -517,7 +517,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "2f4a2f8b229b6b1eed080a4fd6402dad44e4bbe04a04bbf8043fcfb36a4b634e",
+      "sha256": "fe8525d2ca6904644209f0f662e124c0e7b956531ac7098d028f4d47405b6207",
       "sites": []
     },
     {
@@ -890,7 +890,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "769768cf6a4311a74dd7750e22c915c6523f8bf3f462cc9d5327a1135107fc63",
+      "sha256": "3b9c2a7825696f09e01a247ceabb853ee5d511b6973377aa031a77bc80d15c2f",
       "sites": []
     },
     {
@@ -929,7 +929,7 @@
     },
     {
       "path": "src/exploration.h",
-      "sha256": "42eeb56f30ce37d309b96c737c3feb3301b0d0e992a89c13f3400506542e5ea7",
+      "sha256": "c53cd46a9342562033886d86570b1238acc5cddca341438ad6629763fc7425a5",
       "sites": [
         {
           "line": 27,
@@ -1221,7 +1221,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "cd8b9803c11f40e08d4dfc1b07b000a018b1150a0a910ebcd91a9204e119ff6d",
+      "sha256": "8772b379c23231b437570d157d1161585ec3dcff57632ef6dee78bfb8ae42047",
       "sites": []
     },
     {

@@ -11,11 +11,11 @@ export function residentScroll(state){
 }
 // Single tall layout 6 starts at NES x=16. The ordinary V6 retreat
 // wraps eight columns. Leave ten pixels of air and six residual OBJs.
-export function storyPlacement(formation,counts,back){
+export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
- const outdoor={37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
+ const outdoor={82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
   60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,

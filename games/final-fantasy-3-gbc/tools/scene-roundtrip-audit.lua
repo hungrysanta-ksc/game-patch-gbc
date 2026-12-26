@@ -7,10 +7,97 @@ local function read(a)return emu.read(a,mem)end
 local seedCaptures={}
 local calls,poses,reveals={},{},{}
 local salvos={}
+local escapes={}
+local rise,fall,fallPrefix={},{},0
+-- An LCD-frame debugger stop can straddle two different OAM DMAs.
+-- Capture the actual 160 source bytes at FF46, including held pages.
+local stars={}
+if worldAudit and sym.world_oam_clock then
+ emu.addMemoryCallback(function(_,page)
+  if read(sym.scene_phase)~=1 or read(sym.npc_event)~=188 or read(sym.npc_execution+1)~=239 then return end
+  local clock=read(sym.world_oam_clock)
+  if clock<1 or clock>112 then return end
+  local h=0
+  for i=0,159 do h=(h*33+read(page*256+i))&0xffffffff end
+  stars[#stars+1]=clock..':'..h
+ end,emu.callbackType.write,0xff46,0xff46,emu.cpuType.gameboy)
+end
+-- The resident planes were projected against B909 and BEA4 at import.
+-- Hash both map bytes and their actual VBK1 patterns on each publication.
+local function bossPage()
+ local base=0x1840+read(sym.resident_page)*1024
+ local h=0
+ for k=0,351 do
+  local tile=emu.read(base+k,43)
+  local attr=emu.read(base+0x2000+k,43)
+  h=((h*33+tile)*33+attr)&0xffffffff
+  for j=0,15 do h=(h*33+emu.read(0x2000+tile*16+j,43))&0xffffffff end
+ end
+ return h
+end
+local function bossPublication()
+ local t=sym.status_tail
+ if read(sym.status_stage)==1 and read(t+67)==1 then
+  local index=read(t+69)*8+8-read(t+70)
+  rise[#rise+1]=index..':'..bossPage()
+ elseif read(sym.action_enabled)==1 and read(sym.animation_video_owner)==10 then
+  -- BB72 publishes the intact plane before BEA4's first shift. Ignore
+  -- stale picture numbers until that initial wait, then record every page.
+  local picture=read(sym.death_video_picture)
+  if picture==254 then fallPrefix=fallPrefix+1
+  elseif fallPrefix>0 and picture<160 then
+   fall[#fall+1]=picture..':'..bossPage()
+  end
+ end
+end
+local function escaping()
+ return worldAudit and read(sym.scene_phase)==3 and read(sym.action_enabled)==1
+  and read(sym.command_phase)==2 and read(sym.action_script)==1
+  and read(sym.action_script+24)==11 and read(sym.animation_video_owner)==33
+end
+local function escapePage()
+ local function word(a)return read(a)+256*read(a+1) end
+ local function hex(a,n)
+  local t={}
+  for i=0,n-1 do t[#t+1]=string.format('%02x',read(a+i)) end
+  return table.concat(t)
+ end
+ local frame,clock=word(sym.animation_video_frames),word(sym.sys_time)
+ if frame==0 then
+  escapes[#escapes+1]={frames=0,h=0,first=clock,last=clock,gap=0,peak=0,sounds=0,
+   formation=word(sym.scene_formation),effect=read(sym.action_script+1),
+   motion=hex(sym.party_motion,39),party=hex(sym.party_state,26)}
+ end
+ local e=assert(escapes[#escapes],'Missing first escape wait')
+ local gap=(clock-e.last)&65535
+ if frame~=e.frames or (frame>0 and gap==0) or read(sym.action_script+3)~=2 then e.invalid=true end
+ e.gap=math.max(e.gap,gap)
+ e.frames=e.frames+1
+ e.last=clock
+ local page=0xfe00 -- physical OAM after DMA, not the queued shadow
+ local lines={}
+ for i=0,39 do
+  local a=page+i*4
+  local y=read(a)
+  for line=math.max(0,y-16),math.min(143,y-9) do
+   lines[line]=(lines[line] or 0)+1
+   e.peak=math.max(e.peak,lines[line])
+  end
+  if i>=8 and i<32 then
+   -- Stone may borrow only transparent party records. A borrowed visible
+   -- glyph still differs from the source in this 24-object projection.
+   local hidden=y==0 or read(a+2)==0 or (read(a+3)&16)~=0
+   for j=0,3 do e.h=(e.h*33+(hidden and 0 or read(a+j)))&0xffffffff end
+  end
+ end
+end
 if journeyAudit then
  -- Count the actual VBlanks at OAM publication. Debugger steps can end
  -- on either side of an IRQ and cannot establish the B2CC cadence.
  emu.addMemoryCallback(function(_,v)
+  if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
+     and read(sym.scene_formation)==82 and read(sym.scene_formation+1)==0 then bossPublication() end
+  if v==0 and read(sym.party_pending)~=0 and escaping() then escapePage() end
   if worldAudit and v==0 and read(sym.scene_phase)==3 and read(sym.action_enabled)==1
     and read(sym.action_script)==3 and read(sym.command_phase)==1 then
    local action=read(sym.action_script+24) -- op, after wait and kind
@@ -39,6 +126,11 @@ if journeyAudit then
   end
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addMemoryCallback(function(_,v)
+  if v==7 and escaping() and read(sym.native_argument)==0x33 then
+   local e=assert(escapes[#escapes],'Escape sound before first wait')
+   if e.frames~=32 then e.invalid=true end
+   e.sounds=e.sounds+1
+  end
   if v==0 then
    local function word(a)return read(a)+256*read(a+1) end
    local n=word(sym.native_external_serial)
@@ -77,6 +169,20 @@ emu.addEventCallback(function()
    for i,shot in ipairs(salvos) do
     emu.log('world-salvo:'..i..':'..shot.frames..':'..shot.digits..':'..shot.h..':'..(shot.invalid and 1 or 0))
    end
+   if worldAudit and #escapes>0 then
+    for i,e in ipairs(escapes) do
+     emu.log('world-flee:'..table.concat({i,e.formation,e.effect,e.frames,((e.last-e.first)&65535)+1,e.gap,e.peak,e.sounds,e.h,e.invalid and 1 or 0,e.motion,e.party},':'))
+    end
+    emu.log('world-flee-count:'..#escapes)
+   end
+   if #rise>0 then
+    for i=1,#rise,20 do emu.log('world-rise:'..table.concat(rise,',',i,math.min(i+19,#rise))) end
+   end
+   if #fall>0 then
+    local header='world-fall:'..fallPrefix..':'..#fall..':'
+    for i=1,#fall,20 do emu.log(header..table.concat(fall,',',i,math.min(i+19,#fall))) end
+   end
+   for i=1,#stars,20 do emu.log('world-stars:'..#stars..':'..table.concat(stars,',',i,math.min(i+19,#stars))) end
    if #reveals>0 then emu.log('world-reveals:'..table.concat(reveals,',')) end
    emu.log('journey-poses:'..table.concat(poses,','))
   end
