@@ -34,6 +34,22 @@ export function scriptState(data,site,state,commands){
  }
  return Buffer.from(c.m.subarray(0x6000,0x6400));
 }
+// Compare only the persistent event result across a second visit. Normal
+// encounters on the way back legitimately change HP, gil, EXP and loot.
+export function auditRevisit(site,approach,done,before,revisit){
+ const count=(s,id)=>s.subarray(192,224).reduce((n,v,i)=>n+(v===id?s[224+i]:0),0);
+ const reward=site.world?64:site.reserve;
+ const quantity=count(approach,reward)+1;
+ for(const s of [done,before,revisit]){
+  check(s.length===1024&&count(s,reward)===quantity,'Exactly one event reward');
+  if(site.world){
+   check(!(s[160+(site.npc>>3)]&(1<<(site.npc&7)))&&!(s[179]&1),'Amon hidden and Eureka unlocked');
+   check(count(s,site.reserve)===count(approach,site.reserve),'Reservation returned');
+  }else check(!(s[32]&8)&&!(s[47]&2),'Both castle objects absent');
+ }
+ check(before.equals(revisit),'No state change on second interaction');
+ return {item:reward,quantity};
+}
 export async function auditStory(data,actual,state,read,save,mapAssets,fieldEntry){
  const site=storySites(data).find(s=>s.formation===actual.entries[0].formation);
  const {before,after,texts,sound}=storyTrace(data,site);
@@ -41,15 +57,26 @@ export async function auditStory(data,actual,state,read,save,mapAssets,fieldEntr
  const approach=get('approach'),f=buf(approach.field),intro=get('intro-0'),done=get('event-done');
  for(const shot of shots)await save(shot.label,shot);
  eq([f[23],f[24],f[4],...xy(approach)],site.world?[3,237,4,21,16]:[0,139,8,4,24],'Walk to the boss');
- check(get('full').text===144&&intro.text===site.text,'Rejected then accepted reservation');
+ check((actual.journey||get('full').text===144)&&intro.text===site.text,'F6 reservation before dialogue');
  check(scriptState(data,site,buf(approach.state),before).equals(buf(intro.state)),'Original F6 before F7');
  const dialogue=shots.filter(s=>s.label.startsWith('text-'));
  eq([...new Set(dialogue.map(s=>s.text))],texts,'All post-battle F1 commands');
  const song=actual.requests.findIndex(r=>r.op===2&&r.arg===7);
- eq(actual.requests.slice(song+1).map(r=>[r.op,r.arg]),sound,'Original map, event and stair sounds');
+ const sequence=actual.requests.slice(song+1).map(r=>[r.op,r.arg]);
+ // After FF, normal encounters can interrupt either leg of a floor change.
+ if(actual.journey&&site.world){
+  eq(sequence,sound.slice(0,-4),'Amon event sounds');
+  const stairs=sound.slice(-4),post=actual.afterEvent.map(r=>[r.op,r.arg]);
+  const pairs=post.flatMap(([op,id],i)=>op===7&&(id===20||id===19)&&post[i+1]?.[0]===2?[post[i],post[i+1]]:[]);
+  eq(pairs,stairs,'Eureka exit and re-entry sounds');
+ }else eq(sequence,sound,'Original map, event and stair sounds');
  check(done.pc===after.at(-1).offset-0x58010+1,'Original FF reached');
  const expected=scriptState(data,site,state,after);
  check(expected.equals(buf(done.state)),'Original persistent result '+[...expected].flatMap((v,i)=>v===buf(done.state)[i]?[]:[i]));
+ let award;
+ if(actual.journey){
+  award=auditRevisit(site,buf(approach.state),expected,buf(get('before-revisit').state),buf(get('revisit').state));
+ }
  const talk=(s,d)=>{
   const f=buf(s.field);f[4]=d;
   const front=fieldOriginal(data,1,f).field;
@@ -58,14 +85,16 @@ export async function auditStory(data,actual,state,read,save,mapAssets,fieldEntr
  check(talk(approach,f[4])===1,'E494 original interaction');
  const verify=async (s,assets=mapAssets,map=buf(s.field)[24]+256*site.world)=>{
   const pixels=fieldPixels(data,assets,{exploration:{...fieldEntry,map}},{...s,...s.screen});
-  check(pixels.equals(await read(s)),'Original field RGB '+s.label);
+  const scan=actual.journey&&s===approach&&!site.world?get("castle-scan"):s;
+  check(pixels.equals(await read(scan)),'Original field RGB '+s.label);
  };
  await verify(approach);
  if(site.world){
   const revisit=get('revisit');
   eq(xy(get('stairs')),site.start,'Eureka entrance');
   eq(xy(revisit),xy(approach),'Same position after return');
-  check(revisit.revision===3&&revisit.state===done.state&&!buf(revisit.part1)[0]&&expected.subarray(192,224).includes(64),'No repeated reward after leaving and entering');
+  const beforeVisit=actual.journey?get('before-revisit'):done;
+  check(revisit.revision===approach.revision+2&&revisit.state===beforeVisit.state&&!buf(revisit.part1)[0]&&expected.subarray(192,224).includes(64),'No repeated reward after leaving and entering');
   check(!talk(revisit,f[4]),'E494 finds no boss after re-entry');
   await verify(revisit);
  }else{
@@ -83,7 +112,7 @@ export async function auditStory(data,actual,state,read,save,mapAssets,fieldEntr
   eq(Array.from({length:6},(_,i)=>[...crowd.subarray((i+1)*16+4,(i+1)*16+6)]),
    [[4,26],[3,26],[5,26],[4,27],[3,27],[5,27]],'Six characters finish walking');
   eq(xy(done).map((x,i)=>x+done.origin[i]),[w.x,w.y],'F9 destination');
-  check(done.revision===2&&done.world===1&&!(expected[32]&8)&&!(expected[47]&2),'Both castle gates closed');
+  check(done.revision===approach.revision+2&&done.world===1&&!(expected[32]&8)&&!(expected[47]&2),'Both castle gates closed');
   const gate=stateCpu(data);gate.m.set(expected,0x6000);
   // With either entrance enabled the NES executes the object dispatcher.
   const seen=[],step=gate.step.bind(gate);
@@ -93,7 +122,13 @@ export async function auditStory(data,actual,state,read,save,mapAssets,fieldEntr
   const groups={...g,properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[w.tiles],graphics:[w.graphics],
    metas:[w.metas],attributes:[w.attributes],palette:[w.palette],npcPalette:[g.npcPalette[173]]};
   await verify(done,{groups},0);
+  if(actual.journey){
+   const revisit=get('revisit');
+   eq(xy(revisit),xy(done),'Back on F9 landing');
+   check(revisit.world===1&&revisit.revision===done.revision&&done.state===revisit.state,'Castle stays gone after movement');
+   await verify(revisit,{groups},0);
+  }
  }
- return {event:site.event,map:site.map,formation:site.formation,texts,transitions:shots.at(-1).revision,
-  soundRequests:sound.length,persistentBytes:expected.length};
+ return {award,event:site.event,map:site.map,formation:site.formation,texts,transitions:shots.at(-1).revision,
+  soundRequests:sequence.length,persistentBytes:expected.length};
 }

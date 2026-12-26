@@ -16,7 +16,8 @@ class Program {
  static void Wait(Func<bool> f){var t=Stopwatch.StartNew();while(!f()){if(t.ElapsedMilliseconds>30000)throw new Exception("Debugger timeout");PausePoll();}}
  static void Step(int n=1,int kind=6){var before=Core.GetTimingInfo(7).clock;Core.Step(7,n,kind);Wait(()=>Core.GetTimingInfo(7).clock>before&&Core.IsExecutionStopped()&&Core.IsPaused());}
  static void Main(string[] args){using var doc=JsonDocument.Parse(File.ReadAllText(args[0]));var c=doc.RootElement;
- string Text(string k)=>c.GetProperty(k).GetString()!;uint Addr(string k)=>c.GetProperty("symbols").GetProperty(k).GetUInt32();
+ string Text(string k)=>c.GetProperty(k).GetString()!;var addresses=c.GetProperty("symbols").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetUInt32());
+ uint Addr(string k)=>addresses[k];
  uint Num(string k,int n=1){uint v=0;for(int i=0;i<n;i++)v|=(uint)Core.GetMemoryValue(7,Addr(k)+(uint)i)<<(i*8);return v;}
  void Put(string k,uint v){Core.SetMemoryValue(7,Addr(k),(byte)v);}
  void Write(string k,string hex){var b=Convert.FromHexString(hex);for(int i=0;i<b.Length;i++)Core.SetMemoryValue(7,Addr(k)+(uint)i,b[i]);}
@@ -51,9 +52,48 @@ class Program {
  bool castle=story&&eventId.GetByte()==142;
  var storyShots=new List<object>();
  string Status()=> $"frame={frames} pos={(F(0)+7)&63},{(F(1)+7)&63} map={F(24)} mode={F(19)} step={F(5)} revision={Num("story_revision")} cmd={Num("npc_pc",2)} text={Num("npc_text_id",2)} npc={Num("npc_error")} fault={Num("scene_fault")} field={F(16)} video={F(39)} asset={Num("asset_error")} textError={Num("text_error")}";
+ bool journeyBoss=false;
+ int shotIndex=0;
+ var journeyTurns=new List<string>();
+ void VictoryShot(string label){
+  Audit.TakeScreenshot();
+  victories.Add(new{label,frames,shot=shotIndex++,state=Bytes("ff3_game_state",1024),records=Mem(39,0x5000,828),uses=Mem(39,0x5000+1584,16),counts=Mem(39,0x5000+1020,4),rng=Bytes("battle_rng_cursor",4),action=Bytes("action_script",29),reward=Mem(7,0xd810,94),motion=Bytes("party_motion",39),pc=Num("npc_pc",2),resume=Num("scene_event_resume",2),text=Num("npc_text_id",2),screen=ItemScreen()});
+ }
+ void FinishStory(){
+  int startStory=frames;
+  while(F(19)!=0||Num("npc_active")!=0){
+   if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+    Frame();Frame();StoryShot("text-"+Num("npc_text_id",2)+"-"+Num("text_page"));PageButton();
+   }else Frame();
+   Assert(frames-startStory<7200,"Finish event "+Status());
+  }
+  Frame();Frame();Frame();StoryShot("event-done");
+ }
+ void FinishVictory(uint cycle){
+  int start=frames;
+  VictoryShot("result");
+  int beat=0,n=0;
+  while(Num("scene_phase")==3){
+   Assert(frames-start<12000&&Num("action_blocked")+Num("defeat_error")==0,"Victory stage "+Num("defeat_phase")+" message "+Num("message_source",2)+" block "+Num("action_blocked"));
+   if(Num("defeat_phase")==3&&Num("party_pending")==0){
+    uint actor=(uint)Enumerable.Range(0,4).FirstOrDefault(i=>(Core.GetMemoryValue(39,(uint)(0x5001+i*64))&0xe8)==0);
+    uint tile=Core.GetMemoryValue(44,34+24*actor);
+    if(beat<4&&tile==(beat%2==0?57u+6*actor:1u+14*actor)){
+     Frame();Frame();VictoryShot(new[]{"cheer","rest","cheer-2","rest-2"}[beat++]);
+    }
+   }
+   if(Num("action_enabled")!=0&&Core.GetMemoryValue(7,Addr("action_script")+23)==3){
+    Frame();Frame();VictoryShot("notice-"+n++);
+    Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+    Until(()=>Core.GetMemoryValue(7,Addr("action_script")+23)!=3,"Reward acknowledgement",90);Keys("");
+   }
+   Frame();
+  }
+  Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==cycle,"Victory field restore",1400);
+ }
  void StoryShot(string label){
   Audit.TakeScreenshot();
-  storyShots.Add(new{label,frames,after=Num("scene_cycles")!=0,field=Bytes("field",79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
+  storyShots.Add(new{label,frames,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
  }
  void Travel(string path){
   foreach(char key in path){
@@ -121,10 +161,10 @@ class Program {
  }
  // Confirmed numerals rotate even when no key is held. Pair the
  // just-scanned screen with its own OAM before DMA also in plain menus.
- void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0){Step(8);frames+=7;}
+ void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
-  Assert(frames<(journeyMode?90000:24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
+  Assert(frames<(journeyMode?180000:24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime "+(story?Status():""));
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
@@ -151,19 +191,23 @@ class Program {
    // input and allow any naturally selected fights to interrupt the trip.
    bool hein=journey.GetString()=="hein";
    File.WriteAllText(Text("output")+".progress","");
-   for(int i=0;Num("scene_phase")!=1||F(26)!=165;i++){Assert(i<700&&(Num("state_ready")!=165||Num("scene_fault")==0),"Journey boot "+Status());Step();}
+   // WRAM is undefined before the cartridge has initialized the scene.
+   for(int i=0;Num("state_ready")!=165||Num("scene_phase")!=1||F(26)!=165;i++){
+    if(i>=700)Assert(false,"Journey boot "+Status());
+    Step();
+   }
    audioBase=Bytes("native_consumed",12);
    script=Audit.LoadScript("journey",Text("auditPath"),"local auditStartHash="+BitConverter.ToUInt16(Convert.FromHexString(audioBase),10)+"\n"+Text("audit"),-1);
    Assert(script>=0,"Journey bus observer");
    void Note(string label){
     Console.WriteLine($"{label} frame={frames} map={F(24)} xy={(F(0)+7)&63},{(F(1)+7)&63} formation={Num("scene_formation",2)} cycles={Num("scene_cycles")}");
     File.AppendAllText(Text("output")+".progress",label+" "+frames+" "+Num("scene_formation",2)+"\n");
-    shots.Add(new{label,frames,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile"),result=Num("scene_result")});
+    shots.Add(new{label,frames,shot=shotIndex++,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile"),result=Num("scene_result")});
     Audit.TakeScreenshot();
    }
    void JourneyFrame(){
     Frame();
-    if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")}\n");
+    if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")} enemyHp={Core.GetMemoryValue(39,0x5103)+256*Core.GetMemoryValue(39,0x5104)}\n");
     if(Num("scene_phase")==3&&Num("party_ready")==165){
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
       Assert(Num(key)==0,$"{key}={Num(key)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
@@ -181,15 +225,50 @@ class Program {
      JourneyFrame();JourneyFrame();
     }
     Note(boss?"boss":"random");
-    entries.Add(new{boss,frames,formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
-    if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");return;}
+    entries.Add(new{boss,frames,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
+    if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
+    uint lastTurn=0;
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     Assert(i<18000&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
+     if(boss&&Num("scene_phase")==3){
+      uint turn=Num("turn_phase");
+      if(turn==2&&lastTurn!=2&&(Core.GetMemoryValue(39,0x5000+818)&128)==0)journeyTurns.Add(Mem(39,0x5000+1446,4));
+      lastTurn=turn;
+      if(Num("command_phase")==3){
+       Keys("");Assert(Core.GetMemoryValue(39,0x5000+816)==64,"Boss victory "+Status());
+       FinishVictory(cycle+1);journeyBoss=false;
+       Assert(Num("scene_result")==64&&Num("scene_rng_ready")==2,"Boss restore");
+       VictoryShot("returned");Note("boss-return");return;
+      }
+     }
+     Assert(i<50000&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The optional castle route uses the party's Run command. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
-     bool run=c.TryGetProperty("run",out var flee)&&flee.GetBoolean()&&hein&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
+     bool run=c.TryGetProperty("run",out var flee)&&flee.GetBoolean()&&hein&&!boss&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
      byte push=(byte)(i%10<5?1:0);
-     Audit.SetInputOverrides(0,run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push});JourneyFrame();
+     var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+     if(boss&&!hein&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
+      keys=new Audit.Buttons{Down=push}; // Summoner, highest learned level
+     if(boss&&hein){
+      // Pick from the party's learned level-three spells and held attack
+      // items using the regular command, inventory and target cursors.
+      int element=Core.GetMemoryValue(39,0x5112) switch{16=>0,8=>1,4=>2,_=>-1};
+      int actor=Core.GetMemoryValue(39,0x5000+1440);
+      bool spell=element>=0&&actor==1&&Core.GetMemoryValue(39,0x5049)>0;
+      int index=-1;
+      for(int k=0;k<3;k++){
+       byte id=Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k));
+       if(element>=0&&id==177+element&&Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))>0){index=k;break;}
+      }
+      uint mode=Num("menu_enabled");
+      if(mode==1&&Core.GetMemoryValue(39,0x5000+1515)<(spell?1:index<0?0:3))keys=new Audit.Buttons{Down=push};
+      if(mode==5&&Core.GetMemoryValue(39,0x5000+1520)<index)keys=new Audit.Buttons{Down=push};
+      if(mode==9){
+       int level=Core.GetMemoryValue(39,0x5000+1504)-Core.GetMemoryValue(39,0x5000+1505);
+       if(level>2)keys=new Audit.Buttons{Down=push};
+       else if(Core.GetMemoryValue(39,0x5000+1506)<element)keys=new Audit.Buttons{Right=push};
+      }
+     }
+     Audit.SetInputOverrides(0,keys);JourneyFrame();
     }
     Keys("");JourneyFrame();Note("return");
    }
@@ -215,12 +294,35 @@ class Program {
     }
    }
    if(hein){Walk(142,"UURURRUUURRRRRRRRRRDDDDDRDDDDDDRRDDDRRUU");Walk(143,"UURRRUUUUULLLUU");Walk(139,"UUUUU");}
-   else{Walk(236,floorRoute);Walk(237,bossRoute);}
-   Note("approach");
+   else{Walk(236,floorRoute);StoryShot("stairs");Walk(237,bossRoute);}
+   Note("approach");StoryShot("approach");int pages=0;
    for(int t=0;Num("scene_phase")==1;t++){
+    if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){Frame();Frame();StoryShot("intro-"+pages++);PageButton();continue;}
     Assert(t<900,"Talk "+Status());Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(t%12<6?1:0)});JourneyFrame();
+    // The last one-pixel scroll can be latched at the very same VBlank
+    // as approach. Record the first LCD scan of that state as A latches.
+    if(t==0&&hein)StoryShot("castle-scan");
    }
-   Keys("");Battle(true);Keys("");JourneyFrame();JourneyFrame();done=true;return;
+   Keys("");Battle(true);
+   Until(()=>Num("text_visible")!=0&&F(19)==2,"Event continuation "+Num("npc_pc",2),1100);
+   Frame();Frame();VictoryShot("dialogue");
+   FinishStory();
+   if(hein){
+    Assert(Num("story_world")==1&&Num("story_revision")==4&&F(24)==255,"World exit "+Status());
+    Assert((Core.GetMemoryValue(7,Addr("ff3_game_state")+32)&8)==0&&(Core.GetMemoryValue(7,Addr("ff3_game_state")+47)&2)==0,"Castle inaccessible");
+    // Walk back onto the F9 landing tile. The two moving objects are gone.
+    Walk(255,"UD");
+   }else{
+    Assert(F(24)==237&&Num("object_part1")==0,"Amon hidden");
+    Walk(237,ReverseRoute(bossRoute));Walk(236,"UD");Walk(237,bossRoute);
+    Assert(Num("object_part1")==0,"Amon hidden on re-entry");
+   }
+   StoryShot("before-revisit");
+   var savedState=Bytes("ff3_game_state",1024);uint finishedCycles=Num("scene_cycles");
+   Audit.SetInputOverrides(0,new Audit.Buttons{A=1});Frame();Frame();Keys("");
+   for(int m=0;m<30;m++)Frame();
+   Assert(F(16)==0&&F(19)==0&&Num("npc_active")==0&&Num("scene_cycles")==finishedCycles&&savedState==Bytes("ff3_game_state",1024),"No duplicate reward");
+   StoryShot("revisit");done=true;return;
   }
   for(int i=0;Num("state_ready")!=0xa5;i++){Assert(i<600,"Boot");Step();}Put("state_start",story?(castle?7u:8u):6u);Until(()=>Num("scene_phase")==1&&F(26)==0xa5,"Field boot");
   Assert((story?F(24)==(castle?139:236):F(24)==181&&F(25)==6)&&Num("scene_rng_ready")==2,"Source map/rate and live seed");audioBase=Bytes("native_consumed",12);var b=Convert.FromHexString(audioBase);int initialHash=b[10]|b[11]<<8;
@@ -442,42 +544,14 @@ class Program {
        if(victory){
         Until(()=>Num("command_phase")==3,"Automatic victory dispatch",400);
         Assert(Core.GetMemoryValue(39,0x5000+816)==64,"Latched victory");
-        void VictoryShot(string label){
-         Audit.TakeScreenshot();
-         victories.Add(new{label,frames,state=Bytes("ff3_game_state",1024),records=Mem(39,0x5000,828),uses=Mem(39,0x5000+1584,16),counts=Mem(39,0x5000+1020,4),rng=Bytes("battle_rng_cursor",4),action=Bytes("action_script",29),reward=Mem(7,0xd810,94),motion=Bytes("party_motion",39),pc=Num("npc_pc",2),resume=Num("scene_event_resume",2),text=Num("npc_text_id",2),screen=ItemScreen()});
-        }
-        VictoryShot("result");
-        int beat=0,n=0;
-        while(Num("scene_phase")==3){
-         Assert(frames-start<12000&&Num("action_blocked")+Num("defeat_error")==0,"Victory stage "+Num("defeat_phase")+" message "+Num("message_source",2)+" block "+Num("action_blocked"));
-         if(Num("defeat_phase")==3&&Num("party_pending")==0){
-          uint tile=Core.GetMemoryValue(44,34);
-          if(beat<4&&tile==(beat%2==0?57u:1u)){
-           Frame();Frame();VictoryShot(new[]{"cheer","rest","cheer-2","rest-2"}[beat++]);
-          }
-         }
-         if(Num("action_enabled")!=0&&Core.GetMemoryValue(7,Addr("action_script")+23)==3){
-          Frame();Frame();VictoryShot("notice-"+n++);
-          Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
-          Until(()=>Core.GetMemoryValue(7,Addr("action_script")+23)!=3,"Reward acknowledgement",90);Keys("");
-         }
-         Frame();
-        }
-        Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==1,"Victory field restore",1400);
+        FinishVictory(1);
         Assert(Num("scene_result")==64&&Num("scene_rng_ready")==2&&F(0)==f[0]&&F(1)==f[1]&&Mem(7,0xd000,2031)==map,"Victory map restore");
         VictoryShot("returned");
         if(eventBattle){
          Until(()=>Num("text_visible")!=0&&F(19)==2,"Event continuation "+Num("npc_pc",2),1100);
          Frame();Frame();VictoryShot("dialogue");
          if(story){
-          int startStory=frames;
-          while(F(19)!=0||Num("npc_active")!=0){
-           if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
-            Frame();Frame();StoryShot("text-"+Num("npc_text_id",2)+"-"+Num("text_page"));PageButton();
-           }else Frame();
-           Assert(frames-startStory<7200,"Finish event "+Status());
-          }
-          Frame();Frame();Frame();StoryShot("event-done");
+          FinishStory();
           var completed=Bytes("ff3_game_state",1024);
           if(castle){
            Assert(Num("story_world")==1&&Num("story_revision")==2&&F(24)==255,"World exit "+Status());
@@ -898,7 +972,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }

@@ -5,13 +5,21 @@ local started=auditStartHash~=nil
 apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
 local seedCaptures={}
-local calls={}
+local calls,poses={},{}
 if journeyAudit then
+ -- Count the actual VBlanks at OAM publication. Debugger steps can end
+ -- on either side of an IRQ and cannot establish the B2CC cadence.
+ emu.addMemoryCallback(function(_,v)
+  if v==0 and read(sym.scene_phase)==3 and read(sym.defeat_phase)==3
+    and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) and #poses<5 then
+   poses[#poses+1]=read(sym.sys_time)+256*read(sym.sys_time+1)
+  end
+ end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addMemoryCallback(function(_,v)
   if v==0 then
    local function word(a)return read(a)+256*read(a+1) end
    local n=word(sym.native_external_serial)
-   if n>0 and not calls[n] then calls[n]=string.format('journey-call:%d,%d,%d,%d',n,word(sym.native_external_tick),read(sym.native_external_op),read(sym.native_external_arg)) end
+   if n>0 and not calls[n] then calls[n]=string.format('journey-call:%d,%d,%d,%d',n,word(sym.native_ticks)+65536*word(sym.native_ticks+2),read(sym.native_external_op),read(sym.native_external_arg)) end
   end
  end,emu.callbackType.write,sym.native_request,sym.native_request,emu.cpuType.gameboy)
 end
@@ -29,9 +37,22 @@ if sym.scene_rng_ready then
 end
 -- Mesen's script log is a bounded ring. Preserve early observations in Lua,
 -- then re-emit the complete bounded set at the final audio boundary.
+local bossSeen,fieldPoll=false,0
 emu.addEventCallback(function()
- if read(sym.native_done)~=0 or (journeyAudit and read(sym.scene_event_resume)~=0) or (dungeonAudit and read(sym.scene_cycles)>=3) then
-  if journeyAudit then for _,call in pairs(calls) do emu.log(call) end end
+ if journeyAudit and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) then bossSeen=true end
+ if bossSeen and read(sym.scene_phase)==1 then fieldPoll=fieldPoll+1 end
+ if read(sym.native_done)~=0 or (bossSeen and read(sym.scene_phase)==1 and read(sym.npc_active)==0 and fieldPoll%8==0) or (dungeonAudit and read(sym.scene_cycles)>=3) then
+  if journeyAudit then
+   -- One line per request would evict the start of a long journey
+   -- from the 500-message debugger ring. Preserve every numbered record.
+   local batch={}
+   for _,call in pairs(calls) do
+    batch[#batch+1]=call
+    if #batch==12 then emu.log(table.concat(batch,' '));batch={} end
+   end
+   if #batch>0 then emu.log(table.concat(batch,' ')) end
+   emu.log('journey-poses:'..table.concat(poses,','))
+  end
   for _,capture in ipairs(seedCaptures) do emu.log(capture) end
   emu.log('encounter-entropy-count:'..#seedCaptures)
  end
