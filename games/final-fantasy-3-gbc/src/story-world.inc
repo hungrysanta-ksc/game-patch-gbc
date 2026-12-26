@@ -48,18 +48,50 @@ static uint8_t ground(uint8_t ahead){
 }
 /* C2B7, C303 and C7A5. The regional cartridge has no underwater
  * destination. A dive must not silently turn into a landing. */
+uint8_t cabin_hidden;
+static uint8_t cabin_exit;
+static void embark(uint8_t terrain){
+ gate_x=story_world_x+field.x+7;gate_y=story_world_y+field.y+7;
+ ff3_game_state[43]=(ff3_game_state[43]&127)|((terrain&129)?128:0);
+ region(0x5440,&story_destination,1);
+ if(story_destination!=CABIN_MAP){field.error=2;return;}
+ cabin_exit=cabin_hidden=0;story_transition=128;
+}
+/* 3F/E6BE..E6ED. Resolve the ladder before taking a step. Event 5B
+ * supplies its own two left steps, including the trigger tile itself. */
+uint8_t ff3_cabin_step(void) BANKED {
+ if(field.map!=CABIN_MAP||field.target_x!=cabin_ladder[0]||field.target_y!=cabin_ladder[1])return 0;
+ if(npc_active)return npc_event==91?1:0;
+ if(!ff3_npc_trigger(field.world,cabin_ladder[2],ff3_game_state))return 0;
+ if(!npc_active)return 1;
+ field.mode=3;field.next=field.current;field.pressed=0;return 2;
+}
+/* CB and CE update the live vehicle. Keep it out of the indoor OAM.
+ * FD schedules the parent return after the interpreter's final C8/FF. */
+uint8_t ff3_cabin_event(uint8_t op) BANKED {
+ if(field.map!=CABIN_MAP)return 0;
+ if(op<200)ff3_story_player(op);
+ else if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;}
+ else if(op==203)field.vehicle=7;
+ else if(op==206){
+  ff3_game_state[4]=1;ff3_game_state[5]=gate_x;ff3_game_state[6]=gate_y;
+  ff3_game_state[7]=field.world;field.vehicle=0;
+ }else if(op==253)cabin_exit=1;
+ else if(op==255&&cabin_exit){cabin_exit=0;field.mode=0;npc_active=0;story_transition=64;}
+ else return 0;
+ return 1;
+}
 static void action(uint8_t b){
  uint8_t v=field.vehicle,f=ff3_game_state[32],t=ground(0),l;
  if(!v){
   if(!b&&ff3_game_state[1]==(uint8_t)(story_world_x+field.x+7)&&
      ff3_game_state[2]==(uint8_t)(story_world_y+field.y+7)&&
      ((f&1)?ff3_game_state[0]:((f&64)&&ff3_game_state[3]==field.world)))v=(f&1)?5:6;
-  else if(here(4))v=7;
+  else if(here(4)){embark(map_workspace.collision[(uint16_t)t*2]);return;}
   else return;
  }else if(b){
-  if(v!=7||(map_workspace.collision[(uint16_t)t*2]&129))return;
-  ff3_game_state[5]=story_world_x+field.x+7;ff3_game_state[6]=story_world_y+field.y+7;
-  ff3_game_state[7]=field.world;v=0;
+  if(v==7)embark(map_workspace.collision[(uint16_t)t*2]);
+  return;
  }else if(v==1)v=0;
  else if(v==3){if((f&48)!=16)return;v=4;}
  else if(v==7){

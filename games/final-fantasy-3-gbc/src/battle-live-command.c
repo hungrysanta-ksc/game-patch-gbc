@@ -78,7 +78,10 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
 static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t*b=p;uint16_t size;
  while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;
 }
-uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
+#ifdef FF3_WORLD
+void ff3_cannon_init(FF3BattleRng*,Ff3BattleResult*) BANKED;
+#endif
+uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommandAsset*a;
  command_ready=command_request=command_error=command_phase=0;command_serial=0;
  hit_cover[0]=hit_cover[1]=0;
  turn_request=turn_phase=turn_error=0;
@@ -97,14 +100,21 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  battle_result->first=encounter_first;battle_result->flags=a->flags;battle_result->message=255;
  memcpy(enemy_plan->ids,message_monsters+8,4);
  for(i=0;i<4;i++)if(enemy_plan->ids[i]==0xb4||enemy_plan->ids[i]==0xd2)break;
- if(i<4){
+ uses_rng=i<4;
+#ifdef FF3_WORLD
+ if(cannon_pending)uses_rng=1;
+#endif
+ if(uses_rng){
   uint8_t j;
   for(j=0;j<4;j++){ff3_motion_rng_copy(battle_rng_cursor.variant,j*64,rng->table+(uint16_t)j*64);ff3_native_service();}
   memcpy(rng->counter,battle_rng_cursor.counter,3);
  }
+#ifdef FF3_WORLD
+ if(cannon_pending)ff3_cannon_init(rng,battle_result);
+#endif
  ff3_turn_entry(battle_result,rng,enemy_plan);
  if(!transfer(PLAN_OFFSET,enemy_plan,sizeof(*enemy_plan),1))return 0;
- if(i<4)memcpy(battle_rng_cursor.counter,rng->counter,3);
+ if(uses_rng)memcpy(battle_rng_cursor.counter,rng->counter,3);
  if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;memset(fight,0,sizeof(*fight));if(!transfer(832,fight,sizeof(*fight),1)||!transfer(1020,fight,4,1)||!transfer(FF3_COMMAND_USES,fight,16,1))return 0;command_ready=1;return 1;
 }
 void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;const uint8_t*e;

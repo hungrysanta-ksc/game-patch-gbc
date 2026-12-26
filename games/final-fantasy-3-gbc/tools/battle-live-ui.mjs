@@ -126,6 +126,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    messages.set(0x664,glyphs('상황을 살핀다'));
   }
   if(worldRoute&&region){
+   messages.set(0x65d,glyphs(labels.get('MSG_SYSTEM_023')));
    for(const [id,k] of [[0x4cb,22],[0x4d4,21]]){
     const name=labels.get('MSG_MAGIC_NAME_'+k);
     check(name.startsWith('<IC_WMGC>')&&text.analysis.entries[id].raw[0]===0x74,'Clone spell school');

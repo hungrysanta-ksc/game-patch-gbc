@@ -59,7 +59,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "5f8dde3c8c9242645e21e02e667f5fba6d82d5fc0b3e79a6c794396fbc98425d",
+      "sha256": "b0d947c83a0cc2a7ca8f0bc2934d0beded1d0c88511c15456bff7cede3677ab9",
       "sites": [
         {
           "line": 26,
@@ -275,7 +275,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "1d03423d5f7c7a31beebc0da732a688b1d55b3d208eb2502170085cd21df707b",
+      "sha256": "2fbdbdeb72f9f1c490f79cfc64f7e205f6a0b777ad35f82686e099ca21b5ee99",
       "sites": []
     },
     {
@@ -324,7 +324,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "d0b264de7bc8856e48a67950bbf9a3f4c4a30d82e9cda1b0518d5820cadde310",
+      "sha256": "e3035a90cbe4627b1766ec04810c4566c719655d9ae0acfdcb2af752690b91ef",
       "sites": [
         {
           "line": 79,
@@ -463,7 +463,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "c553200d04633f89bd1bc8ee62ef2b63952050c8cce243add297c8c555ba6952",
+      "sha256": "0296f2ec769296a2e42742f0bcffa8749ac45edaecc723512ab18141a3473df6",
       "sites": [
         {
           "line": 67,
@@ -890,7 +890,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "7460c9db084b73ad83cd3f530fac8f6e024e28be90500ebf3357a8a31effe053",
+      "sha256": "acca58e92bd898f0fea08170f1f1583cfe80e6be52e6ceb1bea26a076477465e",
       "sites": []
     },
     {
@@ -919,7 +919,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "cc5e0446f1ec7f5e93f7e1b3be80d270dd8e113c0645ac1529c0171b93b3c610",
+      "sha256": "0f81029358ce68a15d796b583a28a3c5838bc0c6f664e7c4da091352c6243d50",
       "sites": [
         {
           "line": 11,

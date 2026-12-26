@@ -76,6 +76,9 @@ uint8_t ff3_encounter_prepare(void) BANKED {
 #endif
  entry.world=scene_formation>>8; /* 34/87C6 reads $7CEE. */
  ff3_entry_rules(r,&entry);encounter_type=entry.formation;encounter_first=entry.first;
+#ifdef FF3_WORLD
+ cannon_pending=!!(entry.flags&32);
+#endif
  for(i=0;i<ENCOUNTER_KEYS;i++){
   if(encounter_keys[i][0]!=(uint8_t)scene_formation||encounter_keys[i][7]!=(scene_formation>>8)||encounter_keys[i][5]!=(encounter_type==0x88))continue;
   for(j=0;j<4&&encounter_keys[i][j+1]==encounter_counts[j];j++);
@@ -87,3 +90,20 @@ uint8_t ff3_encounter_prepare(void) BANKED {
 void ff3_encounter_names(void) BANKED {
  memcpy(message_monsters,status_tail.types,8);memcpy(message_monsters+8,encounter_bounds[selected]+6,4);
 }
+#ifdef FF3_WORLD
+#include "battle-result.h"
+#include "battle-animation-video.h"
+#include "battle-script-video.h"
+void ff3_cannon_init(FF3BattleRng *rng,Ff3BattleResult*s) BANKED {
+ /* 8077..8088. Use the real records and the battle's second RNG
+  * before the first enemy plan. No duplicate Ff3Cannon in WRAM. */
+  memset(&animation_state,0,sizeof(animation_state));cannon_pending=1;
+  ff3_cannon_roll(rng,s->records[4],animation_state.numbers,s->target_status);
+  animation_state.flags=64;animation_state.layout=status_tail.layout;animation_state.split=255;
+  memcpy(animation_state.types,s->types,8);
+  memcpy(animation_state.dead,s->dead,8);
+  memset(&action_script,0,sizeof(action_script));action_script.script=3;action_script.effect=21;
+  memset(action_script.messages,255,10);action_script.messages[0]=61;
+  action_script.speed=ff3_game_state[16]&7;
+}
+#endif

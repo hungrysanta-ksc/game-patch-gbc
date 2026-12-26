@@ -105,7 +105,6 @@ static uint8_t parked(uint8_t*o,uint8_t n,uint8_t i,uint8_t pose){
 uint8_t world_oam_clock;
 static uint8_t fleet(uint8_t*o,uint8_t n){
  uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
- world_oam_clock=clock;
  if(v){
   uint8_t pose=(v-1)*8+((d&1)?0:(d&2)?2:(d&4)?4:6);
   if(world_jump)n=parts(o,n,pose+14+!!(clock&4),72,64-(j<16?j:31-j));
@@ -131,7 +130,11 @@ static uint8_t objects(uint8_t *o){
  phase=(field.subx|field.suby)&8;pose=field_player_poses[field.direction&15]+phase+16;px=72;py=61;
  if(phase){if(field.suby)px--;else py--;}
 #ifdef FF3_WORLD
+ world_oam_clock=field.frame;
  if(story_world&&field.vehicle)return fleet(o,0);
+#endif
+#ifdef FF3_WORLD
+ if(!cabin_hidden)
 #endif
  n=quad(o,n,px,py,192,field_player_poses+pose,field.current);
 #ifdef FF3_WORLD

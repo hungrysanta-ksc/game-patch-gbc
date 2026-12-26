@@ -407,7 +407,17 @@ BANKED
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_ROUTE
   /* The entry tail publishes the final status picture before command input. */
-  if(!party_pause&&!party_request&&!party_pending&&status_stage==2){party_pause=1;menu_request=1;}
+  if(!party_pause&&!party_request&&!party_pending&&status_stage==2){
+   party_pause=1;
+#ifdef FF3_WORLD
+   /* 991C/A50B: no button/menu ownership until script 3, including
+    * its status, numeral and death barriers, yields a result. */
+   if(cannon_pending){
+    cannon_pending=0;command_phase=1;action_request=1;
+   }
+#endif
+   menu_request=1; /* menu_poll is blocked while action/command owns it */
+  }
 #endif
   /* Fixed-profile action resources are not a live-party action bridge. */
   if(scene_mode==2&&(action_request||message_request||live_ui_request)){party_error=85;action_request=message_request=live_ui_request=0;}

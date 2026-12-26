@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {convertTiles} from '../tools/map-assets.mjs';
-import {worldDoors} from '../tools/story-field-source.mjs';
+import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
+import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
+import {npcOriginal} from '../tools/dialogue-source.mjs';
+import {cabinRoute,worldDoors} from '../tools/story-field-source.mjs';
 import {travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
 import {segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
@@ -251,5 +254,39 @@ test('8876 adds all four shadow cells to the parked and flying Invincible',()=>{
    const [py,tile,flags,px]=m.slice(512+i*4,516+i*4);
    assert.deepEqual([x,y,t,a],[px-112,py-111,tile-64,12|((flags&192)>>1)|((flags&32)<<2)]);
   });
+ }
+});
+
+test('C292 terrain and 9319 switches gate the Invincible ladder and helm',()=>{
+ const {id,stairs}=cabinRoute(data);
+ assert.deepEqual([id,...stairs],[180,18,11,61]);
+ const c=stateCpu(data),at=0x50010+data.readUInt16LE(0x58890+stairs[2]*2);
+ c.banks=[60,61,62,63];c.m.set(data.subarray(at,at+64),0x7b00);
+ for(const unlocked of [false,true]){
+  c.m[0x6028]=unlocked?16:0;
+  for(let a=0;a<256;a++){
+   c.m[0x602b]=0x55;c.a=a;c.call(0xc295);c.call(0x9319);
+   assert.equal(c.m[0x602b],0x55|((a&129)?128:0));
+   assert.equal(c.m[0x6c],unlocked&&!(a&129)?91:0);
+  }
+  const flags=c.m.subarray(0x6020,0x6030);
+  assert.equal(npcOriginal(data,3,141,flags).event,unlocked?163:162);
+  assert.equal(npcOriginal(data,0,141,flags).event,163);
+ }
+});
+
+test('87BE, A487 and 84C9 keep every Invincible target, draw and separate random stream',()=>{
+ const art=cannonResources(data),party=Buffer.alloc(1024);
+ assert.deepEqual([art.tiles.length,art.angle.length,art.shapes.length],[384,32,208]);
+ for(const [id,seed]of [[268,255],[269,1],[270,2]]){
+  const entry=encounterEntryOriginal(data,id,seed,party,7),ref=cannonReference(data,entry,party);
+  assert.equal(ref.frames,96);assert.equal(ref.objects,960);
+  const n=entry.counts.reduce((a,b)=>a+b,0);
+  assert.deepEqual([...ref.after],[(entry.rng[1]+34)&255,(entry.rng[2]+n)&255,entry.rng[3]]);
+  for(let i=0;i<16;i++){
+   const v=ref.numbers.readUInt16LE(i*2);
+   if(i<n)assert.ok(v>=250&&v<=312);
+   else assert.equal(v,65535);
+  }
  }
 });

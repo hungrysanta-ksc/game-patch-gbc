@@ -202,7 +202,11 @@ class Program {
    void Note(string label){
     Console.WriteLine($"{label} frame={frames} map={F(24)} xy={(F(0)+7)&63},{(F(1)+7)&63} formation={Num("scene_formation",2)} cycles={Num("scene_cycles")}");
     File.AppendAllText(Text("output")+".progress",label+" "+frames+" "+Num("scene_formation",2)+"\n");
-    shots.Add(new{label,frames,shot=shotIndex++,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile"),result=Num("scene_result")});
+    shots.Add(new{label,frames,shot=shotIndex++,salvo=label.StartsWith("projectile-")?new{
+     state=Bytes("animation_state",109),records=Mem(39,0x5100,512),rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,384)
+    }:null,numerals=label.StartsWith("salvo-damage-")?new{
+     rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,528)
+    }:null,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile"),result=Num("scene_result")});
     Audit.TakeScreenshot();
    }
    void JourneyFrame(){
@@ -218,7 +222,24 @@ class Program {
    }
    void Battle(bool boss){
     uint cycle=Num("scene_cycles");
-    for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){Assert(i<1400,"Entry "+Status());JourneyFrame();}
+    bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
+    int shot=0;
+    for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){
+     Assert(i<1400,"Entry "+Status());JourneyFrame();
+     if(!mounted||Num("party_ready")!=165||Num("action_enabled")==0||Num("command_phase")!=1)continue;
+     var a=Convert.FromHexString(Bytes("animation_state",109));
+     if(shot==0&&Num("animation_video_owner")==36&&a[80]>=8&&a[80]<32){
+      Assert(Num("message_source",2)==0x65d,"Cannon support message");
+      Note("projectile-"+cycle);shot++;
+     }else if(shot==1&&a[80]>=48&&a[80]<90){Note("explosion-"+cycle);shot++;}
+     else if(shot==2&&Num("animation_video_owner")==28&&Num("animation_video_frames",2)>=7){
+      Note("salvo-damage-"+cycle);shot++;
+     }
+    }
+    if(mounted){
+     Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
+     Note("salvo-menu-"+cycle);
+    }
     if(boss){
      // Wait for hardware publication, since input ownership precedes the
      // command window and the four hand tiles by multiple VBlanks.
@@ -331,6 +352,7 @@ class Program {
     }
     void Menu(uint target){
      Press(new Audit.Buttons{Start=1});
+     if(target!=0)Until(()=>Num("world_save")!=0,"Wait for save window",120);
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
@@ -338,6 +360,13 @@ class Program {
     Snapshot("start");
     if(c.TryGetProperty("vehicleProbe",out var probeId)){
      Assert(F(79)==probeId.GetInt32(),"Mounted NES slot");
+     if(!hein){
+      Press(new Audit.Buttons{B=1});
+      Until(()=>F(24)==180&&Num("story_transition")==0,"Locked entrance",600);
+      Idle();Walk(180,"L");Idle(90);
+      Assert(Num("npc_active")==0&&Num("cabin_hidden")==0&&F(24)==180&&F(79)==7,"No ladder over forbidden terrain");
+      Snapshot("locked");done=true;return;
+     }
      Walk(255,"LR");Snapshot("roundtrip");
      Menu(1);Press(new Audit.Buttons{B=1});Idle(30);done=true;return;
     }
@@ -346,14 +375,33 @@ class Program {
     }
     if(c.TryGetProperty("ride",out var ride)&&ride.GetBoolean()){
      if(pass==0){
-      if(hein)Walk(255,"DL");else Press(new Audit.Buttons{A=1});
+      if(hein)Walk(255,"DL");else{
+       Press(new Audit.Buttons{A=1});
+       Until(()=>F(24)==180&&Num("story_transition")==0,"Gate zero",600);
+       Snapshot("cabin");
+       Walk(180,"RRR");Snapshot("helm");
+       Press(new Audit.Buttons{A=1});
+       Until(()=>Num("text_visible")!=0,"Helm message",360);
+       Assert(Num("npc_event")==163&&Num("npc_text_id",2)==953,"Helm switch");
+       Idle();Note("launch");
+       Press(new Audit.Buttons{A=1});
+       Until(()=>F(24)==255&&Num("story_transition")==0,"CB FD takeoff",600);
+      }
       Snapshot("aboard");
       Assert(F(79)==(hein?3:7),"Board vehicle "+Status());
       Walk(255,string.Concat(Enumerable.Repeat("LR",hein?30:c.TryGetProperty("longFlight",out var more)&&more.GetBoolean()?17:8)));Snapshot("sailed");
       Menu(1);Press(new Audit.Buttons{A=1});Until(()=>Num("world_save")>=2,"Mounted save",180);
       Snapshot("saved");Press(new Audit.Buttons{B=1});
      }else Assert(F(79)==(hein?3:7),"Resume aboard");
-     if(hein)Walk(255,"R");else Press(new Audit.Buttons{B=1});
+     if(hein)Walk(255,"R");else{
+      Press(new Audit.Buttons{B=1});
+      Until(()=>F(24)==180&&Num("story_transition")==0,"Flying cabin",600);
+      Snapshot("cabin-return");
+      Keys("L");Until(()=>Num("npc_active")!=0,"Ladder",140);Keys("");
+      Assert(Num("npc_event")==91,"5B ladder");
+      Until(()=>Num("cabin_hidden")==1,"C9 hide",180);
+      Until(()=>F(24)==255&&Num("story_transition")==0,"CE FD landing",600);
+     }
      Snapshot("ashore");Assert(F(79)==0,"Disembark "+Status());
      if(pass==1){
       Menu(1);Press(new Audit.Buttons{A=1});Until(()=>Num("world_save")>=2,"Shore save",180);

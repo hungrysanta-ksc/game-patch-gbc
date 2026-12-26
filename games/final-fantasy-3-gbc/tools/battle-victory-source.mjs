@@ -81,7 +81,7 @@ export async function eventTextHeader(config,world=false){
  const rows=[[744,lines('E0060_00_205_a_',4)],[969,lines('E0259_00_320_a_',2)],[144,system.get('MSG_SYSTEM_274')],[169,[1,2,3,4,5].map(line).join('\\n')],
   [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)+'\\n'+line(10)],[162,forest(11,12,13,14,15)],[163,forest(16,17)],[232,story.get('E0259_00_320_a_03')]];
  // The third local slot covers a failed battery readback on GBC.
- if(world)rows.push([0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
+ if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
  const bytes=[],index=[];
  for(const [id,text] of rows){
   check(text&&!text.includes('undefined'),'Event text '+id);
