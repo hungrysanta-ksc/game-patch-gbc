@@ -1,4 +1,4 @@
-#pragma bank 124
+#pragma bank 125
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-dense-oam.h"

@@ -57,12 +57,16 @@ static void embark(uint8_t terrain){
  if(story_destination!=CABIN_MAP){field.error=2;return;}
  cabin_exit=cabin_hidden=0;story_transition=128;
 }
-/* 3F/E6BE..E6ED. Resolve the ladder before taking a step. Event 5B
- * supplies its own two left steps, including the trigger tile itself. */
-uint8_t ff3_cabin_step(void) BANKED {
- if(field.map!=CABIN_MAP||field.target_x!=cabin_ladder[0]||field.target_y!=cabin_ladder[1])return 0;
- if(npc_active)return npc_event==91?1:0;
- if(!ff3_npc_trigger(field.world,cabin_ladder[2],ff3_game_state))return 0;
+/* E6BE resolves a floor trigger before the physical step. Both 5B
+ * and 5C move the player onto that very tile in their own script. */
+uint8_t ff3_story_step_trigger(void) BANKED {
+ const uint8_t *site;
+ if(field.map==CABIN_MAP)site=cabin_ladder;
+ else if(field.world==3&&field.map==earth_step[0])site=earth_step+1;
+ else return 0;
+ if(field.target_x!=site[0]||field.target_y!=site[1])return 0;
+ if(npc_active)return npc_event==site[3]?1:0;
+ if(!ff3_npc_trigger(field.world,site[2],ff3_game_state))return 0;
  if(!npc_active)return 1;
  field.mode=3;field.next=field.current;field.pressed=0;return 2;
 }
