@@ -8,7 +8,7 @@ import {contextReference} from './battle-context-source.mjs';
 import {Q,COMMAND_CAST_BYTES,sourceCommandCast} from './battle-command-cast-source.mjs';
 import {C} from './battle-status-cast-source.mjs';
 import {sourceResult,R} from './battle-result-source.mjs';
-import {turnSeed,sourceTurn,TURN} from './battle-turn-source.mjs';
+import {turnSeed,sourceTurn,TURN,PLAN,OP} from './battle-turn-source.mjs';
 import {sourceCommand,sourceDeath,sourceEnd,sourceEndAnimation} from './battle-command-source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {deathOwnership,deathPictures,sourceCoordinate,deathSourceVisible} from './battle-death-resources.mjs';
@@ -99,7 +99,7 @@ function auditQueued(data,rows,shot,kind,party,original,actor,ownerLog){
 }
 
 
-async function verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,numbers,read,save,rgb,homePicture,allyOnly=false}){
+async function verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,numbers,read,save,rgb,homePicture,allyOnly=false,foe=false}){
  const seed=Buffer.from(linked('effect_seeds',e.profile*96,96)),anchors=linked('effect_anchors',e.profile*16,16);
  if(allyOnly)seed.fill(255,0,16);else cast.copy(seed,0,C.numbers,C.numbers+16);before.records.copy(seed,16,R.types,R.types+8);
  const enemyTrace=numeralReference(data,seed),damage=Array.from({length:8},(_,i)=>seed.readUInt16LE(i*2));
@@ -112,7 +112,7 @@ async function verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,n
  const allyTrace=numeralReference(data,other);
  check(enemyTrace.length===(allyOnly?1:33)&&allyTrace.length===(mixed||allyOnly?33:1),'Original AD2B pages');
  const home=frames[frames.indexOf(numbers[0])-1];
- check((home.owner===29||home.owner===30)&&!home.tall&&home.picture===homePicture,'Original item retreat before AD2B');
+ check((home.owner===29||home.owner===30)&&(foe||!home.tall)&&home.picture===homePicture,'Original item retreat before AD2B');
  const settled=await read(home),tiles=linked('effect_tiles',0,528),palette=linked('effect_palette',0,8);
  for(const [i,f]of numbers.entries()){
   const ally=allyOnly||i>=32,trace=ally?allyTrace:enemyTrace,wait=i%32;
@@ -141,7 +141,10 @@ async function verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,n
   // Dense OBJ slots are reused during scanout. The physical OAM at
   // LY144 alone cannot reproduce this frame. Composite the NES glyphs
   // above the independent 8x8 retreat page in original priority order.
-  const raster=Buffer.from(settled);
+  // An enemy cast ends on the tall effect page. The party refresh
+  // changes the underlying picture. Check every ink pixel against
+  // the actual scanout as well as the complete OAM and numeral tiles.
+  const pic=await read(f),raster=Buffer.from(foe?pic:settled);
   for(let k=expected.length-4;k>=0;k-=4){
    const y=expected[k]-16,x=expected[k+1]-8,t=expected[k+2]-223;
    for(let dy=0;dy<8;dy++)for(let dx=0;dx<8;dx++){
@@ -149,7 +152,6 @@ async function verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,n
     if(n)raster.set(rgb(palette.readUInt16LE(2*n)),((y+dy)*160+x+dx)*3);
    }
   }
-  const pic=await read(f);
   check(pic.equals(raster),'Physical damage scanout '+i+' byte '+pic.findIndex((x,k)=>x!==raster[k]));
  }
  await save('numbers',numbers[16]);
@@ -491,7 +493,8 @@ async function auditFamily({data,family,back,actual,read,save,linked,rgb,actor,e
  if(!dash)for(const [lo,hi]of [[0,0x390],[0x490,0x700]])check(buf(initial.vram).subarray(lo,hi).equals(buf(home.screen.vram).subarray(lo,hi)),'Restore CHR '+lo);
  const clock=new Map(actual.audio.map(t=>[t.frame,t])),tick=f=>buf(clock.get(f.frames).consumed).readUInt32LE();
  const sounds=actual.requests.filter(s=>s.op===7&&s.tick>=tick(poses[0])&&s.tick<=tick(home)).map(s=>s.arg);
- const expectedSounds=p.src.audio.filter((_,i)=>family!==8||!i||(cast[C.mask]&(128>>(i-1)))).map(n=>n&127);
+ const audio=p.tail.length?summonGraphics(data,Math.floor(family/3),family%3,back,null,{actor,targets:cast[C.mask]}).audio:p.src.audio;
+ const expectedSounds=audio.filter((_,i)=>family!==8||!i||(cast[C.mask]&(128>>(i-1)))).map(n=>n&127);
  check(sounds.join()===(fail?expectedSounds.slice(0,1):expectedSounds).join(),'All SFX '+sounds+' vs '+expectedSounds);
  check(buf(home.cursor)[1]===((q.counters[0]+(fail?0:p.src.draws))&255),'Visual RNG');
  const damage=Array.from({length:16},(_,i)=>cast.readUInt16LE(C.numbers+2*i)),enemy=damage.slice(0,8).some(d=>d!==65535),ally=damage.slice(8).some(d=>d!==65535);
@@ -669,8 +672,105 @@ async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,fami
  for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:shown,effect:body[60],...(next?{next}:{home})}))await save(key,f);
  return {family:12+kind,...budget,...(position?{follow}:{}),actor,job,back,kind,mask,mp,dead,remaining:removed.remaining,damage,digitCount,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
 }
-export async function auditDenseCast({actor,learned,cure,group=0,family=-1,position,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
- if(group===27)return auditSummon({family,position,actor,back,data,actual,log,linked,read,save,rgb});
+async function auditBoss({data,actual,log,controlled,read,save,back,linked,rgb}){
+ const e=actual.entries[0],{table}=encounterEntryOriginal(data,e.formation,e.seed,buf(e.before));
+ const [before,after,rows]=castBoundary(log,4),entry=rows.find(x=>x.tag==='B'),order=rows.find(x=>x.tag==='O');
+ check(entry&&order&&entry.records.subarray(256,320).equals(buf(controlled.foeRecord)),'Original enemy record before turn');
+ const seed=turnSeed(3);seed.set(entry.records);
+ const cleared=sourceTurn(data,seed,[...entry.rng.subarray(1)],table).state;
+ cleared[OP]=0;cleared.set([(controlled.clock+1)&255,controlled.cursor,0,0,0,controlled.monster],PLAN);
+ check(entry.records[R.types]===3&&entry.records.subarray(R.types+1,R.types+8).every(t=>t<3),'Single boss only');
+ const plan=sourceTurn(data,cleared,[...entry.rng.subarray(1)],table);
+ check(plan.ok&&plan.state.subarray(256,768).equals(order.records.subarray(256,768))&&plan.counters.equals(order.rng.subarray(1)),'A732 enemy reservation and counters');
+ const a=actual.commands.find(x=>buf(x.records)[R.actor]===4);
+ const b=Buffer.alloc(COMMAND_CAST_BYTES);b.set(before.records);b[R.actor]=4;b.set(before.bag,Q.bag);b.set(buf(a.canonical).subarray(256,512),Q.party);
+ const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],table),cast=buf(a.cast),id=cast[C.spell];
+ check(id===(controlled.clock===1?77:controlled.monster===210?34+controlled.cursor:57),'Expected natural script action '+id);
+ check(q.ok&&buf(a.call).equals(q.state.subarray(Q.command,Q.command+11))&&cast.equals(q.state.subarray(Q.cast,Q.cast+69)),'Boss mask, HP numerals and messages');
+ check(buf(a.records).equals(q.state.subarray(0,828))&&buf(a.rng).subarray(1).equals(q.counters),'9DE4 status, element and RNG');
+ const ai=buf(a.ai);
+ check(ai[0]===(id===77?255:0)&&ai[1]===plan.state[PLAN+1],'Independent script and barrier counters');
+ const post=sourceResult(data,q.state.subarray(0,828),0,q.counters,table);
+ check(post.ok&&after.records.equals(post.state),'9369 status commit');
+ // The command serial may advance while the previous numeral page is
+ // still on screen. The new actor's first magic publication starts here.
+ const samples=actual.castRuns.filter(x=>x.command===a.command);
+ const start=samples.findIndex(x=>x.owner===29);
+ check(start===0||start===1&&samples[0].owner===28&&samples[0].picture>samples[1].picture,'Enemy owner handoff');
+ // At LY144 the preceding attacker's blink (#8) may already have
+ // handed off to owner 29. The spell always starts on publication 9.
+ const frames=samples.slice(start),body=frames.filter(f=>f.owner===29&&f.picture>=9),numbers=frames.filter(f=>f.owner===28);
+ check(frames.every((f,i)=>f.picture===frames[0].picture+i),'Uninterrupted enemy publications');
+ check(body[0]?.picture===9,'Boss animation published');
+ const budget=await summonBudget(frames,read);
+ if(id===77||id===57){
+  const ref=magicSource(data,{profile:back?2:0,spell:id,enemySpecial:cast[6],mask:cast[C.hit]});
+  check(actual.requests.some(r=>r.op===7&&r.arg===(ref.sounds.at(-1)&127)),'Original special SFX');
+  if(id===77){
+   const steps=ref.frames.filter(x=>x.pc===0x8785);
+   check(body.length===steps.length&&!numbers.length,'Barrier waits without damage '+body.length);
+   for(let i=0;i<steps.length;i++){
+    const palette=buf(body[i].screen.bgPalette),color=cgbPalette(Buffer.from([steps[i].ink,15,15,15]));
+    for(const off of [0,8,16])check(palette.readUInt16LE(off)===color.readUInt16LE(0),'Barrier backdrop '+i);
+   }
+  }else{
+   const poses=ref.frames.filter(x=>x.pc===0xbb94);
+   // The actor handoff precedes two blank load/release pages and
+   // all 32 BB94 waits. Compare all 32 cells including transparent bits.
+   check(body.length===poses.length+2,'Flame waits '+body.length);
+   for(const [i,f] of body.slice(1,-1).entries()){
+    const o=buf(f.screen.oam),vram=buf(f.screen.vram),{raw,chr,palette}=poses[i];
+    check((f.screen.lcdc&4)&&buf(f.screen.objPalette).subarray(24,32).equals(palette),'Flame palette and height '+i);
+    for(let j=0;j<32;j++){
+     const col=j&1,row=j>>1,dst=((row>>1)*2+(col^Number(back)))*4;
+     const at=0x2000+16*(o[dst+2]+(row&1)),tile=raw[j*4+1]*16;
+     check(o[dst]===16+(row>>1)*16&&o[dst+1]===raw[j*4+3]-(back?8:72)&&!(o[dst+2]&1)&&(o[dst+3]&223)===11,'Flame position '+i+'/'+j);
+     for(let y=0;y<8;y++)for(let plane=0;plane<2;plane++){
+      let bits=chr[tile+plane*8+y];
+      if(!!(raw[j*4+2]&64)!==!!(o[dst+3]&32))bits=parseInt(bits.toString(2).padStart(8,'0').split('').reverse().join(''),2);
+      check(vram[at+y*2+plane]===bits,'Flame pattern '+i+'/'+j+'/'+y+'/'+plane);
+     }
+    }
+   }
+  }
+ }
+ if(id!==77)check(numbers.length===32,'All damage waits '+numbers.length);
+ if(id<57){
+  const rows=Array.from({length:4},(_,i)=>buf(e.party)[527+i*64]&1);
+  const ref=magicSource(data,{profile:back?2:0,spell:id,mask:cast[C.hit],rows});
+  check(body.length===ref.frames.length&&body.every(f=>f.tall),'Hein original waits');
+  const base=await read(body[0]);
+  for(const [i,f] of body.entries()){
+   const expected=magicSourcePixels(ref.frames[i],base,back);
+   check((await read(f)).equals(expected),'Hein original spell pixels '+i);
+  }
+  check(actual.requests.some(r=>r.op===7&&r.arg===(ref.sounds.at(-1)&127)),'Original spell sound');
+ }
+ await save('effect',body[id===77?1:body.length>>1]);
+ let digitCount=0;
+ if(numbers.length){
+  const checked=await verifyDigits({data,linked,e,cast,before,party:buf(e.party),back,mixed:false,frames,numbers,read,save,rgb,homePicture:body.at(-1).picture,allyOnly:true,foe:true});
+  digitCount=checked.countDigits(checked.rebound);
+ }
+ return {digitCount,foe:controlled.foe,spell:id,back,magic:body.length,numbers:numbers.length,cursor:ai[1],clock:ai[0],weakness:after.records[274],...budget};
+}
+export async function auditDenseCast({controlled={},actor,learned,cure,group=0,family=-1,position,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
+ if(controlled.foe)return auditBoss({controlled,data,actual,log,read,save,back,linked,rgb});
+ if(group===27){
+  const result=await auditSummon({family,position,actor,back,data,actual,log,linked,read,save,rgb});
+  if(controlled.filtered)check(result.mask===224,'Exclude fallen fourth character');
+  if(controlled.escapeReturn){
+   const [,after]=castBoundary(log,actor),state=buf(actual.shots[1].state);
+   check(after.records[R.result]===2,'Escape from original action');
+   await save('field',actual.shots[1]);
+   for(let i=0;i<4;i++){
+    const p=i*64,a=p+256;
+    check(state[a+2]===(after.records[p+1]&254)&&state.readUInt16LE(a+12)===after.records.readUInt16LE(p+3),'8315 status/HP');
+    for(let j=0;j<8;j++)check(state[a+48+j*2]===after.records[p+7+j],'8315 all MP');
+   }
+  }
+  return result;
+ }
  if(learned)return auditLearned({actor,learned,cure,actual,data,log,read,save,catalog,linked,rgb});
  const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
  check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');

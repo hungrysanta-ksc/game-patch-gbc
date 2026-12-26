@@ -18,8 +18,10 @@ export function commandCastSeed(rom,spell=18,options={}){const b=Buffer.alloc(CO
 }
 // Capability preflight is a port boundary, not an expectation for original
 // arithmetic. Unsupported effects cannot spend MP/items or advance RNG.
-export function resolvedCommandCast(rom,b){const s=b.subarray(0,828),actor=s[R.actor];if(actor>=12||s[R.result])return;
- const a=s.subarray(actor*64,actor*64+64),cmd=a[46],flags=a[48],{t,weapons}=commandCastAssets(rom);let item=0,id,hits=0,none=false;
+export function resolvedCommandCast(rom,b){const s=Buffer.from(b.subarray(0,828)),actor=s[R.actor];if(actor>=12||s[R.result])return;
+ const a=s.subarray(actor*64,actor*64+64),cmd=a[46];
+ if(actor>=4&&cmd===77&&(a[44]&159)===actor+140&&!a[47]&&!a[48]){a[47]=128>>(actor-4);a[48]=128;}
+ const flags=a[48],{t,weapons}=commandCastAssets(rom);let item=0,id,hits=0,none=false;
  if(actor<4&&b[Q.level]<8&&cmd===255-7*b[Q.level]&&a[7+b[Q.level]]&&!a[47]&&!flags&&!(a[44]&24)&&(a[44]&135)===actor&&!(a[1]&192)&&!(a[2]&225))return {summon:true,v:Buffer.alloc(69)};
  if((a[1]&192)||(a[2]&225)||!a[47]||(flags&63)||(!(flags&128)&&(a[47]&15))||(a[44]&135)!==(actor<4?actor:actor+124))return;
  if(a[44]&16)id=cmd;else if(a[44]&8){item=1;id=cmd;}else if(cmd>=200){id=cmd-200;if(actor<4&&(b[Q.level]>=8||(cmd>=206&&(cmd-206)%7===0)))return;}else return;
@@ -56,7 +58,7 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  if(b[Q.operation]){c.call(0x8374);out[Q.running]=c.m[0x74];}
  else{const actor=b[R.actor];c.m.set(b.subarray(R.dead,R.dead+8),0x7ec4);c.m.set(b.subarray(R.types,R.types+8),0x7da7);c.m[0x78d3]=b[R.result];c.m[0x78ba]=b[R.first];c.m[0x7ed8]=b[R.flags];c.m[0x7cec]=b[R.near];
   c.m[0x7ac2]=0;c.m[0x7acb]=actor<4?actor:actor+124;c.m[0x7ac7+(actor&3)]=b[Q.level];c.m.fill(255,0x78da,0x78ee);c.m.fill(255,0x7e4f,0x7e6f);c.call(0x9de4);
-  out.set(c.m.subarray(0xf0,0x100),R.actorStatus);out.set(c.m.subarray(0xe0,0xf0),R.targetStatus);out.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);out[R.script]=c.m[0x78d5];out[R.escape]=c.m[0x78d4];out[R.target]=b[actor*64+48];
+  out.set(c.m.subarray(0xf0,0x100),R.actorStatus);out.set(c.m.subarray(0xe0,0xf0),R.targetStatus);out.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);out[R.script]=c.m[0x78d5];out[R.escape]=c.m[0x78d4];out[R.target]=c.m[0x7575+actor*64+48];
   const v=resolved.v;
   if(resolved.summon){
    const index=c.m[0x7e94],attack=91+(index>>4)*3+(index&15);
@@ -222,6 +224,25 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
  for(const equipped of [0,1])for(const qty of [0,1,254,255])for(const empty of [0,1]){const b=commandCastSeed(rom);b[Q.operation]=1;b[Q.bag+7]=empty?0:170;b[Q.bag+39]=qty;
   for(let i=0;i<4;i++){b[i*64+62]=equipped;b[i*64+63]=170;b[i*64+46]=[4,6,7,5][i];}add('confirm-returns-all-reservations',b);}
  for(const lastEmpty of [false,true]){const b=commandCastSeed(rom);b[Q.operation]=1;b.fill(166,Q.bag,Q.bag+32);if(lastEmpty)b[Q.bag+31]=0;b[63]=170;b[127]=171;add('corrupt-reservations-atomic-reject',b);}
+ // A3D7 sees the live slots, including removals after confirmation.
+ for(let level=0;level<8;level++)for(const job of [15,19])for(const n of [0,73,130])for(const subset of [1,2,3]){
+  const b=commandCastSeed(rom,55-level*7,{actor:1}),a=64;
+  b[Q.level]=level;b[Q.party+a]=job;b[a+7+level]=3;b[a+47]=b[a+48]=0;
+  b[1]=128;b[129]=64;b[194]=1;
+  for(let i=0;i<8;i++){
+   const p=(i+4)*64;
+   if(i===subset)continue;
+   b[p+1]=i%3===0?128:i%3===1?64:32;
+   if(b[p+1]&192){b[R.types+i]=255;b[R.dead+i]=128;}
+  }
+  b[R.types+subset]=0;
+  rows.push({tag:'filtered-summon-'+level,state:b,counters:[17,n,239]});
+ }
+ for(const actor of [4,7,11])for(const id of [35,36,37,57,77])for(const n of [0,17,73,199,254]){
+  const b=commandCastSeed(rom,id,{actor,mask:id===77?0:id===57?240:128}),a=actor*64;
+  b[a+44]|=16;b[a+46]=id;b[a+48]=id===57?64:0;b[R.flags]=129;
+  rows.push({tag:'boss-cast-'+id,state:b,counters:[17,n,239]});
+ }
  for(const {tag,state,counters} of rows.slice())if(tag.startsWith('summon-')||tag==='titan'){
   const b=Buffer.from(state);b[R.flags]|=128;
   rows.push({tag:'boss-'+tag,state:b,counters});

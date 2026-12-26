@@ -1,7 +1,38 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {sourceTurn,turnSeed,TURN,NUMBERS} from '../tools/battle-turn-source.mjs';
+import {commandCastSeed,sourceCommandCast,Q} from '../tools/battle-command-cast-source.mjs';
+import {sourceTurn,turnSeed,TURN,NUMBERS,PLAN,OP} from '../tools/battle-turn-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
+test('Hein and Amon enter with complementary elements and override the third turn without taking a script slot',async()=>{
+ const {data}=await input();
+ for(const id of [0xb4,0xd2]){
+  const b=turnSeed(6);b[R.flags]=129;b[PLAN+2]=id;
+  b.fill(255,R.types+1,R.types+8);for(let i=5;i<12;i++)b[i*64+1]=128;
+  const entry=sourceTurn(data,b);
+  assert.deepEqual([...entry.state.subarray(PLAN,PLAN+2)],[255,1]);
+  assert.ok([4,8,16].includes(entry.state[274]));assert.equal(entry.state[288]^entry.state[274],255);
+  const s=entry.state;s[OP]=0;s[PLAN]=2;s[PLAN+1]=8;
+  const r=sourceTurn(data,s,entry.counters);
+  assert.deepEqual([...r.state.subarray(302,305)],[77,0,0]);assert.equal(r.state[300]&16,16);
+  assert.equal(r.state[PLAN+1],8);assert.deepEqual(r.counters,entry.counters);
+  s[257]=64;assert.equal(sourceTurn(data,s).state[302],0);
+ }
+});
+test('the common boss cursor wraps only after a valid all-party reservation',async()=>{
+ const {data}=await input(),b=turnSeed();b[R.flags]=129;b[PLAN+1]=8;b[311]=100;b.fill(57,312,320);
+ for(let i=5;i<12;i++)b[i*64+1]=128;
+ const a=sourceTurn(data,b);assert.equal(a.state[PLAN+1],1);assert.deepEqual([...a.state.subarray(302,305)],[57,240,64]);
+ for(let i=0;i<4;i++)b[i*64+1]=128;
+ const c=sourceTurn(data,b);assert.equal(c.state[PLAN+1],8);assert.equal(c.state[302],0);
+});
+test('barrier executes on the acting monster even in slot eight, with no damage target',async()=>{
+ const {data}=await input(),b=commandCastSeed(data,77,{actor:11,mask:0}),a=11*64;
+ b[a+44]|=16;b[a+46]=77;b[a+48]=0;b[R.flags]=129;
+ const r=sourceCommandCast(data,b);
+ assert.equal(r.ok,1);assert.deepEqual([...r.state.subarray(a+46,a+49)],[77,1,128]);
+ assert.equal(r.state[Q.command+2],255);assert.equal(r.state[a+18]^r.state[a+32],255);
+ assert.equal(r.state.readUInt16LE(a+3),b.readUInt16LE(a+3));
+});
 test('original order includes twelve actors plus a thirteenth terminator',async()=>{
  const {data}=await input(),r=sourceTurn(data,turnSeed(1));
  assert.equal(r.state[TURN+12],255);assert.deepEqual([...r.state.subarray(TURN,TURN+12)].sort((a,b)=>a-b),[0,1,2,3,128,129,130,131,132,133,134,135]);
@@ -22,7 +53,7 @@ test('stone precedence suppresses special AI, while confusion takes precedence o
  const r=sourceTurn(data,b);assert.equal(r.ok,1);assert.equal(r.state[302],0);assert.equal(r.state[366],4);assert.equal(r.state[368],128);
 });
 test('unsupported active special AI rejects before clearing targets or consuming RNG',async()=>{
- const {data}=await input(),b=turnSeed();b[311]=100;b[303]=128;b[300]|=16;
+ const {data}=await input(),b=turnSeed();b[311]=100;b[312]=127;b[303]=128;b[300]|=16;
  const r=sourceTurn(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,73,239]);
 });
 test('all agility zero consumes only twelve RNG1 draws; excluded actors still consume their initial rolls',async()=>{

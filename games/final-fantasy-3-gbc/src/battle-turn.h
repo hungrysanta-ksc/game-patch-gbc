@@ -1,14 +1,22 @@
 #ifndef FF3_BATTLE_TURN_H
 #define FF3_BATTLE_TURN_H
 #include "battle-result.h"
+/* B57A deliberately excludes a fresh random draw, not the current element. */
+static inline void shift_weakness(FF3BattleRng*rng,uint8_t*r){
+ uint8_t first,n;
+ ff3_battle_random(rng,1,3,5,&first);
+ do{ff3_battle_random(rng,1,3,5,&n);}while(first==n);
+ r[18]=128>>n;r[32]=~r[18];
+}
 /* 34/9777 keeps twelve actor IDs plus ONE terminator, not a cleared queue.
  * IDs are party 00..03 / enemies 80..87. Agility is canonical $61xx+18. */
 typedef struct {uint8_t order[13],agility[4];} Ff3Turn;
 typedef char Ff3TurnSize[(sizeof(Ff3Turn)==17)?1:-1];
-/* 34/8081 -> 31/A732. Ordinary physical AI only. Active special scripts
- * and barrier-shift bosses are explicit capability failures before mutation.
- * Disabled enemies do not require a renderer for their hidden special. */
-uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED;
+/* 7BE2 counts turns since a completed shift. 78B7 is one shared,
+ * one-based script cursor. 7D6B holds four monster IDs, indexed by type. */
+typedef struct {uint8_t clock,cursor,ids[4];} Ff3EnemyPlan;
+void ff3_turn_entry(Ff3BattleResult*s,FF3BattleRng*rng,Ff3EnemyPlan*p) FF3_STATE_BANKED;
+uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng,Ff3EnemyPlan*p) FF3_STATE_BANKED;
 /* 35/A66C: reserve sleep/paralysis or 31/BF17's confused party attack.
  * Does not advance the collector or execute the reserved action. */
 uint8_t ff3_turn_auto(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t actor) FF3_STATE_BANKED;

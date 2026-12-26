@@ -3,6 +3,7 @@
 #endif
 #include "battle-turn.h"
 #include "battle-ailment.h"
+#define FF3_ENEMY_PLAN
 #include "battle-animation-assets.h"
 #include <string.h>
 void ff3_turn_begin(Ff3BattleResult*s) FF3_STATE_BANKED {
@@ -44,22 +45,53 @@ uint8_t ff3_turn_auto(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t actor) FF3_STAT
  do{target=roll(rng,1,3);}while(!eligible(s->records[target]));
  r[46]=4;r[47]=128>>target;r[48]=0;return 1;
 }
-uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED {
- uint8_t i,j,level=255,confused,seen,previous,target,*r;
+static uint8_t shifts(uint8_t id){return id==0xd2||id==0xb4;}
+
+void ff3_turn_entry(Ff3BattleResult*s,FF3BattleRng*rng,Ff3EnemyPlan*p) FF3_STATE_BANKED {
+ uint8_t i,t;
+ p->clock=255;p->cursor=s->flags&1;
+ for(i=0;i<8;i++){t=s->types[i];if(t<4&&shifts(p->ids[t]))shift_weakness(rng,s->records[i+4]);}
+}
+/* A91B reserves the unfiltered all-party mask, even if no eligible
+ * character remains. A8AD then cancels and leaves the cursor unchanged. */
+static uint8_t special(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t*r,uint8_t code,uint8_t confused){
+ uint8_t attr=enemy_target_flags[code&127],t,prev,seen=0,start;
+ if((attr&128)||confused){
+  r[48]=128;
+  if(attr&64){r[48]=192;r[47]=255;}
+  else{
+   start=rng->counter[1];
+   do{t=roll(rng,1,12);
+    /* A9CE can reach the scratch 13th actor. Do not alias a real slot. */
+    if(t==12||start==rng->counter[1])return 0;
+   }while(t<4||!eligible(s->records[t]));
+   r[47]=128>>(t-4);
+  }
+ }else if((attr&64)||(code&128)){
+  r[48]=64;r[47]=240;
+  for(t=0;t<4&&!eligible(s->records[t]);t++);
+  if(t==4)return 2;
+ }else{
+  do{
+   prev=roll(rng,1,3);do{t=roll(rng,1,3);}while(t==prev);
+   if(eligible(s->records[t])){r[47]=128>>t;break;}
+   seen|=128>>t;
+  }while(seen!=240);
+  if(!r[47])return 2;
+ }
+ r[44]|=16;r[46]=code&127;return 1;
+}
+uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng,Ff3EnemyPlan*p) FF3_STATE_BANKED {
+ uint8_t i,j,level=255,confused,seen,previous,target,*r,t,status;
  if(s->result)return 0;
  if(s->first&1)return 1; /* 34/8081: skip entire call on first strike. */
  for(i=4;i<12;i++){
   r=s->records[i];if((r[1]&232)||((r[2]&224)&&!(r[2]&32)))continue;
-  /* A7E9 special scripts need the additional attack cursor. A7C5
-   * checks monster IDs separately from the boss flag at A789. */
-  if(r[55])return 0;
-#ifdef FF3_SCENE_LAYOUT
-  {
-   extern uint8_t message_monsters[12];
-   j=s->types[i-4];if(j>3)return 0;
-   j=message_monsters[8+j];if(j==0xd2||j==0xb4)return 0;
+  if(s->types[i-4]>3)return 0;
+  if(r[55]){
+   if((s->flags&128)&&(!p->cursor||p->cursor>8))return 0;
+   for(j=56;j<64;j++)if((r[j]&127)>=88)return 0;
   }
-#endif
   if(r[2]&32){for(j=0;j<8&&s->types[j]==255;j++);if(j==8)return 0;}
  }
  for(i=0;i<4;i++)if(s->records[i][0]<level)level=s->records[i][0];
@@ -69,6 +101,16 @@ uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED {
   confused=r[2]&32;
   if((r[2]&224)&&!confused){r[46]=1;continue;}
   if(!confused&&(uint8_t)(r[0]+15)<level&&!(s->flags&129)&&roll(rng,1,100)>=r[34]){r[46]=6;continue;}
+  t=s->types[i-4];
+  if(p->clock==2&&shifts(p->ids[t])){r[44]|=16;r[46]=77;continue;}
+  if(r[55]&&roll(rng,1,100)<r[55]){
+   j=(s->flags&128)?p->cursor-1:roll(rng,1,7);
+   status=special(s,rng,r,r[56+j],confused);
+   if(!status)return 0;
+   if(status==2){r[46]=0;continue;}
+   if((s->flags&128)&&++p->cursor==9)p->cursor=1;
+   continue;
+  }
   if(confused){do{target=roll(rng,1,7);}while(s->types[target]==255);r[48]=128;r[47]=128>>target;r[46]=4;continue;}
   seen=0;
   do{

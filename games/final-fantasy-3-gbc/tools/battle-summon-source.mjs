@@ -7,7 +7,7 @@ import {cgbPalette} from './field-source.mjs';
 
 // Observe B050 itself, including both bank switches and FAF6's pending
 // sound mailbox. Only static CHR, palette and map data enter the cartridge.
-export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows=[0,0,0,0],jobs,walk,failed=false}={}){
+export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows=[0,0,0,0],jobs,walk,targets,failed=false}={}){
  const {m}=initializedBattle(rom,{formation:3,rows,jobs,terrain:0,back});
  const {c}=m,z=c.m,step=c.step.bind(c),write=c.write.bind(c);
  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
@@ -18,7 +18,7 @@ export function summonGraphics(rom,id,kind,back=false,observe=null,{actor=1,rows
  const index=3*id+kind,prop=offset(48,0x98c0+(91+index)*8),flags=rom[prop+5];
  z[0x7e91]=id;z[0x7e92]=kind;z[0x7e93]=Number(failed);z[0x7e94]=id*16+kind;
  z[0x7e9a]=flags&128?0:64;z[0x7e98]=128>>actor;
- z[0x7e99]=z[0x7e9b]=flags&128?240:flags&64?255:128;
+ z[0x7e99]=z[0x7e9b]=targets??(flags&128?240:flags&64?255:128);
  z[0x95]=actor;z[0xb8]=0;z[0xc9]=0;
  const scans=[];
  let irqWaits=0,raster=[];

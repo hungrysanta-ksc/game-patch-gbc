@@ -1,3 +1,4 @@
+import {animationAssets} from './battle-animation-source.mjs';
 import {selectionTables} from './battle-select-source.mjs';
 import {originalSelectionView} from './battle-select-view-source.mjs';
 import {commandCastAssets} from './battle-command-cast-source.mjs';
@@ -30,6 +31,7 @@ const evidence=[];for(const [dir,name,key]of [[field,'ff3-exploration','romSha25
 // Common generated headers must agree except the original audio diagnostic
 // request schedule: use the battle schedule and keep FIELD_SONG separately.
 for(const dir of [field,battle])for(const name of (await fs.readdir(dir+'/generated')).filter(n=>n.endsWith('.h'))){const bytes=await fs.readFile(dir+'/generated/'+name);try{const prior=await fs.readFile(gen+'/'+name);if(dir===battle&&await fs.stat(field+'/generated/'+name).catch(()=>null))check(name==='native-assets.h'||prior.equals(bytes),'Conflicting shared header '+name);}catch(e){if(e.code!=='ENOENT')throw e;}await fs.writeFile(gen+'/'+name,bytes);}
+await fs.writeFile(gen+'/battle-animation-assets.h',animationAssets(data).header);
 await fs.writeFile(gen+'/summon-assets.h',summonAssets(data));
 await fs.writeFile(gen+'/command-cast-assets.h',commandCastAssets(data).header);
 const directory=await fs.readFile(field+'/generated/asset-directory.h','utf8'),array=name=>directory.match(new RegExp(name+'\\[\\]=\\{([0-9,]+)\\}'))?.[1].split(',').map(Number);
@@ -63,7 +65,7 @@ generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(
 const ui=await liveUiAssets(data,local.text,{items:true,episode}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 check(ui.rect.length===42,'Integrated action window variants');
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
-for(const id of [0x520,0x521,0x522,0x523,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
+for(const id of [0x5d4,0x5f2,0x501,0x515,0x520,0x521,0x522,0x523,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
 const stoneSurface=stoneSurfaceContract(stoneSurfaces(data),ui);
 for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles){

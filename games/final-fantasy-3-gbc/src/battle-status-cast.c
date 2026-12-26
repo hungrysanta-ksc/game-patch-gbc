@@ -6,6 +6,7 @@
 #endif
 #endif
 #include "battle-status-cast.h"
+#include "battle-turn.h"
 #include "battle-ailment.h"
 #define FF3_REFLECT_TABLE
 #include "command-cast-assets.h"
@@ -111,7 +112,7 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
 }
 uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
- if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60))&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
+ if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&c->spell==57)))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */
@@ -184,6 +185,7 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
    f->actual_hits[0]=1+(stat>>4)+(a[15]>>5)+(a[0]>>4);hits=ff3_physical_hits(rng,f->actual_hits[0],chance);
    if(((a[51]&224)>>3)&c->properties[0])hits+=hits/5;
   }
+  if(c->spell==77){shift_weakness(rng,a);break;}
   /* B658/B688/B6B0 consume the first selected slot's hit rolls
    * then return directly through B4CF without the normal death pass. */
   if(c->spell==91||c->spell==108||c->spell==113){

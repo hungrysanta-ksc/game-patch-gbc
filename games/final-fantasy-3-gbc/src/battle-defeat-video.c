@@ -3,6 +3,7 @@
 #include <string.h>
 #include "battle-defeat-video.h"
 #include "battle-end.h"
+#include "battle-ailment.h"
 #include "battle-live-command.h"
 #include "battle-script-video.h"
 #include "battle-live-ui.h"
@@ -93,7 +94,7 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
  if(defeat_error||defeat_phase==5)return;
  if(!defeat_phase){
   if(!ff3_wram_copy(5,816,r,4,0)){defeat_error=1;return;}
-  if((r[0]&130)!=128)return; /* Escape wins over defeat; other end owners remain separate. */
+  if(!(r[0]&130))return; /* Victory still belongs to BB49. */
   memset(end,0,sizeof(*end));end->battle=scene_formation;end->result=r[0];end->first=r[2];
   if(!ff3_end_start(end)){defeat_error=2;return;}defeat_phase=1;
  }
@@ -110,6 +111,20 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
   frame();if(end->wait_a&&!(ff3_script_buttons()&1))goto done;
   if(!ack())goto done;
  }
+ if(end->request==FF3_END_PARTY){
+  uint8_t i;
+  /* 811C -> 8163, including Chocobo escape. 8315 copies only
+   * persistent status, current HP and the eight remaining MP bytes. */
+  if(!read_party()){defeat_error=1;goto done;}
+  for(i=0;i<4;i++){
+   ff3_ailment_leave((uint8_t*)0xd600+(uint16_t)i*64,ff3_game_state+256+(uint16_t)i*64);
+   ff3_native_service();
+  }
+  if(!ack())goto done;
+ }
+ /* Back attack inverted the temporary battle row on entry, and
+  * ff3_live_party already restored the field equipment bit there. */
+ if(end->request==FF3_END_ROWS&&!ack())goto done;
  if(end->request==FF3_END_INVENTORY){consolidate();if(!ack())goto done;}
  if(end->request==FF3_END_FADE){
   if(defeat_phase!=4){palette_snapshot();fade_prepare();defeat_frames=fade_level=0;fade_start=sys_time;defeat_phase=4;}
@@ -122,6 +137,10 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
   if(!ack())goto done;
  }
  if(end->request==FF3_END_RESTART){restart();if(defeat_error||!ack())goto done;}
- else if(end->request==FF3_END_FIELD){/* 0179 must resume its event, not restart. */defeat_error=3;}
+ else if(end->request==FF3_END_FIELD){
+  if(!(end->result&2)){defeat_error=3;goto done;}
+  if(!ack())goto done;
+  defeat_phase=command_phase=0;turn_request=command_request=0;scene_request=2;
+ }
  done:party_work=0;
 }

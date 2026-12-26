@@ -72,6 +72,10 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
    '3a5608f2697821a0126aa9ea52027ca53f762b81bf153bc029ad834045dc9c81','78e2cb418c99763182db68cd5beec5692a56be752a98a11c3cf9b0f0dd5aa514'],
   // 34/9070, 9114, 919E -> 95BD. Formation 3 uses all three
   // additional name slots, even before the first party member acts.
+  [0x5f2,'45f7291e082227234a259f44ee42e5b27d9fc5cb7a3aa38645d96e0a153f7920','system','MSG_MON_NAME_203','14324cd7ef639f69298a4c328b4533e1a62f9a8c6f3642856436c5f9e58793c2','4f2891c218d75afe416d244a244af8e97da14e03aba4c67cb64514cd039f30fb'],
+  [0x5d4,'4b00b3f63caa672cafd9747a3d8517907afa7dd047524ca3c5ad7959a5df87be','system','MSG_MON_NAME_214','5a910aa55c6457838e10244cc65305367644657a16ea906807c24b72f95f3285','112c3c98a63d28b2c62bee00a9d59ecad64ffbeb49fd2dd46473a760cd8722ff'],
+  [0x515,'aed3db7982542ac0f7664b2e134f1b83f9130c855d337106fe8fa0df1a5b995f','system','MSG_MON_ATK_01','c51b414cc3606bcfbfac95a5a7433d7c9a8c0781fd48d0769616dabce90ea2d7','9fb641b89128cf3fb7c93af6111154a64d739521aac28221ae9177c9e726ffd4'],
+  [0x501,'eb70deb215d755bf751d7dddae8bc9dede747dba8e9d599b0933e6f912674269','system','MSG_MON_ATK_04','1fddc5a562ee1fbeb4fc6def7d4be4911fcdae4273b02ae3a507b170ba0ea169','4e78947fa9ad59e074741c7d4d5dd2701c11ed4f94b79a994ec4010157622d14'],
   [0x521,'83251422ae33b2f42be778e5fb4b5ce803c235da51824ab458d3f8bd286dc7d9','system','MSG_MON_NAME_02',
    'a544ac8baaf0b2b81ad5afde6208102a43fb48954dde202a00bdf53bf496b695','83b96c1bf8e59a00b5b1f4d4fea46487d2af2503b5e96e3935342e80b10f1039'],
   [0x522,'a21654955e61cbd53a4bf0a88c588621238d4c5fd02cbad72d59fbc6401c3a41','system','MSG_MON_NAME_03',
@@ -131,7 +135,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
  const advances=Buffer.from(ids.map(id=>id===255?3:8));
  const seed=Buffer.from(profiles[0].ui.hp.flatMap(r=>[...r.name,...Array(6-r.name.length).fill(255),...r.value].map(index)));
  check(seed.length===60,'HP record ABI');
- function expected(ui,live){const raster=originalActionUi(ui,flows[0],text,{smallHp:true}),pixels=uiPixels(raster,live);return Buffer.from(pixels.subarray(6*160,46*160));}
+ function expected(ui,live){const raster=originalActionUi(ui,flows[0],text,{smallHp:true,wideAction:items}),pixels=uiPixels(raster,live);return Buffer.from(pixels.subarray(6*160,46*160));}
  function partyPixels(party){const hp=profiles[0].ui.hp.map((r,i)=>{const at=256+i*64+12,cur=party.readUInt16LE(at),max=party.readUInt16LE(at+2),s=sourceMessage(rom,[15,i,0,255,1,cur&255,cur>>8,max&255,max>>8,255]);return {...r,value:[...s.raw]};});return expected({hp,windows:Array.from({length:5},()=>[])},0);}
  const cases=[];
  for(const [profile,{flow,ui}]of profiles.entries()){

@@ -76,6 +76,37 @@ export function precastAssets(rom){
  const tables={pre_stars:Buffer.concat([tiles[1].subarray(0,16),starEnd(rom),tiles[1].subarray(224)]),pre_school:school,pre_tiles:Buffer.concat(tiles),pre_colors:Buffer.concat(colors),pre_wands:slice(0xb1d7,23),pre_bubbles:slice(0xaeb2,32)};
  return Object.entries(tables).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join('');
 }
+// BB68 calls BBA8 on a 6x16 grid. Only the two centre columns
+// contain ink. Keep both halves of each GBC 8x16 cell, including the
+// opposing horizontal flips at the fourth row. Phase B mirrors A.
+export function enemySpellAssets(rom,tiles){
+ const run=(spell,enemySpecial,mask)=>magicSource(rom,{spell,enemySpecial,mask,profile:0});
+ const shift=run(77,11,128),flame=run(57,16,240);
+ const stripes=shift.frames.filter(f=>f.pc===0x8785),poses=flame.frames.filter(f=>f.pc===0xbb94);
+ const color=rom[offset(0x32,0x804b+77-56)];
+ check(stripes.length===32&&stripes.every((f,i)=>f.ink===(i%4===1?color:15))&&shift.frames.at(-2).ink===15,'877F flash cadence');
+ check(poses.length===32&&flame.sounds.length===2&&shift.sounds.length===1,'BB68/BB23 waits and sounds');
+ const cells=[],indices=[],reverse=x=>parseInt(x.toString(2).padStart(8,'0').split('').reverse().join(''),2);
+ for(let i=0;i<32;i++){
+  const raw=poses[i].raw,mirror=!!(i&4);
+  for(let j=0;j<32;j++){
+   const at=j*4,k=(j^Number(mirror))*4;
+   check(raw[at]===24+(j>>1)*8&&raw[at+3]===216+(j&1)*8&&raw[at+1]===poses[0].raw[k+1]&&raw[at+2]===(poses[0].raw[k+2]^(mirror?64:0)),'BBA8 flame geometry');
+  }
+  check(raw.subarray(128).every(x=>x===240),'All visible flame cells accounted for');
+ }
+ for(let row=0;row<8;row++)for(let col=0;col<2;col++){
+  const pair=Buffer.concat([0,1].map(d=>{
+   const raw=poses[0].raw,i=(row*4+d*2+col)*4,start=(raw[i+1]-73)*16;
+   check(start>=0&&start<512&&!(raw[i+2]&128),'Flame tile index');
+   const t=tiles.subarray(start,start+16);return raw[i+2]&64?t.map(reverse):t;
+  }));
+  const index=cells.findIndex(t=>t.equals(pair));indices.push((index<0?cells.push(pair)-1:index)*2);
+ }
+ check(cells.length*32<=256,'BB68 aligned staging capacity');
+ return {boss_flame:Buffer.concat(cells),boss_pair:indices,boss_palette:poses[0].palette,
+  boss_ink:cgbPalette(Buffer.from([color,15,15,15])).subarray(0,2)};
+}
 export async function liveCommandAssets(rom,gen,profiles){
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
  const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[];
@@ -106,7 +137,7 @@ export async function liveCommandAssets(rom,gen,profiles){
  const shield=records[37].subarray(384,448);
  check(records.every(b=>shield.equals(b.subarray(384,448))),'B589 shared reflect patterns');
  const start=offset(0x32,0x9453);
- const reflect={reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
+ const reflect={...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
   reflect_tiles:Buffer.concat([0,2,1,3].map(i=>shield.subarray(i*16,i*16+16)))};
  await fs.writeFile(gen+'/reflect-assets.h',Object.entries(reflect).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  const arrays={spiral_sine:sine,spiral_angles:angles,spiral_tiles:spiral.subarray(0,32),spiral_palette:spiral.subarray(512,520)};
