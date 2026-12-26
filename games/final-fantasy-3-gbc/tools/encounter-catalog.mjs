@@ -12,9 +12,13 @@ export function eventEncounterCatalog(rom){
  });
 }
 const at=(b,c)=>16+b*8192+(c&8191);
+// Keep full property indices. Both worlds have map 149, but only one
+// 149 has random encounters. Crystal rooms use F7 separately.
+export const dungeonMaps=[107,108,109,110,437,438,404,439,405,440,406];
+export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export function journeyCatalog(rom,worldRoute=false,region){
- const maps=(worldRoute?(region===undefined?[107,108,109,110,437,438,404,439,405]:region?[437,438,404,439,405]:[107,108,109,110]):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

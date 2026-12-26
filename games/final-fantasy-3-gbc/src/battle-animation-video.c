@@ -11,11 +11,14 @@
 #include "text-vblank.h"
 #include "platform.h"
 #ifdef FF3_SCENE_LAYOUT
+#include "battle-entry.h"
 #include "battle-live-command.h"
 #include "battle-death-video.h"
 #include "battle-live-party.h"
 #include "battle-live-stone.h"
 #include "battle-dense-oam.h"
+extern Ff3EntryDisplay party_motion;
+extern volatile uint8_t native_request,native_argument;
 #endif
 Ff3Animation animation_state;
 volatile uint8_t animation_video_error,animation_video_owner;
@@ -108,7 +111,6 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
 #include "battle-workspace.h"
 #include "battle-motion-sprites.h"
 #include "cannon-assets.h"
-extern volatile uint8_t native_request,native_argument;
 /* Cannon and summon/magic rows are mutually exclusive actions. */
 #define cannon_frame animation_state.rows[0]
 #define cannon_error animation_state.rows[1]
@@ -219,6 +221,63 @@ static uint8_t salvo(void){
  return 0;
 }
 #endif
+#ifdef FF3_SCENE_LAYOUT
+/* 34/84D7 -> 2F/AF24 -> 33/BC89. The turnaround borrows the numeral
+ * scanline scratch, never the canonical party records. In particular the
+ * temporary confusion flag used by BD45 must not follow us to the field.
+ * The following script $0C captures the final page before reusing it. */
+static uint8_t flee(void){
+ Ff3EntryDisplay*s=(Ff3EntryDisplay*)animation_lines;
+ Ff3PartyOam*p=(Ff3PartyOam*)animation_linework;
+ uint8_t i,t=animation_video_frames,page=party_page,done=0,*out;
+ uint8_t back=party_state.battle_type==0x88;
+ party_work=2;ff3_native_service();
+ if(!t){
+  if(dense_state||effect_signed)goto fault;
+  memcpy(s,&party_motion,sizeof(*s));memcpy(p,&party_state,sizeof(*p));
+  memcpy(s->x,p->x,4);memcpy(s->y,p->y,4);memcpy(s->pose,p->pose,4);
+ }
+ if(t<32){
+  /* BC8C waits BEFORE flipping. Reuse the visible OAM on unchanged
+   * waits, including the very first and all dead/stone slots. */
+  if((t&7)!=1)goto publish;
+  i=t>>3;if(s->status[i]&192)goto publish;
+  s->pose[i]|=128;
+ }else{
+  if(t==32){
+   while(native_request){ff3_native_service();__asm halt __endasm;}
+   native_argument=0x33;native_request=7; /* BCB7 writes $B3 to $7F49. */
+   for(i=0;i<4;i++){
+    if(back){s->x[i]=240-s->x[i];s->confused_position[i]++;}
+    if(s->status[i]&192){
+     s->destination[i]=s->x[i];if(back)s->pose[i]^=128;
+    }else{
+     s->destination[i]=back?0:240;s->pose[i]&=127;s->status[i]|=8;
+    }
+   }
+   p->mirror=0; /* BD22 disables the second back-attack reflection. */
+  }
+  /* BD27/BE74 use the current $7CF4 walk phase, not the reset $B6. */
+  ff3_entry_motion_direction(s,!back);done=1;
+  for(i=0;i<4;i++){
+   if(!s->x[i]||s->x[i]==240)s->pose[i]=0;
+   if(s->x[i]!=s->destination[i])done=0;
+  }
+ }
+ memcpy(p->x,s->x,4);memcpy(p->y,s->y,4);memcpy(p->pose,s->pose,4);
+ page^=1;out=page?party_oam1:party_oam0;memcpy(out,animation_base,160);
+ if(!ff3_party_oam(p,animation_source))goto fault;
+ ff3_native_service();
+ if(!ff3_party_oam_v6(animation_source,back,out+32))goto fault;
+ if(stone_live){ff3_live_stone_objects(out,1);if(stone_error)goto fault;}
+ publish:
+ next_page=page;party_pending=1;
+ while(party_pending){ff3_native_service();__asm halt __endasm;}
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ party_work=0;return done;
+ fault:party_work=0;animation_video_error=10;return 3;
+}
+#endif
 void ff3_animation_video_reset(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  dense_state=dense_count=dense_error=0;
@@ -253,6 +312,8 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
  if(animation_state.done){active=0;return 1;}
  animation_video_owner=animation_state.request;
 #ifdef FF3_SCENE_LAYOUT
+ if(animation_video_owner==33){uint8_t r=flee();if(r!=1)return r;
+  if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}return 0;}
  if(animation_video_owner==7){if(!ff3_live_party_refresh(animation_state.status)){animation_video_error=8;return 3;}
   if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}
  if(animation_video_owner==10||animation_video_owner==13||animation_video_owner==12){uint8_t r=ff3_death_video(animation_video_owner);if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}

@@ -1,6 +1,182 @@
-// Spatial dependencies and palette routing, never a frame-indexed movie.
 import {check,hash} from './source.mjs';
 import {tailAssets} from './battle-entry-tail-source.mjs';
+import {initializedBattle} from './battle-transition-source.mjs';
+
+// B469 → B909 updates four NES tiles at a time. Compile the spatial
+// selectors once. The eight shifts still come from the live entry tail.
+// Slots 0..127 keep the final enemy, 128..159 the terrain. Before input
+// the death/stone pool at 160..255 can display the emerging pattern.
+export function risingBoss(rom,p,bg){
+ const graphic=p.tailSeed[66]&31,a=tailAssets(rom).bosses[graphic],b=p.initialPpu;
+ check(graphic===1&&a.chunks===20&&Math.abs(p.enemyXOffset)===2&&p.enemyYOffsets.join()==='4,4','Registered rising plane');
+ const raw=rom.subarray(a.begin,a.begin+64*a.chunks);
+ const parts=Array.from({length:a.chunks},()=>new Map()),layout=new Map();
+ for(let y=4;y<88;y++)for(let x=0;x<160;x++){
+  const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-4+.5)*8/7);
+  const tx=sx>>3,ty=sy>>3,t=b[0x2000+ty*32+tx],pl=(b[0x23c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3,off=t*16+(sy&7)-0x700;
+  if(off<0||off>=raw.length){check(!(b[0x700+off]|b[0x708+off]),'No external boss dots');continue;}
+  if(!(b[0x700+off]|b[0x708+off]))continue;
+  const n=(y>>3)*56+(x>>3),block=parts[off>>6];
+  if(!block.has(n))block.set(n,[]);
+  block.get(n).push([y,x,off,7-(sx&7),pl]);
+  if(!layout.has(n))layout.set(n,new Set());layout.get(n).add(pl);
+ }
+ // Keep each new CHR block contiguous. An old cell stays live until a
+ // replacement is ready; a shared border can be completed by a later block.
+ const keys=[...layout.keys()],ids=new Map(),palette=Buffer.alloc(8),updates=[];
+ for(const [i,k]of [0,5,6,1].entries())palette.writeUInt16LE(p.bgPalette.readUInt16LE(2*k),2*i);
+ const index=[0],code=[],tables=[],final=Buffer.alloc(keys.length*16);
+ const written=[];
+ for(const [j,block]of parts.entries()){
+  const used=new Set(ids.values()),cells=[...block.keys()];
+  let slot=160;
+  while(cells.some((_,i)=>used.has(slot+i)))slot++;
+  check(slot+cells.length<=256&&cells.length<=16,'Entry-only VRAM window');
+  const retire=[...ids.keys()].filter(k=>!parts.slice(j).some(b=>b.has(k)));
+  updates.push(cells.length+retire.length);
+  for(const k of retire){ids.delete(k);updates.push(k%56,Math.floor(k/56),bg.maps[k],bg.maps[616+k]-8);}
+  if(!block.size){index.push(code.length);continue;}
+  const initial=Buffer.concat(cells.map((k,i)=>{
+   ids.set(k,slot+i);
+   updates.push(k%56,Math.floor(k/56),slot+i,layout.get(k).size===1?[...layout.get(k)][0]:4);
+   const start=keys.indexOf(k)*16;return final.subarray(start,start+16);
+  }));
+  const groups=new Map();
+  for(const [k,dots]of block)for(const [y,x,off,bit,pl]of dots){
+   const to=keys.indexOf(k)*16+2*(y&7),key=to*4096+off;
+   if(!groups.has(key))groups.set(key,{to,off,bits:[],swap:layout.get(k).size===2&&pl===0});
+   groups.get(key).bits.push([bit,7-(x&7)]);
+  }
+  // Constant contribution from completed chunks, plus a selector for
+  // each intersected source byte. Never store the eight wait pictures.
+  code.push(slot,cells.length,groups.size,...initial);
+  for(const {to,off,bits,swap}of groups.values()){
+   const lut=Buffer.from(Array.from({length:256},(_,v)=>bits.reduce((r,[src,dst])=>r|((v>>src&1)<<dst),0)));
+   let id=tables.findIndex(q=>q.equals(lut));if(id<0){id=tables.length;tables.push(lut);}
+   code.push(cells.indexOf(keys[to>>4])*16+(to&15),off&63,id|(swap?128:0));
+   const lo=lut[b[0x700+off]],hi=lut[b[0x708+off]];
+   final[to]|=lo;final[to+1]|=hi|(swap?lo:0);
+  }
+  // Distinct NES blocks contribute disjoint pixels, even when they
+  // share a GBC tile. Remember the prefix through the current block.
+  written[j]=cells.map(k=>{
+   const at=keys.indexOf(k)*16;
+   return {at,prefix:Buffer.from(final.subarray(at,at+16))};
+  });
+  check(3+initial.length+groups.size*3<=640&&tables.length<128,'Reveal scratch');
+  index.push(code.length);
+ }
+
+ // BEA4 uses the same block order but starts with the completed plane.
+ // For a shared tile keep only the remaining blocks' non-zero bytes.
+ // Offsets are absolute within this bank-local table, including its header.
+ const header=Buffer.alloc(2*index.length),future=[];
+ for(let j=0;j<parts.length;j++){
+  const start=future.length;
+  header.writeUInt16LE(header.length+start,j*2);
+  for(const [i,{at,prefix}] of (written[j]??[]).entries())for(let k=0;k<16;k++){
+   const value=final[at+k]&~prefix[k];
+   if(value)future.push(i*16+k,value);
+  }
+  check(index[j+1]-index[j]+future.length-start<=640,'Combined BEA4 scratch');
+ }
+ header.writeUInt16LE(header.length+future.length,header.length-2);
+ const fall=Buffer.concat([header,Buffer.from(future)]);
+ check(fall.length<1750,'BEA4 future byte budget');
+ // Compare every projected dot of every wait with the executed B469 and BB0A.
+ function trace(waits,death){
+  const page=Buffer.alloc(4096),map=Buffer.alloc(352),attrs=Buffer.alloc(352);
+  if(death)for(let y=0;y<11;y++)for(let x=0;x<32;x++){
+   const k=y*56+x;
+   map[y*32+x]=bg.maps[k];attrs[y*32+x]=bg.maps[616+k]-8;
+  }
+  const colors=Buffer.concat([p.bgPalette,palette]);
+  check(waits.length===8*parts.length,'All entry and death shifts');
+  let pos=0;
+  const hashes=[];
+  for(const [w,q] of waits.entries()){
+   const chunk=w>>3,from=index[chunk],size=code[from+1]*16;
+   if(index[chunk+1]!==from){
+    const out=page.subarray(code[from]*16,code[from]*16+size);
+    if(death){
+     out.fill(0);
+     for(let j=fall.readUInt16LE(2*chunk);j<fall.readUInt16LE(2*chunk+2);j+=2)out[fall[j]]=fall[j+1];
+    }else out.set(code.slice(from+3,from+3+size));
+    for(let j=from+3+size;j<index[chunk+1];j+=3){
+     const to=code[j],off=0x700+chunk*64+code[j+1],id=code[j+2],lut=tables[id&127];
+     const lo=lut[q.ppu[off]],hi=lut[q.ppu[off+8]];
+     out[to]|=lo;out[to+1]|=hi|(id&128?lo:0);
+    }
+   }
+   if(!(w&7))for(let i=updates[pos++];i;i--){
+    const k=updates[pos]+32*updates[pos+1],retire=death&&updates[pos+2]<160;
+    map[k]=retire?0:updates[pos+2];attrs[k]=retire?0:updates[pos+3];pos+=4;
+   }
+   const bytes=Buffer.from(page);bg.patterns.copy(bytes,0,0,2048);
+   let h=0;
+   for(let k=0;k<352;k++){
+    const t=map[k]*16;h=(h*33+map[k])>>>0;h=(h*33+attrs[k]+8)>>>0;
+    for(let y=0;y<16;y++)h=(h*33+bytes[t+y])>>>0;
+   }
+   hashes.push(h);
+   for(let y=0;y<88;y++)for(let x=0;x<160;x++){
+    const k=(y>>3)*32+(x>>3),bit=7-(x&7),off=map[k]*16+2*(y&7);
+    const v=(bytes[off]>>bit&1)|((bytes[off+1]>>bit&1)<<1);
+    const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-4+.5)*8/7);
+    const tx=sx>>3,ty=sy>>3,u=q.ppu,ix=u[0x2000+ty*32+tx]*16+(sy&7),pl=(u[0x23c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3;
+    const value=y<4?0:(u[ix]>>(7-(sx&7))&1)|((u[ix+8]>>(7-(sx&7))&1)<<1);
+    check(colors.readUInt16LE(attrs[k]*8+2*v)===colors.readUInt16LE(pl*8+2*value),'Projected '+(death?'BEA4':'B909')+' dots at wait '+w);
+   }
+  }
+  return hashes;
+ }
+ const hashes=trace(p.extra.filter(v=>v.tail?.[67]===1),false);
+ const fallHashes=trace(bossDeath82(rom,p.back).waits,true);
+ return {hashes,fall,fallHashes,updates:Buffer.from(updates),palette,raw,luts:Buffer.concat(tables),code:Buffer.from(code),index,keys};
+}
+
+
+// The BB0A caller books the kill and updates the slots *before* BEA4.
+// Capture after A40B (BF58), not during the wait before its PPU writes.
+// Host reference only; no picture or audio recording enters the ROM.
+export function bossDeath82(rom,back=false){
+ const {m}=initializedBattle(rom,{formation:82,counts:[1,0,0,0],terrain:15,
+  rows:[0,1,0,1],partyStatus:[0,0,0,0],back});
+ const {c}=m,b=c.m;
+ m.call(0xb469,6000000);m.call(0xb304);
+ // Enter with the same graphics 13 set as the damage numeral consumer.
+ c.banks=[0x32,0x33,0x3e,0x3f];b[0x7cf6]=0x19;c.a=13;m.call(0xbf1e);
+ c.banks=[0x2e,0x2f,0x3e,0x3f];b[0x7cf6]=0x17;
+ const waits=[],sounds=[],step=c.step.bind(c),write=c.write.bind(c);
+ const party=Buffer.from(b.subarray(0x2a0,0x300)),before=b[0x7dd3];
+ let prefixWaits;
+ c.write=(a,v)=>{
+  if(a===0x7f49)sounds.push({at:waits.length,value:v});
+  write(a,v);
+ };
+ c.step=function(){
+  if(this.banks[1]===0x2f){
+   if(this.pc===0xbea4){
+    check(b[0x7da7]===255&&!b[0x7dd2]&&b[0x7dd3]===before+1,'BB0A records a single kill before BEA4');
+    prefixWaits=m.waits.length;
+   }
+   if(this.pc===0xbf58){
+    const chunk=b[0x90],shift=b[0x91]-1; // BF37 already advanced it
+    check(chunk===(waits.length>>3)&&shift===1+(waits.length&7),'BF78 death shift order');
+    waits.push({chunk,shift,ppu:Buffer.from(m.ppu.bytes)});
+   }
+  }
+  step();
+ };
+ c.a=128;m.begin();m.call(0xbb0a,6000000);
+ check(prefixWaits===1&&waits.length===160&&m.waits.length===161,'BB72 and twenty eight-shift blocks');
+ // BED5 tests $86 (zero here), not the advancing block index $90.
+ check(sounds.length===20&&sounds.every((s,i)=>s.at===8*i&&s.value===0xbc),'BEA4 sound requests');
+ check(party.equals(b.subarray(0x2a0,0x300))&&m.ppu.bytes.subarray(0x700,0xc00).every(v=>!v),'BB44 restores the party after the final clear');
+ return {waits,sounds,prefixWaits};
+}
+
+// Spatial dependencies and palette routing, never a frame-indexed movie.
 export function bossCells(rom,p){
  check(p.tailSeed?.length===75&&p.tailSeed[64]===9&&(p.tailSeed[65]&64)&&(p.tailSeed[66]&31)<24,'Registered boss entry profile');
  const graphic=p.tailSeed[66]&31,a=tailAssets(rom).bosses[graphic],raw=Buffer.from(rom.subarray(a.begin,a.begin+a.chunks*64)),b=p.initialPpu;

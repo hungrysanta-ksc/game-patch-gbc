@@ -25,6 +25,7 @@ volatile uint16_t death_prepare_max,death_preparations;
 volatile uint32_t death_prepare_ticks;
 static uint8_t active;
 #ifdef FF3_WORLD
+#include "rising-plane.h"
 #define RESERVE_FADE
 #include "world-extra.h"
 extern volatile uint8_t reserve_next,reserve_active;
@@ -164,11 +165,42 @@ static uint8_t appear(void){
  fault:death_video_error=9;party_work=0;return 3;
 }
 #endif
+#ifdef RISING_PLANE
+uint8_t ff3_resident_fall(uint8_t picture) BANKED;
+/* BB5E -> BEA4. The boss is credited once before the prefix wait.
+ * BEC9 shifts the same CHR as entry, in ascending address order. */
+static uint8_t disappear(void){
+ uint8_t page=party_page;
+ party_work=3;ff3_native_service();
+ if(!active){
+  if(effect_signed||!command_phase||!ff3_live_command_remove(animation_state.mask,1))goto fault;
+  active=1;effect_freeze_cache_valid=0;death_video_picture=254;
+  page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
+ }else if(death_video_picture==159){
+  resident_dead|=animation_state.mask;active=0;
+  ff3_resident_retain();party_work=0;return 1;
+ }else{
+  death_video_picture=death_video_picture==254?0:death_video_picture+1;
+  if(!(death_video_picture&7)){
+   while(native_request){ff3_native_service();__asm halt __endasm;}
+   native_argument=60;native_request=7;
+  }
+  if(!ff3_resident_fall(death_video_picture))goto fault;
+  if(!(death_video_picture&7))ff3_terrain_prepare(resident_page);
+ }
+ publish(page);party_work=0;return 0;
+ fault:death_video_error=9;party_work=0;return 3;
+}
+#endif
 uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
 #ifdef FF3_WORLD
  if(owner==12)return appear();
 #endif
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
+#ifdef RISING_PLANE
+ {extern volatile uint16_t scene_formation;
+  if(scene_formation==82&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+#endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the
    * layout number. Ordinary large enemies use the same BAA2 wipe. */

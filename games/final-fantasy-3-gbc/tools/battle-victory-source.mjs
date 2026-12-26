@@ -82,6 +82,10 @@ export async function eventTextHeader(config,world=false){
   [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)+'\\n'+line(10)],[162,forest(11,12,13,14,15)],[163,forest(16,17)],[232,story.get('E0259_00_320_a_03')]];
  // The third local slot covers a failed battery readback on GBC.
  if(world){
+  // 2C/A842 and the Fire crystal use F1. NPC 180's repeat branch
+  // instead uses F0 with dialogue 49 on the 18/8400 page, not 8600.
+  // Only the two title lines belong to 001F before the NES fanfare.
+  rows.push([27,lines('E0052_00_192_a_',3)],[31,lines('E0053_00_192_a_',2)],[0x249,lines('E0309_00_192_a_',2)]);
   const crystal=(...ids)=>ids.map(i=>story.get('E0319_00_300_a_0'+i)).join('\\n');
   // The NES title award closes 0043 before the fanfare. 004F ends
   // with the tower request. The remake's extra class list has no caller.

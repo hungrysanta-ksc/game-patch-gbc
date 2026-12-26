@@ -1,7 +1,41 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {input} from '../tools/source.mjs';import {entryAssets,entryReference} from '../tools/battle-entry-source.mjs';
-import {menuMotionReference} from '../tools/battle-menu-motion.mjs';
+import {input} from '../tools/source.mjs';import {entryAssets,entryReference,entryState} from '../tools/battle-entry-source.mjs';
+import {menuMotionReference,fleeReference,auditFlee} from '../tools/battle-menu-motion.mjs';
+import {initializedBattle} from '../tools/battle-transition-source.mjs';
+import {partyOamInput,v6PartyOam} from '../tools/battle-party-oam-source.mjs';
 import {tailReference} from '../tools/battle-entry-tail-source.mjs';
+test('formation 35 escape turns living actors, retains stone/death and walks each form to its own edge',async()=>{
+ const {data}=await input();
+ for(const back of [false,true])for(const small of [false,true]){
+  const partyStatus=small?[8,32,128,64]:[0,0,0,0],published=[];
+  let active=false;
+  const {m}=initializedBattle(data,{formation:35,back,terrain:0,rows:[0,1,0,1],partyStatus,capture(row,c){
+   if(active&&row.reason==='before-NMI-wait')published.push(v6PartyOam(c.m.subarray(0x2a0,0x300),back));
+  }});
+  m.call(0xb469);
+  const party=partyOamInput(m.c),seed=Buffer.concat([entryState(m.c),Buffer.alloc(4)]);
+  // Replay the complete action dispatcher from its public inputs and
+  // independently continue from the private NES battle RAM at AF24.
+  const {frames,sounds,hash}=fleeReference(data,seed,party);
+  active=true;m.begin();m.call(0xaf24);m.finish();
+  assert.deepEqual(frames.map(f=>f.native),published);
+  assert.deepEqual(sounds,[[32,0xb3]]);assert.equal(frames.length,small?64:48);
+  for(let t=0;t<32;t++)for(let i=0;i<4;i++)
+   assert.equal(frames[t].motion[25+i],party[8+i]|(t>i*8&&!(seed[5+i]&192)?128:0));
+  for(let t=32;t<frames.length;t++)for(let i=0;i<4;i++){
+   const speed=seed[5+i]&192?0:seed[5+i]&1?1:2;
+   const x=Math.min(240,party[i]+speed*(t-31));
+   assert.equal(frames[t].motion[13+i],back?240-x:x);
+   if(!speed)assert.deepEqual(frames[t].native.subarray(i*24,i*24+24),frames[0].native.subarray(i*24,i*24+24));
+   if(x===240)assert.equal(frames[t].motion[25+i],0);
+  }
+  if(small)assert.ok(new Set(frames.slice(32).map(f=>f.motion[18])).size>1);
+  assert.deepEqual(fleeReference(data,seed,party,6,0),{frames:[],sounds:[],hash:0});
+  const line='world-flee:1:35:6:'+frames.length+':80:3:8:1:'+hash+':0:'+seed.toString('hex')+':'+party.toString('hex')+'\nworld-flee-count:1';
+  assert.equal(auditFlee(data,line)[0].back,back);
+  assert.throws(()=>auditFlee(data,line.replace(':'+hash+':',':0:')),/Original escape/);
+ }
+});
 test('original menu forward/back waits preserve every normal, mini and toad step in either row and facing',async()=>{
  const {data}=await input(),base=tailReference(data).terminal.state;
  for(const back of [false,true])for(const row of [0,1])for(const status of [0,1,4])for(let actor=0;actor<4;actor++){

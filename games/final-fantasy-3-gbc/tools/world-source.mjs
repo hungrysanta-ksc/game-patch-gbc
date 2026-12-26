@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,input,check,checkGbc,hash} from './source.mjs';
-import {sourceValid,stateCpu} from './state-source.mjs';
+import {sourceValid,stateCpu,segment} from './state-source.mjs';
 import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {parseSymbols} from './scene-link-layout.mjs';
@@ -32,13 +32,100 @@ export function vehiclePose(rom,v,d,phase){
  }
  return parts;
 }
+// EF 0D. A1F7 clears terrain priority and A230 rotates slot zero eight
+// times. Only the last nine steps exceed ten OBJ per GBC scanline. Keep
+// the player and the two front stars live; partition the remaining six
+// into opaque-priority tiles in the room's unused NPC slots (4..11).
+function linePeak(parts){
+ const counts=new Uint8Array(144);
+ for(const [y] of parts)for(let row=Math.max(0,y-16);row<Math.min(144,y-8);row++)counts[row]++;
+ return Math.max(...counts);
+}
+function mergedStars(parts,graphic,patterns){
+ const kept=parts.slice(0,12),pixels=new Map();
+ let left=160,right=0,top=144,bottom=0;
+ for(const [y,x,t,a] of parts.slice(12)){
+  check(a===8&&t<16,'Star palette and pose');
+  for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+   const at=t*16+j*2,bit=7-i,color=((graphic[at]>>bit)&1)|(((graphic[at+1]>>bit)&1)<<1);
+   if(!color)continue;
+   const px=x+i,py=y+j,key=py*256+px;
+   if(!pixels.has(key))pixels.set(key,color); // first opaque OBJ wins
+   left=Math.min(left,px);right=Math.max(right,px);top=Math.min(top,py);bottom=Math.max(bottom,py);
+  }
+ }
+ // A different 8-pixel origin changes line occupancy, never a pixel.
+ let best;
+ for(let x0=left-7;x0<=left;x0++)for(let y0=top-7;y0<=top;y0++){
+  const cells=[];
+  for(let y=y0;y<=bottom;y+=8)for(let x=x0;x<=right;x+=8){
+   const bytes=Buffer.alloc(16);
+   for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+    const v=pixels.get((y+j)*256+x+i)||0;
+    bytes[j*2]|=(v&1)<<(7-i);bytes[j*2+1]|=(v>>1)<<(7-i);
+   }
+   if(bytes.some(v=>v))cells.push([y,x,bytes,8]);
+  }
+  if((!best||cells.length<=best.length)&&linePeak(kept.concat(cells))<=10)best=cells;
+ }
+ check(best,'Full star overlap must fit');
+ // Read back only through the indices the GBC will see, including any
+ // reused tile. No opaque sample may be lost or appear in a clear cell.
+ const remaining=new Map(pixels);
+ for(const [y,x,t,a] of best){
+  let id=patterns.findIndex(b=>b.equals(t));
+  if(id<0)id=patterns.push(t)-1;
+  kept.push([y,x,64+id,a]);
+  const b=patterns[id];
+  for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+   const key=(y+j)*256+x+i,mask=128>>i;
+   const color=(b[2*j]&mask?1:0)|(b[2*j+1]&mask?2:0);
+   check((remaining.get(key)||0)===color,'Merged star pixel');
+   remaining.delete(key);
+  }
+ }
+ check(!remaining.size,'Merged star extent');
+ return kept;
+}
+export function fireWarpAssets(rom,direction=8){
+ const c=stateCpu(rom),m=c.m,oam=[],patterns=[],tail=[],index=[];
+ c.banks=[58,59,62,63];m.set(rom.subarray(0x4960,0x4970),0x780);m[0x33]=direction;
+ c.call(0xb2fd);
+ check(m[0x700a]===202&&m[0x7001]===224&&rom[0x1410+m[0x700a]]===79,'Fire room star slot');
+ const half=rom.subarray(0x14790,0x14810),graphic=convertTiles(Buffer.concat([half,half])); // 3E/DF50 repeats this 8-tile asset.
+ const sine=rom.subarray(0x75e4e,0x75f4e); // 3A/9E3E
+ segment(c,0xa1f7,0xa209);
+ do{
+  m[0xf0]++; // A85A advances once per VBlank, independent of field time.
+  segment(c,0xa20c,0xa22d);
+  check(m[0x26]===144,'A230 player and eight stars');
+  let parts=[];
+  for(let k=0;k<144;k+=4){
+   const [y,t,a,x]=m.subarray(512+k,516+k),actor=k<16;
+   if(x<=32||x>=200||y<=39||y>=191)continue;
+   parts.push([y-31,x-32,actor?t+192:t-32,8+(actor?2:0)+(a&1)+((a&192)>>1)+((a&32)<<2)]);
+  }
+  if(linePeak(parts)>10){
+   check(oam.length>=103&&parts.length===36,'Dense star interval');
+   parts=mergedStars(parts,graphic,patterns);
+   index.push(tail.length);tail.push(parts.length-12,...parts.slice(12).flat());
+  }
+  check(parts.length<=40&&linePeak(parts)<=10,'Star OBJ budget');
+  const page=Buffer.alloc(160);page.set(parts.flat());oam.push(page);
+ }while(m[0x65]>=12);
+ check(oam.length===112&&index.length===9&&patterns.length===112&&m[0x704a]===0,'EF 0D trajectory and VBK1 space');
+ return {oam,tiles:Buffer.concat(patterns),sine,index,tail};
+}
 export function vehicleHeader(rom){
  const pieces=[],poses=[];
  for(let v=1;v<=13;v++)for(const d of v<=7||v===13?[1,2,4,8]:[1])for(let phase=0;phase<(v<=7||v===11||v===13?2:1);phase++){
   const a=vehiclePose(rom,v,d,phase);
   poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
  }
- return 'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n';
+ const {tiles,index,sine,tail}=fireWarpAssets(rom);
+ return 'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n'+
+  'static const uint8_t warp_tiles[]={'+[...tiles]+'};\nstatic const uint8_t warp_sine[]={'+[...sine]+'};\n'+
+  'static const uint16_t warp_index[]={'+index+'};\nstatic const uint8_t warp_tail[]={'+tail+'};\n';
 }
 export function travelTables(rom,world){
  const offset=world?16:0;

@@ -8,6 +8,13 @@
 #ifdef FF3_WORLD
 #define RESERVE_ENTRY
 #include "world-extra.h"
+#ifndef RESERVE_PLANES
+#define RISING_DATA
+#include "rising-plane.h"
+#include "battle-entry-tail.h"
+extern Ff3EntryTail status_tail;
+extern uint8_t status_stage;
+#endif
 #endif
 #include "text-vblank.h"
 #include "memory.h"
@@ -101,9 +108,103 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  at=(uint16_t)(row-2)*56;SWITCH_ROM(a->bank);memcpy(out,a->maps+at,32);memcpy(out+32,a->maps+616+at,32);SWITCH_ROM(saved);
 }
 #endif
+#ifdef RISING_PLANE
+/* B909 shifts a 64-byte CHR chunk eight times. The field and battle
+ * overlays share D200, and this function completes before map refill.
+ * Keep the completed enemy in VBK1 0..127 for the subsequent hit, spell
+ * and death owners. Only the entry and death owners can use
+ * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
+static void rise(const Ff3EntryTail*s,uint8_t fading){
+ uint8_t back=s->motion.battle_type==0x88,*raw=resident_map+640;
+ const uint16_t *index=back?rise_index1:rise_index0;
+ const uint8_t *code=back?rise_code1:rise_code0,*luts=back?rise_luts1:rise_luts0;
+ const uint8_t *r,*lut;
+ uint8_t n,k,lo,hi,tag,*dst,slot,count,page;
+ uint16_t size,at,base;
+ if(s->chunk>=20||(s->graphic&31)!=1){resident_error=7;return;}
+ at=index[s->chunk];size=index[s->chunk+1]-at;
+ if(size){
+  if(size>640){resident_error=7;return;}
+  ff3_party_copy(195,code+at,resident_map,size);
+  ff3_party_copy(195,rise_raw+(uint16_t)s->chunk*64,text_staging,64);
+  if(s->shift==8)memset(raw,0,64);
+  else if(!ff3_entry_tail_bytes(s,text_staging,raw)){resident_error=7;return;}
+  service();slot=resident_map[0];count=resident_map[1];n=resident_map[2];
+  if(fading){
+   /* Border cells also hold bits from the next, still intact block. */
+   const uint8_t *tail=back?fall_code1:fall_code0;
+   uint16_t u[2],len;
+   ff3_party_copy(195,tail+2*s->chunk,(uint8_t*)u,4);
+   len=u[1]-u[0];if(len>640-size||(len&1)){resident_error=7;return;}
+   memset(text_staging,0,(uint16_t)count*16);
+   if(len){
+    ff3_party_copy(195,tail+u[0],resident_map+size,len);r=resident_map+size;
+    while(len){text_staging[r[0]]=r[1];r+=2;len-=2;}
+   }
+   service();
+  }
+  size=(uint16_t)count*16;
+  if(!fading)memcpy(text_staging,resident_map+3,size);
+  r=resident_map+3+size;
+  while(n--){
+   dst=text_staging+*r++;k=*r++;tag=*r++;lut=luts+((uint16_t)(tag&127)<<8);
+   lo=lut[raw[k]];hi=lut[raw[k+8]];
+   dst[0]|=lo;dst[1]|=hi|((tag&128)?lo:0);
+   if(!(n&15))service();
+  }
+  ff3_text_copy(1,0x8000u+(uint16_t)slot*16,text_staging,size);
+ }
+ /* The BG map only changes on the first shift of a new chunk.
+  * Build the inactive page from the source-cell updates. */
+ if(s->shift!=(fading?1:7))return;
+ if(!s->chunk){memcpy(text_staging,rise_pal,8);ff3_party_palette(1,4,1,text_staging);}
+ r=back?rise_updates1:rise_updates0;
+ if(fading){
+  const ResidentBgAsset*a=resident_bg_assets+active_profile;
+  for(k=0;k<11;k++){
+   at=(uint16_t)k*56;dst=resident_map+(uint16_t)k*32;
+   ff3_party_copy(a->bank,a->maps+at,dst,32);
+   ff3_party_copy(a->bank,a->maps+616+at,dst+352,32);
+   service();
+  }
+ }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
+ for(k=0;k<=s->chunk;k++){
+  for(n=*r++;n;n--){
+   at=r[0]+(uint16_t)r[1]*32;
+   if(fading&&r[2]<160){resident_map[at]=0;resident_map[352+at]=8;}
+   else{resident_map[at]=r[2];resident_map[352+at]=8+r[3];}
+   r+=4;
+  }
+  service();
+ }
+ page=resident_page^1;base=page?0x9c40:0x9840;
+ transfer(0,base,resident_map,352);transfer(1,base,resident_map+352,352);
+ cached[0]=cached[1]=255;resident_page=page;resident_scroll=0;
+ resident_map_bytes+=704;resident_map_updates++;
+}
+/* The entry interpreter has finished. Borrow only its CHR descriptor,
+ * keeping the status and job records live across the event battle. */
+uint8_t ff3_resident_fall(uint8_t picture) BANKED {
+ uint8_t phase=status_tail.phase,chunk=status_tail.chunk,shift=status_tail.shift;
+ status_tail.phase=FF3_TAIL_BOSS;status_tail.chunk=picture>>3;status_tail.shift=(picture&7)+1;
+ rise(&status_tail,1);
+ status_tail.phase=phase;status_tail.chunk=chunk;status_tail.shift=shift;
+ return !resident_error;
+}
+#endif
 static uint8_t contains(uint8_t origin,uint8_t coarse){uint8_t delta;if(origin>=56)return 0;delta=coarse+56-origin;if(delta>=56)delta-=56;return delta<12;}
 void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_RESIDENT_BANKED {
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=resident_bg_assets+active_profile;const uint8_t*r;
+#ifdef RISING_PLANE
+ {extern volatile uint16_t scene_formation;
+  if(scene_formation==82){
+   if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
+   if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
+    memset(oam+96,0,64);rise(&status_tail,0);return;
+   }
+  }
+ }
+#endif
 #ifdef RESERVE_PLANES
  {extern volatile uint16_t scene_formation;
   if(!resident_fixed&&scene_formation==327)a=reserve_entry+(s->battle_type==0x88);

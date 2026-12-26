@@ -1,7 +1,7 @@
 import {check} from './source.mjs';
 import {presentationMachine} from './battle-transition-source.mjs';
 import {entryState} from './battle-entry-source.mjs';
-import {v6PartyOam} from './battle-party-oam-source.mjs';
+import {runPartyOam,v6PartyOam} from './battle-party-oam-source.mjs';
 import {statusOamReference} from './battle-status-oam-source.mjs';
 
 // Original B3C7/B3CD execute the real movement, pose and OAM consumers.
@@ -16,6 +16,46 @@ export function menuMotionReference(rom,seed,second,party,actor,back){
  c.x=actor;m.begin();m.call(back?0xb3c7:0xb3cd);m.finish();check(frames.length>=2&&frames.length<=33,'Bounded original menu movement');
  return frames.map(f=>({...f,native:v6PartyOam(f.oam,seed[0]===136)}));
 }
+
+// 34/8411 -> 84D7 -> 3F/FA0E -> 2F/AF24 -> 33/BC89. The graphics
+// trampoline restores pair 17 even though action dispatch starts in 1A.
+// BC8C publishes the incoming party shadow before changing its first pose.
+export function fleeReference(rom,motion,party,effect=6,escape=240){
+ check(motion.length===39&&party.length===26&&[6,7].includes(effect),'Escape caller');
+ const frames=[],sounds=[];
+ const m=presentationMachine(rom,{capture(row,c){
+  if(row.reason==='before-NMI-wait')frames.push({motion:entryState(c),native:v6PartyOam(c.m.subarray(0x2a0,0x300),party[24]===136)});
+ }}),c=m.c;
+ runPartyOam(c,party);
+ for(let i=0;i<4;i++)c.m[0x7d9b+i*2]=motion[5+i];
+ c.m.set(motion.subarray(9,13),0x7dc1);c.m[0x7cf4]=motion[34];
+ c.banks=[0x34,0x35,0x3e,0x3f];c.m[0x7cf6]=0x17;
+ c.m[0x7ec2]=effect;c.m[0x78d4]=escape;
+ const write=c.write.bind(c);c.write=(a,v)=>{if(a===0x7f49)sounds.push([frames.length,v]);write(a,v);};
+ m.begin();m.call(0x8411);m.finish();
+ let hash=0;
+ for(const {native}of frames)for(let at=0;at<96;at+=4){
+  const visible=native[at]&&native[at+2];
+  for(let i=at;i<at+4;i++)hash=(33*hash+(visible?native[i]:0))>>>0;
+ }
+ return {frames,sounds,hash};
+}
+export function auditFlee(rom,log){
+ const count=Number([...log.matchAll(/world-flee-count:(\d+)/g)].at(-1)?.[1]??0);
+ const entries=[...log.matchAll(/world-flee:([^\r\n]+)/g)].slice(-count);
+ check(entries.length===count,'Complete escape observations');
+ return entries.map(([,line],i)=>{
+  const fields=line.split(':');
+  const [index,formation,effect,frames,elapsed,maxGap,peak,sounds,hash,invalid]=fields.slice(0,10).map(Number);
+  check(fields.length===12&&index===i+1&&!invalid&&sounds===1&&peak<=10&&maxGap>=1&&elapsed>=frames,'Escape wait order, $B3 timing and scanline budget');
+  const motion=Buffer.from(fields[10],'hex'),party=Buffer.from(fields[11],'hex');
+  const expected=fleeReference(rom,motion,party,effect);
+  check(expected.frames.length===frames&&expected.hash===hash,'Original escape party OAM '+formation+' ('+frames+' waits, '+hash+' vs '+expected.hash+')');
+  check(expected.sounds.length===1&&expected.sounds[0][0]===32&&expected.sounds[0][1]===0xb3,'Source escape sound');
+  return {formation,frames,elapsed,maxGap,peak,back:party[24]===136,hash};
+ });
+}
+
 export function auditMenuMotion(rom,log){
  const count=Number([...log.matchAll(/menu-motion-count:(\d+)/g)].at(-1)?.[1]),vramWrites=Number([...log.matchAll(/menu-motion-vram:(\d+)/g)].at(-1)?.[1]);
  check(count>0&&vramWrites===0,'Movement retains settled VRAM');

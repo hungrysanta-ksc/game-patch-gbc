@@ -88,6 +88,11 @@ uint8_t ff3_status_video_advance(void) BANKED {
  }
 #endif
  memcpy(&party_motion,&status_tail.motion,39);
+#ifdef FF3_WORLD
+ extern volatile uint16_t scene_formation;
+ /* ff3_resident_prepare consumes this exact work ticket before ack. */
+ if(status_tail.phase==FF3_TAIL_BOSS&&scene_formation==82)return 0;
+#endif
 #ifdef FF3_BOSS
  if(status_tail.phase==FF3_TAIL_BOSS)return ff3_boss_queue(status_tail.graphic&31,status_tail.chunk,status_tail.shift)?0:5;
 #endif

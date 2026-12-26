@@ -172,6 +172,48 @@ static uint8_t line_peak(const uint8_t *o,uint8_t n){
  line=text_staging;for(y=0;y<160;y++){count+=*line++;if(y>=16&&count>peak)peak=count;}
  return peak;
 }
+#ifdef FF3_WORLD
+/* 3B/A1F7..A263. EF 0D borrows the hidden slot-zero star. The field
+ * owner keeps its OAM pages and timer; no NPC movement or BG updates.
+ * 3A/9DA4 takes the high byte of each unsigned product before rotation. */
+void ff3_fire_warp(void) BANKED {
+ uint8_t frame,page,*o,n,i,a,radius=234;
+ uint16_t angle;
+ int16_t dx,dy,tmp;
+ const uint8_t *pose,*tail;
+ ff3_field_flush();
+ field.render_busy=1;
+ for(frame=0;frame<112;frame++,radius-=2){
+  page=(_shadow_OAM_base==0xc0)?0xdc:0xc0;
+  o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
+  memset(o,0,160);
+  n=quad(o,0,72,61,192,field_player_poses+16+field_player_poses[field.direction&15],field.current);
+  pose=field_npc_poses+16+(((frame+1)>>1)&8);
+  angle=(uint16_t)frame<<2;
+  for(i=0;i<(frame<103?8:2);i++,angle+=128){
+   a=(uint8_t)angle;
+   dx=((uint16_t)warp_sine[a]*radius)>>8;
+   dy=((uint16_t)warp_sine[255-a]*radius)>>8;
+   if(angle&256){tmp=dx;dx=dy;dy=-tmp;}
+   if(angle&512){dx=-dx;dy=-dy;}
+   n=quad(o,n,72+dx,65+dy,0,pose,0);
+  }
+  /* Preserve all six back stars, including their transparent pixels.
+   * Only the nine overloaded phases need the merged OBJ patterns. */
+  if(frame>=103){
+   tail=warp_tail+warp_index[frame-103];i=*tail++;
+   memcpy(o+n*4,tail,i*4);n+=i;
+  }
+  object_oam_count=n;object_line_peak=line_peak(o,n);
+  if(field.error||object_line_peak>10){field.error=9;break;}
+  world_oam_clock=frame+1;
+  ff3_field_publish(page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
+  field.oam_page=page;field.draws++;
+  ff3_native_service();ff3_field_flush();
+ }
+ field.render_busy=0;
+}
+#endif
 uint8_t ff3_field_render(uint8_t boot) BANKED {
  uint8_t i,page,tx,ty,*o;uint16_t begin,stage,elapsed;FF3Asset a;
  if(!boot&&(field.pending||field.upload_pending))return 0;
@@ -187,6 +229,14 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
   if(!ff3_asset_open(FF3_NPC_GRAPHICS,FIELD_GRAPHIC,&a)||!ff3_asset_read(&a,0,text_staging,256)){field.error=7;return 0;}
   VBK_REG=1;memcpy((void*)0x8c00,text_staging,256);VBK_REG=0;
 #ifdef FF3_WORLD
+  /* Slots 0..3 are the room's NPCs, 12 is the player. Restore the
+   * shared overlap patterns with the field after combat as well. */
+  if(!field.world&&field.map==149){
+   for(i=0;i<sizeof(warp_tiles)/256;i++){
+    VBK_REG=1;memcpy((void*)(0x8400u+((uint16_t)i<<8)),warp_tiles+((uint16_t)i<<8),256);VBK_REG=0;
+    ff3_native_service();
+   }
+  }
   ff3_party_copy(194,(const void*)0x5400,text_staging,16);set_sprite_palette(2,2,(const palette_color_t*)text_staging);
 #else
   set_sprite_palette(2,2,field_player_palette);

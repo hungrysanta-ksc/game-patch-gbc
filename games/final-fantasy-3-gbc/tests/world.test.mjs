@@ -5,8 +5,11 @@ import {convertTiles} from '../tools/map-assets.mjs';
 import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
-import {cabinRoute,earthRoom,worldDoors} from '../tools/story-field-source.mjs';
-import {travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
+import {cabinRoute,earthRoom,fireRoom,worldDoors} from '../tools/story-field-source.mjs';
+import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
+import {gbcPoses} from '../tools/exploration-assets.mjs';
+import {risingBoss} from '../tools/battle-boss-cells.mjs';
+import {tailAssets} from '../tools/battle-entry-tail-source.mjs';
 import {segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
 import {statusVideoOracle} from '../tools/battle-status-video.mjs';
@@ -154,10 +157,18 @@ test('B959 publishes one through six enemies without changing previously visible
 });
 
 test('918D numbers identical doors in scan order and E2AF indexes the right destination',()=>{
- assert.deepEqual(worldDoors(data),[[107,0,30,108],[108,1,15,109],[181,2,3,182],[181,15,25,219],
-  [182,30,3,183],[182,29,30,148],[148,2,3,182],[148,15,25,219],
-  [109,3,1,149],[109,22,4,110],[109,10,23,149],[183,0,3,149],[183,31,3,184],
-  [149,30,3,183],[149,29,30,148],[110,3,1,149],[110,22,4,110],[110,10,23,149]]);
+ assert.deepEqual(worldDoors(data),[[0,107,0,30,108],[0,108,1,15,109],
+  [0,109,3,1,149],[0,109,22,4,110],[0,109,10,23,149],[0,110,3,1,149],[0,110,22,4,110],[0,110,10,23,149],
+  [3,181,2,3,182],[3,181,15,25,219],[3,182,30,3,183],[3,182,29,30,148],[3,148,2,3,182],[3,148,15,25,219],
+  [3,183,0,3,149],[3,183,31,3,184],[3,149,30,3,183],[3,149,29,30,148],
+  [3,184,0,3,150],[3,184,2,23,186],[3,150,0,3,149],[3,150,31,3,184]]);
+ const surface=journeyCatalog(data,true,3),floating=journeyCatalog(data,true,0);
+ assert.ok(!floating.maps.some(m=>m.map===149));
+ for(const [map,x,y,group] of [[149,29,3,154],[150,30,3,155],[184,1,3,157]]){
+  const p=0x4010+(256+map)*16,r=surface.maps.find(m=>m.map===map);
+  assert.deepEqual([data[p]&31,data[p+1]&31,r.world,r.group,r.background],[x,y,3,group,84]);
+ }
+ assert.deepEqual(surface.groups.find(g=>g.id===157).slots,[329,330,330,330,329,329,328,328]);
 });
 
 test('C6AD, CD7E, A006 and BC68 apply to each saved vehicle, including the air flag',()=>{
@@ -290,6 +301,131 @@ test('87BE, A487 and 84C9 keep every Invincible target, draw and separate random
    if(i<n)assert.ok(v>=250&&v<=312);
    else assert.equal(v,65535);
   }
+ }
+});
+
+test('Fire room 9319 distinguishes warp, battle and later healing, and never shares the surface 149 state',()=>{
+ const room=fireRoom(data),c=stateCpu(data),m=c.m;
+ assert.deepEqual([room.map,room.formation,room.monster,room.fieldSong,room.background],[149,82,209,54,15]);
+ assert.deepEqual(room.steps,[[6,5,47,188],[6,15,43,71]]);
+ for(const [,,id,event] of room.steps){
+  const at=0x50010+data.readUInt16LE(0x58890+2*id);
+  m.set(data.subarray(at,at+64),0x7b00);
+  for(const done of [false,true])for(const jobs of [false,true]){
+   m[0x6023]=done?64:0;m[0x6021]=jobs?2:0;c.call(0x9319);
+   assert.equal(m[0x6c],id===43&&done?0:event);
+   const npc=npcOriginal(data,0,180,m.subarray(0x6020,0x6030));
+   assert.deepEqual([npc.event,npc.dialogue[0]],[jobs?197:76,0x49]);
+  }
+ }
+ c.banks=[58,59,62,63];m[0x78]=0;m[0x7010]=160;m[0x6094]=1;
+ m[0x70]=0x19;c.call(0xacd1);
+ assert.deepEqual([m[0x7010],m[0x6094]],[0,1]);
+ m[0x71]=data[room.resumeOffset-1];c.call(0xb70f);
+ assert.deepEqual([m[0x6a],m[0xab],m[0x44]],[82,32,64]);
+ const pc=room.resumeOffset;
+ for(let i=pc;i<pc+6;i+=2){
+  m[0x71]=data[i+1];c.call(data[i]===0xf5?0xb6ef:0xb6ea);
+ }
+ assert.deepEqual([m[0x6094],m[0x6097],m[0x6093],data[pc+6]],[0,128,128,255]);
+ m[0x71]=15;c.call(0xb750);
+ assert.deepEqual([m[0x730],m[0xab],m[0x45]],[15,192,0]);
+ segment(c,0xe2da,0xe2f5);
+ assert.deepEqual([m[0x27]+7,m[0x28]+7],[37,23]);
+});
+
+test('B909 and BEA4 Salamander placement, entry and death shifts match both NES directions',()=>{
+ const {formation,background:terrain}=fireRoom(data),counts=[1,0,0,0];
+ const boss=tailAssets(data).bosses[1];
+ for(const back of [false,true]){
+  const p=statusVideoOracle(data,{formation,counts,terrain,back,bossVideo:true,partyStatus:[0,0,0,0]});
+  const {dx,dy,bottom}=storyPlacement(formation,counts,back);
+  assert.deepEqual([dx,dy,bottom],[back?-2:2,4,4]);
+  assert.ok(p.initialPpu.subarray(0x700,0x1000).every(v=>!v));
+  p.enemyXOffset=dx;p.enemyYOffsets=[dy,bottom];p.initialPpu=p.extra.at(-1).ppu;p.frames=[];
+  const bg=residentEnemy(p),rise=risingBoss(data,p,bg);
+  assert.ok(!bg.objects.length&&bg.patterns.length<=128*16);
+  assert.deepEqual([boss.chunks,rise.raw.length,rise.index.length,rise.hashes.length],[20,1280,21,160]);
+  // A falling plane keeps the pixels belonging to future chunks.
+  // Offsets are bytes from the start of the bank-local sparse table.
+  const {fall,fallHashes}=rise;
+  assert.equal(fallHashes.length,160);
+  assert.deepEqual([fall.readUInt16LE(0),fall.readUInt16LE(40),fall.length],[42,654,654]);
+  for(let chunk=0;chunk<20;chunk++){
+   const start=fall.readUInt16LE(2*chunk),end=fall.readUInt16LE(2*chunk+2);
+   const bytes=rise.index[chunk]===rise.index[chunk+1]?0:rise.code[rise.index[chunk]+1]*16;
+   assert.ok(start<=end&&!(end&1));
+   assert.ok(rise.index[chunk+1]-rise.index[chunk]+end-start<=640,'Shared entry and death work area');
+   for(let j=start;j<end;j+=2)assert.ok(fall[j]<bytes&&fall[j+1]>0);
+  }
+  let blank=0;
+  for(let k=0;k<352;k++){
+   blank=(blank*33*33+8)>>>0;
+   for(let j=0;j<16;j++)blank=(blank*33)>>>0;
+  }
+  assert.ok(fallHashes.slice(-8).every(h=>h===blank));
+  assert.notEqual(fallHashes[0],blank);
+  // risingBoss compares projected dots with B469. Independently start
+  // from the unshifted ROM blocks, as ff3_entry_tail_bytes does.
+  const waits=p.extra.filter(q=>q.tail?.[67]===1);
+  assert.equal(waits.length,160);
+  for(const [step,q] of waits.entries()){
+   const chunk=step>>3,shift=7-(step&7),start=chunk*64;
+   assert.equal(q.tail.readUInt16LE(69),step);
+   const bytes=rise.raw.subarray(start,start+64).map((v,i)=>{
+    const b=i&1?v<<shift&255:v>>shift;
+    return back!==!!(boss.flags&16)?parseInt(b.toString(2).padStart(8,'0').split('').reverse().join(''),2):b;
+   });
+   assert.deepEqual(bytes,q.ppu.subarray(0x700+start,0x740+start));
+   const at=rise.index[chunk],size=rise.index[chunk+1]-at;
+   if(size){
+    const [slot,n,rows]=rise.code.subarray(at,at+3);
+    assert.ok(slot>=160&&slot+n<=256&&n<=16&&size<=640);
+    assert.equal(size,3+16*n+3*rows);
+   }
+  }
+  // The blank last block still owns eight waits after the final handoff.
+  assert.equal(new Set(rise.hashes.slice(-8)).size,1);
+  assert.equal(rise.index.at(-1),rise.code.length);
+ }
+});
+
+test('EF 0D computes every star and leader pose in all four directions including dense exit frames',()=>{
+ const player=data.subarray(0x7dc2a,0x7dc2a+80),actor=gbcPoses(player.subarray(16),2);
+ const star=gbcPoses(data.subarray(0x7742a,0x7752a)); // 3B/B41A
+ for(const direction of [1,2,4,8]){
+  const {oam,tiles,index,tail,sine}=fireWarpAssets(data,direction);
+  assert.deepEqual([oam.length,tiles.length,index.length],[112,112*16,9]);
+  let peak=0,total=0;
+  for(const [frame,expected] of oam.entries()){
+   const page=Buffer.alloc(160),radius=234-frame*2;
+   let n=0;
+   function quad(x,y,base,pose,offset){
+    for(let i=0;i<4;i++){
+     const px=x+(i&1)*8,py=y+(i>>1)*8;
+     if(px<=-8||px>=160||py<=-8||py>=144)continue;
+     page.set([py+16,px+8,base+pose[offset+i*2],pose[offset+i*2+1]],n++*4);
+    }
+   }
+   quad(72,61,192,actor,player[direction]);
+   for(let i=0;i<(frame<103?8:2);i++){
+    const angle=frame*4+i*128,a=angle&255;
+    let dx=sine[a]*radius>>8,dy=sine[255-a]*radius>>8;
+    if(angle&256)[dx,dy]=[dy,-dx];
+    if(angle&512){dx=-dx;dy=-dy;}
+    quad(72+dx,65+dy,0,star,16+(((frame+1)>>1)&8));
+   }
+   if(frame>=103){
+    const pos=index[frame-103],count=tail[pos];
+    assert.equal(pos+1+count*4,index[frame-102]??tail.length);
+    page.set(tail.slice(pos+1,pos+1+count*4),4*n);n+=count;
+   }
+   assert.deepEqual(page,expected,'A230 direction '+direction+' frame '+frame);
+   const lines=new Uint8Array(144);
+   for(let j=0;j<n;j++)for(let y=page[4*j]-16;y<page[4*j]-8;y++)if(y>=0&&y<144)lines[y]++;
+   peak=Math.max(peak,...lines);total=Math.max(total,n);
+  }
+  assert.deepEqual([total,peak],[36,10]);
  }
 });
 

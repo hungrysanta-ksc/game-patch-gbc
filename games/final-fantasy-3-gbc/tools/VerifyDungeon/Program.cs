@@ -55,6 +55,7 @@ class Program {
  bool journeyBoss=false;
  int shotIndex=0;
  var journeyTurns=new List<string>();
+ var warpPages=new List<object>();string? warpTiles=null;
  void VictoryShot(string label){
   Audit.TakeScreenshot();
   victories.Add(new{label,frames,shot=shotIndex++,state=Bytes("ff3_game_state",1024),records=Mem(39,0x5000,828),uses=Mem(39,0x5000+1584,16),counts=Mem(39,0x5000+1020,4),rng=Bytes("battle_rng_cursor",4),action=Bytes("action_script",29),reward=Mem(7,0xd810,94),motion=Bytes("party_motion",39),pc=Num("npc_pc",2),resume=Num("scene_event_resume",2),text=Num("npc_text_id",2),screen=ItemScreen()});
@@ -276,28 +277,57 @@ class Program {
        VictoryShot("returned");Note("boss-return");return;
       }
      }
+     if(Num("scene_phase")==5&&c.TryGetProperty("fireLoss",out var lost)&&lost.GetBoolean()){
+      Keys("");uint serial=Num("command_serial",2);
+      for(int j=0;j<90;j++)JourneyFrame();
+      Assert(Num("scene_formation",2)==82&&Num("defeat_frames")==20&&Num("defeat_error")==0&&
+             Num("command_serial",2)==serial&&Num("scene_cycles")==cycle,"Fire defeat at restart");
+      Note("fire-defeat");done=true;return;
+     }
      Assert(i<50000&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
-     // The optional castle route uses the party's Run command. This chooses
+     // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
-     bool run=c.TryGetProperty("run",out var flee)&&flee.GetBoolean()&&hein&&!boss&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
+     bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
+     bool escaping=runProbe&&hein&&!boss&&Num("scene_formation",2)==35;
+     bool run=escaping&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
      byte push=(byte)(i%10<5?1:0);
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
-     // The cave save's black mage has both tiers of ice magic in
-     // column two. Choose targets with the actual menu, including rear
-     // attacks. Nothing writes the party, command queue or RNG.
-     if(!boss&&hein&&c.TryGetProperty("deep",out var cave)&&cave.GetBoolean()&&
-        Num("scene_phase")==3&&Num("turn_phase")==1&&Core.GetMemoryValue(39,0x5000+1440)==1){
-      int level=Core.GetMemoryValue(39,0x5049)>0?2:0;
+     // The original cave save has Blizzard / Blizzara in column two.
+     // Keep two third-tier casts for the crystal room. Only input keys
+     // are sent. No writes to the party, command queue or random state.
+     if(!escaping&&!boss&&hein&&((c.TryGetProperty("deep",out var cave)&&cave.GetBoolean())||runProbe)&&
+        Num("scene_phase")==3&&Num("turn_phase")==1){
+      int actor=Core.GetMemoryValue(39,0x5000+1440);
+      bool crystal=c.TryGetProperty("fire",out var room)&&room.GetBoolean();
+      bool salamander=crystal&&Num("scene_formation",2)==82;
       uint mode=Num("menu_enabled");
-      if(Core.GetMemoryValue(39,(uint)(0x5047+level))>0&&
-         (Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(583+level))&3)==3){
-       if(mode==1&&Core.GetMemoryValue(39,0x5000+1515)==0)keys=new Audit.Buttons{Down=push};
-       if(mode==9){
-        if(Core.GetMemoryValue(39,0x5000+1504)-Core.GetMemoryValue(39,0x5000+1505)>level)keys=new Audit.Buttons{Down=push};
-        else if(Core.GetMemoryValue(39,0x5000+1506)==0)keys=new Audit.Buttons{Right=push};
+      if(actor==1||salamander&&actor==3){
+       // Aero (45) also hits the ice weakness. It is the first
+       // learned second-tier spell of this save's white mage.
+       int keep=crystal&&!salamander&&Core.GetMemoryValue(7,Addr("ff3_game_state")+373)<=4?2:0;
+       int level=actor==3?1:Core.GetMemoryValue(39,0x5049)>keep?2:0;
+       int mask=actor==3?15:3,learned=actor==3?8:3;
+       if(Core.GetMemoryValue(39,(uint)(0x5007+64*actor+level))>0&&
+          (Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(519+64*actor+level))&mask)==learned){
+        if(mode==1&&Core.GetMemoryValue(39,0x5000+1515)==0)keys=new Audit.Buttons{Down=push};
+        if(mode==9){
+         if(Core.GetMemoryValue(39,0x5000+1504)-Core.GetMemoryValue(39,0x5000+1505)>level)keys=new Audit.Buttons{Down=push};
+         else if(actor==1&&Core.GetMemoryValue(39,0x5000+1506)==0)keys=new Audit.Buttons{Right=push};
+        }
+        if(!salamander&&mode==6&&Core.GetMemoryValue(39,0x5000+1508)!=1)
+         keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
        }
-       if(mode==6&&Core.GetMemoryValue(39,0x5000+1508)!=1)
-        keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+      }
+      // The warrior's swords are fire-elemental. Locate Antarctic Wind
+      // again after every reservation instead of assuming an inventory row.
+      if(salamander&&actor==2){
+       for(int k=0;k<4;k++){
+        if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=178||
+           Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))==0)continue;
+        if((mode==1&&Core.GetMemoryValue(39,0x5000+1515)<3)||
+           (mode==5&&Core.GetMemoryValue(39,0x5000+1520)<k))keys=new Audit.Buttons{Down=push};
+        break;
+       }
       }
      }
      if(boss&&!hein&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
@@ -364,7 +394,7 @@ class Program {
      // The PNG is the last completed LCD frame. A vehicle or NPC may
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
-     if((F(79)>=4&&Num("story_world")==1)||F(24)==219){
+     if((F(79)>=4&&Num("story_world")==1)||F(24)==219||(hein&&F(24)==149)){
       Idle(9);before=new{oam=Mem(44,0,160),oamClock=Num("world_oam_clock")};Idle(1);
      }else Idle();
      Assert(F(5)==0&&Num("story_transition")==0&&Num("text_transfer_busy")==0,"Stable "+label);
@@ -456,7 +486,7 @@ class Program {
     void CrystalTalk(bool first){
      Press(new Audit.Buttons{A=1});
      Until(()=>Num("text_visible")==1,"Crystal dialogue",360);
-     Assert(Num("npc_event")== (first?93:197),"Crystal switch "+Status());
+     Assert(Num("npc_event")== (first?(hein?76:93):197),"Crystal switch "+Status());
      for(int i=0;F(19)!=0||Num("npc_active")!=0;i++){
       Assert(i<1400,"Crystal completion "+Status());
       if(Num("text_visible")!=0){Idle(5);Note("crystal-"+Num("npc_text_id",2)+"-"+Num("text_page"));Press(new Audit.Buttons{A=1});}
@@ -464,6 +494,38 @@ class Program {
      }
      Idle(15);
     }
+    void FireRoom(){
+     Walk(110,"UUUUULLUUURURU");Snapshot("fire");
+     Assert(F(24)==149,"Fire room entry "+Status());
+     Walk(149,"UUU");
+     Keys("U");Until(()=>Num("npc_event")==71&&Num("text_visible")==1,"Fire trigger "+Status(),480);Keys("");
+     Assert(Num("npc_text_id",2)==27,"Fire F1 1B");
+     for(int page=0;Num("text_visible")!=0;page++){
+      Assert(page<12,"Fire dialogue");Idle();Note("fire-guard-"+page);Press(new Audit.Buttons{A=1});
+     }
+     Until(()=>Num("scene_phase")!=1,"Fire battle "+Status(),750);
+     Assert(Num("scene_formation",2)==82&&Num("scene_event_id")==71&&Num("scene_event_index")==10,"Fire F7");
+     Battle(false);
+     if(done)return;
+     Until(()=>Num("npc_active")==0&&F(19)==0,"Resume F5 after fire battle",400);Snapshot("fire-return");
+     Walk(149,"UUUUU");Snapshot("crystal");CrystalTalk(true);Snapshot("jobs");
+     CrystalTalk(false);Snapshot("restored");
+     Walk(149,"LUUUR");Snapshot("warp-start");
+     Keys("U");
+     for(int t=0;Num("story_world")==0||Num("story_transition")!=0;t++){
+      Assert(t<1300,"Fire warp "+Status());JourneyFrame();
+      if(Num("npc_event")!=188)continue;
+      Keys("");
+      if(Core.GetMemoryValue(7,Addr("npc_execution")+1)!=239)continue;
+      uint clock=Num("world_oam_clock");
+      if(clock>=1&&clock<=112){
+       warpTiles??=Mem(43,0x2400,1792);
+       warpPages.Add(new{clock,frames,oam=Mem(44,0,160)});
+      }
+     }
+     Keys("");Until(()=>Num("npc_active")==0&&F(19)==0,"Fire F9 return",120);
+    }
+    bool throughFire=pass==0&&c.TryGetProperty("fire",out var fireRoute)&&fireRoute.GetBoolean();
     if(c.TryGetProperty("earth",out var earth)&&earth.GetBoolean()){
      bool first=pass==0&&c.GetProperty("titan").GetBoolean();
      Walk(181,"UUUUU");Snapshot("earth");
@@ -493,19 +555,27 @@ class Program {
        Walk(109,route[4].GetString()!);Snapshot("closed-rock");
        Passage();Snapshot("open-rock");
        Walk(109,"LLL");Snapshot("passage");
-       Walk(110,"UD");Snapshot("far-side");Passage();
-       Walk(109,"RRR"+route[5].GetString()!);Snapshot("cave-back");
-       if(c.TryGetProperty("passage",out var stop)&&stop.GetBoolean()){Idle(30);done=true;return;}
-       Walk(108,route[6].GetString()!);
+       if(throughFire){FireRoom();if(done)return;}
+       else{
+        Walk(110,"UD");Snapshot("far-side");Passage();
+        Walk(109,"RRR"+route[5].GetString()!);Snapshot("cave-back");
+        if(c.TryGetProperty("passage",out var stop)&&stop.GetBoolean()){Idle(30);done=true;return;}
+        Walk(108,route[6].GetString()!);
+       }
       }else{
-       Walk(183,"RRRRLLLLL");Snapshot("maze-back");
+       if(c.TryGetProperty("maze",out var mazeRoute)&&mazeRoute.GetBoolean()){
+        Walk(183,new string('R',30));Snapshot("maze-lower");
+        Walk(184,route[7].GetString()!);Snapshot("maze-paired");
+        Walk(150,new string('L',30));
+       }else Walk(183,"RRRRLLLLL");
+       Snapshot("maze-back");
        Walk(149,route[4].GetString()!);Snapshot("backstairs");
       }
      }
      if(deep.ValueKind!=JsonValueKind.True)Walk(next,route[1].GetString()!);
-     if(hein||deep.ValueKind!=JsonValueKind.True)Snapshot("backstairs");
+     if(!throughFire&&(hein||deep.ValueKind!=JsonValueKind.True))Snapshot("backstairs");
      dungeonId=hein?(byte)107:(byte)148;
-     Walk(dungeonId,route[2].GetString()!);
+     if(!throughFire)Walk(dungeonId,route[2].GetString()!);
      if(!hein&&deep.ValueKind==JsonValueKind.True){
       // Fifth explicit door. A type-zero exit must pop room 148,
       // never the visually similar entrance floor 181.
@@ -513,7 +583,7 @@ class Program {
       Walk(219,"DDD");Snapshot("detour-return");Walk(148,"DDDDD");
      }
     }
-    Walk(dungeonId,hein?"U":"D");
+    if(!throughFire)Walk(dungeonId,hein?"U":"D");
     Assert(F(24)==255&&Num("story_world")==1,"Return to overworld "+Status());Snapshot("returned");
     Walk(255,hein?"D":"L");Snapshot("moved");
     Menu(1);Snapshot("confirm");Press(new Audit.Buttons{A=1});
@@ -1202,7 +1272,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,warpTiles,warpPages,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }
