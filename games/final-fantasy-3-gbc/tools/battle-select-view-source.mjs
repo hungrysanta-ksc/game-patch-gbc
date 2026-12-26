@@ -1,7 +1,7 @@
 import {check} from './source.mjs';import {initializedBattle} from './battle-transition-source.mjs';import {formationPixels,adaptPoint} from './battle-placement-budget.mjs';import {scenePixels} from './battle-scene-pixels.mjs';import {convertTiles} from './map-assets.mjs';import {selectionTables} from './battle-select-source.mjs';import {rearX} from './battle-layout.mjs';
 const select=(c,p)=>{c.banks=[p*2,p*2+1,62,63];};
 import {enemyOffset,storyPlacement,columnShift} from './battle-resident-bg.mjs';
-export function originalSelectionView(rom,{back=false,actor=0,queued,handMasks,formation=0,counts=[2,0,0,0]}={}){
+export function originalSelectionView(rom,{reserve=false,back=false,actor=0,queued,handMasks,formation=0,counts=[2,0,0,0]}={}){
  const {m,f}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,jobs:[0,0,0,0]}),c=m.c;m.call(0xb469);
  c.m[0x57]=0;c.m[0x58]=0x61;c.m[0x5b]=0x75;c.m[0x5c]=0x75;c.m[0x6010]=4;c.m[0x7cf3]=1;c.m[0x7ce8]=255;c.m[0x7ceb]=0;
  for(let i=0;i<4;i++){c.m.set([128+i,255,255,255,255,255],0x6106+i*64);c.m[0x7575+i*64]=0;c.m[0x7576+i*64]=c.m[0x7577+i*64]=0;c.m[0x7578+i*64]=c.m[0x757a+i*64]=32;c.m[0x7579+i*64]=c.m[0x757b+i*64]=0;}
@@ -15,6 +15,7 @@ export function originalSelectionView(rom,{back=false,actor=0,queued,handMasks,f
  const layout=formationPixels(rom,f,{retreat:8}).layout,frame={...scenePixels(c,m.ppu,{back,layout,formation:f,partyY:[7,31,55,79],enemyY:14,terrainHeight:8,statusOwners:true}),cursorLayout:true,phase:'command-selection',numberObjects:[],numberFrame:null,sourceBoundary:0};
  const menuTiles=convertTiles(m.ppu.bytes.subarray(0x1000,0x2000)),sourceUi=Buffer.from(m.ppu.bytes.subarray(0x2260,0x23a0)),{tables}=selectionTables(rom),env=Buffer.from([...tables.ff3_target_layouts.subarray(f.layout*8,f.layout*8+8),...c.m.subarray(0x7da7,0x7daf),...c.m.subarray(0x7d8b,0x7d8f),...c.m.subarray(0x7e22,0x7e26),+back]);
  check(hp.length===4&&commands.equals(tables.ff3_job_commands.subarray(0,4)),'Original selection UI boundary');
+ if(reserve){env.fill(1,9,14);c.m.set(env.subarray(8,16),0x7da7);}
  // Obtain the actual four-tile hand and its orientation from the renderer.
  // Convert its anchor only; every opaque cursor pixel retains its source size.
  const cursors=[],sourceHands=[];select(c,0x19);

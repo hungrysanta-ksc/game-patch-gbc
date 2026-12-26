@@ -1,3 +1,4 @@
+import {reinforcementPlane} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {residentEnemy} from './battle-resident-bg.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
@@ -6,7 +7,7 @@ import {check} from './source.mjs';
 // attribute cells. Preserve mixed boundary colors through the resident compiler.
 export function hitFlashAssets(rom,p,bg){
  const patterns=Array.from({length:bg.patterns.length/16},(_,i)=>bg.patterns.subarray(i*16,i*16+16)),ids=new Map(patterns.map((b,i)=>[b.toString('hex'),i])),maps=[],objects=[],attributes=[];
- const {m}=initializedBattle(rom,{formation:p.formation,counts:p.counts,back:p.back,rows:[0,1,0,1],terrain:0,partyStatus:p.partyStatus});m.call(0xb469);m.call(0xb304);m.call(0xa6b1);m.call(0xaf34);const normal=Buffer.from(m.c.m.subarray(0x7d27,0x7d67));
+ const {m}=initializedBattle(rom,{formation:p.formation,counts:p.counts,back:p.back,rows:[0,1,0,1],terrain:0,partyStatus:p.partyStatus});m.call(0xb469);m.call(0xb304);if(p.reserve)reinforcementPlane(m);m.call(0xa6b1);m.call(0xaf34);const normal=Buffer.from(m.c.m.subarray(0x7d27,0x7d67));
  for(let enemy=0;enemy<8;enemy++){
   m.c.m[0x7e8f]=128>>enemy;m.c.m[0x7e90]=3;m.call(0xa738);m.call(0xaf34);
   attributes.push(Buffer.from(m.c.m.subarray(0x7d27,0x7d67)));

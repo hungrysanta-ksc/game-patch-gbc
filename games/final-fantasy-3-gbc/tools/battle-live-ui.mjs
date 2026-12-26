@@ -12,7 +12,7 @@ import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,worldRoute=false}={}){
+export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,region,worldRoute=false}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -24,6 +24,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  // the left of the standard box, leaving all three actor glyphs visible.
  if(items)rectangles.push({...rectangles[2],x:32,w:72});
  const boxes=Buffer.concat(rectangles.map(r=>{const pixels=compactOriginalBox(flows[0].menuTiles,r.w,r.h),packed=Buffer.alloc(r.w*r.h/4);for(let y=0;y<r.h;y++)for(let x=0;x<r.w;x++){const at=y*r.w/4+(x>>3)*2,v=pixels[y*r.w+x];if(v&1)packed[at]|=128>>(x&7);if(v&2)packed[at+1]|=128>>(x&7);}return packed;}));
+ const regionNames=new Map();
  const messages=new Map();for(const [i,id]of text.sourceIds.entries()){if(id<256)continue;const words=[];let literal=true;for(let p=0;p<text.messages[i].length;p+=2){const w=text.messages[i].readUInt16LE(p);if(!w)break;if(w<0x8000){literal=false;break;}words.push(w-0x8000);}if(literal)messages.set(id,words);}
  // The source spell label owns its white/black-school glyph. Korean markup
  // supplies text only; retain the original menu tile without redrawing it.
@@ -112,10 +113,20 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
   // Cross-checked 0520+monster with the Japanese paired dictionary.
-  if(worldRoute)for(const [id,label] of [[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167]]){
+  if(worldRoute)for(const [id,label] of [[23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167]]){
+   if(region!==undefined&&(id===23||id>=95)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+label);
-   check(name,'Missing entrance monster '+id);messages.set(0x520+id,glyphs(name));
+   check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
   }
+  if(worldRoute)for(const id of [0x5d4,0x5f2,0x515,0x521,0x522,0x523])messages.delete(id);
+  if(worldRoute&&region){
+   for(const [id,k] of [[0x4cb,22],[0x4d4,21]]){
+    const name=labels.get('MSG_MAGIC_NAME_'+k);
+    check(name.startsWith('<IC_WMGC>')&&text.analysis.entries[id].raw[0]===0x74,'Clone spell school');
+    messages.set(id,[0x74,...glyphs(name.slice(9))]);
+   }
+   messages.set(0x502,glyphs(labels.get('MSG_MON_ATK_08')));
+   messages.set(0x510,glyphs(labels.get('MSG_MON_ATK_09')));messages.set(0x664,glyphs('상황을 살핀다'));}
   if(journey&&!worldRoute)for(const id of [66,67,68,70,175,176,177,178]){
    const name=labels.get('MSG_MON_NAME_'+(id>=175?id-5:id));
    check(name,'Missing journey monster '+id);messages.set(0x520+id,glyphs(name));
@@ -166,9 +177,12 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   check(items && episode.width<=rectangles[2].w-7,'Episode action window size');
   messages.set(0x400+episode.slot,episode.words);
  }
+ // Name windows have their own index range. Keep the 8-bit transfer ABI.
  const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages.values()].flat()])].filter((v,i,a)=>a.indexOf(v)===i);
- check(ids.length<256,'Live UI glyph dictionary');const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
- const glyphs=Buffer.concat(ids.map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
+ check(ids.length<256,'Live UI glyph dictionary '+ids.length);const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
+ const nameGlyphs=[...new Set([...regionNames.values()].flat())].filter(x=>x!==255);
+ check(nameGlyphs.length<=96&&(!worldRoute||ids.length>128+nameGlyphs.length),'Regional type names fit window codes');
+ const glyphs=Buffer.concat([...ids,...nameGlyphs].map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
  const advances=Buffer.from(ids.map(id=>id===255?3:8));
  const seed=Buffer.from(profiles[0].ui.hp.flatMap(r=>[...r.name,...Array(6-r.name.length).fill(255),...r.value].map(index)));
  check(seed.length===60,'HP record ABI');
@@ -235,10 +249,15 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   scripts.cases.push({tag,seed:[...seed],autonomous,blocked,observations,terminal:terminal.toString('hex'),hidden,pixels:expected(state,live).toString('hex'),waitFrames:trace.filter(e=>e.state[23]===2).length});
  }
  const messageIndex=[],messageWords=[];for(const [id,words]of messages){const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);messageWords.push(...words.map(index));}
+ for(const [id,words] of regionNames){
+  check(!messages.has(id),'Distinct region name');
+  const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);
+  messageWords.push(...words.map(v=>v===255?0:128+nameGlyphs.indexOf(v)));
+ }
  let boxOffset=0;const rect=rectangles.map(r=>{const b=[r.x,r.y,r.w,r.h,boxOffset&255,boxOffset>>8];boxOffset+=r.w*r.h/4;return b;});
  const menuLabels=Buffer.alloc(32*5,255);for(let cmd=0;cmd<32;cmd++){const w=messages.get(0x620+cmd);if(w&&w.length<=4){menuLabels[cmd*5]=w.length;w.map(index).forEach((v,i)=>menuLabels[cmd*5+1+i]=v);}}
  const mb=compactOriginalBox(flows[0].menuTiles,48,38),commandBox=compactOriginalBox(flows[0].menuTiles,40,38),menuBox=Buffer.alloc(560);for(let y=2;y<40;y++)for(let x=0;x<56;x++){const v=x>=16?commandBox[(y-2)*40+x-16]:mb[(y-2)*48+x],at=y*14+(x>>3)*2;if(v&1)menuBox[at]|=128>>(x&7);if(v&2)menuBox[at+1]|=128>>(x&7);}
- return {menuLabels,menuBox,partyPixels,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
+ return {menuLabels,menuBox,partyPixels,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size+regionNames.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
 }
 
 export function liveUiRgb(rgb,pixels,palette){const out=Buffer.from(rgb);for(let y=0;y<40;y++)for(let x=0;x<160;x++){if(y<2)continue;const v=palette.readUInt16LE(pixels[y*160+x]*2),at=((y+104)*160+x)*3,r=v&31,g=v>>5&31,b=v>>10;out.set([Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)],at);}return out;}

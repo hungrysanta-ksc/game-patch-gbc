@@ -89,6 +89,19 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
    return hits;
   }else e=0;
  }
+#ifdef FF3_WORLD
+ /* Une's Clone. B276 keeps the carry from 2*power's ADC clear
+  * for Tornado, so HP must strictly exceed the rolled value. */
+ if(e==2){
+  hits=evade(r,f,a,t,hits);if(!hits)return 0;
+  if((t[44]&128)&&(f->boss&128)){ineffective(f);return hits;}
+  ff3_battle_random(r,1,0,c->properties[2],&threshold);threshold+=c->properties[2];
+  if(word(t+3)>threshold)put(t+3,threshold);else ineffective(f);
+  return hits;
+ }
+ /* B48C uses a wrapping counter on the selected monster. */
+ if(e==10){if(hits)t[38]++;else ineffective(f);return hits;}
+#endif
  if(!e)return elemental(r,f,a,t,c,hits,count);
  if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  /* 31/B233 branches to the same B23F restorative routine on living targets. */
@@ -112,7 +125,11 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
 }
 uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
- if(s->actor>=12||s->result||c->item>1||c->spell>=115||((c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
+ if(s->actor>=12||s->result||c->item>1||c->spell>=115||(
+#ifdef FF3_WORLD
+    !(s->actor>=4&&!c->item&&((c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])))&&
+#endif
+    (c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */

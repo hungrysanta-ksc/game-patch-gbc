@@ -15,6 +15,9 @@ export function storyPlacement(formation,counts,back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
+ const outdoor={60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6]}[formation];
+ if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
+  columns:outdoor[3]?[34+outdoor[0],[276,327].includes(formation)?42:28,outdoor[3]]:undefined};
  // Two stacked 48px bodies have a second palette boundary at y=70.
  // Align that edge to 72, keeping both rows and the Odin flash intact.
  if(formation===38)return {dx:back?-18:18,dy:4,bottom:2,gap:0};
@@ -29,14 +32,15 @@ export function storyPlacement(formation,counts,back){
  return {dx:back?-dx:dx,dy:pair||mixed||[331,332,333].includes(formation)?4:0,gap:pair||formation===332||formation===333?6:mixed?4:0};
 }
 export function columnShift(formation,counts,back,slot){
- const {gap}=storyPlacement(formation,counts,back);
- const split=formation===332||formation===333?2:formation===335?1:4;
+ const {gap,columns}=storyPlacement(formation,counts,back);
+ if(columns)return (back?-1:1)*columns[2]*(slot>>1);
+ const split=[332,333].includes(formation)?2:formation===335?1:4;
  return slot>=split?(back?-gap:gap):0;
 }
 export function journeyOffsets(profiles){
  const rows=profiles.map(p=>{
-  const [id,...a]=p.key,{gap,dy,bottom=dy}=storyPlacement(id,a,false);
-  return '{'+[Math.abs(p.enemyXOffset),dy,gap,id===335?1:id===332||id===333?2:4,bottom]+'}';
+  const [id,...a]=p.key,{gap,dy,bottom=dy,columns}=storyPlacement(id,a,false);
+  return '{'+[Math.abs(p.enemyXOffset),dy,columns?columns[2]:gap,columns?0:id===335?1:[332,333].includes(id)?2:4,bottom]+'}';
  });
  return 'static const uint8_t journey_offsets[][5]={'+rows+'};\n';
 }
@@ -51,7 +55,7 @@ export function residentEnemy(p){
   const tx=x>>3,ty=y>>3,t=b[base+ty*32+tx],a=b[base+960+(ty>>2)*8+(tx>>2)],pl=(a>>(((ty&2)<<1)+(tx&2)))&3,bit=7-(x&7),at=t*16+(y&7),v=(b[at]>>bit&1)|((b[at+8]>>bit&1)<<1);
   return pal.readUInt16LE((v?pl*4+v:0)*2);
  }
- const {gap}=storyPlacement(p.formation,p.counts,p.back);
+ const {gap,columns}=storyPlacement(p.formation,p.counts,p.back);const edge=gap===6?44:76;
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows
   // keep the boundary colours intact without stealing party OBJ slots.
@@ -60,7 +64,16 @@ export function residentEnemy(p){
  const words=Uint16Array.from({length:448*88},(_,i)=>{const x=(i%448+448-(p.enemyXOffset??0))%448,y=i/448|0;
   return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),48+Math.floor((y+.5)*8/7)):0;
  });
- if(gap)for(let y=0;y<84;y++)for(let x=128;x>=(gap===6?44:76);x--){
+ if(columns){
+  const copy=words.slice();words.fill(0);
+  for(let y=0;y<84;y++)for(let x=0;x<448;x++){
+   const v=copy[y*448+x];if(!v)continue;
+   const xx=(p.back?159-x+448:x)%224;
+   const i=xx>=columns[0]+columns[1]?2:xx>=columns[0]?1:0;
+   const d=i*(p.back?-columns[2]:columns[2]),k=y*448+x+d;
+   check(x+d>=0&&x+d<448&&!words[k],'Shifted column');words[k]=v;
+  }
+ }else if(gap)for(let y=0;y<84;y++)for(let x=128;x>=edge;x--){
   const k=y*448+(p.back?159-x:x),d=p.back?-gap:gap;
   check(!words[k+d],'Two-lane enemy collision');words[k+d]=words[k];words[k]=0;
  }
@@ -85,17 +98,17 @@ export function residentOam(p,f,a){const out=Buffer.alloc(160),party=v6PartyOam(
  for(const o of a.objects){let x=(o.x-scroll+448)%448;if(x>440)x-=448;if(x<=-8||x>=160)continue;check(n<40,'Resident native OBJ total');out.set([o.y+16,x+8,o.tile,o.attr],n++*4);}
  for(let y=0;y<144;y++)check(Array.from({length:40},(_,i)=>y>=out[i*4]-16&&y<out[i*4]-8).filter(Boolean).length<=10,'Resident native scanline budget');return out;
 }
-const rgb=v=>{const r=v&31,g=(v>>5)&31,b=v>>10;return [Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)];};
+export const residentColor=v=>{const r=v&31,g=(v>>5)&31,b=v>>10;return [Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)];};
 export function residentRgb(p,f,a,terrainPixel,options={}){const map=residentMap(a,residentScroll(f.state)),oam=options.oam??residentOam(p,f,a),tiles=options.tiles??nativePartyTiles(p.chr),out=Buffer.alloc(160*144*3),scroll=residentScroll(f.state)&255;
  for(let y=0;y<144;y++)for(let x=0;x<160;x++){
   let color=0;if(f!==p.frames[0]&&y>=16&&y<104){const px=(x+scroll)&255,at=((y-16)>>3)*32+(px>>3),t=map[at]*16+(y&7)*2,bit=7-(px&7),v=(a.patterns[t]>>bit&1)|((a.patterns[t+1]>>bit&1)<<1);color=a.palette.readUInt16LE(((map[352+at]&7)*4+v)*2);}
   if(terrainPixel&&y<11)color=terrainPixel(x,y);
   const patch=options.stone?.cells.find(c=>c.key===(y>>3)*32+(x>>3));if(patch){const t=(patch.tile-options.stone.base)*16+(y&7)*2,b=options.stone.patterns,bit=7-(x&7),v=(b[t]>>bit&1)|((b[t+1]>>bit&1)<<1);color=a.palette.readUInt16LE(((patch.attr&3)*4+v)*2);}
   for(let i=0;i<40;i++){const at=i*4,sx=oam[at+1]-8,sy=oam[at]-16,attr=oam[at+3];if(x<sx||x>=sx+8||y<sy||y>=sy+8)continue;const xx=attr&32?7-(x-sx):x-sx,yy=attr&64?7-(y-sy):y-sy,id=oam[at+2],stoneTile=(attr&8)&&options.stone&&id>=options.stone.base&&id<options.stone.base+options.stone.patterns.length/16,t=(stoneTile?id-options.stone.base:id)*16+yy*2,bits=attr&8?(stoneTile?options.stone.patterns:a.patterns):tiles,v=(bits[t]>>(7-xx)&1)|((bits[t+1]>>(7-xx)&1)<<1);if(v){const palette=attr&8?a.palette:(options.palette??p.pal);color=palette.readUInt16LE((((attr&7)%4)*4+v)*2);break;}}
-  out.set(rgb(color),(y*160+x)*3);
+  out.set(residentColor(color),(y*160+x)*3);
  }return out;
 }
 export function originalResidentRgb(p,f,terrainHeight=0){const c={m:new Uint8Array(65536)};c.m.fill(0xf0,0x200,0x300);c.m.set(f.original,0x2a0);c.m[15]=f.state[29];c.m[7]=f.state[32];
  const words=scenePixels(c,{bytes:f.ppu},{back:p.back,layout:{shift:8},partyY:[10,34,58,82],terrainHeight}).pixels,out=Buffer.alloc(160*144*3);
- for(let y=0;y<144;y++)for(let x=0;x<160;x++)out.set(rgb(words[y*168+x]),(y*160+x)*3);return out;
+ for(let y=0;y<144;y++)for(let x=0;x<160;x++)out.set(residentColor(words[y*168+x]),(y*160+x)*3);return out;
 }

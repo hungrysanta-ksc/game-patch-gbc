@@ -114,6 +114,12 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
 #ifdef FF3_TERRAIN
 #ifdef FF3_SCENE_LAYOUT
  {extern volatile uint8_t quake_scroll,quake_next;if((quake_scroll^quake_next)&128)STAT_REG=quake_next&128?8:64;
+#ifdef FF3_WORLD
+  {extern volatile uint8_t reserve_next,reserve_active;
+   if(reserve_active||reserve_next){
+    reserve_active=reserve_next;STAT_REG=reserve_active?8:64;LYC_REG=11;
+   }}
+#endif
   if(quake_scroll||quake_next)LYC_REG=quake_next?10:11;
   quake_scroll=quake_next;
   if(quake_scroll&128)*(volatile uint8_t*)0xd1ff=(quake_scroll<<1)|1;}

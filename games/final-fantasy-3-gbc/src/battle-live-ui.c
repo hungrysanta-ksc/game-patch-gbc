@@ -27,8 +27,8 @@ uint16_t live_ui_updates,live_ui_pattern_bytes;
 #define glyph (battle_workspace.map+480)
 static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t compact,uint8_t row){uint8_t i,id,advance,yy,top=row*8,bits,v,shift;uint16_t at;
 #ifdef FF3_WORLD
- uint8_t tight=compact==2;
- if(tight)compact=0;
+ uint8_t tight=compact==2,named=compact>=2;
+ if(named)compact=0;
 #else
  const uint8_t tight=0;
 #endif
@@ -36,7 +36,11 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
  for(i=0;i<count;i++){id=ids[i];
   if(!id){x+=compact?6:(tight?2:3);continue;} /* Resident blank glyph: no ROM read or ink. */
   if(compact){if(id>11){live_ui_error=5;return;}ff3_party_copy(43,live_ui_hp_glyphs+(uint16_t)id*16,glyph,16);advance=6;}
-  else{ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
+  else{
+#ifdef FF3_WORLD
+   if(named&&id>=128)ff3_party_copy(43,live_ui_glyphs+(uint16_t)(LIVE_UI_GLYPHS+id-128)*16,glyph,16);else
+#endif
+   ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
   for(yy=0;yy<(compact?7:8);yy++)if(y+yy>=top&&y+yy<top+8){
    /* HP is native 5x7 ink with one blank column, never resampled NES ink. */
    bits=glyph[yy*2]&glyph[yy*2+1];
@@ -64,7 +68,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
     if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:96;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,0,row);}else
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
-   else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,FF3_TIGHT_NAME(l-1,lengths[l-1])?2:0,row);
+   else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,FF3_NAME_STYLE(l-1,lengths[l-1]),row);
    ff3_native_service();
   }
 #ifdef FF3_SCENE_LAYOUT

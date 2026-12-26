@@ -3,25 +3,35 @@ import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
 import {bindWorld} from './world-source.mjs';
-import {sourceSeal,sourceValid} from './state-source.mjs';
+import {sourceSeal,sourceValid,stateCpu} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {effectsAssets} from './battle-effects-assets.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
 import {fieldPixels} from './exploration-pixels.mjs';
+import {deathOwnership} from './battle-death-resources.mjs';
+import {residentColor} from './battle-resident-bg.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
 const {data,local}=await input();
 const {file:rom,bytes,state,counter,region:r,slot,symbols:all}=await bindWorld(data,await fs.readFile(process.argv[2]),Number(process.argv[3]));
 const symbols=Object.fromEntries(Object.entries(all).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
-const fight=process.argv.includes('--battle');
-const dir=ROOT+'/build/scene-world',runner=ROOT+'/build/journey-runner',out=dir+(fight?'/route-':'/walk-')+r.world;
+const west=process.argv.includes('--west'),terrain7=process.argv.includes('--terrain7');
+const trail='L'.repeat(23)+'U'+'L'.repeat(9)+'D'.repeat(7)+'LDLDLLL';
+const opposite={L:'R',R:'L',U:'D',D:'U'};
+const outside=terrain7?'RL'.repeat(21)+'L'.repeat(8)+'U'.repeat(11)+'D'.repeat(11)+'R'.repeat(8):west?trail+'LR'.repeat(7)+[...trail].reverse().map(d=>opposite[d]).join(''):process.argv.includes('--outside')?(r.world?'RL'.repeat(31):'D'+'RL'.repeat(30)):undefined;
+const reinforce=process.argv.includes('--reinforce');
+const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
+check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
+check(!outside||!reinforce,'Choose a single verification route');
+const fight=outside||reinforce||process.argv.includes('--battle');
+const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner',out=dir+(terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua',romSha256=hash(bytes);
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const reuse=process.argv.includes('--reuse');
 await fs.writeFile(out+'/verified.json',JSON.stringify({verified:false,romSha256}));
 const home=reuse?null:await fs.mkdtemp(ROOT+'/.local/mesen-world-');
-const inside=fight?(r.world?'UD'.repeat(8):'DU'.repeat(31)):undefined;
+const inside=fight&&!outside?(r.world?'UD'.repeat(8):'DU'.repeat(31)):undefined;
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
  try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:1200000});console.log(x.stdout);}
@@ -35,7 +45,7 @@ for(let worldBoot=0;worldBoot<3&&!reuse;worldBoot++){
   // Corrupt only this isolated test cartridge after two verified generations.
   const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
  }
- await fs.writeFile(config,JSON.stringify({worldBoot,inside,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await fs.writeFile(config,JSON.stringify({worldBoot,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
  await run([runner+'/VerifyDungeon.dll',config]);
  await fs.copyFile(path,output+'.srm');
 }
@@ -51,14 +61,14 @@ const linked=(name,n)=>{
 const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
 let targets=0;
 for(const p of catalog.profiles)for(const [i,t] of p.types.entries()){
- if(t===255)continue;
+ if(t===255&&!(p.reserve&&i<6))continue;
  const a=p.profile*16+2*i,h=(p.profile-4)*24+2*i;
  check(anchors[a]<=128&&anchors[a+1]<=136&&hands[h]<=144&&hands[h+1]<=128,'Visible number and hand');
  targets++;
 }
 const [formation,...sizes]=catalog.profiles[0].key;
 const numerals=effectsAssets(data,[{formation,counts:sizes.slice(0,4),back:!!sizes[4],partyStatus:[0,0,0,0]}]).values.tiles;
-check(targets===128&&numerals.length===528&&linked('effect_tiles',528).equals(numerals),'All anchors and number graphics');
+check(targets===(r.world?170:162)&&numerals.length===528&&linked('effect_tiles',528).equals(numerals),'All anchors and number graphics');
 const report=[],buf=h=>Buffer.from(h,'hex');
 const xy=s=>s.origin.map((v,j)=>(v+((buf(s.field)[j]+7)&63))&255);
 const initial=Buffer.from(state);
@@ -71,18 +81,65 @@ for(let pass=0;pass<2;pass++){
  check(start.world===1&&buf(start.state).equals(expected)&&begin.every((v,j)=>v===((expected[9+j]+7)&255)),'Slot and camera coordinates');
  if(!pass)check(get('cancelled').state===start.state,'Cancel leaves active state intact');
  const id=buf(dungeon.field)[24],index=id+(r.world?256:0),properties=g.properties[index];
- if(!pass&&r.world&&!fight){
+ if(!pass&&r.world&&(!fight||reinforce)){
   check(xy(get('east')).join()==='206,49'&&xy(get('west')).join()===begin.join()&&get('east').origin[0]!==start.origin[0],'Cross and restore BG origin');
  }
+ let summonDots=0;
  const gain=offset=>buf(returned.state).readUIntLE(offset,3)-expected.readUIntLE(offset,3);
  const rewards={gil:gain(28),xp:[259,323,387,451].map(gain)};
  check(moved.state===returned.state,'Party intact on the way to save');
  if(!pass&&fight){
+  if(outside){
+   const cpu=stateCpu(data);cpu.banks=[46,61,62,63];cpu.m[0x78]=r.world;
+   let x=r.x,y=r.y,battles=0;
+   for(const [i,key] of [...outside].entries()){
+    cpu.m[0x27]=(x-7)&255;cpu.m[0x28]=(y-7)&255;
+    x+=(key==='R')-(key==='L');y+=(key==='D')-(key==='U');
+    const t=2*r.cells[y*256+x],f=buf(actual.commands[i].after),prev=cpu.m[0xf7];
+    check((r.collision[t]&193)===64,'Walkable encounter cell');
+    cpu.call(0xbc68);
+    check(f[14]===cpu.m[0xf5]&&f[15]===cpu.m[0xf6]&&f[76]===cpu.m[0xf7],'BC68 step '+i);
+    if(prev!==cpu.m[0xf7]){
+     const entry=actual.entries[battles++];
+     if(terrain7)check(entry.terrain===7,'Alternate outdoor terrain');
+     check(entry.formation===cpu.m[0x6a]+(r.world?256:0)&&entry.terrain===r.collision[t+1],'BD4D and C19D');
+    }
+   }
+   check(battles===actual.entries.length&&xy(get('post-battle')).join()===[x,y].join(),'Resume on encounter cell');
+  }
+  if(reinforce){
+   const revealed=actual.shots.filter(s=>s.label.startsWith('reveal-'));
+   check(actual.entries[0].formation===327&&revealed.length>0&&revealed.length===actual.journeyTurns.length,'Actual Great Demon reinforcement');
+   const frames=[...log.matchAll(/world-reveals:([0-9,]+)/g)].at(-1)?.[1].split(',').map(Number);
+   check(frames?.length===77*revealed.length&&frames.every((v,i)=>v===i%77+1),'Every B96F publication');
+   for(const [i,s] of revealed.entries()){
+    const first=actual.shots.find(a=>a.label==='calling-'+i),slots=buf(actual.journeyTurns[i]);
+    check(s.frames-first.frames>=76&&slots[1]>0&&slots[1]<=3&&slots[14]===slots.subarray(0,8).filter(v=>v!==255).length,'B96F and live type table');
+   }
+  }
   const won=actual.shots.filter(s=>s.label==='return'&&s.result===64);
   check(actual.entries.length===1&&won.length===1&&won[0].party===returned.state,'Natural victory through world return');
   check(rewards.gil>0&&rewards.xp.every(x=>x>0),'Party earned gil and experience');
  }else check(!actual.entries.length&&returned.state===start.state,'No encounter or duplicate award on short return');
 
+ if(!pass&&reinforce){
+  const files=await fs.readdir(actual.home+'/Screenshots/');
+  const pictures=files.filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const {owner,base}=deathOwnership(data,{formation:327,counts:[1,0,0,0],terrain:84,reserve:true,back:actual.entries[0].type===136});
+  for(const s of actual.shots.filter(s=>/^(calling|reveal)-/.test(s.label))){
+   const path=out+'/'+s.label+'.png';
+   await fs.copyFile(actual.home+'/Screenshots/'+pictures[s.shot],path);
+   if(s.label!=='reveal-0')continue;
+   const pixels=screenshotRgb(await fs.readFile(path));
+   // BAA2's two visible enemies. Empty rear columns may contain party OBJ.
+   for(let i=0;i<owner.length;i++)if(owner[i]&192){
+    const color=residentColor(base.words[(i/160|0)*448+i%160]);
+    check(color.every((v,j)=>v===pixels[(i+16*160)*3+j]),'B96F enemy dot '+i);
+    summonDots++;
+   }
+   check(summonDots===1435,'Great Demon and clone coverage');
+  }
+ }
  const gateStep=actual.commands.find(s=>buf(s.after)[10]===128);
  const gate=xy({...start,field:gateStep.after}),t=r.cells[gate[1]*256+gate[0]];
  check((r.collision[2*t]&129)===128&&r.gates[r.collision[2*t+1]]===id&&id===(r.world?181:107),'C6A1 → C1BB gate lookup');
@@ -106,6 +163,7 @@ for(let pass=0;pass<2;pass++){
  }
  serial=serial>=99?1:serial+1;
  const {bus,requests,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+ if(!pass&&reinforce)check(requests.some(q=>q.op===7&&q.arg===7),'B87E reinforcement sound');
  for(const [op,arg]of [[2,r.song],[7,19],[2,properties[10]],[7,20],[7,23]])check(requests.some(q=>q.op===op&&q.arg===arg),'Source music/effect '+arg);
  const directory=actual.home+'/Screenshots/';
  const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -122,6 +180,6 @@ for(let pass=0;pass<2;pass++){
   check(reference.equals(screenshotRgb(await fs.readFile(path))),'Every source pixel '+s.label);pixels+=160*144;
  }
  photo+=actual.shots.length+actual.storyShots.length;
- report.push({pass,targets,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:expected[20],frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+ report.push({pass,targets,summonDots,reinforcements:actual.journeyTurns.length,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:expected[20],frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
 }
 await fs.writeFile(out+'/verified.json',JSON.stringify(report,null,2));console.log(report);

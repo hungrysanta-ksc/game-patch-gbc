@@ -63,6 +63,13 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
   return !(party_motion.status[a]&~0x17)&&(live_status_magic[id]||id%7==6)&&r[14-id/7];
  }
  id=r[46];if(a<4||(r[44]&24)!=16||id>=88)return 0;
+#ifdef FF3_WORLD
+ if(scene_formation==327&&a>4){
+  if(id==12)return r[48]==128&&r[47];
+  if(id==3||id==58)return !(r[48]&128)&&r[47];
+ }
+ if(id==72)return scene_formation==327&&r[48]==128&&r[47];
+#endif
  if(id==77)return !r[47]&&!r[48];
  if((r[48]&128)||(!live_status_magic[id]&&id!=46&&id!=57&&id!=59&&id!=68&&id!=69))return 0;
  return 1;
@@ -81,6 +88,9 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  memset(battle_result,0,sizeof(*battle_result));if(!transfer(0,battle_result->records,256,0))return 0;
  for(i=0;i<8;i++){ff3_party_copy(a->bank,a->records+(uint16_t)i*64,battle_result->records[i+4],64);ff3_native_service();}
  ff3_party_copy(a->bank,a->records+512,battle_result->dead,8);
+#ifdef FF3_WORLD
+ if(scene_formation==327){extern uint8_t resident_dead;resident_dead=124;}
+#endif
  memcpy(battle_result->types,status_tail.types,8);for(i=0;i<8;i++)battle_result->remaining+=battle_result->types[i]!=255;
  for(i=0;i<4;i++)if(battle_result->records[i][1]&1)battle_result->near|=128>>i;
  battle_result->first=encounter_first;battle_result->flags=a->flags;battle_result->message=255;
@@ -308,6 +318,20 @@ uint8_t ff3_live_command_commit(uint8_t cannon) BANKED {
  ff3_live_ui_records((const uint8_t*)battle_result->records);
  command_phase=2;return 1;
 }
+#ifdef FF3_WORLD
+/* 2F/B93A inserts the chosen type at the first free position. The three
+ * reserve type numbers have the same monster ID, but distinct tallies. */
+uint8_t ff3_live_reinforce(void) BANKED {
+ uint8_t i,n=0,slot=255,t=animation_state.mask;
+ if(scene_formation!=327||t<1||t>3||!command_phase)return 0;
+ for(i=0;i<6;i++)if(status_tail.types[i]==255){if(slot==255)slot=i;}else n++;
+ if(slot==255||animation_state.dead[slot])return 0;
+ n++;
+ if(!transfer(808+slot,&t,1,1)||!transfer(822,&n,1,1))return 0;
+ message_monsters[slot]=animation_state.types[slot]=status_tail.types[slot]=t;
+ return 128>>slot;
+}
+#endif
 uint8_t ff3_live_command_remove(uint8_t mask,uint8_t reward) BANKED {uint8_t types[8],counts[4],remaining;
  if(!command_ready||(!command_phase&&turn_phase!=6))return 0;
  if(!transfer(808,types,8,0)||!transfer(1020,counts,4,0))return 0;

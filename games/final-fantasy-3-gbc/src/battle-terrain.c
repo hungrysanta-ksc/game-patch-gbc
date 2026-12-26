@@ -75,6 +75,9 @@ static void apply_batch(void) __naked {__asm
 /* One raw STAT owner. Terrain and dense-number publication keep their
  * existing plans; the footer's short HBlank path bypasses callback-list
  * overhead. Field owns no STAT interrupt and teardown clears IE/STAT. */
+#ifdef FF3_WORLD
+extern volatile uint8_t reserve_active;
+#endif
 void ff3_battle_lcd(void) NONBANKED __naked {__asm
  push af
  ; One mode-0 interrupt per visible line. Publish the prefetched
@@ -83,6 +86,28 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  ldh a,(_STAT_REG)
  bit 3,a
  jr z,94409$
+#ifdef FF3_WORLD
+ ld a,(_reserve_active)
+ or a
+ jr z,94411$
+ push hl
+ ld l,a
+ ldh a,(_LY_REG)
+ cp #106
+ jr nc,94412$
+ add a,l
+ ld l,a
+ ld h,#0xd8
+ ldh a,(_LCDC_REG)
+ and #0xf7
+ or (hl)
+ ldh (_LCDC_REG),a
+94412$:
+ pop hl
+ pop af
+ reti
+94411$:
+#endif
  ld a,(#0xd1fe)
  ldh (_SCX_REG),a
  push hl

@@ -10,6 +10,12 @@
 void ff3_native_service(void) NONBANKED;
 volatile uint8_t scene_arena_owner,scene_arena_fault;
 static uint8_t saved_field;
+#ifdef FF3_WORLD
+/* STAT/VBlank may sample the publication state across video handoff.
+ * Keep the three control bytes outside the shared field/battle arena. */
+volatile uint8_t reserve_next,reserve_active;
+uint8_t reserve_frame;
+#endif
 static uint8_t idle(void){return !scene_arena_fault&&!scene_video_owner&&ff3_text_transfer_idle()&&!(LCDC_REG&0x20);}
 static uint8_t copy(uint16_t address,uint16_t offset,uint16_t count,uint8_t write){uint16_t n;
  while(count){n=count>64?64:count;if(!ff3_wram_copy(7,offset,(void*)address,n,write)){scene_arena_fault=1;return 0;}

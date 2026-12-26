@@ -113,7 +113,7 @@ static uint8_t numerals(uint8_t*out,uint8_t n){
   /* 9F11 uses the same target column as the enemy plane. The first
    * confirmation can project to x=0 in hardware OAM coordinates. */
   {const uint8_t*d=journey_offsets[party_profile-4];
-   x+=d[0];if(i>=d[3])x+=d[2];y+=d[i&1?4:1];
+   x+=d[0];if(!d[3])x+=(i>>1)*d[2];else if(i>=d[3])x+=d[2];y+=d[i&1?4:1];
    if(x<8)x=8;
   }
 #endif
