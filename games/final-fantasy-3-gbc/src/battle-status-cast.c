@@ -72,6 +72,8 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
  /* 31/B5AA..B5E6: unconditional after caller target filtering. No hit/RNG
   * roll, numeral or status cure. Read maximum MP from the canonical party,
   * write current HP/MP to the battle owner; field commit belongs to the end. */
+ /* 31/BA9C routes the summon-specific effect numbers. */
+ if(e>=37&&e<=39)e=0;
  if(!e)return elemental(r,f,a,t,c,hits,count);
  if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  /* 31/B233 branches to the same B23F restorative routine on living targets. */
@@ -131,7 +133,7 @@ static uint8_t* redirect(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,uint8_t*t,u
 }
 void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  uint8_t *a,*t,*original,i,index,base,limit,ai,ti,hits,count=0,stat,chance,raw,at;uint16_t n;
- a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
+ a=s->records[s->actor];base=((c->spell>=103&&c->spell<=105?s->target:a[48])&128)?4:0;limit=base?8:4;ai=(a[44]&7)*2;
  c->hit=c->mask;
  c->effect=20;c->message_kind=0;c->status_message=255;memset(c->numbers,255,32);memset(c->messages,255,20);s->script=1;
  /* AF83 item caller bypasses silence/toad and starts with its ROM multiplier. */
@@ -142,6 +144,13 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
   }
  }
  a[44]&=231;memset(f,0,sizeof(*f));memset(f->messages,255,20);f->status_message=255;f->boss=s->flags;f->target_mask=c->mask;
+ if(c->spell>=103&&c->spell<=105){
+  /* A027..A063 reuses $1A for doubled job level before writing
+   * both +00 and +0F. The temporary 13th actor never occupies a slot. */
+  f->target[0]=f->target[15]=a[15]<<1;f->target[16]=a[16]<<1;f->target[17]=a[17]<<1;
+  f->target[3]=3;f->target[44]=128;f->target[1]=a[1]&48;
+  a=f->target;ai=0;f->messages[0]=120+c->spell-91;
+ }
  for(i=0;i<8;i++)count+=!!(c->mask&(128>>i));hits=c->item_hits;
  for(i=0,index=base;i<limit;i++,index++){
 #ifdef FF3_SCENE_LAYOUT

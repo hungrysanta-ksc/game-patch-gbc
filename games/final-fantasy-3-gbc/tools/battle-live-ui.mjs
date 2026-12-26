@@ -102,6 +102,20 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
    }
   }
  }
+ if(items){
+  const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
+  const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
+  const name=labels.get('MSG_MAG_INF_53').match(/- (.+?)[을를] 소환/);
+  const spell=labels.get('MSG_MAGIC_NAME_53');
+  check(name&&spell.startsWith('<IC_SMGC>')&&text.analysis.entries[0x4e3].raw[0]===0x72,'Titan label');
+  messages.set(0x4e3,[0x72,...glyphs(spell.slice(9))]);
+  for(let i=0;i<3;i++){
+   const entry=text.analysis.entries[0x613+i];
+   check(entry.raw.subarray(+(i<2)).equals(text.analysis.entries[0x615].raw),'Shared summon name');
+   messages.set(0x613+i,[...(i<2?[entry.raw[0]]:[]),...glyphs(name[1])]);
+   messages.set(0x6a4+i,glyphs(labels.get('MSG_SYSTEM_'+(159+i))));
+  }
+ }
  if(episode){
   check(items && episode.width<=rectangles[2].w-7,'Episode action window size');
   messages.set(0x400+episode.slot,episode.words);

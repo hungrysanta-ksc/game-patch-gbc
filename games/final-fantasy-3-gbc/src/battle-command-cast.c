@@ -17,10 +17,44 @@ uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) 
  memcpy(bag,pending,64);for(i=0;i<4;i++)if(s->records[i][63])s->records[i][62]=s->records[i][63]=0;
  *running=count;return 1;
 }
+/* 34/9FD6 -> 35/A101. Resolve after the turn status gate. The
+ * reservation has no user-selected target. Restore the RNG cursor so
+ * an impossible random draw cannot partially commit the action. */
+static uint8_t summon(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,const uint8_t*party,uint8_t level){
+ uint8_t *a=s->records[s->actor],job,i=0,kind=2,flags,mask,start,draw;
+ if(!party||level!=4||a[46]!=255-level*7||a[47]||a[48]||!a[7+level])return 0;
+ job=party[(uint16_t)s->actor*64];
+ if(job!=19&&job!=20){
+  ff3_battle_random(r,1,0,99,&draw);kind=draw>=50;
+ }
+ memset(v,0,sizeof(*v));v->spell=91+level*3+kind;
+ memcpy(v->properties,cast_properties+(uint16_t)v->spell*8,8);
+ if(v->properties[5]&128){mask=240;flags=64;}
+ else if(v->properties[5]&64){mask=255;flags=192;}
+ else{
+  start=r->counter[1];
+  do{
+   ff3_battle_random(r,1,0,7,&i);
+   if(!(s->records[4+i][1]&224))break;
+   if(start==r->counter[1]){r->counter[1]=start-(job!=19&&job!=20);return 0;}
+  }while(1);
+  mask=128>>i;flags=128;
+ }
+ a[7+level]--;a[47]=128>>s->actor; /* 9E9F self before the recursive call */
+ memset(s->actor_status,0,32);s->target=flags;s->escape=0;s->script=1;
+ v->mask=ff3_status_targets(s,mask,flags&128,v->spell,0);
+ ff3_status_cast_calculate(s,r,f,v,party);
+ memset(c,0,sizeof(*c));c->attacker=s->actor;c->flags=(flags&128)?64:0;
+ c->target=(flags&64)?136:128+i;c->name=33+v->spell-91;c->sub_name=v->status_message;
+ c->mask=v->mask;c->hit=v->hit;c->effect=v->effect;
+ memcpy(f->messages,v->messages,20);f->split_id=255;return v->effect!=255;
+}
 uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,uint8_t*bag,uint8_t level,const uint8_t*party) FF3_STATE_BANKED {
  uint8_t*a,cmd,item,id,hits=0,slot=255,i,t,none=0,debit=0,mask,flags;
  Ff3StatusCast candidate;
  if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
+ if(s->actor<4&&!(a[44]&24)&&(a[44]&135)==s->actor&&cmd>=206&&(cmd-206)%7==0&&!(a[1]&192)&&!(a[2]&225))
+  return summon(s,rng,f,c,v,party,level);
  if((a[1]&192)||(a[2]&225)||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
  if(a[44]&16){item=0;id=cmd;}
  else if(a[44]&8){item=1;id=FF3_ITEM_EFFECT(cmd);}

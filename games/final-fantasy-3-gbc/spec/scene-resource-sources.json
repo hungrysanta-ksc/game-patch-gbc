@@ -59,7 +59,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "c18110c2cff8507e81a9cdf17519ca59467a126ece81e91167fad02ca03982e7",
+      "sha256": "48776ce1e81d79f3f3aee8f6c0f8a270e3bf071422150b911a8fbfbd6bc8f50f",
       "sites": [
         {
           "line": 26,
@@ -225,7 +225,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "276eb9f8f947bbc7abacd8690294d3e7f23256940d5f91d08a2e4ff3f6f574e8",
+      "sha256": "3dc668bdee113cb94c4a05ebff6f5e71039f1250d1aaa7b67923be933ed1012f",
       "sites": [
         {
           "line": 27,
@@ -324,7 +324,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "08203fe30e0cb0186a0db8983bb8b6bcf24fadf80b78f0b4455bad539173ecc8",
+      "sha256": "92dbd5156276679e8363f444731d7b162fc90642e895c806e4cc6ca38eae9b7a",
       "sites": [
         {
           "line": 63,
@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "0a62f3e291d66f0e0335b38ddf96417c97f0d56f5ff93f5f3a4e3d68cb45f3cb",
+      "sha256": "7acecdc294c609c8e59831cf100eb78d6141f6ed0e44bf31d6b09a3f0e0dc4c1",
       "sites": [
         {
           "line": 17,
@@ -532,31 +532,53 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "c2ed9914d07e31c29725b1e531f58324f6dc5705c4ac0ebc33c2f9f8e5c11a02",
+      "sha256": "beb434e99231f7d84e2257fba902db588d5e1e1c12caf15620c9e8a4266cd854",
       "sites": [
         {
-          "line": 42,
+          "line": 45,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 43,
+          "line": 46,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 44,
+          "line": 47,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 45,
+          "line": 48,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 46,
+          "line": 49,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 125,
+          "line": 128,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
+        }
+      ]
+    },
+    {
+      "path": "src/battle-summon-video.c",
+      "sha256": "4df9a4d2422d3fbe51aebb281a14e6ef1e059134a73335841519c80409d13b0e",
+      "sites": [
+        {
+          "line": 9,
+          "text": "extern uint8_t __at(0xd600) animation_source[160];"
+        },
+        {
+          "line": 16,
+          "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
+        },
+        {
+          "line": 17,
+          "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
+        },
+        {
+          "line": 18,
+          "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]
     },

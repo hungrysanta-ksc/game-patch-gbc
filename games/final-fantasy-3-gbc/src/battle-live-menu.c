@@ -231,6 +231,11 @@ static void spell_key(Menu*m,uint8_t actor,uint8_t key){
   for(i=0;i<sizeof(live_learned_spells);i+=5)if(live_learned_spells[i]==id)break;
   if(i>=sizeof(live_learned_spells)){menu_error=15;return;}
   property=live_learned_spells[i+1];
+  /* B979 -> BA27: a summon reserves only its ID. */
+  if(!(property&24)){
+   if(!collect(9,id,0,0))return;
+   ff3_live_ui_restore();menu_enabled=1;m->row=0;step(actor,1);show();return;
+  }
   environment();if(!ff3_target_valid(env)){menu_error=4;return;}
   memset(&m->target,0,sizeof(m->target));
   ff3_target_begin(&m->target,env,((property&32)?0:1)|((property&128)?2:0));

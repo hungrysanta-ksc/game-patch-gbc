@@ -3,6 +3,7 @@ import {offset} from './render-budget-source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
+import {segment} from './state-source.mjs';
 import {R} from './battle-result-source.mjs';
 import {C,ordinaryDamageIds,statusCastSeed,statusCastTables,validStatusCast} from './battle-status-cast-source.mjs';
 export const Q={cast:828,command:897,bag:908,level:972,running:973,operation:974,party:975},COMMAND_CAST_BYTES=1231;
@@ -19,6 +20,7 @@ export function commandCastSeed(rom,spell=18,options={}){const b=Buffer.alloc(CO
 // arithmetic. Unsupported effects cannot spend MP/items or advance RNG.
 export function resolvedCommandCast(rom,b){const s=b.subarray(0,828),actor=s[R.actor];if(actor>=12||s[R.result])return;
  const a=s.subarray(actor*64,actor*64+64),cmd=a[46],flags=a[48],{t,weapons}=commandCastAssets(rom);let item=0,id,hits=0,none=false;
+ if(actor<4&&cmd===227&&b[Q.level]===4&&a[11]&&!a[47]&&!flags&&!(a[44]&24)&&(a[44]&135)===actor&&!(a[1]&192)&&!(a[2]&225))return {summon:true,v:Buffer.alloc(69)};
  if((a[1]&192)||(a[2]&225)||!a[47]||(flags&63)||(!(flags&128)&&(a[47]&15))||(a[44]&135)!==(actor<4?actor:actor+124))return;
  if(a[44]&16)id=cmd;else if(a[44]&8){item=1;id=cmd;}else if(cmd>=200){id=cmd-200;if(actor<4&&(b[Q.level]>=8||(cmd>=206&&(cmd-206)%7===0)))return;}else return;
  if(item){if(!id||(id>=87&&id<152)||id>=200)return;if(id<87){id=weapons[id*8+4]&127;hits=1;none=id===127;}
@@ -30,6 +32,21 @@ function originalCpu(rom,b){if(!bases.has(rom))bases.set(rom,Buffer.from(initial
  const c=battleCpu(rom,0x1a);c.m.set(bases.get(rom));c.call(0x8213);c.m.set(b.subarray(0,768),0x7575);c.m.set(b.subarray(Q.party,Q.party+256),0x6100);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
  for(let i=0;i<32;i++){c.m[0x60c0+i*2]=b[Q.bag+i];c.m[0x60c1+i*2]=b[Q.bag+32+i];}return c;
 }
+// Run the original recursive 13th combatant directly. No injected
+// damage, target masks, success flags, or job result.
+export function summonReference(rom,level,job,counter,{actor=1,boss=false,excluded=0}={}){
+ const b=commandCastSeed(rom,55-level*7,{actor}),at=64*actor;
+ b[at+47]=b[at+48]=0;b[at+7+level]=3;b[Q.party+at]=job;
+ for(let i=0;i<8;i++)if(excluded&(128>>i))b[64*(4+i)+1]=[128,64,32][i%3];
+ const c=originalCpu(rom,b),m=c.m;
+ m.set(physicalRng(rom),0x7be3);m.set([17,counter,239],21);
+ m[0x7ac2]=0;m[0x7acb]=actor;m[0x7ac7+actor]=level;m[0x7ed8]=boss?128:0;
+ m.fill(255,0x78da,0x78ee);m.fill(255,0x7e4f,0x7e6f);
+ c.call(0x9de4);
+ return {index:m[0x7e94],attack:m[0x7875+46],flags:m[0x7875+48],reserved:m[0x7875+47],
+  mask:m[0x7e99],hit:m[0x7e9b],name:m[0x78d7],message:m[0x78da],failed:m[0x7e93],
+  mp:m[0x7575+at+7+level],result:m[0x78d3],temporary:Buffer.from(m.subarray(0x7875,0x78b5))};
+}
 export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(rom)){check(b.length===COMMAND_CAST_BYTES,'Command cast ABI');const out=Buffer.from(b),resolved=b[Q.operation]?null:resolvedCommandCast(rom,b);
  if(!b[Q.operation]&&!resolved)return {state:out,ok:0,counters:Buffer.from(counters)};
  // The original empty-slot scan escapes the 32-slot bag for corrupt input.
@@ -40,13 +57,34 @@ export function sourceCommandCast(rom,b,counters=[17,0,239],table=physicalRng(ro
  else{const actor=b[R.actor];c.m.set(b.subarray(R.dead,R.dead+8),0x7ec4);c.m.set(b.subarray(R.types,R.types+8),0x7da7);c.m[0x78d3]=b[R.result];c.m[0x78ba]=b[R.first];c.m[0x7ed8]=b[R.flags];c.m[0x7cec]=b[R.near];
   c.m[0x7ac2]=0;c.m[0x7acb]=actor<4?actor:actor+124;c.m[0x7ac7+(actor&3)]=b[Q.level];c.m.fill(255,0x78da,0x78ee);c.m.fill(255,0x7e4f,0x7e6f);c.call(0x9de4);
   out.set(c.m.subarray(0xf0,0x100),R.actorStatus);out.set(c.m.subarray(0xe0,0xf0),R.targetStatus);out.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);out[R.script]=c.m[0x78d5];out[R.escape]=c.m[0x78d4];out[R.target]=b[actor*64+48];
-  const v=resolved.v;v[C.mask]=c.m[0x7e99];v[C.hit]=c.m[0x7e9b];v[C.messageKind]=c.m[0x54];v[C.effect]=c.m[0x7ec2];v.set(c.m.subarray(0x7e4f,0x7e6f),C.numbers);v.set(c.m.subarray(0x78da,0x78ee),C.messages);v[C.statusMessage]=c.m[0x78d9];out.set(v,Q.cast);
+  const v=resolved.v;
+  if(resolved.summon){
+   const index=c.m[0x7e94],attack=91+(index>>4)*3+(index&15);
+   v.set(commandCastAssets(rom).t.properties.subarray(attack*8,attack*8+8));v[C.spell]=attack;
+   out[R.target]=c.m[0x7875+48];
+  }
+  v[C.mask]=c.m[0x7e99];v[C.hit]=c.m[0x7e9b];v[C.messageKind]=c.m[0x54];v[C.effect]=c.m[0x7ec2];v.set(c.m.subarray(0x7e4f,0x7e6f),C.numbers);v.set(c.m.subarray(0x78da,0x78ee),C.messages);v[C.statusMessage]=c.m[0x78d9];out.set(v,Q.cast);
   out.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],0],Q.command);
  }
  out.set(c.m.subarray(0x7575,0x7875));for(let i=0;i<32;i++){out[Q.bag+i]=c.m[0x60c0+i*2];out[Q.bag+32+i]=c.m[0x60c1+i*2];}
- return {state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
+ let summonResult;
+ if(resolved?.summon){
+  // Keep the live $6E pointer after 9DE4. Recreating it from the
+  // party slot alone would lose the recursive target flags.
+  summonResult=Buffer.from(out.subarray(0,Q.cast));
+  segment(c,0x9369,0x93b6);
+  summonResult.set(c.m.subarray(0x7575,0x7875));
+  summonResult.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);
+  summonResult[R.near]=c.m[0x7cec];
+ }
+ return {state:out,ok:1,summonResult,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
 }
 export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAssets(rom),add=(tag,b)=>rows.push({tag,state:b,counters:[17,73,239]});
+ for(const actor of [0,1,2,3])for(const job of [15,19,20])for(const n of [0,73]){
+  const b=commandCastSeed(rom,27,{actor});b[Q.level]=4;b[Q.party+actor*64]=job;
+  const a=b.subarray(actor*64);a[11]=3;a[47]=a[48]=0;
+  rows.push({tag:'titan',state:b,counters:[17,n,239]});
+ }
  // B877 resolves the tier before 9DE4 spends one MP. Only B979
  // group-capable rows can carry the all-target flag.
  for(const spell of ordinaryDamageIds){

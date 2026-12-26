@@ -6,6 +6,7 @@ import {restartAssets} from './battle-restart-source.mjs';
 import {encounterScreenAssets} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
+import {summonAssets} from './battle-summon-source.mjs';
 import {liveCommandAssets,learnedSpellAssets} from './live-command-assets.mjs';
 import {liveUiAssets} from './battle-live-ui.mjs';
 import {liveItemAssets} from './live-item-assets.mjs';
@@ -28,6 +29,7 @@ const evidence=[];for(const [dir,name,key]of [[field,'ff3-exploration','romSha25
 // Common generated headers must agree except the original audio diagnostic
 // request schedule: use the battle schedule and keep FIELD_SONG separately.
 for(const dir of [field,battle])for(const name of (await fs.readdir(dir+'/generated')).filter(n=>n.endsWith('.h'))){const bytes=await fs.readFile(dir+'/generated/'+name);try{const prior=await fs.readFile(gen+'/'+name);if(dir===battle&&await fs.stat(field+'/generated/'+name).catch(()=>null))check(name==='native-assets.h'||prior.equals(bytes),'Conflicting shared header '+name);}catch(e){if(e.code!=='ENOENT')throw e;}await fs.writeFile(gen+'/'+name,bytes);}
+await fs.writeFile(gen+'/summon-assets.h',summonAssets(data));
 await fs.writeFile(gen+'/command-cast-assets.h',commandCastAssets(data).header);
 const directory=await fs.readFile(field+'/generated/asset-directory.h','utf8'),array=name=>directory.match(new RegExp(name+'\\[\\]=\\{([0-9,]+)\\}'))?.[1].split(',').map(Number);
 let dungeonReport;
