@@ -4,6 +4,9 @@
 #include "scene-loop.h"
 #include <gb/cgb.h>
 #include "quake-assets.h"
+uint8_t ff3_summon_body(uint8_t t) BANKED;
+void ff3_summon_charge(uint8_t*color) BANKED;
+uint8_t ff3_summon_wand(uint8_t frame) BANKED;
 #include "spiral-assets.h"
 #include "precast-assets.h"
 #include "battle-dense-oam.h"
@@ -140,14 +143,31 @@ static uint8_t pre_begin(uint8_t white){
  }
  party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;
  ff3_effect_read(0,0x8490,battle_workspace.map+320,256);
- memcpy(text_staging,pre_tiles+(uint16_t)white*256,256);
- ff3_text_copy(0,0x8490,text_staging,256);
- item_palette(pre_colors+(uint16_t)animation_state.spell*8);
- sound(0xa1);return 1;
+ if(!animation_state.summon){memcpy(text_staging,pre_tiles+(uint16_t)white*256,256);ff3_text_copy(0,0x8490,text_staging,256);}
+ if(animation_state.summon){
+  uint8_t color[8];ff3_summon_charge(color);item_palette(color);sound(0x9f);
+ }else{item_palette(pre_colors+(uint16_t)animation_state.spell*8);sound(0xa1);}
+ return 1;
 }
 static void mirror(uint8_t*q){q[3]=247-q[3];q[2]^=64;}
 static uint8_t pre_charge(uint8_t white,uint8_t back){
  uint8_t i,a,b,*q=animation_source+24,x=party_state.x[actor],y=party_state.y[actor];
+ if(animation_state.summon){
+  uint8_t d=frame<40?0:frame-40;
+  if(!ff3_motion_sprite(d||frame==40?91:ff3_summon_wand(frame),x,y,!!(party_motion.status[actor]&8),back,3,q))return 0;
+  /* B02A: release all four quadrants. Project their origins into
+   * the V6 viewport without shrinking the original 8x8 cells. */
+  if(d)for(i=0;i<4;i++,q+=4){
+   int16_t xx=q[3]+(((i&1)!=back)?2*d:-2*d),yy=q[0]+((i&2)?2*d:-2*d);
+   int16_t gx=q[3]-(back?16:80)+(((i&1)!=back)?d:-d);
+   int16_t gy=q[0]-33-actor*4+((i&2)?d:-d);
+   if(xx<8||xx>=248||yy<8||yy>=144){q[1]=0;continue;}
+   q[1]=85+((d>32?31:d-1)>>3);
+   q[3]=(back?16:80)+(gx<0?0:gx>152?152:gx);
+   q[0]=33+actor*4+(gy<0?0:gy>96?96:gy);
+  }
+  return 10;
+ }
  if(frame<48){
   if(!ff3_motion_sprite(pre_wands[(white?11:0)+(frame>>2)],x,y,!!(party_motion.status[actor]&8),back,3,q))return 0;
   q+=16;
@@ -198,9 +218,10 @@ static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
  return n;
 }
 static uint8_t precast(void){
- uint8_t white=pre_school[animation_state.spell],limit=white?64:44,*active=battle_workspace.map+72;
+ uint8_t white=animation_state.summon?0:pre_school[animation_state.spell],limit=animation_state.summon?81:white?64:44,*active=battle_workspace.map+72;
  uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88,i,j,n=6;
  if(!frame&&!pre_begin(white))return 0;
+ if(animation_state.summon&&frame==81){ff3_dense_stop();return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;}
  if(frame>=limit){
   if(frame==limit){
    *active=animation_state.magic_targets;
@@ -233,6 +254,8 @@ static uint8_t precast(void){
    out[n*4+1]=out[1]+(back?-1-j-8*(i&1):j+8*(i&1));
    out[n*4+2]=74+(frame-60)*4+i;out[n*4+3]=back?35:3;
   }
+ }else if(animation_state.summon){
+  n=project(out,0,0,n,back?-16:-80,-33-actor*4);if(n<6||n>10)return 0;
  }else if(!n||project(out,0,0,n,back?-16:-80,-33-actor*4)!=n)return 0;
  if(frame>limit){
   if(!*active)active[1]--;
@@ -346,7 +369,7 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    sound(animation_state.sound);phase=17;frame=0;goto spiral;
   }
 #endif
-  sound(255);memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;
+  if(!animation_state.summon)sound(255);memcpy(party_state.pose,saved,4);if(!publish(255,255))goto fault;
 #ifdef FF3_SCENE_LAYOUT
   /* Release the old OAM first. A DMA during the final wait must never
    * turn a visible star or projectile into an icon. */
@@ -359,11 +382,17 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    * shadow. It restores this exact snapshot before backward movement. */
   memcpy(animation_base,party_page?party_oam1:party_oam0,160);phase=12;
 #ifdef FF3_SCENE_LAYOUT
+  if(animation_state.summon){phase=19;frame=0;goto pending;}
   if(animation_state.magic==1){phase=18;goto pending;}
   if(animation_state.magic==2){if(animation_state.hit)phase=14;goto pending;}
 #endif
  }
 #ifdef FF3_SCENE_LAYOUT
+ if(phase==19){
+  i=ff3_summon_body(frame++);if(!i){strike_error=8;goto fault;}
+  if(i==2){if(!ff3_action_oam_begin(animation_base,8+actor*6,6))goto fault;phase=12;}
+  goto pending;
+ }
  if(phase==18){
   /* BB0F..BB12 clears the transient animation cells and waits once
    * more after AC40, including the no-hit path, before stepping back. */

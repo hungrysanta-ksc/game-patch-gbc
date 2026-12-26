@@ -235,6 +235,11 @@ static void cache_glyph(uint16_t key){uint8_t bit=1<<(key&7);uint8_t *p=text_sta
 }
 static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
 #ifdef FF3_SCENE_LAYOUT
+ /* AD2B must not merge differently colored feet and the next
+  * actor's head in the same 8px background row. Retain the feet
+  * as objects. Inspect the next row before stable compaction. */
+ if(!effect_keep_head&&i>=8&&i<26&&(i-8)%6>=4&&o[0]&&o[2]&&
+    o[8]==o[0]+8&&o[9]==o[1]&&((o[11]^o[3])&7))return 1;
  /* B5B8 prone graphics are 3x2, not 2x3. Only keep the inner
   * columns reached by the enemy effect, plus the whole last slot
   * crossing the live footer. Both rows of each column stay together. */

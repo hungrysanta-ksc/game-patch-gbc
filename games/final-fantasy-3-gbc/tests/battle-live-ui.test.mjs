@@ -29,7 +29,7 @@ test('live status casts require complete messages and preserve original spell-sc
   assert.equal(c.error,0);assert.equal(c.sourceId,0x4c8+spell);
   const glyph=c.request[3];assert.deepEqual(a.glyphs.subarray(glyph*16,glyph*16+16),source.menuTiles.subarray(tile*16,tile*16+16));
  }
- for(const id of [0x636,0x11f,0x11e,0x11c,0x114,0x670,0x672,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
+ for(const id of [0x4e3,0x613,0x614,0x615,0x6a4,0x6a5,0x6a6,0x636,0x11f,0x11e,0x11c,0x114,0x670,0x672,0x673])assert.ok(a.cases.some(c=>c.profile===2&&c.sourceId===id&&c.error===0&&c.draw),'Usable source message '+id.toString(16));
 });
 
 test('B308 has one common origin and preserves independent arrivals for every enabled attack',async()=>{
@@ -61,8 +61,9 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
  for(let i=0;i<learned.length;i+=5){
   const id=learned[i];assert.equal(school[id],Number([5,17,33,40,45].includes(id)));
   const {kind,flags}=sourceMagicTargetMode(data,id),property=learned[i+1];
-  assert.equal(kind,'manual');
-  assert.equal(flags,((property&32)?0:1)|((property&128)?2:0));
+  if(id===27){assert.equal(kind,'no-selector');assert.equal(flags,null);}
+  else assert.equal(kind,'manual');
+  if(id!==27)assert.equal(flags,((property&32)?0:1)|((property&128)?2:0));
   const entry=ui.cases.find(c=>c.profile===2&&c.sourceId===0x4c8+id);
   assert.ok(entry&&!entry.error);
   for(let k=0;k<ui.message_index.length;k+=5)if(ui.message_index.readUInt16LE(k)===entry.sourceId)labels.set(id,ui.message_index[k+4]);

@@ -1,3 +1,4 @@
+import {summonGraphics} from './battle-summon-source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
 import {check} from './source.mjs';
@@ -108,7 +109,7 @@ async function verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,n
  const allyTrace=numeralReference(data,other);
  check(enemyTrace.length===33&&allyTrace.length===(mixed?33:1),'Original AD2B pages');
  const home=frames[frames.indexOf(numbers[0])-1];
- check(home.owner===29&&!home.tall&&home.picture===homePicture,'Original item retreat before AD2B');
+ check((home.owner===29||home.owner===30)&&!home.tall&&home.picture===homePicture,'Original item retreat before AD2B');
  const settled=await read(home),tiles=linked('effect_tiles',0,528),palette=linked('effect_palette',0,8);
  for(const [i,f]of numbers.entries()){
   const ally=i>=32,trace=ally?allyTrace:enemyTrace,wait=i%32;
@@ -170,7 +171,7 @@ function originalList(data,party,actor,records,chosen){
 // A page can move the 16px hand lane between three occupied cells.
 // Verify every school/letter against the linked, unscaled glyphs.
 function listLabels(pic,linked,slots,focus){
- for(let col=0;col<3;col++){
+ for(let col=0;col<Math.min(3,slots.length);col++){
   const left=34+36*col+(col>=focus?16:0),id=0x4c8+slots[col];
   let label;
   for(let i=0;i<256;i++){
@@ -307,7 +308,113 @@ async function auditLearned({actor,learned,cure,actual,data,log,read,save,catalo
  return {timingMs,actor,spell:learned,level:3,mp:[initial[2],spent[2]],peak,steps,charge:enemy?44:64,travel:enemy?charge.length-44:0,magic:magic.length,numbers:waits,requests:sounds.length,actions:actual.commands.length};
 }
 
+async function checkEnemyRemoval({data,options,mask,priorDead=0,death,next,numbers,read,rgb}){
+ const a=deathOwnership(data,options),source=!death.length?null:deathPictures(data,options,mask);
+ for(const [i,f]of [...death,next].entries()){
+  const pic=await read(f),picture=f===next?37:i>>1;
+  if(f!==next)check(f.picture===numbers.at(-1).picture+1+i&&(f.death===picture||f.death===picture+1)&&screen(f.screen).equals(pic),'Both death waits '+i);
+  for(let y=0;y<88;y++)for(let x=0;x<160;x++){
+   const at=y*160+x;if(!a.owner[at])continue;
+   const [sx]=sourceCoordinate(a.p,x,0),sy=a.sourceY[at];
+   const keep=!(a.owner[at]&priorDead)&&(picture<37?deathSourceVisible(source.frames[picture],sx,sy):!(a.owner[at]&mask));
+   const pos=((y+16)*160+x)*3;
+   check(pic.subarray(pos,pos+3).equals(rgb(keep?a.base.words[y*448+x]:0)),'Death stencil '+picture+'/'+x+','+y);
+  }
+ }
+}
+async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb}){
+ const e=actual.entries[0],shot=label=>actual.menuShots.find(s=>s.label===label);
+ const start=shot('start'),book=shot('book'),all=shot('all'),next=shot('next'),party=buf(e.party);
+ check(e.formation===3&&e.type===(back?136:0)&&e.counts==='02030300','Eight-enemy encounter');
+ const list=originalList(data,party,actor,buf(start.records),buf(book.menu)),base=64*actor;
+ check(list.top===4&&list.id===27&&list.level===4&&book.mode===9&&all.mode===1,'B877 learned summon, automatic confirm');
+ check(!actual.menuShots.some(s=>s.label==='single'||s.label==='outward'),'No target cursor');
+ const selected=buf(all.records),initial=selected.subarray(base+7,base+15);
+ check(initial[4]===3&&selected.subarray(base+46,base+49).equals(Buffer.from([227,0,0])),'ID only, no MP at reservation');
+ const hand=objects(buf(book.screen.oam)).filter(q=>q[2]>=89&&q[2]<=92);
+ check(hand.length===4&&hand.every((q,i)=>q.equals(Buffer.from([120+(i>>1)*8,42+(i&1)*8,89+i,3]))),'Full summon cursor');
+ listInk(await read(book),4,0,initial,party,actor);
+ listLabels(await read(book),linked,list.slots.subarray(0,1),0);
+ const [before,after]=castBoundary(log,actor),v=actual.commands.find(x=>buf(x.records)[R.actor]===actor);
+ const original=encounterEntryOriginal(data,3,e.seed,buf(e.before)),b=Buffer.alloc(COMMAND_CAST_BYTES);
+ b.set(before.records);b[R.actor]=actor;b.set(before.bag,Q.bag);b.set(party.subarray(256,512),Q.party);b[Q.level]=4;
+ const q=sourceCommandCast(data,b,[...before.rng.subarray(1)],original.table),cast=buf(v.cast);
+ check(q.ok&&cast.equals(q.state.subarray(Q.cast,Q.cast+69))&&buf(v.call).equals(q.state.subarray(Q.command,Q.command+11)),'Original summon call, names, messages and numbers');
+ check(buf(v.records).equals(q.state.subarray(0,828))&&buf(v.rng).subarray(1).equals(q.counters),'Original summon calculation, RNG and MP');
+ check(before.records[base+11]===3&&after.records[base+11]===2&&buf(next.records)[base+11]===2&&before.bag.equals(after.bag),'Exactly one MP, no item');
+ const post=q.summonResult;
+ let dead=0;
+ for(let i=0;i<8;i++)if(post[R.dead+i]&128)dead|=128>>i;
+ const removed=sourceDeath(data,back,dead,1,[...post.subarray(R.types,R.types+8)],[...before.credit]);
+ post.set(removed.types,R.types);post[R.remaining]=removed.remaining;
+ check(after.records.equals(post)&&after.credit.equals(removed.counts),'Summon death and credit');
+ const job=party[256+base],kind=cast[C.spell]-103,quake=kind===2;
+ check(job===15?kind===0||kind===1:quake,'Conjurer versus fixed third effect');
+ const source=summonGraphics(data,4,kind,back),allFrames=actual.castRuns.filter(f=>f.command===v.command);
+ // The command serial increments before the previous owner's final
+ // shadow is reset. Begin when B050 publishes its first actual frame.
+ const frames=allFrames.slice(allFrames.findIndex(f=>f.owner===30&&f.picture===1));
+ const poses=frames.filter(f=>f.owner===30),numbers=frames.filter(f=>f.owner===28),deaths=frames.filter(f=>f.owner===10);
+ const steps=back?16:8,body=poses.slice(steps+82),end=quake?124:110;
+ check(poses.length===steps*2+82+end+33+1&&poses.every((f,i)=>f.picture===i+1),'All summon waits '+poses.length);
+ check(numbers.length===32&&numbers.every((f,i)=>f.picture===poses.length+1+i),'Original numeral page');
+ check(deaths.length===(dead?74:0),'Both death waits');
+ const r=source.resources,mask=cast[C.hit],mp=[3,buf(next.records)[base+11]];
+ check(quake?mask===255:mask&&!(mask&(mask-1)),'Automatic target scope');
+ if(quake){
+  for(let i=0;i<63;i++)check(body[60+i].scroll===(original.table[(q.counters[0]+i)&255]&3),'Quake displacement '+i);
+  check(body[123].scroll===0&&poses.at(-1).scroll===0,'Scroll released before numerals');
+ }
+ const shown=body[42],full=objects(buf(shown.screen.oam).subarray(0,120));
+ check(full.length===30,'All 30 body objects');
+ check(buf(poses[steps+12].screen.vram).subarray(0x490,0x590).equals(r.charge),'Original charge tiles');
+ const map=back?summonGraphics(data,4,kind).resources.oam:r.oam;
+ check((await read(shown)).equals(screen(shown.screen)),'Native summon presentation');
+ for(const [i,o] of full.entries()){
+  const [y,tile,a,x]=map.subarray(i*4,i*4+4);
+  check(o.equals(Buffer.from([y-16,back?232-x:x-64,tile,a|(back?32:0)])),'8E76 projected cell '+i);
+ }
+ let peak=0;
+ for(const [i,f]of poses.entries()){
+  const oam=objects(buf(f.screen.oam).subarray(0,(f.dense===2||f.dense===3)?128:160)),lines=new Uint8Array(144);
+  if(f.dense===2||f.dense===3)lines.set(denseSchedule(buf(f.initial),buf(f.plan),f.count).lines);
+  for(const o of oam)for(let y=o[0]-16;y<o[0]-8;y++)if(y>=0&&y<144)peak=Math.max(peak,++lines[y]);
+  check(peak<=10,'OAM row '+i);
+ }
+ for(let i=42;i<end;i++){
+  const f=body[i],o=buf(f.screen.oam),vram=buf(f.screen.vram);
+  const striking=!quake&&i>=46&&i<109;
+  check(vram.subarray(0x390,0x570).equals(r.chr),'Resident Titan dots '+i);
+  const fixed=striking?92:120;
+  check(o.subarray(0,fixed).equals(buf(shown.screen.oam).subarray(0,fixed)),'Fixed Titan map '+i);
+  const retained=objects(buf(poses[0].screen.oam).subarray(128)).map(v=>v.toString('hex'));
+  if(striking){
+   check(f.dense===(i===108?3:2)&&vram.subarray(16,160).equals(r.impact),'Native impact tiles '+i);
+   const moving=objects(buf(f.initial)),plan=buf(f.plan);
+   for(let k=0;k<f.count;k++)moving.push(plan.subarray(6*k+2,6*k+6));
+   const logical=[...retained,...full.slice(23).map(v=>v.toString('hex'))];
+   check(moving.map(v=>v.toString('hex')).sort().join()===logical.sort().join(),'All Titan cells and enemy fragments '+i);
+   const logicalOam=Buffer.concat([o.subarray(0,128),...moving]);
+   check((await read(f)).equals(screen({...f.screen,oam:logicalOam.toString('hex')},true)),'Physical impact scanout '+i);
+   for(let j=0;j<9;j++)check(o[94+j*4]===j+1&&o[95+j*4]===3,'All nine impact cells '+i);
+  }else check(objects(o.subarray(128)).map(v=>v.toString('hex')).join()===retained.join(),'Retain enemy fragments '+i);
+ }
+ const home=poses.at(-1),beforeVRAM=buf(poses[0].screen.vram),afterVRAM=buf(home.screen.vram);
+ for(const [lo,hi]of [[16,160],[0x490,0x590]])check(beforeVRAM.subarray(lo,hi).equals(afterVRAM.subarray(lo,hi)),'Restore VRAM '+lo);
+ check(buf(poses[0].screen.objPalette).equals(buf(home.screen.objPalette)),'Restore OBJ palettes');
+ check(buf(home.cursor)[1]===((q.counters[0]+source.draws)&255),'Original visual RNG count');
+ const {damage,digitCount}=await verifyDigits({data,linked,e,cast,before,party,back,mixed:false,frames,numbers,read,save,rgb,homePicture:poses.length});
+ await checkEnemyRemoval({data,options:{formation:3,counts:[2,3,3,0],back},mask:dead,death:deaths,next,numbers,read,rgb});
+ if(dead)await save('death',deaths[36]);
+ const clock=new Map(actual.audio.map(t=>[t.frame,t])),tick=f=>buf(clock.get(f.frames).consumed).readUInt32LE();
+ const sounds=actual.requests.filter(s=>s.op===7&&s.tick>=tick(poses[0])&&s.tick<=tick(home)).map(s=>s.arg);
+ check(sounds.join()===source.audio.map(n=>n&127).join(),'Original charge and effect SFX '+sounds);
+ for(let i=0;i<4;i++)checkHP(data,await read(next),buf(next.records),i);
+ for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:shown,effect:body[60],next}))await save(key,f);
+ return {actor,job,back,kind,mask,mp,dead,remaining:removed.remaining,damage,digitCount,peak,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
+}
 export async function auditDenseCast({actor,learned,cure,group=0,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
+ if(group===27)return auditSummon({actor,back,data,actual,log,linked,read,save,rgb});
  if(learned)return auditLearned({actor,learned,cure,actual,data,log,read,save,catalog,linked,rgb});
  const e=actual.entries[0],options={formation:3,counts:[2,3,3,0],back};
  check(e.formation===3&&e.seed===22&&e.type===(back?136:0)&&e.profile===46+Number(back)&&e.counts==='02030300'&&e.first===0,'Eight-enemy orientation');
@@ -543,18 +650,7 @@ export async function auditDenseCast({actor,learned,cure,group=0,vanished=false,
   await save('rebound',magic[shield+8]);
  }
  const {damage,digitCount,rebound,countDigits}=vanished?{damage:[],digitCount:0}:await verifyDigits({data,linked,e,cast,before,party,back,mixed,frames,numbers,read,save,rgb,homePicture:walk.length+use.length+ms.frames.length+2});
- const a=deathOwnership(data,options),source=vanished?null:deathPictures(data,options,mask);
- for(const [i,f]of [...death,next].entries()){
-  const pic=await read(f),picture=f===next?37:i>>1;
-  if(f!==next)check(f.picture===numbers.at(-1).picture+1+i&&(f.death===picture||f.death===picture+1)&&screen(f.screen).equals(pic),'Both death waits '+i);
-  for(let y=0;y<88;y++)for(let x=0;x<160;x++){
-   const at=y*160+x;if(!a.owner[at])continue;
-   const [sx]=sourceCoordinate(a.p,x,0),sy=a.sourceY[at];
-   const keep=!(a.owner[at]&priorDead)&&(picture<37?deathSourceVisible(source.frames[picture],sx,sy):!(a.owner[at]&mask));
-   const pos=((y+16)*160+x)*3;
-   check(pic.subarray(pos,pos+3).equals(rgb(keep?a.base.words[y*448+x]:0)),'Death stencil '+picture+'/'+x+','+y);
-  }
- }
+ await checkEnemyRemoval({data,options,mask,priorDead,death,next,numbers,read,rgb});
  if(!vanished)await save('death',death[36]);
  if(lastHero){
   for(const label of ['defeat','wait','restart']){

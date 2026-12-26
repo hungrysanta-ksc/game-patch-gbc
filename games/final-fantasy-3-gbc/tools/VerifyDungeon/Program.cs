@@ -18,6 +18,7 @@ class Program {
  bool lastHero=casterKO&&c.GetProperty("lastHero").GetBoolean();
  int learned=denseCast&&c.TryGetProperty("learned",out var school)?school.GetInt32():0;
  int group=denseCast&&c.TryGetProperty("group",out var groupId)?groupId.GetInt32():0;
+ int summonJob=group==27?c.GetProperty("summonJob").GetInt32():0;
  bool vanished=group!=0&&c.TryGetProperty("vanished",out var singleLoss)&&singleLoss.GetBoolean();
  bool combined=group!=0&&c.TryGetProperty("combined",out var both)&&both.GetBoolean();
  bool loss=vanished||combined||(group!=0&&mixed&&!casterKO);
@@ -98,11 +99,11 @@ class Program {
     uint game=Addr("ff3_game_state");
     Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+384,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
     if(group!=0&&cycle==0){
-     uint a=game+256+(uint)castSlot*64,level=group==35?2u:1u;
-     Core.SetMemoryValue(7,a,20);
+     uint a=game+256+(uint)castSlot*64,level=group==27?4u:group==35?2u:1u;
+     Core.SetMemoryValue(7,a,(byte)(summonJob!=0?summonJob:20));
      Core.SetMemoryValue(7,a+21,60);Core.SetMemoryValue(7,a+22,60);
      Core.SetMemoryValue(7,a+48+2*level,3);Core.SetMemoryValue(7,a+49+2*level,5);
-     Core.SetMemoryValue(7,a+263+level,(byte)(group==35?7:11));
+     Core.SetMemoryValue(7,a+263+level,(byte)(group==27?64:group==35?7:11));
     }
     // Third actor learns a single-target opener. The next caster has
     // already selected all eight before the first spell can kill anyone.
@@ -194,7 +195,8 @@ class Program {
      Shot("start");
      void Guard(){Press("D","guard-row");Press("A","guard");}
      if(!lastHero)for(int i=0;i<castSlot;i++)Guard();
-     if(learned!=0){
+     if(group==27){Press("D","magic");Press("A","book");Press("A","all");}
+     else if(learned!=0){
       void Pick(string prefix){
        Press("A",prefix+"book");
        for(int k=1;k<=4;k++){
@@ -249,17 +251,17 @@ class Program {
        frame=picture;
        // 34/8478 can enter party refresh before the debugger samples
        // the last enemy publication. Keep that physical frame as well.
-       if(picture!=0&&(owner==29||owner==28||owner==10||owner==13||
+       if(picture!=0&&(owner==30||owner==29||owner==28||owner==10||owner==13||
           (owner==7&&Num("death_video_picture")==36&&Num("resident_dead")!=0))){
         // An audio IRQ at LY144 can return after the first charge DMA.
         // Sample that same held publication after one full scanout, before
         // the next source picture. Keep the publication time for audio.
         int published=frames;
-        if(group!=0&&owner==29&&picture==(c.GetProperty("back").GetBoolean()?17:9)){
+        if(group!=0&&(owner==30||owner==29)&&picture==(c.GetProperty("back").GetBoolean()?17:9)){
          Frame();Healthy("first charge");
          Assert(Num("animation_video_owner")==owner&&Num("animation_video_frames",2)==picture,"Held first charge");
         }
-        Audit.TakeScreenshot();castRuns.Add(new{cycle,command,owner,picture,frames=published,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),plan=Bytes("dense_records",144),count=Num("dense_count"),initial=Bytes("dense_initial",32),screen=ItemScreen()});
+        Audit.TakeScreenshot();castRuns.Add(new{cycle,command,owner,picture,scroll=Num("quake_scroll"),cursor=Bytes("battle_rng_cursor",4),frames=published,tall=Num("magic_tall"),death=Num("death_video_picture"),dead=Num("resident_dead"),source=Bytes("animation_source",160),state=Bytes("animation_state",88),dense=Num("dense_state"),plan=Bytes("dense_records",144),count=Num("dense_count"),initial=Bytes("dense_initial",32),screen=ItemScreen()});
        }
       }
      }
