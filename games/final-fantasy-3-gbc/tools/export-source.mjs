@@ -1,6 +1,7 @@
 // Explicit publication allowlist. Never enumerate build/evidence/private inputs.
 import fs from 'node:fs/promises';import{ROOT,hash,check}from'./source.mjs';
 export const files=[
+ 'tools/journey-save.mjs','tools/verify-journey.mjs','tests/journey.test.mjs','docs/story-journey.md',
  'src/story-field.c','src/story-field.h','tools/story-field-source.mjs','tools/story-field-audit.mjs','tests/story-field.test.mjs','docs/story-field.md',
  'src/battle-victory.c','src/battle-victory.h','tools/battle-victory-source.mjs','tools/battle-victory-audit.mjs','tests/battle-victory.test.mjs','tests/victory-host.c','tools/verify-victory-host.mjs','docs/battle-victory.md',
  'src/battle-summon-family.c','tools/summon-program.mjs','tools/audit-summon-positions.mjs','tools/verify-summon-positions.mjs','tools/verify-summon-outcomes.mjs','src/battle-summon-video.c','tools/battle-summon-source.mjs','tests/battle-summon.test.mjs','docs/battle-summons.md',

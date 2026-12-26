@@ -47,6 +47,13 @@ void ff3_resident_load(uint8_t profile) FF3_RESIDENT_BANKED {uint8_t saved=CURRE
  ff3_party_copy(a->bank,a->palette,text_staging,32);
  // Four original BG palettes also supply the separate color-residual OBJ.
  ff3_party_palette(1,0,4,text_staging);ff3_party_palette(0,4,4,text_staging);
+#ifdef FF3_ROUTE
+ {extern uint8_t encounter_counts[4];extern volatile uint16_t scene_formation;
+  if(scene_formation==335&&encounter_counts[0]==2){
+   ff3_party_copy(a->bank,a->palette+32,text_staging,24);ff3_party_palette(1,4,3,text_staging);
+  }
+ }
+#endif
  cached[0]=cached[1]=255;resident_page=0;resident_fixed=0;
 #ifdef FF3_SCENE_LAYOUT
  ff3_death_video_reset();

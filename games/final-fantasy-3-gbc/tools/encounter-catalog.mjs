@@ -12,6 +12,24 @@ export function eventEncounterCatalog(rom){
  });
 }
 const at=(b,c)=>16+b*8192+(c&8191);
+// Nonzero world pages use the high byte in both map and formation tables.
+export function journeyCatalog(rom){
+ const maps=[142,143,256+236,256+237].map(index=>({
+  map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
+ }));
+ const groups=[],terrain=new Map();
+ for(const {world,group:id,background} of maps){
+  const page=world?256:0;
+  if(groups.some(g=>g.id===id&&g.page===page))continue;
+  const offset=at(0x2e,0x94f0)+id*8,slots=Array.from(rom.subarray(offset,offset+8),v=>page|v);
+  for(const formation of slots){
+   check(!terrain.has(formation)||terrain.get(formation)===background,'Ambiguous encounter terrain');
+   terrain.set(formation,background);
+  }
+  groups.push({id,page,slots});
+ }
+ return {maps,groups,formations:[...terrain.keys()],terrainByFormation:Object.fromEntries(terrain)};
+}
 // 3D/BDB9/BD4D and 3A/8533: maps reference groups, groups reference
 // formations. Compile a formation once even when several groups select it.
 export function encounterCatalog(rom,maps){

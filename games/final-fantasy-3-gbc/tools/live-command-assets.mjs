@@ -76,11 +76,44 @@ export function precastAssets(rom){
  const tables={pre_stars:Buffer.concat([tiles[1].subarray(0,16),starEnd(rom),tiles[1].subarray(224)]),pre_school:school,pre_tiles:Buffer.concat(tiles),pre_colors:Buffer.concat(colors),pre_wands:slice(0xb1d7,23),pre_bubbles:slice(0xaeb2,32)};
  return Object.entries(tables).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join('');
 }
-// BB68 calls BBA8 on a 6x16 grid. Only the two centre columns
-// contain ink. Keep both halves of each GBC 8x16 cell, including the
-// opposing horizontal flips at the fourth row. Phase B mirrors A.
+// 33/BB66 selects BB68's lightning layout. Preserve all 40 source
+// cells as 24 pairs. The other four-frame phase is completely blank.
+export function lightningAssets(rom,tiles){
+ const source=magicSource(rom,{spell:59,enemySpecial:18,mask:240,profile:0});
+ const poses=source.frames.filter(f=>f.pc===0xbb94),raw=poses[0].raw;
+ check(poses.length===32&&source.sounds.length===2&&poses.every((f,i)=>
+  i&4?f.raw.every(x=>x===240):f.raw.equals(raw)),'BB66 thunder cadence');
+ const cells=new Map(),reverse=x=>parseInt(x.toString(2).padStart(8,'0').split('').reverse().join(''),2);
+ for(let i=0;i<160;i+=4){
+  const [y,t,a,x]=raw.subarray(i,i+4),row=(y-24)>>4,key=row*256+x,half=(y-24)&8;
+  check(x>=200&&x<=240&&y>=24&&y<=144&&!((x|y)&7)&&(a&63)===3&&t>=73&&t<105,'Thunder source geometry');
+  if(!cells.has(key))cells.set(key,[null,null]);
+  const pair=cells.get(key);
+  check(!pair[half>>3],'Distinct thunder cells');
+  const tile=tiles.subarray((t-73)*16,(t-72)*16);
+  pair[half>>3]=Buffer.from(Array.from({length:16},(_,j)=>{
+   const v=tile[a&128?j^14:j];return a&64?reverse(v):v;
+  }));
+ }
+ const patterns=[],oam=[],lines=Buffer.alloc(128);
+ for(const [key,pair] of cells){
+  const row=key>>8,x=(key&255)-80;
+  const bytes=Buffer.concat(pair.map(p=>p??Buffer.alloc(16)));
+  let tile=patterns.findIndex(p=>p.equals(bytes));
+  if(tile<0)tile=patterns.push(bytes)-1;
+  oam.push(16+row*16,x,tile*2,11);
+  lines.fill(lines[row*16]+1,row*16,row*16+16);
+ }
+ check(cells.size===24&&Math.max(...lines)<=6,'BB66 object budget');
+ return {bolt_tiles:Buffer.concat(patterns),bolt_oam:oam,bolt_lines:lines,bolt_palette:poses[0].palette};
+}
+// BB68 flame uses the two centre columns of BBA8's grid.
+// Phase B mirrors A, including opposing source flips in row four.
 export function enemySpellAssets(rom,tiles){
  const run=(spell,enemySpecial,mask)=>magicSource(rom,{spell,enemySpecial,mask,profile:0});
+ const gaze=run(69,11,128),gazeColor=rom[offset(0x32,0x804b+69-56)];
+ const blink=gaze.frames.filter(f=>f.pc===0x8785);
+ check(blink.length===32&&blink.every((f,i)=>f.ink===(i%4===1?gazeColor:15))&&gaze.sounds.length===1,'BB23 gaze cadence and sound');
  const shift=run(77,11,128),flame=run(57,16,240);
  const stripes=shift.frames.filter(f=>f.pc===0x8785),poses=flame.frames.filter(f=>f.pc===0xbb94);
  const color=rom[offset(0x32,0x804b+77-56)];
@@ -105,7 +138,7 @@ export function enemySpellAssets(rom,tiles){
  }
  check(cells.length*32<=256,'BB68 aligned staging capacity');
  return {boss_flame:Buffer.concat(cells),boss_pair:indices,boss_palette:poses[0].palette,
-  boss_ink:cgbPalette(Buffer.from([color,15,15,15])).subarray(0,2)};
+  boss_ink:cgbPalette(Buffer.from([color,gazeColor,rom[offset(0x32,0x804b+68-56)],rom[offset(0x32,0x97c4)]]))};
 }
 export async function liveCommandAssets(rom,gen,profiles){
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
@@ -137,7 +170,7 @@ export async function liveCommandAssets(rom,gen,profiles){
  const shield=records[37].subarray(384,448);
  check(records.every(b=>shield.equals(b.subarray(384,448))),'B589 shared reflect patterns');
  const start=offset(0x32,0x9453);
- const reflect={...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
+ const reflect={...lightningAssets(rom,records[59]),...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
   reflect_tiles:Buffer.concat([0,2,1,3].map(i=>shield.subarray(i*16,i*16+16)))};
  await fs.writeFile(gen+'/reflect-assets.h',Object.entries(reflect).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  const arrays={spiral_sine:sine,spiral_angles:angles,spiral_tiles:spiral.subarray(0,32),spiral_palette:spiral.subarray(512,520)};

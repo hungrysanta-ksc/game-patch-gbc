@@ -64,7 +64,7 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
  }
  id=r[46];if(a<4||(r[44]&24)!=16||id>=88)return 0;
  if(id==77)return !r[47]&&!r[48];
- if((r[48]&128)||(!live_status_magic[id]&&id!=57))return 0;
+ if((r[48]&128)||(!live_status_magic[id]&&id!=46&&id!=57&&id!=59&&id!=68&&id!=69))return 0;
  return 1;
 }
 static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t*b=p;uint16_t size;
@@ -111,7 +111,13 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  }
  if(!command_request)return;
  if(!command_ready||command_phase||action_request||action_enabled||!live_ui_ready||effect_signed){command_error=3;return;}
- a=command_request-1;if(a>=12){command_error=4;return;}party_work=2;ff3_native_service();
+ a=command_request-1;if(a>=12){command_error=4;return;}
+#ifdef FF3_ROUTE
+ party_work=3; /* multi-target execution and A300 retries */
+#else
+ party_work=2;
+#endif
+ ff3_native_service();
  /* Preserve the cached frozen pixels only while their palette scratch still
   * belongs to the display owner. Calculation reuses it and invalidates it. */
  effect_freeze_cache_valid=0;

@@ -5,6 +5,16 @@ local started=auditStartHash~=nil
 apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
 local seedCaptures={}
+local calls={}
+if journeyAudit then
+ emu.addMemoryCallback(function(_,v)
+  if v==0 then
+   local function word(a)return read(a)+256*read(a+1) end
+   local n=word(sym.native_external_serial)
+   if n>0 and not calls[n] then calls[n]=string.format('journey-call:%d,%d,%d,%d',n,word(sym.native_external_tick),read(sym.native_external_op),read(sym.native_external_arg)) end
+  end
+ end,emu.callbackType.write,sym.native_request,sym.native_request,emu.cpuType.gameboy)
+end
 -- Capture the two immutable main-thread owners after the fold, before the
 -- ready publication. No state changes, no extra SRAM/WRAM reservation.
 if sym.scene_rng_ready then
@@ -20,7 +30,8 @@ end
 -- Mesen's script log is a bounded ring. Preserve early observations in Lua,
 -- then re-emit the complete bounded set at the final audio boundary.
 emu.addEventCallback(function()
- if read(sym.native_done)~=0 or (dungeonAudit and read(sym.scene_cycles)>=3) then
+ if read(sym.native_done)~=0 or (journeyAudit and read(sym.scene_event_resume)~=0) or (dungeonAudit and read(sym.scene_cycles)>=3) then
+  if journeyAudit then for _,call in pairs(calls) do emu.log(call) end end
   for _,capture in ipairs(seedCaptures) do emu.log(capture) end
   emu.log('encounter-entropy-count:'..#seedCaptures)
  end

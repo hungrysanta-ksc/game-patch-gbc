@@ -6,6 +6,9 @@
 #include "battle-ailment.h"
 #include "battle-equipment.h"
 #include <string.h>
+#ifdef FF3_ROUTE
+void ff3_native_service(void) NONBANKED;
+#endif
 static uint8_t slot(uint8_t id){return id<4?id:id-4;}
 static uint8_t name(uint8_t id){return id<4?id:128+id-4;}
 static void display(const Ff3BattleResult*s,uint8_t*out){uint8_t i;for(i=0;i<4;i++)ff3_status_normalize(s->records[i][1],s->records[i][2],out+i*2);}
@@ -42,9 +45,9 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  if(cmd==7&&a>=4)return 0;
  if(cmd==5&&a>=4)return 0;
  if(cmd==6&&a<4){for(i=0;i<8&&s->types[i]==255;i++);if(i==8)return 0;}
- /* 9E9F -> 9F87 resolves A877's targetless defend reservation after
+ /* 9E9F -> 9F87 resolves A877/A8AB targetless defend/run reservations after
   * execution-time status gates, including a stale target-side byte. */
- if(cmd==5&&!mask){r[47]=mask=128>>a;r[48]=0;}
+ if((cmd==5||(cmd==6&&a<4))&&!mask){r[47]=mask=128>>a;r[48]=0;}
  /* The supported physical reservation is one target. A300 reselects
   * only at execution, after A104's original-target cover boundary. */
  if(!mask||(mask&(mask-1))||(r[48]&127))return 0;
@@ -101,6 +104,11 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  old=t;memcpy(s->actor_status+slot(a)*2,r+1,2);memcpy(s->target_status+slot(old)*2,target+1,2);
  if(blocked){
   for(;;){
+#ifdef FF3_ROUTE
+   /* A300 can retry an arbitrary number of removed slots, particularly
+    * after a back attack. Let the audio producer run between full draws. */
+   ff3_native_service();
+#endif
    ff3_battle_random(rng,1,0,(r[48]&128)?7:3,&v);t=v+((r[48]&128)?4:0);target=s->records[t];
    if(!(target[1]&192)&&!(target[2]&1)){r[47]=c->mask=128>>v;c->target=name(t);break;}
    /* A33D counts ONLY slots 0..3, even with an enemy range of 0..7.

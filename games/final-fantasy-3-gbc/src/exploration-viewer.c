@@ -63,6 +63,9 @@ BANKED
  ff3_npc_select(DIALOGUE_WORLD,DIALOGUE_NPC,ff3_game_state);
 #endif
  memset(shadow_OAM,0,160);memset(object_part2,0,192);
+#ifdef FF3_ROUTE
+ if(!ff3_story_resume()){scene_fault=9;return;}
+#else
 #ifdef FF3_SCENE_LAYOUT
  if(state_start==7||state_start==8){
   if(!ff3_story_boot(state_start)){scene_fault=9;return;}
@@ -72,6 +75,7 @@ BANKED
  if(!ff3_map_display(FIELD_WORLD,FIELD_MAP,DIALOGUE_X,DIALOGUE_Y)||!ff3_objects_init(FIELD_WORLD,map_workspace.properties[4],ff3_game_state+0x80)||!ff3_objects_display(FIELD_WORLD,FIELD_MAP,DIALOGUE_X,DIALOGUE_Y,0))asset_error=10;
  ff3_field_init();
  }
+#endif
  ff3_field_render(1);ff3_field_video_init();ff3_text_video_init();
  ff3_native_begin();text_idle=ff3_native_service;native_argument=FIELD_SONG;
 #ifdef FF3_SCENE_LAYOUT
@@ -109,7 +113,7 @@ BANKED
    ff3_field_flush();
   }
   if(scene_mode==3&&scene_rng_ready&&field.error==4&&field.trigger==0x20&&(scene_request==4||ff3_encounter_map(field.world,field.map))&&!field.mode&&!field.speed&&!field.subx&&!field.suby&&!field.request&&!npc_active&&!text_visible){
-   if(scene_request!=3&&scene_request!=4){scene_formation=field.battle;scene_event_resume=0;scene_background=field.battle_background;}
+   if(scene_request!=3&&scene_request!=4){scene_formation=(field.world?256u:0u)|field.battle;scene_event_resume=0;scene_background=field.battle_background;}
    if(scene_rng_ready==2){scene_rng_seed=ff3_play_seed((const volatile uint8_t*)&field,ff3_state.ram);scene_rng_ready=1;}
    ff3_field_flush();if(ff3_field_video_suspend()){scene_request=0;return;}
   }

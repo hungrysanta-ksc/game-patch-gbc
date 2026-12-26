@@ -11,7 +11,28 @@ export function residentScroll(state){
 }
 // Single tall layout 6 starts at NES x=16. The ordinary V6 retreat
 // wraps eight columns. Leave ten pixels of air and six residual OBJs.
-export function enemyOffset(layout,counts,back){
+export function storyPlacement(formation,counts,back){
+ // The first projected 48-pixel column can start at -8. Keep the
+ // projection intact, with the same horizontal phase on both copies.
+ const pair=formation===335&&counts[0]===2;
+ const mixed=formation===41||formation===42;
+ const dx=pair||formation===332||formation===333?10:mixed?14:formation>=331&&formation<=334?8:0;
+ return {dx:back?-dx:dx,dy:pair||mixed||[331,332,333].includes(formation)?4:0,gap:pair||formation===332||formation===333?6:mixed?4:0};
+}
+export function columnShift(formation,counts,back,slot){
+ const {gap}=storyPlacement(formation,counts,back);
+ const split=formation===332||formation===333?2:formation===335?1:4;
+ return slot>=split?(back?-gap:gap):0;
+}
+export function journeyOffsets(profiles){
+ const rows=profiles.map(p=>{
+  const [id,...a]=p.key,{gap,dy}=storyPlacement(id,a,false);
+  return '{'+[Math.abs(p.enemyXOffset),dy,gap,id===335?1:id===332||id===333?2:4]+'}';
+ });
+ return 'static const uint8_t journey_offsets[][4]={'+rows+'};\n';
+}
+export function enemyOffset(layout,counts,back,formation){
+ const {dx}=storyPlacement(formation,counts,back);if(dx)return dx;
  return layout===6&&counts.join()==='1,0,0,0'?(back?-18:18):0;
 }
 export function residentEnemy(p){
@@ -21,9 +42,19 @@ export function residentEnemy(p){
   const tx=x>>3,ty=y>>3,t=b[base+ty*32+tx],a=b[base+960+(ty>>2)*8+(tx>>2)],pl=(a>>(((ty&2)<<1)+(tx&2)))&3,bit=7-(x&7),at=t*16+(y&7),v=(b[at]>>bit&1)|((b[at+8]>>bit&1)<<1);
   return pal.readUInt16LE((v?pl*4+v:0)*2);
  }
+ const {gap}=storyPlacement(p.formation,p.counts,p.back);
+ if(gap===6&&p.formation===335){
+  // The two source palettes share the grey ramp. Two mixed BG rows
+  // keep the boundary colours intact without stealing party OBJ slots.
+  palettes.push(palettes[0],...[ [0,1,3,5],[0,2,3,5] ].map(row=>row.map(i=>pal.readUInt16LE(2*i))));
+ }
  const words=Uint16Array.from({length:448*88},(_,i)=>{const x=(i%448+448-(p.enemyXOffset??0))%448,y=i/448|0;
   return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),48+Math.floor((y+.5)*8/7)):0;
  });
+ if(gap)for(let y=0;y<84;y++)for(let x=128;x>=(gap===6?44:76);x--){
+  const k=y*448+(p.back?159-x:x),d=p.back?-gap:gap;
+  check(!words[k+d],'Two-lane enemy collision');words[k+d]=words[k];words[k]=0;
+ }
  if(p.enemyYOffsets){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+p.enemyYOffsets[y<42?0:1];check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
  function id(tile){const key=tile.toString('hex');if(!ids.has(key)){check(patterns.length<256,'Resident bank-1 tile capacity');ids.set(key,patterns.length);patterns.push(tile);}return ids.get(key);}
  for(let y=0;y<11;y++)for(let x=0;x<56;x++){
@@ -35,7 +66,7 @@ export function residentEnemy(p){
  // Dynamic terrain occupies 0600..06ff. Enemy patterns and maps must stay
  // resident across this prefix; a new owner must explicitly invalidate it.
  for(const f of p.frames){check(f.ppu.subarray(0x700,0x1000).equals(b.subarray(0x700,0x1000))&&f.ppu.subarray(0x2000,0x2800).equals(b.subarray(0x2000,0x2800)),'Enemy resource changed during resident lifetime');}
- return {patterns:Buffer.concat(patterns),maps,residual,objects,words,palette:pal,stats:{tiles:patterns.length,residualTiles:objects.length,assetBytes:patterns.length*16+maps.length+residual.length+pal.length,sourceSha256:hash(b.subarray(0x700,0x1000))}};
+ return {patterns:Buffer.concat(patterns),maps,residual,objects,words,palette:palettes.length>4?Buffer.concat([pal,...palettes.slice(4).map(row=>Buffer.from(row.flatMap(v=>[v&255,v>>8]))) ]):pal,stats:{tiles:patterns.length,residualTiles:objects.length,assetBytes:patterns.length*16+maps.length+residual.length+pal.length,sourceSha256:hash(b.subarray(0x700,0x1000))}};
 }
 export function residentMap(a,scroll){const out=Buffer.alloc(704),coarse=scroll>>3;
  for(let y=0;y<11;y++)for(let i=0;i<21;i++){const from=y*56+(coarse+i)%56,to=y*32+((coarse+i)&31);out[to]=a.maps[from];out[352+to]=a.maps[616+from];}return out;

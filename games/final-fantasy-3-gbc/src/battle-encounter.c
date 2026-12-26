@@ -17,7 +17,7 @@ extern volatile uint8_t party_work;
 void ff3_native_service(void) NONBANKED;
 uint8_t encounter_type,encounter_first,encounter_counts[4],encounter_error;
 static uint8_t selected;
-uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;if(world)return 0;for(i=0;i<ENCOUNTER_MAPS;i++)if(encounter_maps[i]==map)return 1;return 0;}
+uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;uint16_t id=map+(world?256u:0u);if(world&&world!=3)return 0;for(i=0;i<ENCOUNTER_MAPS;i++)if(encounter_maps[i]==id)return 1;return 0;}
 uint8_t ff3_encounter_site(uint8_t world,uint8_t map,uint8_t npc,uint8_t event,uint16_t resume) BANKED {
  uint8_t i;
  for(i=0;i<EVENT_BATTLES;i++){
@@ -47,9 +47,10 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  if(scene_event_resume){
   for(i=0;i<EVENT_BATTLES;i++)if(event_battles[i][0]==scene_event_id&&event_battles[i][1]==scene_event_index)break;
   if(i==EVENT_BATTLES||event_battles[i][8]!=scene_background){encounter_error=2;return 0;}
- }else if(scene_background!=ENCOUNTER_BACKGROUND){encounter_error=2;return 0;}
+ }
  for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==(uint8_t)scene_formation&&encounter_bounds[selected][14]==(scene_formation>>8))break;
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
+ if(scene_background!=encounter_bounds[selected][15]){encounter_error=2;return 0;}
  party_work=2;ff3_native_service();
  for(i=0;i<4;i++){ff3_motion_rng_copy((scene_rng_seed&2)>>1,i*64,r->table+(uint16_t)i*64);ff3_native_service();}
  r->counter[0]=r->counter[1]=r->counter[2]=scene_rng_seed;

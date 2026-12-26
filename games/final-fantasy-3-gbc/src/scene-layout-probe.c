@@ -25,7 +25,12 @@ static void region(uint16_t at,uint16_t n,uint8_t seed,uint8_t check){uint16_t i
 }
 static void run(void) BANKED {uint8_t cycle;
  ff3_platform_init();ff3_memory_init();cpu_fast();DISPLAY_ON;HIDE_WIN;DISABLE_OAM_DMA;
- ff3_text_video_init();text_idle=ff3_native_service;state_ready=0xa5;while(!state_start){}
+ ff3_text_video_init();text_idle=ff3_native_service;state_ready=0xa5;
+#ifdef FF3_ROUTE
+ scene_mode=3;ff3_scene_run();while(1){ff3_native_service();__asm halt __endasm;}
+#else
+ while(!state_start){}
+#endif
  /* Cold entry alternatives for existing full picture/audio regressions on
   * this exact combined ROM. Separate boots, not a field/battle roundtrip. */
  if(state_start>=4&&state_start<=8){scene_mode=state_start>=7?3:state_start-3;ff3_scene_run();while(1){ff3_native_service();__asm halt __endasm;}}

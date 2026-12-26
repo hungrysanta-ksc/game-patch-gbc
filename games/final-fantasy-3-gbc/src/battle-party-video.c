@@ -385,6 +385,9 @@ BANKED
 #endif
 #ifdef FF3_SCENE_LAYOUT
  if(scene_mode){party_pause=1;party_profile=scene_profile;party_request=1;scene_phase=3;}
+#ifdef FF3_ROUTE
+ party_pause=0;
+#endif
 #endif
  party_ready=0xa5;
  while(1){
@@ -396,6 +399,10 @@ BANKED
 #endif
    ;ff3_native_service();
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_ROUTE
+  /* The entry tail publishes the final status picture before command input. */
+  if(!party_pause&&!party_request&&!party_pending&&status_stage==2){party_pause=1;menu_request=1;}
+#endif
   /* Fixed-profile action resources are not a live-party action bridge. */
   if(scene_mode==2&&(action_request||message_request||live_ui_request)){party_error=85;action_request=message_request=live_ui_request=0;}
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&(command_request||command_phase==2))ff3_live_command_update();
