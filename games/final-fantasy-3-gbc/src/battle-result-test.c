@@ -17,7 +17,7 @@ void main(void){uint16_t i;uint8_t result,op;cpu_fast();state_ready=0xa5;while(!
  for(state_case=0;state_case<SELECT_CASES;state_case++){
   op=byte();for(i=0;i<sizeof(s);i++)((uint8_t*)&s)[i]=byte();for(i=0;i<3;i++)rng.counter[i]=byte();
   if(op==5){for(i=0;i<sizeof(fight);i++)((uint8_t*)&fight)[i]=byte();result=ff3_result_attack(&s,&rng,&fight,(fight.target[44]&128)?4+(fight.target[44]&7):(fight.target[44]&7));}
-  else if(op<2)result=ff3_result_status(&s,op);
+  else if(op<2)result=ff3_result_status(&s,op,0);
   else if(op<4)result=ff3_result_run(&s,&rng,op-2);
   else{ff3_result_check(&s);result=1;}
   if(result!=byte()){state_failure=2;break;}

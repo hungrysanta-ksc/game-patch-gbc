@@ -112,7 +112,7 @@ export async function liveCommandAssets(rom,gen,profiles){
  const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[];
  for(const p of profiles){const [formation,...rest]=p.key,counts=rest.slice(0,4),back=!!rest[4];
   const {m}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,partyState:state}),c=m.c;
-  const records=Buffer.concat([Buffer.from(c.m.subarray(0x7675,0x7875)),Buffer.from(c.m.subarray(0x7ec4,0x7ecc))]),flags=(c.m[0x7d68]>>7)|((c.m[0x7d68]&64)<<1);
+  const records=Buffer.concat([Buffer.from(c.m.subarray(0x7675,0x7875)),Buffer.from(c.m.subarray(0x7ec4,0x7ecc))]),flags=(c.m[0x7d68]>>7)|((c.m[0x7d68]&64)<<1)|((formation>>8)<<3);
   // Source indices must match the spatial catalog; do not attach a record to
   // a different image simply because its monster ID occurs elsewhere.
   check(Buffer.from(c.m.subarray(0x7da7,0x7daf)).equals(Buffer.from(p.types)),'Enemy property/spatial slot identity');

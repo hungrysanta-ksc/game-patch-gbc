@@ -19,13 +19,16 @@ static void status(Ff3BattleResult*s,const uint8_t*p,uint8_t enemy){
   else r[2]|=p[i*2+1];
  }
 }
-uint8_t ff3_result_status(Ff3BattleResult*s,uint8_t cannon) FF3_STATE_BANKED {
+uint8_t ff3_result_status(Ff3BattleResult*s,uint8_t cannon,uint8_t summon) FF3_STATE_BANKED {
  uint8_t i,*r;uint16_t hp,max;
  if(cannon>1)return 0;
  if(cannon){status(s,s->target_status,1);return 1;}
  if(s->result&2)return 1;
  if(s->actor>=12)return 0;
- if(s->actor<4){
+ /* 35/A061 marks the temporary summon as a monster. 34/9369 reads
+  * that flag through $6E even for a party buff. Keep the real caster
+  * for MP, messages and action order, changing just the status pass. */
+ if(s->actor<4&&!summon){
   if(s->target&0x80){status(s,s->actor_status,0);status(s,s->target_status,1);}
   else{status(s,s->target_status,0);status(s,s->actor_status,0);}
  }else{

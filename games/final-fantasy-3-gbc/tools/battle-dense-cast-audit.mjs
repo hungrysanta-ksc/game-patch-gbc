@@ -586,7 +586,7 @@ async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,fami
  for(let i=0;i<8;i++)if(post[R.types+i]!==255&&(post[R.dead+i]&128))dead|=128>>i;
  const removed=sourceDeath(data,back,dead,1,[...post.subarray(R.types,R.types+8)],[...before.credit]);
  post.set(removed.types,R.types);post[R.remaining]=removed.remaining;
- check(after.records.equals(post)&&after.credit.equals(removed.counts),'Summon death and credit');
+ check(after.records.equals(post)&&after.credit.equals(removed.counts),'Summon death and credit '+JSON.stringify({changed:[...post].flatMap((n,i)=>n===after.records[i]?[]:[[i,n,after.records[i]]]),expected:removed.counts.toString('hex'),actual:after.credit.toString('hex'),spell:cast[C.spell]}));
  const job=party[256+base],kind=cast[C.spell]-91-level*3,quake=kind===2;
  check(job===15?kind===0||kind===1:quake,'Conjurer versus fixed third effect');
  if(position)family=level*3+kind;
@@ -672,14 +672,39 @@ async function auditSummon({actor,back,data,actual,log,linked,read,save,rgb,fami
  for(const [key,f]of Object.entries({list:book,charge:poses[steps+12],summon:shown,effect:body[60],...(next?{next}:{home})}))await save(key,f);
  return {family:12+kind,...budget,...(position?{follow}:{}),actor,job,back,kind,mask,mp,dead,remaining:removed.remaining,damage,digitCount,poses:poses.length,numbers:numbers.length,death:deaths.length,sounds,elapsedMs:Math.round((clock.get(home.frames).master-clock.get(poses[0].frames).master)*1000/actual.audio[0].rate)};
 }
-async function auditBoss({data,actual,log,controlled,read,save,back,linked,rgb}){
- const e=actual.entries[0],{table}=encounterEntryOriginal(data,e.formation,e.seed,buf(e.before));
+async function auditEventEntry({data,actual,controlled,read,save,back,rgb}){
+ const e=actual.entries[0],original=encounterEntryOriginal(data,e.formation,e.seed,buf(e.before));
+ const {table,counts,types,ids,rng}=original,field=buf(e.field);
+ check(field[10]===32&&field[16]===4&&field[77]===(e.formation&255)&&field.readUInt16LE(28)===e.steps,'F7 dispatch without random step');
+ check(e.type===(back?136:original.type)&&e.first===original.first,'F7 orientation and initiative');
+ check(e.counts===Buffer.from(counts).toString('hex')&&e.monsters===Buffer.from([...types,...ids]).toString('hex')&&ids[0]===controlled.monster,'F7 encounter names and slots');
+ check(e.initialPlan===Buffer.from([255,1,...ids]).toString('hex'),'F7 entry plan');
+ const loader=battleCpu(data,0x18);
+ loader.m.set(ids,0x7d6b);loader.m.set(table,0x7be3);loader.m.set(rng.subarray(1),0x15);
+ loader.a=loader.y=0;loader.call(0xa4f6);
+ check(buf(e.rng).subarray(1).equals(loader.m.subarray(0x15,0x18)),'B57A entry RNG');
+ check(actual.requests.some(r=>r.op===2&&r.arg===42),'2E/9D82 boss song');
+ const visual=deathOwnership(data,{formation:e.formation,counts,back,terrain:e.background});
+ const image=await read(e);
+ await save('entry',e);
+ let dots=0;
+ for(let y=0;y<88;y++)for(let x=0;x<112;x++){
+  const xx=back?159-x:x,k=((y+16)*160+xx)*3,color=visual.base.words[y*448+xx];
+  if(color)dots++;
+  check(image.subarray(k,k+3).equals(rgb(color)),'F7 boss pixel '+xx+','+y);
+ }
+ check(dots>0&&dots===visual.base.words.filter(Boolean).length,'All visible boss dots');
+ check(buf(e.initialEnemy).equals(loader.m.subarray(0x7675,0x76b5)),'F7 loader before input');
+ return {dots,table,ids,formation:e.formation};
+}
+async function auditBoss({data,actual,log,controlled,read,save,back,linked,rgb,event}){
+ const {dots,table,ids,formation}=event,e=actual.entries[0];
  const [before,after,rows]=castBoundary(log,4),entry=rows.find(x=>x.tag==='B'),order=rows.find(x=>x.tag==='O');
- check(entry&&order&&entry.records.subarray(256,320).equals(buf(controlled.foeRecord)),'Original enemy record before turn');
+ check(entry&&order,'Boss reservation boundaries');
  const seed=turnSeed(3);seed.set(entry.records);
  const cleared=sourceTurn(data,seed,[...entry.rng.subarray(1)],table).state;
- cleared[OP]=0;cleared.set([(controlled.clock+1)&255,controlled.cursor,0,0,0,controlled.monster],PLAN);
- check(entry.records[R.types]===3&&entry.records.subarray(R.types+1,R.types+8).every(t=>t<3),'Single boss only');
+ cleared[OP]=0;cleared.set([(controlled.clock+1)&255,controlled.cursor,...ids],PLAN);
+ check(entry.records[R.flags]===(129|((formation>>8)<<3))&&entry.records[R.types]===0&&entry.records.subarray(R.types+1,R.types+8).every(t=>t===255),'Single boss only');
  const plan=sourceTurn(data,cleared,[...entry.rng.subarray(1)],table);
  check(plan.ok&&plan.state.subarray(256,768).equals(order.records.subarray(256,768))&&plan.counters.equals(order.rng.subarray(1)),'A732 enemy reservation and counters');
  const a=actual.commands.find(x=>buf(x.records)[R.actor]===4);
@@ -752,12 +777,14 @@ async function auditBoss({data,actual,log,controlled,read,save,back,linked,rgb})
   const checked=await verifyDigits({data,linked,e,cast,before,party:buf(e.party),back,mixed:false,frames,numbers,read,save,rgb,homePicture:body.at(-1).picture,allyOnly:true,foe:true});
   digitCount=checked.countDigits(checked.rebound);
  }
- return {digitCount,foe:controlled.foe,spell:id,back,magic:body.length,numbers:numbers.length,cursor:ai[1],clock:ai[0],weakness:after.records[274],...budget};
+ return {dots,formation,digitCount,foe:controlled.foe,spell:id,back,magic:body.length,numbers:numbers.length,cursor:ai[1],clock:ai[0],weakness:after.records[274],...budget};
 }
 export async function auditDenseCast({controlled={},actor,learned,cure,group=0,family=-1,position,vanished=false,combined=false,back,mixed=false,casterKO=false,lastHero=false,queued='',ownerLog,data,actual,log,catalog,linked,read,save,rgb}){
- if(controlled.foe)return auditBoss({controlled,data,actual,log,read,save,back,linked,rgb});
+ const event=controlled.eventId?await auditEventEntry({data,actual,controlled,read,save,back,rgb}):null;
+ if(controlled.foe)return auditBoss({controlled,data,actual,log,read,save,back,linked,rgb,event});
  if(group===27){
   const result=await auditSummon({family,position,actor,back,data,actual,log,linked,read,save,rgb});
+  if(event)Object.assign(result,{formation:event.formation,dots:event.dots});
   if(controlled.filtered)check(result.mask===224,'Exclude fallen fourth character');
   if(controlled.escapeReturn){
    const [,after]=castBoundary(log,actor),state=buf(actual.shots[1].state);

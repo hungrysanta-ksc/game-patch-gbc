@@ -1,4 +1,16 @@
 import {check} from './source.mjs';
+import {eventBattleRecords} from './battle-resource-contracts.mjs';
+// F7 supplies the operand. The caller's world selects the page at 2E/9E8E.
+// Keep the script address and continuation for the future event interpreter.
+export function eventEncounterCatalog(rom){
+ const {calls}=eventBattleRecords(rom);
+ return [[142,3,0,0xd2],[167,2,1,0xb4]].map(([event,index,world,monster])=>{
+  const call=calls.find(c=>c.event===event&&c.index===index);
+  check(call,'Registered F7 command');
+  const {operand,offset,resumeOffset,candidates}=call;
+  return {event,index,world,operand,offset,resumeOffset,formation:candidates[world],monster};
+ });
+}
 const at=(b,c)=>16+b*8192+(c&8191);
 // 3D/BDB9/BD4D and 3A/8533: maps reference groups, groups reference
 // formations. Compile a formation once even when several groups select it.

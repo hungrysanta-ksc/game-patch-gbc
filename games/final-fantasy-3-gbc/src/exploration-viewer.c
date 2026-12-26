@@ -65,6 +65,13 @@ BANKED
 #endif
  while(1){ff3_native_service();
 #ifdef FF3_SCENE_LAYOUT
+  /* Dispatch only registered F7 sites. Do not roll a random formation or
+   * overwrite the map/return context with the event caller's page. */
+  if(scene_mode==3&&scene_request==3&&scene_rng_ready&&!field.mode&&!field.error&&!field.trigger&&!field.speed&&!field.subx&&!field.suby&&!field.request&&!npc_active&&!text_visible){
+   scene_formation=ff3_encounter_event(scene_event_id,scene_event_index,scene_event_world);
+   if(scene_formation==0xffff||!ff3_encounter_map(field.world,field.map)){scene_fault=7;return;}
+   field.battle=(uint8_t)scene_formation;field.trigger=0x20;field.error=4;ff3_field_battle_background();
+  }
   /* Finish the source tile step/event before exchanging owners. */
   /* 3F/FA2F disables the source PPU before FA34 preserves field context.
    * GBC publication is asynchronous: drain/retry the final tile picture
@@ -75,7 +82,8 @@ BANKED
    ff3_field_flush();
   }
   if(scene_mode==3&&scene_rng_ready&&field.error==4&&field.trigger==0x20&&ff3_encounter_map(field.world,field.map)&&!field.mode&&!field.speed&&!field.subx&&!field.suby&&!field.request&&!npc_active&&!text_visible){
-   scene_formation=field.battle;scene_background=field.battle_background;
+   if(scene_request!=3)scene_formation=field.battle;
+   scene_background=field.battle_background;
    if(scene_rng_ready==2){scene_rng_seed=ff3_play_seed((const volatile uint8_t*)&field,ff3_state.ram);scene_rng_ready=1;}
    ff3_field_flush();if(ff3_field_video_suspend()){scene_request=0;return;}
   }

@@ -12,7 +12,7 @@ typedef struct {
  uint8_t script,name,message,target_name;
 } Ff3BattleResult;
 typedef char Ff3BattleResultSize[(sizeof(Ff3BattleResult)==828)?1:-1];
-uint8_t ff3_result_status(Ff3BattleResult *s,uint8_t cannon) FF3_STATE_BANKED;
+uint8_t ff3_result_status(Ff3BattleResult *s,uint8_t cannon,uint8_t summon) FF3_STATE_BANKED;
 void ff3_result_check(Ff3BattleResult *s) FF3_STATE_BANKED;
 uint8_t ff3_result_run(Ff3BattleResult *s,FF3BattleRng *rng,uint8_t escape) FF3_STATE_BANKED;
 /* Resolved target only. f supplies equipment/defending/running/boss/queue;

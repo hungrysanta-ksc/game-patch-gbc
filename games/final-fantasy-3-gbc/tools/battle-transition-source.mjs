@@ -46,6 +46,12 @@ export function initializedBattle(rom,{formation,back,rows,terrain,jobs=[0,1,2,3
  // Reset's tail copies both bank-switching math/animation trampolines.
  // The encounter/RNG gap above must not omit this later initialization.
  c.call(0x9f5e);
+ // A4F6 may enter the two-different-draw loop at B57A. The skipped
+ // FC27 must still install a real table for a property-loader probe.
+ if(c.m[0x7d6b]===0xb4||c.m[0x7d6b]===0xd2){
+  const seed=battleCpu(rom);seed.m[0]=2;seed.call(0xfc27);
+  c.m.set(seed.m.subarray(0x7be3,0x7ce3),0x7be3);
+ }
  if(partyState){
   check(partyState.length===1024,'Canonical party input');c.m.set(partyState,0x6000);
   select(c,0x18);c.m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);c.call(0xa400);

@@ -163,7 +163,7 @@ void ff3_command_animation(const Ff3BattleResult*s,const Ff3Fight*f,const Ff3Bat
  memcpy(out->numbers+16+slot(s->actor)*2,f->actor_number,2);
 }
 uint8_t ff3_command_commit(Ff3BattleResult*s,Ff3Animation*out,uint8_t cannon) FF3_STATE_BANKED {
- if(!ff3_result_status(s,cannon))return 0;
+ if(!ff3_result_status(s,cannon,out->summon))return 0;
  if(!cannon)display(s,out->status);
  memcpy(out->dead,s->dead,8);memcpy(out->types,s->types,8);return 1;
 }

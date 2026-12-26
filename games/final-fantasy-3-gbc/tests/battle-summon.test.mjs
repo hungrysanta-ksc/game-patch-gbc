@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {summonProgram,spillBands} from '../tools/summon-program.mjs';
-import {summonReference} from '../tools/battle-command-cast-source.mjs';
+import {R} from '../tools/battle-result-source.mjs';
+import {C} from '../tools/battle-status-cast-source.mjs';
+import {Q,commandCastSeed,sourceCommandCast,summonReference} from '../tools/battle-command-cast-source.mjs';
 import {summonGraphics} from '../tools/battle-summon-source.mjs';
 import {offset} from '../tools/render-budget-source.mjs';
 import {sourceSpellEligibility} from '../tools/battle-item-use-source.mjs';
@@ -29,6 +31,23 @@ test('B953, 9FD6 and A08C use job, level and actual draws to dispatch all 24 att
  }
  assert.deepEqual(modes,[4,11,9]);
 });
+test('Odin Reflect keeps the real caster while 9369 commits enemy slot markers through the temporary summon',async()=>{
+ const {data}=await input(),level=5,a=64;
+ const b=commandCastSeed(data,55-level*7,{actor:1});
+ b[Q.level]=level;b[Q.party+a]=15;b[a+7+level]=3;b[a+47]=b[a+48]=0;
+ b[R.flags]=137;b[R.types]=0;b[R.remaining]=1;
+ for(let slot=1;slot<8;slot++){
+  b[R.types+slot]=255;b[R.dead+slot]=128+slot;b[257+64*slot]=128;
+ }
+ const r=sourceCommandCast(data,b,[17,0,239]);
+ assert.equal(r.ok,1);assert.equal(r.state[Q.cast+C.spell],106);
+ assert.equal(r.state[R.actor],1);assert.equal(r.state[R.target],64);
+ assert.equal(r.state[a+7+level],2);
+ assert.deepEqual(r.state.subarray(R.dead+1,R.dead+8),Buffer.from([129,130,131,132,133,134,135]));
+ assert.deepEqual(r.summonResult.subarray(R.dead+1,R.dead+8),Buffer.alloc(7,128));
+ assert.equal(r.summonResult[R.remaining],1);
+});
+
 test('Special escape and instant KO refuse bosses',async()=>{
  const {data}=await input();
  for(const [level,job,counter]of [[0,15,0],[5,20,0],[7,15,73]]){

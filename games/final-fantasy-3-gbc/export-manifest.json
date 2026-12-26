@@ -10,8 +10,8 @@
     },
     {
       "path": "tools/summon-program.mjs",
-      "bytes": 12863,
-      "sha256": "28a993d2e630e913f7ab7124b2aa56c09970fdfe11c6805cc96e6e4c810369af",
+      "bytes": 12921,
+      "sha256": "4aa120dc2e641c7082fc221e4112f494ccd1befdf77555eca0adc56176e1fcf3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -28,8 +28,8 @@
     },
     {
       "path": "tools/verify-summon-outcomes.mjs",
-      "bytes": 5777,
-      "sha256": "6402d0f02b91d11d090d97fa2e4ecdb99bf9d9687ea7b5fb6b53327e5192b7d8",
+      "bytes": 6854,
+      "sha256": "1a6c13f90926dbd65c005857cd75dd71f8f817d2dc3813e6e772368c1973f5ed",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -46,14 +46,14 @@
     },
     {
       "path": "tests/battle-summon.test.mjs",
-      "bytes": 6002,
-      "sha256": "680f458da3b0be7cc9852d922ed1860cd017c0a42dbe909da639ae37c78d3ea6",
+      "bytes": 7032,
+      "sha256": "9ed9eaba23092d8faf303f861de66ff973c39b6492b78a5bff9384c8fa017e3d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "docs/battle-summons.md",
-      "bytes": 35302,
-      "sha256": "df0c259e03eae47b61655a43cd6b3f7ac2965df9bd2bbbf9b3e5ae0b777cc986",
+      "bytes": 39597,
+      "sha256": "efa585cc92e291057c973ac8a10877855fe3dde0b94388c9d28826e1132b6497",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -340,8 +340,8 @@
     },
     {
       "path": "tools/battle-dense-cast-audit.mjs",
-      "bytes": 79302,
-      "sha256": "95d2fdd3e8b73a8c68cce17e6e8c91ba9ef35320e518aae0123302dd1ba9ea67",
+      "bytes": 81324,
+      "sha256": "76754445452d90161b39fe1478e6d7c51262b02f1f8fcaf2b98fb9973960a835",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -352,8 +352,8 @@
     },
     {
       "path": "tools/verify-stone-dense.mjs",
-      "bytes": 34966,
-      "sha256": "166a8ba5f707a0d70919df5f8fdb7c9b6a4452e8234f80fa9f4dc34fc732cf12",
+      "bytes": 34574,
+      "sha256": "0e1e880d2f357f46262a87c5e9ae8db9b96f35b02861d78b888374ef32522f92",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -580,8 +580,8 @@
     },
     {
       "path": "src/scene-loop.c",
-      "bytes": 1389,
-      "sha256": "f378d44e4ff83855d5a701448b0bdf13124556186dc900082660f0bcf4f6b212",
+      "bytes": 1477,
+      "sha256": "328a675f0523f5f0172c0d241c10a086517ccef5a56a5d7ef2e7c2f1150b7a31",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -940,8 +940,8 @@
     },
     {
       "path": "tools/battle-strike-assets.mjs",
-      "bytes": 4235,
-      "sha256": "4d5756147441ce22a5b6675f5c9107300859bdde2efff0025cc2e16ecddc7f9b",
+      "bytes": 4314,
+      "sha256": "cf5e5efd8dcbadf5cb5cf522fb60b011cd7b4b6b58b26d87e1758778013068ed",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -1042,8 +1042,8 @@
     },
     {
       "path": "docs/battle-resource-contracts.md",
-      "bytes": 9029,
-      "sha256": "d501ca5dfd7b27490b748ea24a3142b17f52d895ce858c89337b6873a4bdc00d",
+      "bytes": 9060,
+      "sha256": "ede4ddb366fb8d93e9b4024b07a9258c8e5209221746898f87c435ee2037bcfe",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -1324,8 +1324,8 @@
     },
     {
       "path": "tools/battle-resident-bg.mjs",
-      "bytes": 5869,
-      "sha256": "c9ef070e956e8afb8056cb4a03108b82c1e40de21e5aea50f913ba8999a0cc9c",
+      "bytes": 6152,
+      "sha256": "baf5415675eb477fb0d8ba5a40207d7cc046b3ead6acf60aad2e2e30f496f012",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -1372,8 +1372,8 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "bytes": 17783,
-      "sha256": "92413462036e0f67bc07affcfb6e47fed744c7bc74f218b6dc45a4ee09e2afa6",
+      "bytes": 17933,
+      "sha256": "d1be3efc083fb987d1127dbc992c2ed95827480ad62ebd739ad2e1adba0a23a9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -2230,8 +2230,8 @@
     },
     {
       "path": "tools/battle-select-view-source.mjs",
-      "bytes": 5200,
-      "sha256": "0f3d6895f039fe59bbb8605f600ad7d3e1f08a5b8913bc70158107a5bbabe8c5",
+      "bytes": 5288,
+      "sha256": "0a4764d68fdd7d0a6371b840b5ac8087c03623386f50c513aeb21f1078eb1fd5",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -2410,8 +2410,8 @@
     },
     {
       "path": "tools/battle-transition-source.mjs",
-      "bytes": 13482,
-      "sha256": "8a384dc13b4523897c266943af1d92d9afe8c637e8c9b798ef6fcbcb4f0606c6",
+      "bytes": 13777,
+      "sha256": "fb6e289f78e78838a7af7ffdfa7c6a42e0800f506886adfe39ae8cdd2a1ed8d8",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3058,8 +3058,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 133046,
-      "sha256": "fc65052243b83d1421c825aacb1d7e932b1ec3d01d40c851a890cc4043c12ca9",
+      "bytes": 133448,
+      "sha256": "b6200ff6b3a3da394705f569b0f552eb85780a1073071e24df91a024336bf814",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3070,8 +3070,8 @@
     },
     {
       "path": "docs/progress.md",
-      "bytes": 87965,
-      "sha256": "812968c943fe91d6dd596d76564ef772713856456eabdb47600b340e0def0119",
+      "bytes": 88863,
+      "sha256": "1fcd30793848085044574e6d77fd857f38fc40a037b9e5a8eb1bc054e0814f00",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3610,8 +3610,8 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "bytes": 7534,
-      "sha256": "7cfbb8cce38a35146d55200720c40c654529354656d798a733fd1a6ab55d9d32",
+      "bytes": 8184,
+      "sha256": "5991247611e42534fa4c9894dc80346caa12927ada37fccaee9dcc117d1f46b2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4318,8 +4318,8 @@
     },
     {
       "path": "tools/battle-effects-assets.mjs",
-      "bytes": 1911,
-      "sha256": "245b46ce96b78b005216bb3c1cd38c6e07ad76af392e5f616452a1167f35ac6f",
+      "bytes": 1931,
+      "sha256": "7834826142a52f6848aafcb6090dc133b7083e8d53ab87b94494032e5c6d3474",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4589,7 +4589,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 39308,
-      "sha256": "ce59e4d3160de132fbdc9caf37b3430912912b70a26b2a46a397e62b91e1edaa",
+      "sha256": "e4e2ef7ef8730993a634e85d5ea104289470fc59714b487926dbc348fe25fd19",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4654,26 +4654,26 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "bytes": 2922,
-      "sha256": "4fc010d0db7376c7950e17941421d12e55d81fe64d22c5866bd6572d11747d0e",
+      "bytes": 3363,
+      "sha256": "e02a500fc1719f1573117fb68529ae1e38b998ba8445f2018b22da8b605a79e3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "src/battle-encounter.h",
-      "bytes": 684,
-      "sha256": "7a0468fba874937367075b5f3673e686aa98489c4abeaafeefa4c412fc0411dc",
+      "bytes": 936,
+      "sha256": "257047750e15c648077d89a47767cf7a2edf28f84b206d4fb94133e61a9f0fa5",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/encounter-screen-assets.mjs",
-      "bytes": 8550,
-      "sha256": "65f96e41cc6349c86710267e3246ede426880c472f600ce3b27c1d968e42a220",
+      "bytes": 9405,
+      "sha256": "6b42b934ad4f27e2a6f834b16a26a4973985a59f5dd283c7a3dec39cef94bcb2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/encounter-entry-source.mjs",
-      "bytes": 2841,
-      "sha256": "28faeec7c194f54ba0528419ef7a6af2e712c39688882a677e3b6e5d5e6576e3",
+      "bytes": 2854,
+      "sha256": "c30198861fd1fcd17a04ca21558f8f7fb99ff3ef905ee8d890f971ef691ce7e3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4684,8 +4684,8 @@
     },
     {
       "path": "tests/encounter-resources.test.mjs",
-      "bytes": 3124,
-      "sha256": "a42c7362ed1175183a3f61d34d9183b3e6ba9706349f90999b3e9d5f763c581d",
+      "bytes": 4751,
+      "sha256": "0ffbc791d09eff15de6bee4234f3eef14e21287fc287d452ee5e81cbe63d0e16",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4768,8 +4768,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 80269,
-      "sha256": "0bcf392c2c9c9c27d3a807266ef33367784d7d0ff7e63e0b88aaf32183f1ee41",
+      "bytes": 80004,
+      "sha256": "c73b35a26d9533d4b6184aa0d32d6354e7eb60aed27849954656b5a9203239de",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4792,32 +4792,32 @@
     },
     {
       "path": "tools/encounter-catalog.mjs",
-      "bytes": 820,
-      "sha256": "f154f60af6f867bc19e17ce2d9aefb2af8ca53ed736b46172791986739498bf2",
+      "bytes": 1460,
+      "sha256": "a53976bcf6e8b278a7497bbbfac4c7aca270380a2d0ad0298344c5e91a794e37",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tests/encounter-catalog.test.mjs",
-      "bytes": 1230,
-      "sha256": "5cd663fa79fe550583e258831260b984fde700a573e8ab9aea4e0927d87b2011",
+      "bytes": 2469,
+      "sha256": "6ac6ebc0266ab1e2e1097b27b3fbe1c96085b4d029156f5124599fe068dcb5b7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "src/battle-result.h",
-      "bytes": 1282,
-      "sha256": "c6e943ef5508894a4cbfcff03a5b3623631dd86344ae56a661681a5235a5ffbe",
+      "bytes": 1297,
+      "sha256": "0d7727c209e349ac4f8a6477a6b28f1292184a2c1081c2da9c3e0d8f47271bfe",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "src/battle-result.c",
-      "bytes": 3266,
-      "sha256": "3e8f31470be13cee6a5241a3e082bf7de512c597016b6c83ecd62386adefaca3",
+      "bytes": 3500,
+      "sha256": "e1bd04be5c9f3e89f79d4d71818fbbe928f37fb6778b0ba406493c5d92c5708a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "src/battle-result-test.c",
-      "bytes": 1748,
-      "sha256": "099900d93ed9bdd6967a1400cc6d30853ca7512f507a29fd2bdc45a3bfaf9ac8",
+      "bytes": 1750,
+      "sha256": "76a509416faf06dacae75e6b9fb4937cc68ab0030ac90d5f34af58442873db0a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4852,8 +4852,8 @@
     },
     {
       "path": "src/battle-command.c",
-      "bytes": 9476,
-      "sha256": "09a106a9c6b36f70a71f8103c12ef68f944ac256d522114cfac15faea04f10c8",
+      "bytes": 9488,
+      "sha256": "955a0d0714333e947d5c205e6bbb6446f50e1d6e9b21da7ac48504265aa8a768",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4912,8 +4912,8 @@
     },
     {
       "path": "tools/live-command-assets.mjs",
-      "bytes": 10766,
-      "sha256": "d05efb4d380644036b527d01505e3cdfc284f88d7fda63be5186a320f176e689",
+      "bytes": 10786,
+      "sha256": "70f24d1fe02d65a52cae5750528d61a153b5ef39b24466c19bad560cb3363efe",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4930,8 +4930,8 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "bytes": 9312,
-      "sha256": "bfc0fcc8f9e1f40b9f7d7eb2259932cde45f7bd1f04331cf9f1c51ac7407a08a",
+      "bytes": 9380,
+      "sha256": "8379df101b8e32633bcd9d82493f9f0ecb61a0dd74925230177eb201dcc677dc",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4942,20 +4942,20 @@
     },
     {
       "path": "tools/battle-death-resources.mjs",
-      "bytes": 8193,
-      "sha256": "098e6462d18fda508e5932806cc5777f0a8ff90030b108b83b58311413d844bf",
+      "bytes": 8328,
+      "sha256": "d9927c90970680dda0b2a9bbbf8113d91c1fb26f5d6ad985225ce5ef895591b9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/death-assets.mjs",
-      "bytes": 3577,
-      "sha256": "e62f433652b72ed1570cfa8c813500acc5a811281d1d26c5dc81b805bd1cd888",
+      "bytes": 3884,
+      "sha256": "ea6ddd693eb872c0db05ba0ba684f8054c663bfa8184b93266b02597ae4bc794",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tests/battle-death-resources.test.mjs",
-      "bytes": 3247,
-      "sha256": "c7969c0bc4f5dc1d4018a3f69a402adc8156f6788820468710755a6ddacada62",
+      "bytes": 3291,
+      "sha256": "80ef95ff7e0df8cf0ffa94a0875bd8dc3e298b76f868ea2f63cdcd4db41cb4c1",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

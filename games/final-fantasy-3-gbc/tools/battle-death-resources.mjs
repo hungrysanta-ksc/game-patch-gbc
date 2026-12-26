@@ -3,7 +3,7 @@
 // observations below are private verification oracles, never ROM movies.
 import {initializedBattle} from './battle-transition-source.mjs';
 import {cgbPalette} from './field-source.mjs';
-import {residentEnemy} from './battle-resident-bg.mjs';
+import {residentEnemy,enemyOffset} from './battle-resident-bg.mjs';
 import {check,hash} from './source.mjs';
 
 export function deathMachine(rom,options={}){
@@ -14,10 +14,12 @@ export function deathMachine(rom,options={}){
  const c=m.c;c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=13;m.call(0xbf1e);
  c.banks=[0x2e,0x2f,0x3e,0x3f];c.m[0x7cf6]=0x17;
  const p={...o,frames:[],initialPpu:Buffer.from(m.ppu.bytes),bgPalette:cgbPalette(c.m.subarray(0x7cf7,0x7d07))};
+ p.enemyXOffset=enemyOffset(f.layout,f.counts,o.back);
  if(o.formation===0)p.enemyYOffsets=[-4,-6];
  return {m,f,p};
 }
 export function sourceCoordinate(p,x,y){
+ x-=p.enemyXOffset??0;
  return [p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),48+Math.floor((y+.5)*8/7)];
 }
 function index(b,x,y){
@@ -101,14 +103,14 @@ export function deathMayChange(bounds,back,x,previous,mask,first=false){
 }
 // Static spatial stamps for every possible source tile column. These are
 // projections of three ROM glyphs, not pictures indexed by animation time.
-export function deathStamps(back,glyphs){
+export function deathStamps(back,glyphs,enemyXOffset=0){
  const b=Buffer.alloc(32*8*20);
  for(let cursor=0;cursor<32;cursor++)for(let row=0;row<8;row++)for(let x=0;x<160;x++){
-  const [sx]=sourceCoordinate({back},x,0);if(deathPixelVisible(back,cursor,glyphs,sx,48+row))b[(cursor*8+row)*20+(x>>3)]|=128>>(x&7);
+  const [sx]=sourceCoordinate({back,enemyXOffset},x,0);if(deathPixelVisible(back,cursor,glyphs,sx,48+row))b[(cursor*8+row)*20+(x>>3)]|=128>>(x&7);
  }return b;
 }
 export function deathCapacity(a,frames){
- const cells=deathCells(a),stamps=deathStamps(a.p.back,a.glyphs),slots=[...a.types.keys()].filter(i=>a.types[i]!==255);
+ const cells=deathCells(a),stamps=deathStamps(a.p.back,a.glyphs,a.p.enemyXOffset),slots=[...a.types.keys()].filter(i=>a.types[i]!==255);
  const combinations=Array.from({length:3**slots.length},(_,n)=>{const b=Array(8).fill(0);for(const slot of slots){b[slot]=n%3;n=n/3|0;}return b;});
  let peak=0,witness;
  for(const frame of frames){

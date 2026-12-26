@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "bfc0fcc8f9e1f40b9f7d7eb2259932cde45f7bd1f04331cf9f1c51ac7407a08a",
+      "sha256": "8379df101b8e32633bcd9d82493f9f0ecb61a0dd74925230177eb201dcc677dc",
       "sites": [
         {
           "line": 34,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 107,
+          "line": 108,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 110,
+          "line": 111,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 127,
+          "line": 128,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -275,7 +275,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "4fc010d0db7376c7950e17941421d12e55d81fe64d22c5866bd6572d11747d0e",
+      "sha256": "e02a500fc1719f1573117fb68529ae1e38b998ba8445f2018b22da8b605a79e3",
       "sites": []
     },
     {
@@ -463,26 +463,26 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "92413462036e0f67bc07affcfb6e47fed744c7bc74f218b6dc45a4ee09e2afa6",
+      "sha256": "d1be3efc083fb987d1127dbc992c2ed95827480ad62ebd739ad2e1adba0a23a9",
       "sites": [
         {
-          "line": 65,
+          "line": 67,
           "text": "uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 66,
+          "line": 68,
           "text": "uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 67,
+          "line": 69,
           "text": "Ff3EntryDisplay __at(0xd000) party_motion;"
         },
         {
-          "line": 68,
+          "line": 70,
           "text": "Ff3PartyOam __at(0xd040) party_state;"
         },
         {
-          "line": 69,
+          "line": 71,
           "text": "uint8_t __at(0xd060) party_source[96];"
         }
       ]
@@ -883,7 +883,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "7cfbb8cce38a35146d55200720c40c654529354656d798a733fd1a6ab55d9d32",
+      "sha256": "5991247611e42534fa4c9894dc80346caa12927ada37fccaee9dcc117d1f46b2",
       "sites": [
         {
           "line": 42,
@@ -1165,7 +1165,7 @@
     },
     {
       "path": "src/scene-loop.c",
-      "sha256": "f378d44e4ff83855d5a701448b0bdf13124556186dc900082660f0bcf4f6b212",
+      "sha256": "328a675f0523f5f0172c0d241c10a086517ccef5a56a5d7ef2e7c2f1150b7a31",
       "sites": []
     },
     {

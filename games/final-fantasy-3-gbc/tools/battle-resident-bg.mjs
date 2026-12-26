@@ -9,6 +9,11 @@ export function residentScroll(state){
  check(!(scroll&15),'Unsupported enemy scroll granularity');
  return (scroll*7/8+page*224)%448;
 }
+// Single tall layout 6 starts at NES x=16. The ordinary V6 retreat
+// wraps eight columns. Leave ten pixels of air and six residual OBJs.
+export function enemyOffset(layout,counts,back){
+ return layout===6&&counts.join()==='1,0,0,0'?(back?-18:18):0;
+}
 export function residentEnemy(p){
  const b=p.initialPpu,pal=p.bgPalette,patterns=[Buffer.alloc(16)],ids=new Map([[Buffer.alloc(16).toString('hex'),0]]),maps=Buffer.alloc(56*11*2),objects=[];
  const palettes=Array.from({length:4},(_,i)=>Array.from({length:4},(_,j)=>pal.readUInt16LE(i*8+j*2)));
@@ -16,7 +21,7 @@ export function residentEnemy(p){
   const tx=x>>3,ty=y>>3,t=b[base+ty*32+tx],a=b[base+960+(ty>>2)*8+(tx>>2)],pl=(a>>(((ty&2)<<1)+(tx&2)))&3,bit=7-(x&7),at=t*16+(y&7),v=(b[at]>>bit&1)|((b[at+8]>>bit&1)<<1);
   return pal.readUInt16LE((v?pl*4+v:0)*2);
  }
- const words=Uint16Array.from({length:448*88},(_,i)=>{const x=i%448,y=i/448|0;
+ const words=Uint16Array.from({length:448*88},(_,i)=>{const x=(i%448+448-(p.enemyXOffset??0))%448,y=i/448|0;
   return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),48+Math.floor((y+.5)*8/7)):0;
  });
  if(p.enemyYOffsets){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+p.enemyYOffsets[y<42?0:1];check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
