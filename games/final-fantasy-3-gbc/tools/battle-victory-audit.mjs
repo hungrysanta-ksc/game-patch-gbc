@@ -1,3 +1,4 @@
+import {auditStory} from './story-field-audit.mjs';
 import {check} from './source.mjs';
 import {victoryReference} from './battle-victory-source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
@@ -8,7 +9,7 @@ import {initializedBattle} from './battle-transition-source.mjs';
 import {screen} from './battle-screen.mjs';
 
 const buf=h=>Buffer.from(h,'hex');
-export async function auditVictory(data,actual,read,save){
+export async function auditVictory(data,actual,read,save,mapAssets,fieldEntry){
  const shots=actual.victories,get=name=>shots.find(s=>s.label===name),result=get('result'),entry=actual.entries[0];
  const original=encounterEntryOriginal(data,entry.formation,entry.seed,buf(entry.before));
  const records=buf(result.records),uses=buf(result.uses),counts=buf(result.counts);
@@ -54,15 +55,17 @@ export async function auditVictory(data,actual,read,save){
   await save(name,s);
  }
  check(actual.requests.filter(r=>r.op===2&&r.arg===7).length===1,'One fanfare');
+ let story;
  const site=eventEncounterCatalog(data).find(x=>x.formation===entry.formation);
  if(site){
   const d=get('dialogue');
   const sound=actual.requests.slice(actual.requests.findIndex(r=>r.op===2&&r.arg===7)+2);
   const sequence=site.world?[[7,89],[2,23],[4,126]]:[[5,127],[7,88],[7,88],[7,88],[2,5]];
-  check(JSON.stringify(sound.map(r=>[r.op,r.arg]))===JSON.stringify(sequence),'Event audio after return');
+  if(actual.storyShots?.length)story=await auditStory(data,actual,state,read,save,mapAssets,fieldEntry);
+  else check(JSON.stringify(sound.map(r=>[r.op,r.arg]))===JSON.stringify(sequence),'Event audio after return');
   check(returned.pc===site.resumeOffset-0x58010&&d.pc===returned.pc+(site.world?6:11),'D261 advanced pointer');check(result.resume===site.resumeOffset-0x58010&&returned.resume===0&&d.text===(site.world?232:169),'F7 consumed once, exact continuation text');
   await save('event',d);
-  if(site.world){
+  if(site.world&&!story){
    const done=get('event-done'),s=buf(done.state);check(done.pc===site.resumeOffset-0x58010+19,'Amon event FF');
    const field=battleCpu(data,0x1d);field.m.set(state,0x6000);field.m[0x78]=site.world;
    for(let pc=site.resumeOffset+12;data[pc]!==255;pc+=2){
@@ -72,5 +75,5 @@ export async function auditVictory(data,actual,read,save){
    check(s.equals(field.m.subarray(0x6000,0x6400))&&s.subarray(192,224).includes(64),'NPC switch and reward item');
   }
  }else check(!result.resume&&actual.shots.at(-1).state===returned.state,'Ordinary field return');
- return {poses,messages:v.messages,commandUses:[...uses],counts:[...counts],event:site?.event,levels:[0,1,2,3].map(i=>state[257+i*64]+1)};
+ return {story,poses,messages:v.messages,commandUses:[...uses],counts:[...counts],event:site?.event,levels:[0,1,2,3].map(i=>state[257+i*64]+1)};
 }

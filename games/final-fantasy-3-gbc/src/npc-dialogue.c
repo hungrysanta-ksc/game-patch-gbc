@@ -6,6 +6,9 @@
 #include "event-motion-data.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "text-vblank.h"
+#include "story-field.h"
+#include "battle-encounter.h"
+#include "scene-loop.h"
 extern volatile uint8_t native_argument,native_request;
 void ff3_native_service(void) NONBANKED;
 #endif
@@ -37,10 +40,27 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  if(!npc_event)return 1; /* E9DD: event zero means no event. */
  if(npc_event>=254||!read(0x600+(uint16_t)npc_event*2,p,2))return fail(31);
  scan=p[0]|((uint16_t)p[1]<<8);if(scan<0x8000||scan>=0xc000)return fail(31);npc_pc=scan-0x8000;scan=npc_pc;
+#ifdef FF3_SCENE_LAYOUT
+ story_site=0;
+ if(story_active&&ff3_story_access(world,field.map)){
+  /* Only expand preflight for a registered script with this exact NPC,
+   * map and F7 address. No side effects until its whole stream validates. */
+  if(!read(scan,record,6))return 0;
+  if(record[0]==0xf6&&record[2]==0xf0)
+   story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+(record[4]==0xf7?6:7));
+ }
+#endif
  // Reject a partially supported event before displaying or mutating any flags.
  while(1){if(!read(scan++,&op,1))return 0;if(op==255)break;
 #ifdef FF3_EXPLORATION
-  if(!supported(op))return fail(32);if(op<228)continue;
+#ifdef FF3_SCENE_LAYOUT
+  if(story_site){
+   if(!supported(op)&&!(op>=192&&op<=199)&&op!=0xd0&&op!=0xd1&&op!=0xe2&&op!=0xe7&&(op<244||op>250))return fail(32);
+   if(!(scan&15))ff3_native_service();
+  }else
+#endif
+  if(!supported(op))return fail(32);
+  if(op<228)continue;
 #else
   if(op<240||op>243)return fail(32);
 #endif
@@ -63,7 +83,7 @@ uint8_t ff3_npc_after_battle(uint8_t event,uint8_t world,uint16_t resume,uint8_t
  npc_error=0;game=state;npc_event=event;npc_world=world;npc_pc=resume;
  memset(npc_execution,0,5);npc_active=1;return 1;
 }
-static void event_audio(uint8_t arg){
+void ff3_event_audio(uint8_t arg) BANKED {
  while(native_request){ff3_native_service();__asm halt __endasm;}
  native_argument=arg&127;
  native_request=arg==255?8:arg>=128?7:arg==127?5:arg==126?4:arg==125?6:2;
@@ -71,7 +91,7 @@ static void event_audio(uint8_t arg){
 }
 static void event_effect(uint8_t op){
  uint8_t i,t;uint16_t start,color,gray;
- if(op!=0xe2)event_audio(op==0xd0?0xd8:0xd9);
+ if(op!=0xe2)ff3_event_audio(op==0xd0?0xd8:0xd9);
  if(op!=0xd0)for(i=0;i<16;i++){
   color=map_workspace.palette[i];
   gray=((color&31)+((color>>5)&31)*2+((color>>10)&31))>>2;
@@ -111,7 +131,17 @@ uint8_t ff3_npc_frame(void) BANKED {
  }
  op=e[1];arg=e[2];
 #ifdef FF3_SCENE_LAYOUT
- if(op==0xf8){event_audio(arg);return 1;}
+ if(op==0xf8){ff3_event_audio(arg);return 1;}
+ if(story_site){
+  if(op==0xf7){
+   scene_event_id=npc_event;scene_event_world=npc_world;scene_event_index=story_site-1;
+   scene_formation=ff3_encounter_event(npc_event,scene_event_index,npc_world);
+   if(scene_formation==65535||scene_event_resume!=npc_pc||(uint8_t)scene_formation!=arg)return fail(35);
+   npc_active=0;scene_request=4;return 1;
+  }
+  if(op>=192&&op<=199){ff3_story_player(op);return !field.error;}
+  if(op==249||op==250){story_destination=arg;story_transition=op==249?192:128;return 1;}
+ }
  if(op==0xd0||op==0xd1||op==0xe2){event_effect(op);return 1;}
  if(op==0xf4||op==0xf5){
   uint8_t*flags=game+(npc_world?160:128)+(arg>>3);

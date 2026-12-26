@@ -205,7 +205,8 @@ const foe=process.argv.find(a=>a.startsWith('--foe='))?.slice(6),escapeReturn=pr
 check(!foe||position&&formation===(foe.startsWith('hein')?83:365)&&seed===22&&['hein','hein-2','hein-3','amon','hein-shift','amon-shift'].includes(foe),'F7 caller and formation must agree');
 check(!escapeReturn||position&&tier===1&&summonJob===15&&!foe&&!boss,'Escape needs the first conjurer level');
 check(!filtered||position&&actor<3&&!foe,'Filtered party needs a living caster');
-const castDir=position?[process.argv.includes('--victory')?'victory':foe?'ai-'+foe:escapeReturn?'escape':filtered?'filtered':boss?'summon-boss':raster?'summon-raster':'summon-pos',formation,seed,tier,summonJob,actor+1,back?'back':'front'].join('-'):family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
+const story=process.argv.includes('--story');
+const castDir=position?[story?'story':process.argv.includes('--victory')?'victory':foe?'ai-'+foe:escapeReturn?'escape':filtered?'filtered':boss?'summon-boss':raster?'summon-raster':'summon-pos',formation,seed,tier,summonJob,actor+1,back?'back':'front'].join('-'):family>=0?'summon-family-'+family+(family===0?'-dash':''):summonJob?'summon-'+summonJob+'-'+(back?'back':'front'):combined?'book-group-combined-'+(back?'back':'front'):vanished?'book-reflect-empty-'+(back?'back':'front'):group&&mixed?'book-group-'+(casterKO?'ko-':'loss-')+(back?'back':'front'):group?'group-'+group+'-'+(back?'back':'front')+'-'+(actor+1):cure?'cast-book-cure':learned?'cast-book-'+learned:queued?(queued==='spell'?'cast-book-queued':'cast-queued-item')+'-'+(back?'back':'front'):lastHero?'cast-defeat-'+(back?'back':'front'):casterKO?'cast-ko-'+(back?'back':'front'):mixed?'cast-mixed-'+(back?'back':'front'):!back&&actor===1?'cast-release':'cast-'+(back?'back':'front')+'-'+(actor+1);
 const {data,local}=await input(),dir=ROOT+'/build/scene-dungeon',out=ROOT+'/evidence/'+(denseCast?castDir:menu?'menu-dense':'stone-dense');await fs.mkdir(out,{recursive:true});
 const rom=dir+'/ff3-scene-layout.gbc',built=JSON.parse(await fs.readFile(dir+'/report.json')),romSha256=hash(await fs.readFile(rom));check(romSha256===built.romSha256,'Exact linked ROM');
 const coreSha256=hash(await fs.readFile(local.mesenCore));check(coreSha256==='1ba99d2c848e007c60cbd7fceca058440758eb44837a93a6724d29d72723c994','Pinned native core');
@@ -215,6 +216,10 @@ let entryProfile=46;
 const controlled={foe,escapeReturn,filtered,victory:process.argv.includes('--victory')};
 check(!controlled.victory||position&&family>=0&&!escapeReturn&&!foe&&!filtered&&!boss,'Victory requires a damage summon position');
 const eventBattle=formation===83||formation===365;
+if(story){
+ check(controlled.victory&&eventBattle,'Story route requires an event victory');
+ controlled.story=true;
+}
 if(eventBattle){
  const {eventEncounterCatalog}=await import('./encounter-catalog.mjs');
  const site=eventEncounterCatalog(data).find(e=>e.formation===formation);
@@ -235,6 +240,16 @@ else {
  const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
  const turnAudit=denseCast?'\nlocal tcFamily='+(foe?128:family>=0?actor:-1)+'\nlocal tcCommand='+symbols.ff3_live_command_update+'\nlocal tcTurn='+symbols.ff3_live_turn_update+'\nlocal tcScript='+symbols.ff3_script_video+'\nlocal tcNumberStart='+symbols.ff3_numerals_start+'\nlocal tcNumberAck='+symbols.ff3_animation_ack+'\n'+await fs.readFile(ROOT+'/tools/turn-cycle-audit.lua','utf8'):'';
  const audit='local sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+'\nlocal memoryDmaBegin='+symbols.ff3_text_wram_dma_begin+'\nlocal memoryDmaEnd='+symbols.ff3_text_wram_dma_end+'\n'+await memoryAudit()+turnAudit+`
+ ${story?`-- FF3 may publish two requests while the LCD is off between frames.
+ local storyRequests={}
+ local function word(a) return read(a)+256*read(a+1) end
+ local function captureRequest()
+  local n=word(sym.native_external_serial)
+  if n>0 then storyRequests[n]=table.concat({n,word(sym.native_external_tick),read(sym.native_external_op),read(sym.native_external_arg)},',') end
+ end
+ captureRequest()
+ emu.addMemoryCallback(function(_,v) if v==0 then captureRequest() end end,emu.callbackType.write,sym.native_request,sym.native_request,emu.cpuType.gameboy)
+ emu.addEventCallback(function() emu.log('story-requests:'..table.concat(storyRequests,':')) end,emu.eventType.codeBreak)`:''}
  -- Diagnostic intervention only, before original count/selection consumers.
  local mem=emu.memType.gameboyDebug
  emu.addMemoryCallback(function()
@@ -283,6 +298,7 @@ const actual=JSON.parse(await fs.readFile(output));check(actual.romSha256===romS
 const log=await fs.readFile(output+'.audit.log','utf8'),memory=checkMemoryAudit(log),oam=[...log.matchAll(/dense-oam:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(oam&&oam[0]>0&&oam[1]===0&&oam[2]>0,'Actual safe HBlank OAM writes');
 const files=(await fs.readdir(home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})),ordered=[actual.shots[0]];
 for(let i=0;i<actual.entries.length;i++){
+ if(story)ordered.push(...actual.storyShots.filter(s=>!s.after));
  ordered.push(actual.entries[i]);
  if(menu){
   for(const s of actual.menuShots.filter(x=>x.cycle===i)){
@@ -300,12 +316,13 @@ for(let i=0;i<actual.entries.length;i++){
 }
 if(controlled.victory){
  ordered.push(...actual.victories);
+ if(story)ordered.push(...actual.storyShots.filter(s=>s.after));
  if(!eventBattle)ordered.push(actual.shots[1]);
 }
 if(escapeReturn){check(actual.shots[1]?.label==='escape','Automatic return');ordered.push(actual.shots[1]);}
 if(!lastHero&&family<0)ordered.push(actual.shots[4]);check(files.length===ordered.length,'Every native screenshot');
 const mapAssets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),fieldEntry=JSON.parse(await fs.readFile(dir+'/field-entry.json'));
-for(const shot of actual.shots){const expected=fieldPixels(data,mapAssets,{exploration:fieldEntry},shot),file=files[ordered.indexOf(shot)];check(screenshotRgb(await fs.readFile(home+'/Screenshots/'+file)).equals(expected),'Original field pixels after dense release '+shot.label);}
+for(const shot of actual.shots){const expected=fieldPixels(data,mapAssets,{exploration:story?{...fieldEntry,map:formation===83?139:492}:fieldEntry},shot),file=files[ordered.indexOf(shot)];check(screenshotRgb(await fs.readFile(home+'/Screenshots/'+file)).equals(expected),'Original field pixels after dense release '+shot.label);}
 const rgb=c=>Buffer.from([Math.min(240,((c&31)*26+(c>>5&31)*4+(c>>10)*2)>>2),Math.min(240,((c>>5&31)*24+(c>>10)*8)>>2),Math.min(240,((c&31)*6+(c>>5&31)*4+(c>>10)*22)>>2)]);
 let checked=0;const runs=[];
 if(!menu)for(let r=0;r<2;r++){
@@ -326,6 +343,13 @@ if(!menu)for(let r=0;r<2;r++){
   const got=screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[b+1+frame]));check(got.equals(target),'All 32 numerals and retained pixels '+r+'/'+frame);
  }
  check(screen(v.restored.screen).equals(base)&&screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[b+33])).equals(base),'Exact restoration after dense owner');runs.push({back,pictures:v.pics.length,updates:v.pics[0].count,retained:schedule.logical,retainedPeak:schedule.peak,wholeFramePeak:peak,cellPoolPeak:v.denseBase.poolPeak});
+}
+if(story){
+ const rows=[...log.matchAll(/story-requests:([\d,:]+)/g)].at(-1)?.[1].split(':').map(row=>row.split(',').map(Number));
+ check(rows?.length===actual.external&&rows.every(([n],i)=>n===i+1),'Every published story sound request');
+ const all=rows.map(([,tick,op,arg])=>({tick,op,arg}));
+ check(actual.requests.every(a=>all.some(b=>a.tick===b.tick&&a.op===b.op&&a.arg===b.arg)),'Frame sampling matches request trace');
+ actual.requests=all;
 }
 const last=Buffer.from(actual.audio.at(-1).consumed,'hex'),ref=nativeReference(data,await fs.readFile(dir+'/conversion.bin'),{plan:[],ticks:last.readUInt32LE(0)+32,beforeTick(c,t){for(const r of actual.requests)if(r.tick===t)sourceAction(c,r.op,r.arg);}});let end,base;
 const baseEvents=Buffer.from(actual.audioBase,'hex').readUInt32LE(4);for(const a of actual.audio){const b=Buffer.from(a.consumed,'hex'),n=b.readUInt32LE(4);if(n){end=ref.advanceToEvent(n);if(n===baseEvents)base={...end};check(end.ticks===b.readUInt32LE(0)&&end.sourceHash===b.readUInt16LE(8)&&end.gbHash===b.readUInt16LE(10),'Original source and converted audio stream');}}
@@ -351,14 +375,14 @@ if(menu){
   }
   if(controlled.victory){
    const {auditVictory}=await import('./battle-victory-audit.mjs');
-   runs.push(await auditVictory(data,actual,read,save));
+   runs.push(await auditVictory(data,actual,read,save,mapAssets,fieldEntry));
   }
   runs.push(await auditDenseCast({controlled,actor,back,mixed,casterKO,lastHero,queued,learned,cure,group,summonJob,family,position,vanished,combined,ownerLog,data,actual,log:lastHero||family>=0?log:await fs.readFile(output+'.detail.log','utf8'),catalog,linked,read,save,rgb}));
  }else await verifyInput();
  const sounds=actual.requests.filter(r=>r.op===7).map(r=>r.arg);
  check(sounds.includes(5)&&sounds.includes(24),'Selection and confirm sounds');
  const uninitialized=(await fs.readFile(out+'/run.log','utf8')).match(/Uninitialized memory read:/g)?.length??0;
- const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:controlled.victory?'Controlled encounter and party with job XP at 99. Original Hein HP, prior damage for Amon and ordinary enemies. Automatic result through field return and F7 continuation when present.':eventBattle?'Registered F7 caller on test terrain. Seed, party, orientation and later AI clock/cursor controlled. Native turn, spell, visuals and commit.':escapeReturn?'Chocobo escape through automatic field return and party commit.':filtered?'One KO before menu selection. Check the surviving targets, effect and audio.':boss?'Controlled formation and boss bit before enemy selection. Native menu, branch, action and handoff.':family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
+ const report={romSha256,coreSha256,runs,...(position?{formation,seed,profile:actual.entries[0].profile,counts:actual.entries[0].counts}:{}),oam,bus,memory,timerIfLost,uninitialized,stack:actual.stack,audioTicks:end.ticks,timerDriftRangeUs:(max-min)*1e6,screens:files.length,sounds:sounds.length,scope:story?'Actual map and NPC input from a controlled story start. Isolated field RNG, seeded battle, party and prior damage for Amon. Full bag refusal, victory and F7 through FF.':controlled.victory?'Controlled encounter and party with job XP at 99. Original Hein HP, prior damage for Amon and ordinary enemies. Automatic result through field return and F7 continuation when present.':eventBattle?'Registered F7 caller on test terrain. Seed, party, orientation and later AI clock/cursor controlled. Native turn, spell, visuals and commit.':escapeReturn?'Chocobo escape through automatic field return and party commit.':filtered?'One KO before menu selection. Check the surviving targets, effect and audio.':boss?'Controlled formation and boss bit before enemy selection. Native menu, branch, action and handoff.':family>=0?'Controlled party, orientation and learned summon. Real input through the command handoff.':summonJob?'Controlled formation, class, learned summon and HP. Button-driven automatic targeting through next command and diagnostic return.':vanished||group&&mixed?'Controlled formation, sage, HP, learned spells and Reflect. Live list, reserved command and original order. No edits during actions.':group?'Controlled eight-enemy encounter, sage, learned flags and MP. Button-driven list, all targets, automatic turn and next selection.':learned?'Controlled group 3 with a sage, learned school bits, MP and agility. Real list and target inputs. Automatic turn, next input and diagnostic field returns.':queued?'Controlled party, base agility, HP and Reflect. Real inventory and target buttons. Learned spell selected through the live list. Ordered actions then next input and diagnostic exit.':lastHero?'Eight enemy formation, three initial KOs, preset agility and HP, actual command through defeat, A and restart.':mixed?'Real buttons in controlled group 3 with four Reflect flags, party and HP preset. Automatic turn and next selection before diagnostic return.':denseCast?'Controlled group 3, seed 22, orientation, party, inventory and enemy HP. Real buttons and automatic turn, next attack and diagnostic exit.':'Controlled formation 3 seed 22, second orientation forced, canonical status and inventory. Real buttons through confirmation and diagnostic returns.'};
  await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
 }else{
 const automatic=[...log.matchAll(/dense-automatic:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);check(automatic?.length===64,'Both ungated original 32-picture runs');

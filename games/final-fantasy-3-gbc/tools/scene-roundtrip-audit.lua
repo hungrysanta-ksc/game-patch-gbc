@@ -40,7 +40,8 @@ emu.addMemoryCallback(function(_,v)
  if (read(0xff40)&128)~=0 and (ly<144 or ly>150 or (read(0xff41)&3)~=1) then badDma=badDma+1 end
 end,emu.callbackType.write,0xff55,0xff55,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)
- if (v&128)==0 then off=off+1;local phase=read(sym.scene_phase);if phase~=2 and phase~=4 then badOff=badOff+1 end end
+ if (v&128)==0 then off=off+1;local phase=read(sym.scene_phase);local transition=phase==1 and sym.story_transition and read(sym.story_transition)~=0 and read(sym.scene_video_owner)==0
+  if phase~=2 and phase~=4 and not transition then badOff=badOff+1 end end
 end,emu.callbackType.write,0xff40,0xff40,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(a,v)
  if started then

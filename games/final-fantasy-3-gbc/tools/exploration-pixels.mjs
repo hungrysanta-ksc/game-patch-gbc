@@ -15,7 +15,7 @@ const rgb=value=>{const r=value&31,g=value>>5&31,b=value>>10&31;return [Math.min
 export function fieldPixels(rom,assets,report,s){
  const f=Buffer.from(s.field,'hex'),a=Buffer.from(s.part1,'hex'),b=Buffer.from(s.part2,'hex'),expected=fieldOam(rom,assets,f,a,b),g=assets.groups,map=report.exploration.map,p=g.properties[map],set=p[0]>>5,[layout,graphic]=g.selection[map],bgTiles=Buffer.concat([g.graphics[graphic],g.font[0]]),gfx=Buffer.alloc(3328),pal=Buffer.concat([g.npcPalette[map],Buffer.from(report.exploration.paletteBytes)]);
  check(s.oam===expected.oam.toString('hex'),'Original OAM composition '+s.label);check(Buffer.from(s.scroll,'hex').equals(Buffer.from([expected.cameraY&255,expected.cameraX&255])),'Camera latch '+s.label);
- for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
+ for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
  const out=Buffer.alloc(160*144*3),o=expected.oam;
  for(let y=0;y<144;y++)for(let x=0;x<160;x++){
   const wx=(expected.cameraX+x)&1023,wy=(expected.cameraY+y)&1023,m=(wx>=512||wy>=512)?p[3]:g.layout[layout][(wy>>4)*32+(wx>>4)],tile=g.metas[set][m*4+((wy>>3)&1)*2+((wx>>3)&1)],at=tile*16+(wy&7)*2,bit=7-(wx&7),bc=((bgTiles[at]>>bit)&1)|(((bgTiles[at+1]>>bit)&1)<<1);let value=g.palette[map].readUInt16LE((g.attributes[set][m]*4+bc)*2);

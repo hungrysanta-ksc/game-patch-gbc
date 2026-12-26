@@ -2,7 +2,8 @@
 // counts/layout. Compile spatial resources for every count in the current
 // field's complete group, never an entry/action movie or a fallback picture.
 import fs from 'node:fs/promises';
-import {encounterCatalog,eventEncounterCatalog} from './encounter-catalog.mjs';
+import {encounterCatalog} from './encounter-catalog.mjs';
+import {storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
 import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
@@ -20,7 +21,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
- const events=map===181?eventEncounterCatalog(rom):[];
+ const events=map===181?storySites(rom):[];
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
    check(ids[0]===event.monster&&ranges.join()==='17,0,0,0','F7 monster and counts');
@@ -29,7 +30,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
    const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&f.layout!==9,'Registered source placement');
-   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain:background,partyStatus:[0,0,0,0]}));}
+   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain:event?.background??background,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
  const plans=[],slash=[],odin=summonProgram(rom,16).body;
@@ -91,7 +92,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map]}={
  check(plans.length<=256,'Flash plan ids');
  await fs.writeFile(gen+'/summon-flash.h','static const uint8_t slash_ids[]={'+slash+'}, slash_slots[]={'+Buffer.concat(plans).join()+'};\n');
  const keyRows=keys.map((k,j)=>'{'+[k[0]&255,...k.slice(1),4+j,k[0]>>8]+'}').join(',');
- await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define EVENT_BATTLES '+events.length+'\nstatic const uint8_t event_battles[][6]={'+(events.map(e=>'{'+[e.event,e.index,e.world,e.operand,(e.resumeOffset-0x58010)&255,(e.resumeOffset-0x58010)>>8]+'}').join(',')||'{0}')+'};\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint8_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\nstatic const uint8_t encounter_keys[][8]={'+keyRows+'};\nstatic const uint8_t encounter_bounds[][15]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');
+ await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define EVENT_BATTLES '+events.length+'\nstatic const uint8_t event_battles[][9]={'+(events.map(e=>'{'+[e.event,e.index,e.world,e.operand,(e.resumeOffset-0x58010)&255,(e.resumeOffset-0x58010)>>8,e.map,e.npc,e.background]+'}').join(',')||'{0}')+'};\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint8_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\nstatic const uint8_t encounter_keys[][8]={'+keyRows+'};\nstatic const uint8_t encounter_bounds[][15]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');
  await fs.writeFile(gen+'/../encounter-resources.json',JSON.stringify({world,map,group,background,...catalog,events,bounds,profiles:proof,scope:'Complete registered same-terrain encounter groups, shared spatial resources only; source count/entry decision and actions execute at runtime.'},null,2));
  return generated;
 }

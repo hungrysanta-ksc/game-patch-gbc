@@ -65,7 +65,7 @@ export function diagnosticStorage(){return Array.from({length:6},(_,i)=>({bank:i
 // Sources touching absolute placement, banked storage, or scene ownership are
 // pinned for review. A new allocator or a changed indirect offset formula must
 // not silently inherit this contract. This is deliberately not a C parser.
-const ownerSources=['src/audio-native-irq.inc','src/battle-dense-oam.c','src/battle-status-video.c','src/battle-live-stone.c','src/field-objects.c','src/platform.c','src/game-state.c','src/battle-live-ui.c','src/battle-workspace.h','src/battle-encounter.c','src/scene-video.c','src/scene-loop.c','src/field-restore.c','src/exploration-render.c'];
+const ownerSources=['src/audio-native-irq.inc','src/battle-dense-oam.c','src/battle-status-video.c','src/battle-live-stone.c','src/field-objects.c','src/platform.c','src/game-state.c','src/battle-live-ui.c','src/battle-workspace.h','src/battle-encounter.c','src/scene-video.c','src/scene-loop.c','src/story-field.c','src/field-restore.c','src/exploration-render.c'];
 const placement=/__at\s*\(|ff3_wram_copy\s*\(|SVBK_REG|add_VBL\s*\(|remove_VBL\s*\(/;
 export async function resourceSourceInventory(root=ROOT){
  const files=[],out=[];

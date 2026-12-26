@@ -2,12 +2,24 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "field-objects.h"
+#ifdef FF3_SCENE_LAYOUT
+#include "scene-loop.h"
+#include "text-vblank.h"
+void ff3_native_service(void) NONBANKED;
+#endif
 uint8_t object_part1[192],object_part2[192];
 volatile uint8_t object_count,object_oam_count,object_line_peak;
 static uint16_t object_palette[8];
 
 uint8_t ff3_objects_init(uint8_t world,uint8_t list,const uint8_t *flags) BANKED {
- FF3Asset a,speeds;uint8_t data[49],i,n,id,packed,speed,terrain;uint16_t at,pointer;
+ FF3Asset a,speeds;uint8_t i,n,id,packed,speed,terrain;uint16_t at,pointer;
+#ifdef FF3_SCENE_LAYOUT
+ /* Initial load or video suspended. The map and text uploaders do not
+  * acquire the staging page until after all placement records are read. */
+ uint8_t *data=text_staging;
+#else
+ uint8_t data[49];
+#endif
  /* Validate the complete list before modifying resident object state. */
  if(!ff3_asset_open(FF3_PLACEMENTS,list,&a))return 0;
  if(a.length>49||a.length%4!=1){asset_error=10;return 0;}
@@ -17,6 +29,9 @@ uint8_t ff3_objects_init(uint8_t world,uint8_t list,const uint8_t *flags) BANKED
  if(!ff3_asset_open(FF3_NPC_SPEED,0,&speeds))return 0;
  memset(object_part1,0,sizeof(object_part1));object_count=n;
  for(i=0;i<n;i++){
+#ifdef FF3_SCENE_LAYOUT
+  if(scene_phase==1)ff3_native_service();
+#endif
   at=(uint16_t)i*16;id=data[i*4];packed=data[i*4+3];
   object_part1[at+10]=id;
   object_part1[at]=(flags[(id>>3)+(world?32:0)]&(1u<<(id&7)))?id:0;
