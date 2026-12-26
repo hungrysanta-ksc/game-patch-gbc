@@ -77,6 +77,30 @@ static void apply_batch(void) __naked {__asm
  * overhead. Field owns no STAT interrupt and teardown clears IE/STAT. */
 void ff3_battle_lcd(void) NONBANKED __naked {__asm
  push af
+ ; One mode-0 interrupt per visible line. Publish the prefetched
+ ; displacement first. Sampling LY and mode separately races the
+ ; mode-0 -> mode-2 edge when TIMA was already entering its handler.
+ ldh a,(_STAT_REG)
+ bit 3,a
+ jr z,94409$
+ ld a,(#0xd1fe)
+ ldh (_SCX_REG),a
+ push hl
+ ld hl,#0xd1ff
+ ld a,(hl)
+ and #127
+ cp #104
+ jr nc,94410$
+ ld a,(hl)
+ inc (hl)
+ ld l,a
+ ld a,(hl)
+ ld (#0xd1fe),a
+94410$:
+ pop hl
+ pop af
+ reti
+94409$:
  ld a,(_item_video_active)
  cp #1
  jr nz,94401$

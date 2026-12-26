@@ -50,9 +50,16 @@ uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED {
  if(s->first&1)return 1; /* 34/8081: skip entire call on first strike. */
  for(i=4;i<12;i++){
   r=s->records[i];if((r[1]&232)||((r[2]&224)&&!(r[2]&32)))continue;
-  /* Enemy id 38 is the first special command, NOT the monster id. Boss
-   * barrier shift also needs $7D6B/$7BE2, absent from this ordinary owner. */
-  if(r[55]||(s->flags&128))return 0;
+  /* A7E9 special scripts need the additional attack cursor. A7C5
+   * checks monster IDs separately from the boss flag at A789. */
+  if(r[55])return 0;
+#ifdef FF3_SCENE_LAYOUT
+  {
+   extern uint8_t message_monsters[12];
+   j=s->types[i-4];if(j>3)return 0;
+   j=message_monsters[8+j];if(j==0xd2||j==0xb4)return 0;
+  }
+#endif
   if(r[2]&32){for(j=0;j<8&&s->types[j]==255;j++);if(j==8)return 0;}
  }
  for(i=0;i<4;i++)if(s->records[i][0]<level)level=s->records[i][0];
@@ -61,7 +68,7 @@ uint8_t ff3_turn_enemies(Ff3BattleResult*s,FF3BattleRng*rng) FF3_STATE_BANKED {
   if(r[1]&232){r[46]=0;continue;}
   confused=r[2]&32;
   if((r[2]&224)&&!confused){r[46]=1;continue;}
-  if(!confused&&(uint8_t)(r[0]+15)<level&&!(s->flags&1)&&roll(rng,1,100)>=r[34]){r[46]=6;continue;}
+  if(!confused&&(uint8_t)(r[0]+15)<level&&!(s->flags&129)&&roll(rng,1,100)>=r[34]){r[46]=6;continue;}
   if(confused){do{target=roll(rng,1,7);}while(s->types[target]==255);r[48]=128;r[47]=128>>target;r[46]=4;continue;}
   seen=0;
   do{
