@@ -24,7 +24,7 @@ export function sourceCollection(rom,input){const b=Buffer.from(input),op=b[K.op
   else{
    if(op===9){
     const i=p[0],[id,mask,flags]=args;
-    if(p[2+i]!==21||id>=56||(id===27?(mask||flags):(id%7===6||!mask))||(flags&63)||(!(flags&128)&&(mask&15))||p[50+i]||!b[i*64+14-Math.floor(id/7)])return reject();
+    if(p[2+i]!==21||id>=56||(id%7===6?(mask||flags):!mask)||(flags&63)||(!(flags&128)&&(mask&15))||p[50+i]||!b[i*64+14-Math.floor(id/7)])return reject();
     p=sourceParty(rom,p,9,args);
    }
    if(op===2)p=sourceParty(rom,p,2);

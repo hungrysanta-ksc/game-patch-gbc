@@ -1,6 +1,19 @@
 using System.Runtime.InteropServices;using System.Text;using System.Text.Json;using System.Diagnostics;
 class Program {
- static void Wait(Func<bool> f){var t=Stopwatch.StartNew();while(!f()){if(t.ElapsedMilliseconds>30000)throw new Exception("Debugger timeout");Thread.Sleep(1);}}
+ // A 15.6 ms Sleep quantum per debugger poll dwarfs a short LCD step.
+ // Use a process-local one-shot timer. Never change emulated clock rates
+ // or the system timer resolution. Older hosts retain the normal wait.
+ [DllImport("kernel32.dll",EntryPoint="CreateWaitableTimerExW",ExactSpelling=true)]
+ static extern Microsoft.Win32.SafeHandles.SafeWaitHandle CreateTimer(IntPtr attr,IntPtr name,uint flags,uint access);
+ [DllImport("kernel32.dll",ExactSpelling=true)]
+ static extern bool SetWaitableTimer(Microsoft.Win32.SafeHandles.SafeWaitHandle handle,ref long time,int period,IntPtr callback,IntPtr arg,bool resume);
+ static EventWaitHandle? poll;
+ static void PausePoll(){
+  long delay=-10000;
+  if(poll!=null&&SetWaitableTimer(poll.SafeWaitHandle,ref delay,0,IntPtr.Zero,IntPtr.Zero,false)){poll.WaitOne();return;}
+  Thread.Sleep(1);
+ }
+ static void Wait(Func<bool> f){var t=Stopwatch.StartNew();while(!f()){if(t.ElapsedMilliseconds>30000)throw new Exception("Debugger timeout");PausePoll();}}
  static void Step(int n=1,int kind=6){var before=Core.GetTimingInfo(7).clock;Core.Step(7,n,kind);Wait(()=>Core.GetTimingInfo(7).clock>before&&Core.IsExecutionStopped()&&Core.IsPaused());}
  static void Main(string[] args){using var doc=JsonDocument.Parse(File.ReadAllText(args[0]));var c=doc.RootElement;
  string Text(string k)=>c.GetProperty(k).GetString()!;uint Addr(string k)=>c.GetProperty("symbols").GetProperty(k).GetUInt32();
@@ -18,6 +31,12 @@ class Program {
  bool lastHero=casterKO&&c.GetProperty("lastHero").GetBoolean();
  int learned=denseCast&&c.TryGetProperty("learned",out var school)?school.GetInt32():0;
  int group=denseCast&&c.TryGetProperty("group",out var groupId)?groupId.GetInt32():0;
+ int family=c.TryGetProperty("family",out var branchId)?branchId.GetInt32():-1;
+ using var wait=family>=0&&OperatingSystem.IsWindows()?new EventWaitHandle(false,EventResetMode.AutoReset):null;
+ if(wait!=null){
+  var handle=CreateTimer(IntPtr.Zero,IntPtr.Zero,2,0x100002);
+  if(handle.IsInvalid)handle.Dispose();else{wait.SafeWaitHandle=handle;poll=wait;}
+ }
  int summonJob=group==27?c.GetProperty("summonJob").GetInt32():0;
  bool vanished=group!=0&&c.TryGetProperty("vanished",out var singleLoss)&&singleLoss.GetBoolean();
  bool combined=group!=0&&c.TryGetProperty("combined",out var both)&&both.GetBoolean();
@@ -99,7 +118,10 @@ class Program {
     uint game=Addr("ff3_game_state");
     Core.SetMemoryValue(7,game+320,21);Core.SetMemoryValue(7,game+384,21);Core.SetMemoryValue(7,game+192,179);Core.SetMemoryValue(7,game+224,3);
     if(group!=0&&cycle==0){
-     uint a=game+256+(uint)castSlot*64,level=group==27?4u:group==35?2u:1u;
+     uint a=game+256+(uint)castSlot*64,level=family>=0?(uint)family/3:group==27?4u:group==35?2u:1u;
+     if(family>=0)for(uint k=0;k<8;k++){
+      Core.SetMemoryValue(7,a+48+k*2,0);Core.SetMemoryValue(7,a+49+k*2,0);Core.SetMemoryValue(7,a+263+k,0);
+     }
      Core.SetMemoryValue(7,a,(byte)(summonJob!=0?summonJob:20));
      Core.SetMemoryValue(7,a+21,60);Core.SetMemoryValue(7,a+22,60);
      Core.SetMemoryValue(7,a+48+2*level,3);Core.SetMemoryValue(7,a+49+2*level,5);
@@ -238,6 +260,9 @@ class Program {
      uint command=0,frame=0;int start=frames;bool casting=false;
      while(Num("menu_enabled")!=1||Num("turn_phase")!=1||Num("command_serial",2)==0||Num("party_pending")!=0||Num("party_work")!=0||Core.GetMemoryValue(39,keyAddress+1)!=8){
       Frame();Healthy("cast");
+      if(family>=0&&casting&&(Num("command_serial",2)!=command||Num("command_phase")==0||Num("command_phase")==3)){
+       Assert(Num("command_error")==0&&Num("action_blocked")==0,"Summon handoff");done=true;return;
+      }
       if(lastHero&&Num("command_phase")==3)break;
       if(Num("command_error")+Num("action_blocked")!=0||Num("command_phase")==3||frames-start>9000)
        throw new Exception($"Cast blocked {frames} serial={command} phase={Num("command_phase")} cmd={Num("command_error")} block={Num("action_blocked")} message={Num("message_source",2)} owner={Num("animation_video_owner")} strike={Num("strike_error")} picture={Num("animation_video_frames",2)} dense={Num("dense_state")} magic={Num("magic_error")} freeze={Num("effect_freeze_error")} hit={Num("hit_error")} death={Num("death_video_error")} anim={Num("animation_video_error")} turn={Num("turn_phase")}");

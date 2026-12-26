@@ -10,9 +10,9 @@ export const liveSpellIds=Object.freeze([...ordinaryDamageIds,...liveStatusIds].
 // with both an action renderer and a resident Korean selection label.
 export function learnedSpellAssets(rom){
  const {tables:{spells,equipment}}=itemUseTables(rom),rows=[];
- for(const id of [...liveSpellIds,27].sort((a,b)=>a-b)){
+ for(const id of [...liveSpellIds,6,13,20,27,34,41,48,55].sort((a,b)=>a-b)){
   const p=spells.subarray(id*8,id*8+8),at=3*(p[7]&127);
-  check((id===27?!(p[5]&24):liveStatusMagic(rom)[id]&&(p[5]&24))&&!(p[5]&64)&&at+3<=equipment.length,'Ordinary manual spell '+id);
+  check((id%7===6?!(p[5]&24):liveStatusMagic(rom)[id]&&(p[5]&24))&&!(p[5]&64)&&at+3<=equipment.length,'Ordinary manual spell '+id);
   for(let job=0;job<22;job++){
    const usable=!!(equipment[at+2-(job>>3)]&(1<<(job&7)));
    check(usable===!!sourceSpellEligibility(rom,id,job),'B8FD spell class '+id+'/'+job);

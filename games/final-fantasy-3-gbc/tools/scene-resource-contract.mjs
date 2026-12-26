@@ -25,6 +25,9 @@ export const storageClaims=[
  claim('effect-map-backup',3,0,1152,['effects','scene-layout'],'src/battle-effect-freeze.c'),
  claim('effect-oam-backup',3,1152,1312,['effects','scene-layout'],'src/battle-effect-freeze.c'),
  claim('effect-palette-backup',3,1312,1344,['effects','scene-layout'],'src/battle-effect-freeze.c'),
+ // The B050 owner borrows the three inactive freeze backups above
+ // after testing effect_signed and invalidating the cached screen.
+ claim('summon-chr-tail',3,1344,1792,['scene-layout'],'src/battle-summon-family.c'),
  claim('effect-frozen-patterns',3,2816,4096,['effects','scene-layout'],'src/battle-effect-freeze.c'),
  claim('effect-dependencies',4,0,608,['effects','scene-layout'],'src/battle-effect-freeze.c'),
  claim('magic-retained-patterns',4,3280,3856,['effects','scene-layout'],'src/battle-magic-video.c'),

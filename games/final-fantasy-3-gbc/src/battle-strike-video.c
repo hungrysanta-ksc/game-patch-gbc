@@ -4,6 +4,7 @@
 #include "scene-loop.h"
 #include <gb/cgb.h>
 #include "quake-assets.h"
+uint8_t ff3_summon_tail(uint8_t t) BANKED;
 uint8_t ff3_summon_body(uint8_t t) BANKED;
 void ff3_summon_charge(uint8_t*color) BANKED;
 uint8_t ff3_summon_wand(uint8_t frame) BANKED;
@@ -354,7 +355,11 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
   if(phase==13){
    /* The item's job tiles stop before the status icon reservation. Keep
     * prior icons until the script's status-commit boundary. */
-   if(!publish(255,255))goto fault;phase=0;party_work=0;return 1;}
+   if(!publish(255,255))goto fault;
+#ifdef FF3_SCENE_LAYOUT
+   if(animation_state.summon&&!animation_state.summon_kind&&(animation_state.summon_id==3||animation_state.summon_id==5||animation_state.summon_id==7)){phase=20;frame=0;goto pending;}
+#endif
+   phase=0;party_work=0;return 1;}
   ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);phase=11;
  }
  if(phase==11){
@@ -365,7 +370,7 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
 #endif
   if(frame<32){party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;if(!publish(255,255))goto fault;frame++;goto pending;}
 #ifdef FF3_SCENE_LAYOUT
-  if(animation_state.magic==1&&animation_state.hit){
+  if(!animation_state.summon&&animation_state.magic==1&&animation_state.hit){
    sound(animation_state.sound);phase=17;frame=0;goto spiral;
   }
 #endif
@@ -388,8 +393,13 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
 #endif
  }
 #ifdef FF3_SCENE_LAYOUT
+ if(phase==20){
+  i=ff3_summon_tail(frame++);if(!i)goto fault;
+  if(i==2){phase=0;party_work=0;return 1;}goto pending;
+ }
  if(phase==19){
-  i=ff3_summon_body(frame++);if(!i){strike_error=8;goto fault;}
+  i=ff3_summon_body(frame);if(frame<33||animation_state.summon_id==4)frame++;if(!i){strike_error=8;goto fault;}
+  if(i==3){party_state.x[actor]=home;memcpy(party_state.pose,saved,4);phase=0;party_work=0;return 1;}
   if(i==2){if(!ff3_action_oam_begin(animation_base,8+actor*6,6))goto fault;phase=12;}
   goto pending;
  }

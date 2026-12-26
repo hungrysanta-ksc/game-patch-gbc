@@ -6,7 +6,7 @@ import {cgbPalette} from './field-source.mjs';
 
 // Observe B050 itself, including both bank switches and FAF6's pending
 // sound mailbox. Only static CHR, palette and map data enter the cartridge.
-export function summonGraphics(rom,id,kind,back=false){
+export function summonGraphics(rom,id,kind,back=false,observe=null){
  const {m}=initializedBattle(rom,{formation:3,rows:[0,0,0,0],terrain:0,back});
  const {c}=m,z=c.m,step=c.step.bind(c),write=c.write.bind(c);
  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
@@ -26,13 +26,15 @@ export function summonGraphics(rom,id,kind,back=false){
   for(let i=0;i<n;i++)for(let j=0;j<16;j++)block[i*16+j]=m.ppu.bytes[4096+(start+i)*16+(j>>1)+(j&1)*8];
   return block;
  };
- let branch=false;
+ let branch=false,fade=false;
  c.write=function(a,v){if(a===0xc000||a===0xc001||a===0xe000||a===0xe001)return;if(a===0x7f49)audio.push(v);write(a,v);};
  c.step=function(){
   // FB79 waits for the IRQ to clear $00. Supply only the completion
   // edge. This counter does not attest to raster timing on real hardware.
   if(this.pc===0xfb7b&&z[0]){z[0]=0;irqWaits++;}
+  if(this.banks[0]===50&&this.pc===0x8e21)fade=true;
   if(this.pc===0xfb80){
+   if(observe&&branch)observe({pc:z[0x101+c.s]|z[0x102+c.s]<<8,z,branch,tiles,audio,nmi:true,fade});
    const saved=[this.a,this.x,this.y,this.p,this.pc];this.pc=0xfaf6;
    while(this.pc!==0xfb05)step();
    [this.a,this.x,this.y,this.p,this.pc]=saved;
@@ -42,6 +44,7 @@ export function summonGraphics(rom,id,kind,back=false){
    if([0xf8b0,0xf8c5,0xf8bc].includes(this.pc)){
     const pc=z[0x101+c.s]|z[0x102+c.s]<<8;
     waits[pc]=(waits[pc]??0)+1;
+    if(observe&&!branch)observe({pc,z,branch,tiles,audio});
     if(pc===0xafc9&&!resources.charge){
      resources.charge=tiles(73,16);
      resources.color=Buffer.from(z.subarray(0x7d13,0x7d17));

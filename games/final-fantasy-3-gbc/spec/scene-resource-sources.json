@@ -324,7 +324,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "92dbd5156276679e8363f444731d7b162fc90642e895c806e4cc6ca38eae9b7a",
+      "sha256": "8bad66b767b747a07b7f1032ebd26a819ed58495bdea4f6ca87d4a99d43eea44",
       "sites": [
         {
           "line": 63,
@@ -532,37 +532,67 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "beb434e99231f7d84e2257fba902db588d5e1e1c12caf15620c9e8a4266cd854",
+      "sha256": "72267084071e1e38e0fa44180a9137b80c6dd78765dccf3377d86feff4643167",
       "sites": [
         {
-          "line": 45,
+          "line": 46,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 46,
+          "line": 47,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 47,
+          "line": 48,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 48,
+          "line": 49,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 49,
+          "line": 50,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 128,
+          "line": 129,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]
     },
     {
+      "path": "src/battle-summon-family.c",
+      "sha256": "72b4aa6eea5f706dcce673ad4112e3691f340846509609fb9eb48c9115b717c8",
+      "sites": [
+        {
+          "line": 15,
+          "text": "extern uint8_t __at(0xd600) animation_source[160];"
+        },
+        {
+          "line": 16,
+          "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
+        },
+        {
+          "line": 17,
+          "text": "extern uint8_t __at(0xd740) animation_lines[144];"
+        },
+        {
+          "line": 18,
+          "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
+        },
+        {
+          "line": 19,
+          "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
+        },
+        {
+          "line": 57,
+          "text": "if(!ff3_wram_copy(3,at,text_staging,64,write))return 0;"
+        }
+      ]
+    },
+    {
       "path": "src/battle-summon-video.c",
-      "sha256": "4df9a4d2422d3fbe51aebb281a14e6ef1e059134a73335841519c80409d13b0e",
+      "sha256": "72f4051340eaeed71b23dcef52a8a03a993b4d5083f1abb5d648393d12fb4e30",
       "sites": [
         {
           "line": 9,

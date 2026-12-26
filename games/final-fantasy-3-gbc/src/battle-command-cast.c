@@ -22,7 +22,7 @@ uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) 
  * an impossible random draw cannot partially commit the action. */
 static uint8_t summon(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,const uint8_t*party,uint8_t level){
  uint8_t *a=s->records[s->actor],job,i=0,kind=2,flags,mask,start,draw;
- if(!party||level!=4||a[46]!=255-level*7||a[47]||a[48]||!a[7+level])return 0;
+ if(!party||level>=8||a[46]!=255-level*7||a[47]||a[48]||!a[7+level])return 0;
  job=party[(uint16_t)s->actor*64];
  if(job!=19&&job!=20){
   ff3_battle_random(r,1,0,99,&draw);kind=draw>=50;
