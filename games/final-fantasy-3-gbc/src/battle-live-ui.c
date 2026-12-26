@@ -26,9 +26,15 @@ uint16_t live_ui_updates,live_ui_pattern_bytes;
 #define line (battle_workspace.map+352)
 #define glyph (battle_workspace.map+480)
 static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t compact,uint8_t row){uint8_t i,id,advance,yy,top=row*8,bits,v,shift;uint16_t at;
+#ifdef FF3_WORLD
+ uint8_t tight=compact==2;
+ if(tight)compact=0;
+#else
+ const uint8_t tight=0;
+#endif
  if(y>=top+8||y+(compact?7:8)<=top)return;
  for(i=0;i<count;i++){id=ids[i];
-  if(!id){x+=compact?6:3;continue;} /* Resident blank glyph: no ROM read or ink. */
+  if(!id){x+=compact?6:(tight?2:3);continue;} /* Resident blank glyph: no ROM read or ink. */
   if(compact){if(id>11){live_ui_error=5;return;}ff3_party_copy(43,live_ui_hp_glyphs+(uint16_t)id*16,glyph,16);advance=6;}
   else{ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
   for(yy=0;yy<(compact?7:8);yy++)if(y+yy>=top&&y+yy<top+8){
@@ -36,7 +42,7 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
    bits=glyph[yy*2]&glyph[yy*2+1];
    at=(uint16_t)(x>>3)*16+(y+yy-top)*2;shift=x&7;v=bits>>shift;rowdata[at]|=v;rowdata[at+1]|=v;
    if(shift&&x/8<19){v=bits<<(8-shift);rowdata[at+16]|=v;rowdata[at+17]|=v;}
-  }x+=advance;ff3_native_service();
+  }x+=advance-tight;ff3_native_service();
  }
 }
 static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6],yy,x,top,bottom,i;uint16_t offset,dest,n;
@@ -58,7 +64,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
     if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:96;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,0,row);}else
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
-   else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,0,row);
+   else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,FF3_TIGHT_NAME(l-1,lengths[l-1])?2:0,row);
    ff3_native_service();
   }
 #ifdef FF3_SCENE_LAYOUT
@@ -215,6 +221,7 @@ void ff3_live_ui_update(void) BANKED {uint8_t row,i,kind,index,count,top,bottom,
  for(i=0;i<count;i++)if(live_ui_input[3+i]>=LIVE_UI_GLYPHS){live_ui_error=2;return;}
  if(kind==1){uint8_t width=0,advance;for(i=0;i<count;i++){ff3_party_copy(43,live_ui_advances+live_ui_input[3+i],&advance,1);width+=advance;}ff3_party_copy(43,live_ui_rect+(uint16_t)(index+1)*6+2,&advance,1);
 #ifdef FF3_SCENE_LAYOUT
+  if(FF3_TIGHT_NAME(index,count))width-=count;
   if(index==1&&width>advance-7)ff3_party_copy(43,live_ui_rect+38,&advance,1);
 #endif
   if(width>advance-7){live_ui_error=3;return;}

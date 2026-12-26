@@ -13,8 +13,8 @@ export function eventEncounterCatalog(rom){
 }
 const at=(b,c)=>16+b*8192+(c&8191);
 // Nonzero world pages use the high byte in both map and formation tables.
-export function journeyCatalog(rom){
- const maps=[142,143,256+236,256+237].map(index=>({
+export function journeyCatalog(rom,worldRoute=false){
+ const maps=(worldRoute?[107,256+181]:[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  const groups=[],terrain=new Map();

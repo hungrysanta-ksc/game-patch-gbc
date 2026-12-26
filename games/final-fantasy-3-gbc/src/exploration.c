@@ -68,7 +68,7 @@ void ff3_field_tick(void) BANKED {
   * Real party/formation rendering is not attached yet. Retain the original
   * request and stop explicitly; never substitute a diagnostic battle profile. */
 #ifdef FF3_SCENE_LAYOUT
- if(story_active&&(field.trigger==64||field.trigger==128)){story_transition=field.trigger;return;}
+ if(story_active&&(field.trigger==64||field.trigger==128||field.trigger==192)){story_transition=field.trigger;return;}
 #endif
  if(field.trigger&0xe0){if((field.trigger&0xe0)==0x20){ff3_field_battle_background();field.error=4;}else field.error=2;return;}
  /* E32E checks the previously latched A before D219 polls directions. */
@@ -76,15 +76,27 @@ void ff3_field_tick(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
   /* After F9, D566/D5A3 no longer dispatch either castle object.
    * World terrain bits are not submap doors or a second F7 contact. */
+#ifdef FF3_WORLD
+  if(story_world)return;
+#else
   if(story_world&&!ff3_story_access(0,142))return;
 #endif
+#endif
   if(ff3_field_talk()){field.face=field.slot;field.mode=1;field.talks++;return;}
-  properties();if(field.next&128)field.error=2;field.next=field.current;return;
+  properties();
+#ifndef FF3_WORLD
+  if(field.next&128)field.error=2;
+#endif
+  field.next=field.current;return;
  }
  field.pressed=field.keys&~field.previous;field.previous=field.keys;
  /* B item/guest, Start menu and Select party cycling need their own original
   * consumers. Never reinterpret them as ordinary-NPC dialogue. */
+#ifdef FF3_WORLD
+ if(field.pressed&0x70){field.pressed=0;return;}
+#else
  if(field.pressed&0x70){field.error=3;return;}
+#endif
  d=field.keys&15;if(d)ff3_field_step(d);
 }
 void ff3_field_step(uint8_t d) BANKED {
@@ -97,10 +109,21 @@ void ff3_field_step(uint8_t d) BANKED {
  properties();if(field.error)return;
 #ifdef FF3_SCENE_LAYOUT
  if(story_world){
+#ifdef FF3_WORLD
+  if(!ff3_world_step()){blocked();field.blocked++;return;}
+#else
   if(field.target_x<6||field.target_x>25||field.target_y<5||field.target_y>26||(field.next&1)){blocked();field.blocked++;return;}
   field.next=0;
+#endif
  }else if(story_active&&(field.next&128)){
-  if(!ff3_story_stairs()){field.error=2;return;}
+  if(!ff3_story_stairs()){
+#ifdef FF3_WORLD
+   blocked();field.blocked++;
+#else
+   field.error=2;
+#endif
+   return;
+  }
   field.next=0;
  }else
 #endif

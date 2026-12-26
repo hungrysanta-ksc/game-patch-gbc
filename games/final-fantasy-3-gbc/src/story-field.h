@@ -3,6 +3,11 @@
 #include <gb/gb.h>
 extern volatile uint8_t story_active,story_world,story_transition,story_revision;
 extern uint8_t story_site,story_destination,story_world_x,story_world_y;
+#ifdef FF3_WORLD
+extern volatile uint8_t world_loaded,world_save;
+uint8_t ff3_world_step(void) BANKED;
+void ff3_world_menu(uint8_t pressed) BANKED;
+#endif
 uint8_t ff3_story_resume(void) BANKED;
 uint8_t ff3_story_boot(uint8_t entry) BANKED;
 uint8_t ff3_story_change(void) BANKED;

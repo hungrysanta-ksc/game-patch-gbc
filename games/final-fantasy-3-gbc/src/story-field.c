@@ -37,6 +37,9 @@ static void position(uint8_t x,uint8_t y){
  field.render_dirty=field.pending=field.speed=field.subx=field.suby=0;
  field.npc_cursor=npc_draw_valid=field.pressed=0;
 }
+#ifdef FF3_WORLD
+#include "story-world.inc"
+#else
 static uint8_t enter(uint8_t world,uint8_t map){
  const uint8_t *row=find_map(world,map);
  depth=0;
@@ -81,6 +84,7 @@ uint8_t ff3_story_boot(uint8_t entry) BANKED {
  return enter(3,236);
 }
 #endif
+#endif
 static uint8_t copy(uint8_t kind,uint16_t id,uint8_t *dst,uint16_t size){
  FF3Asset a;uint16_t at=0,n;
  if(!ff3_asset_open(kind,id,&a)||a.length!=size)return 0;
@@ -107,6 +111,7 @@ static uint8_t submap(uint8_t id,uint8_t back){
  if(back)position(parents[depth].x,parents[depth].y);else position(p[0]&31,p[1]&31);
  return 1;
 }
+#ifndef FF3_WORLD
 static void chunk(uint8_t*dst,const uint8_t*src,uint16_t n){
  while(n){uint8_t k=n>128?128:n;memcpy(dst,src,k);dst+=k;src+=k;n-=k;ff3_native_service();}
 }
@@ -125,11 +130,19 @@ static uint8_t overworld(void){
  set_bkg_palette(0,4,map_workspace.palette);_shadow_OAM_base=0;LCDC_REG=3;
  return ff3_field_render(1);
 }
+#endif
 uint8_t ff3_story_change(void) BANKED {
  uint8_t op=story_transition;
  if(!ff3_field_video_suspend())return 0;
  ff3_event_audio(op==128?0x93:0x94);
  DISPLAY_OFF;HIDE_WIN;_shadow_OAM_base=0;
+#ifdef FF3_WORLD
+ if(story_world&&op==128){
+  story_world=0;
+  if(!submap(story_destination,0)||!ff3_field_restore_display())return 0;
+ }else if(!depth&&op==64){if(!overworld())return 0;}
+ else
+#endif
  if(op==192){if(!overworld())return 0;}
  else{
   if(op==128){
@@ -140,12 +153,21 @@ uint8_t ff3_story_change(void) BANKED {
  }
  ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
  ff3_scene_song(map_workspace.properties[10]);
+#ifdef FF3_WORLD
+ if(story_world)ff3_event_audio(sound);
+#else
  if(story_world)ff3_event_audio(255);
+#endif
  story_transition=0;story_revision++;return 1;
 }
 uint8_t ff3_story_stairs(void) BANKED {
  const uint8_t *row=find_map(field.world,field.map);
  if(!row||npc_active||story_world)return 0;
+#ifdef FF3_WORLD
+ if(!field.property&&!depth)field.trigger=64;
+ else if((field.property>>4)==1)field.trigger=192;
+ else
+#endif
  if(!field.property&&depth)field.trigger=64;
  else if((field.property==64||field.property==80)&&find_map(field.world,row[3])){
   if(field.property==80){

@@ -9,6 +9,16 @@
 #include "scene-loop.h"
 void ff3_native_service(void) NONBANKED;
 #endif
+#ifdef FF3_WORLD
+extern uint8_t ff3_game_state[1024];
+void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
+static uint8_t leader(void){
+ const uint8_t *p=ff3_game_state+256+ff3_game_state[14];
+ return p[2]&0x20?22:p[2]&8?23:p[0]&63;
+}
+#undef FIELD_GRAPHIC
+#define FIELD_GRAPHIC leader()
+#endif
 static void cell(uint8_t x,uint8_t y,uint8_t *tile,uint8_t *attr){uint8_t m;
  x&=127;y&=127;m=((x|y)&64)?map_workspace.properties[3]:map_workspace.tiles[(uint16_t)(y>>1)*32+(x>>1)];
  if(m>=128){field.error=1;m=0;}*tile=map_workspace.metas[(uint16_t)m*4+(y&1)*2+(x&1)];*attr=map_workspace.attributes[m];
@@ -103,7 +113,12 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
 #endif
   }
   if(!ff3_asset_open(FF3_NPC_GRAPHICS,FIELD_GRAPHIC,&a)||!ff3_asset_read(&a,0,text_staging,256)){field.error=7;return 0;}
-  VBK_REG=1;memcpy((void*)0x8c00,text_staging,256);VBK_REG=0;set_sprite_palette(2,2,field_player_palette);
+  VBK_REG=1;memcpy((void*)0x8c00,text_staging,256);VBK_REG=0;
+#ifdef FF3_WORLD
+  ff3_party_copy(194,(const void*)0x5400,text_staging,16);set_sprite_palette(2,2,(const palette_color_t*)text_staging);
+#else
+  set_sprite_palette(2,2,field_player_palette);
+#endif
  }else{
   if(tx!=field.cache_x){if(((tx-field.cache_x)&127)==1){field.cache_x=tx;column((tx+31)&127);}else if(((field.cache_x-tx)&127)==1){field.cache_x=tx;column(tx);}else field.error=8;}
   if(ty!=field.cache_y){if(((ty-field.cache_y)&127)==1){field.cache_y=ty;row((ty+31)&127,0);}else if(((field.cache_y-ty)&127)==1){field.cache_y=ty;row(ty,0);}else field.error=8;}

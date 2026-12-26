@@ -15,6 +15,15 @@ export function storyPlacement(formation,counts,back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
+ // Two stacked 48px bodies have a second palette boundary at y=70.
+ // Align that edge to 72, keeping both rows and the Odin flash intact.
+ if(formation===38)return {dx:back?-18:18,dy:4,bottom:2,gap:0};
+ if(formation===39)return {dx:back?-14:14,dy:4,bottom:2,gap:4};
+ if(formation===326||formation===327||formation===328){
+  const x=formation===326?13:12;
+  return {dx:back?-x:x,dy:formation===328?4:0,gap:0};
+ }
+ if(formation===36)return {dx:back?-8:8,dy:4,gap:0};
  const mixed=formation===41||formation===42;
  const dx=pair||formation===332||formation===333?10:mixed?14:formation>=331&&formation<=334?8:0;
  return {dx:back?-dx:dx,dy:pair||mixed||[331,332,333].includes(formation)?4:0,gap:pair||formation===332||formation===333?6:mixed?4:0};
@@ -26,10 +35,10 @@ export function columnShift(formation,counts,back,slot){
 }
 export function journeyOffsets(profiles){
  const rows=profiles.map(p=>{
-  const [id,...a]=p.key,{gap,dy}=storyPlacement(id,a,false);
-  return '{'+[Math.abs(p.enemyXOffset),dy,gap,id===335?1:id===332||id===333?2:4]+'}';
+  const [id,...a]=p.key,{gap,dy,bottom=dy}=storyPlacement(id,a,false);
+  return '{'+[Math.abs(p.enemyXOffset),dy,gap,id===335?1:id===332||id===333?2:4,bottom]+'}';
  });
- return 'static const uint8_t journey_offsets[][4]={'+rows+'};\n';
+ return 'static const uint8_t journey_offsets[][5]={'+rows+'};\n';
 }
 export function enemyOffset(layout,counts,back,formation){
  const {dx}=storyPlacement(formation,counts,back);if(dx)return dx;

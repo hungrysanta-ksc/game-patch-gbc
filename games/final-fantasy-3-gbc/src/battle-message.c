@@ -75,6 +75,7 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  }
  packet[2]=n;
  for(i=0;i<n;i++){if(packet[3+i]>=LIVE_UI_GLYPHS)goto invalid;ff3_party_copy(43,live_ui_advances+packet[3+i],&advance,1);width+=advance;}
+ if(FF3_TIGHT_NAME(packet[1],n))width-=n;
  if(packet[0]==1){ff3_party_copy(43,live_ui_rect+(uint16_t)(packet[1]+1)*6+2,&advance,1);
 #ifdef FF3_SCENE_LAYOUT
   if(packet[1]==1&&width>advance-7)ff3_party_copy(43,live_ui_rect+38,&advance,1);

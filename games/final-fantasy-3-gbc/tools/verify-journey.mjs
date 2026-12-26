@@ -7,7 +7,7 @@ import {makeMapAssets} from './map-assets.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {playSeedOriginal} from './play-seed-source.mjs';
 import {encounterOriginal} from './field-encounter-source.mjs';
-import {nativeReference} from './native-reference.mjs';
+import {auditJourneyAudio} from './journey-audio.mjs';
 import {sourceEquipmentStats} from './battle-equipment-source.mjs';
 import {effectsAssets} from './battle-effects-assets.mjs';
 import {auditVictory} from './battle-victory-audit.mjs';
@@ -15,7 +15,6 @@ import {makeObjectAssets} from './object-assets.mjs';
 import {explorationAssets} from './exploration-assets.mjs';
 import {dungeonEntry} from './dungeon-source.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
-import {sourceAction} from './engine-fixtures.mjs';
 
 const {data,local}=await input();
 const {route,state,file:rom,bytes,symbols:all}=await bindJourney(data,await fs.readFile(process.argv[2]),Number(process.argv[3]));
@@ -121,14 +120,7 @@ for(const [i,e]of actual.entries.entries()){
   check(prior.subarray(256).equals(next.subarray(256)),'Persistent party and equipment after AA16');
  }
 }
-const calls=new Map();
-for(const [,q]of log.matchAll(/journey-call:([\d,]+)/g)){
- const [id,tick,op,arg]=q.split(',').map(Number);calls.set(id,{tick,op,arg});
-}
-// Only the field song may predate installation of the bus observer.
-if(!calls.has(1)&&actual.requests.length)calls.set(1,actual.requests[0]);
-const requests=Array.from({length:actual.external},(_,i)=>calls.get(i+1));
-check(requests.every(Boolean)&&requests.some(r=>r.op===7)&&requests.some(r=>r.op===2),'Every song and sound request');
+const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
 const directory=actual.home+'/Screenshots/';
 const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
 const capturesByShot=[...actual.shots,...actual.storyShots,...actual.victories].map(s=>s.shot).sort((a,b)=>a-b);
@@ -150,28 +142,6 @@ await save('boss',actual.shots.find(s=>s.label==='boss'));
 check(afterBoss.party===actual.victories.find(s=>s.label==='returned').state,'Same awarded party on restore');
 const battleSongs=requests.filter(r=>r.op===2&&r.arg===7);
 check(battleSongs.length===1+returns.filter(s=>s.result===64).length,'One fanfare per victory');
-const base=Buffer.from(actual.audioBase,'hex'),last=Buffer.from(actual.audio.at(-1).consumed,'hex');
-check(requests.every((r,i)=>!i||r.tick>=requests[i-1].tick),'Monotonic audio request clock');
-let nextRequest=0;
-const audio=nativeReference(data,await fs.readFile(dir+'/conversion.bin'),{plan:[],ticks:last.readUInt32LE(0)+32,
- beforeTick(c,t){
-  while(requests[nextRequest]?.tick===t){
-   const r=requests[nextRequest++];sourceAction(c,r.op,r.arg);
-  }
- }
-});
-const initial=audio.advanceToEvent(base.readUInt32LE(4)).gbWrites;
-let ticks=0,prior=actual.audio[0].timer,min=0,max=0,end;
-for(const a of actual.audio){
- const b=Buffer.from(a.consumed,'hex');end=audio.advanceToEvent(b.readUInt32LE(4));
- check(end.ticks===b.readUInt32LE(0)&&end.sourceHash===b.readUInt16LE(8)&&end.gbHash===b.readUInt16LE(10),'Source and converted stream '+a.frame);
- ticks+=(a.timer-prior)&65535;prior=a.timer;
- const d=ticks/4096-(a.master-actual.audio[0].master)/a.rate;min=Math.min(min,d);max=Math.max(max,d);
-}
-check(nextRequest===requests.length,'Replay through last audio request');
-const bus=[...log.matchAll(/roundtrip-bus:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);
-check(bus&&[1,3,5,8].every(i=>bus[i]===0)&&bus[6]===end.gbWrites-initial&&bus[7]===end.gbHash,'Video and APU bus');
-check(max-min<0.0005&&[...log.matchAll(/roundtrip-timer-if:(\d+)/g)].at(-1)?.[1]==='0','Timer continuity');
 // 3C/8ACE and 8AD4 both feed 8AD9's INC before number conversion.
 const growth=hex=>{
  const b=Buffer.from(hex,'hex');
@@ -181,5 +151,5 @@ const growth=hex=>{
  }))};
 };
 const progression={start:growth(actual.shots[0].party),boss:growth(bossEntry.party),won:growth(afterBoss.party),revisit:growth(revisit.state)};
-const report={route,trip,anchors,progression,entryTypes:actual.entries.map(e=>e.type),sfx:requests.filter(r=>r.op===7).length,steps:actual.commands.length,rolls,battles,outcomes:returns.map(s=>s.result),boss:bossEntry.formation,bossIndex,victory,turns:actual.journeyTurns.length,frames:actual.frames,requests:requests.length,apuWrites:bus[6],bus,timerSpreadMs:(max-min)*1000};
+const report={route,trip,anchors,progression,entryTypes:actual.entries.map(e=>e.type),sfx:requests.filter(r=>r.op===7).length,steps:actual.commands.length,rolls,battles,outcomes:returns.map(s=>s.result),boss:bossEntry.formation,bossIndex,victory,turns:actual.journeyTurns.length,frames:actual.frames,requests:requests.length,apuWrites:bus[6],bus,timerSpreadMs};
 await fs.writeFile(out+'/verified.json',JSON.stringify(report,null,2));console.log(report);

@@ -2,14 +2,14 @@ import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 import {deathOwnership,deathCells,deathBounds,deathStamps,deathCapacity} from './battle-death-resources.mjs';
 import {sourceDeath} from './battle-command-source.mjs';
-export async function deathAssets(rom,gen,profiles,journey=false){
+export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=false){
  const generated=[],rows=[],decl=[],proof=[],banks=[],traces=[false,true].map(back=>sourceDeath(rom,back).trace.filter((_,i)=>!(i&1)).slice(0,37)),stampSets=new Map();
  for(const p of profiles){
   const [formation,...key]=p.key,back=!!key[4],a=deathOwnership(rom,{formation,counts:key.slice(0,4),back}),cells=deathCells(a);
   // Same source normal patterns as the combined loader (flash appends only).
   const source=await fs.readFile(gen+'/encounter'+p.profile+'.c','utf8'),pattern=Buffer.from(source.match(/encounter_patterns\d+\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number));
   check(pattern.subarray(0,a.base.patterns.length).equals(a.base.patterns),'Death/entry pattern identity');
-  const pool=pattern.length/16+20,half=Math.floor((256-pool)/2),capacity=deathCapacity(a,traces[+back]);
+  const pool=pattern.length/16+(worldRoute?32:20),half=Math.floor((256-pool)/2),capacity=deathCapacity(a,traces[+back]);
   // Shared native cell directory: bank 6 [192,1056), 54 exact 16B glyphs.
   // Reject a future resource profile before linking an unsupported allocator.
   check(pool>=128&&half>0&&half<=54&&pool+half*2<=256,'Shared current-cell pool extent '+p.profile);

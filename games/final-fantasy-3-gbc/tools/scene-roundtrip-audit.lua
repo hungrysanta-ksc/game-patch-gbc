@@ -41,7 +41,7 @@ local bossSeen,fieldPoll=false,0
 emu.addEventCallback(function()
  if journeyAudit and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) then bossSeen=true end
  if bossSeen and read(sym.scene_phase)==1 then fieldPoll=fieldPoll+1 end
- if read(sym.native_done)~=0 or (bossSeen and read(sym.scene_phase)==1 and read(sym.npc_active)==0 and fieldPoll%8==0) or (dungeonAudit and read(sym.scene_cycles)>=3) then
+ if worldAudit or read(sym.native_done)~=0 or (bossSeen and read(sym.scene_phase)==1 and read(sym.npc_active)==0 and fieldPoll%8==0) or (dungeonAudit and read(sym.scene_cycles)>=3) then
   if journeyAudit then
    -- One line per request would evict the start of a long journey
    -- from the 500-message debugger ring. Preserve every numbered record.

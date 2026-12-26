@@ -127,6 +127,11 @@ BANKED
   if((int16_t)(ff3_clock_now()-field.deadline)<0){__asm halt __endasm;continue;}
   for(i=0;i<16;i++)if(((volatile uint8_t*)0xd7f0)[i]!=0xa7||((volatile uint8_t*)0xd940)[i]!=0xa7||((volatile uint8_t*)0xdb60)[i]!=0xa7||((volatile uint8_t*)0xdca0)[i]!=0xa7)field.error=10;
   k=joypad();field.polled=k;pressed=k&~old;old=k;
+#ifdef FF3_WORLD
+  if(world_save||((pressed&J_START)&&story_world&&!field.speed&&!field.trigger&&!field.mode)){
+   ff3_world_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
+  }
+#endif
   if(field.mode==2){advance();if(pressed&(J_A|J_B)){
     if(text_visible)ff3_text_next();
     dialogue_clock();if(!text_visible){field.mode=3;field.face=0xff;field.pressed=0;field.previous=neskeys(k);event_pixels();ff3_field_flush();ff3_field_render(0);ff3_field_flush();dialogue_clock();}
