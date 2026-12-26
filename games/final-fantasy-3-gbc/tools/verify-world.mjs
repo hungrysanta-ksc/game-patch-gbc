@@ -1,0 +1,127 @@
+import fs from 'node:fs/promises';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+import {input,ROOT,hash,check} from './source.mjs';
+import {bindWorld} from './world-source.mjs';
+import {sourceSeal,sourceValid} from './state-source.mjs';
+import {auditJourneyAudio} from './journey-audio.mjs';
+import {effectsAssets} from './battle-effects-assets.mjs';
+import {makeMapAssets} from './map-assets.mjs';
+import {makeObjectAssets} from './object-assets.mjs';
+import {fieldPixels} from './exploration-pixels.mjs';
+import {screenshotRgb} from './map-pixels.mjs';
+const {data,local}=await input();
+const {file:rom,bytes,state,counter,region:r,slot,symbols:all}=await bindWorld(data,await fs.readFile(process.argv[2]),Number(process.argv[3]));
+const symbols=Object.fromEntries(Object.entries(all).filter(([k])=>k.startsWith('_')).map(([k,v])=>[k.slice(1),v]));
+const fight=process.argv.includes('--battle');
+const dir=ROOT+'/build/scene-world',runner=ROOT+'/build/journey-runner',out=dir+(fight?'/route-':'/walk-')+r.world;
+await fs.mkdir(out,{recursive:true});
+const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua',romSha256=hash(bytes);
+const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const reuse=process.argv.includes('--reuse');
+await fs.writeFile(out+'/verified.json',JSON.stringify({verified:false,romSha256}));
+const home=reuse?null:await fs.mkdtemp(ROOT+'/.local/mesen-world-');
+const inside=fight?(r.world?'UD'.repeat(8):'DU'.repeat(31)):undefined;
+const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
+const run=async args=>{
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:1200000});console.log(x.stdout);}
+ catch(e){console.error(e.stdout,e.stderr);throw e;}
+};
+if(!process.argv.includes('--built')&&!process.argv.includes('--reuse'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
+for(let worldBoot=0;worldBoot<3&&!reuse;worldBoot++){
+ const config=out+'/boot'+worldBoot+'.json',output=out+'/result'+worldBoot+'.json';
+ const path=home+'/Saves/'+rom.split('/').at(-1).replace('.gbc','.srm');
+ if(worldBoot===2){
+  // Corrupt only this isolated test cartridge after two verified generations.
+  const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
+ }
+ await fs.writeFile(config,JSON.stringify({worldBoot,inside,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await run([runner+'/VerifyDungeon.dll',config]);
+ await fs.copyFile(path,output+'.srm');
+}
+const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
+// Check the linked, relocated assets, including the rear formation for
+// every size. A missing hand or clipped 4-digit anchor is a build failure.
+const catalog=JSON.parse(await fs.readFile(dir+'/encounter-resources.json'));
+const linked=(name,n)=>{
+ const addr=all['_'+name],at=(addr>>>16)*16384+(addr&16383);
+ check(addr&&(addr&16383)+n<=16384,'Bank-local '+name);
+ return bytes.subarray(at,at+n);
+};
+const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
+let targets=0;
+for(const p of catalog.profiles)for(const [i,t] of p.types.entries()){
+ if(t===255)continue;
+ const a=p.profile*16+2*i,h=(p.profile-4)*24+2*i;
+ check(anchors[a]<=128&&anchors[a+1]<=136&&hands[h]<=144&&hands[h+1]<=128,'Visible number and hand');
+ targets++;
+}
+const [formation,...sizes]=catalog.profiles[0].key;
+const numerals=effectsAssets(data,[{formation,counts:sizes.slice(0,4),back:!!sizes[4],partyStatus:[0,0,0,0]}]).values.tiles;
+check(targets===128&&numerals.length===528&&linked('effect_tiles',528).equals(numerals),'All anchors and number graphics');
+const report=[],buf=h=>Buffer.from(h,'hex');
+const xy=s=>s.origin.map((v,j)=>(v+((buf(s.field)[j]+7)&63))&255);
+const initial=Buffer.from(state);
+let expected=initial,serial=counter[0]===85&&counter[1]===170?counter[2]:1,photo=0;
+for(let pass=0;pass<2;pass++){
+ const output=out+'/result'+pass+'.json',actual=JSON.parse(await fs.readFile(output)),log=await fs.readFile(output+'.audit.log','utf8');
+ check(actual.done&&actual.boots===1&&actual.romSha256===romSha256,'Cold cartridge boot');
+ const get=label=>actual.storyShots.find(s=>s.label===label),start=get('start'),dungeon=get('dungeon'),returned=get('returned'),moved=get('moved');
+ const begin=xy(start),landing=xy(returned),saved=xy(moved);
+ check(start.world===1&&buf(start.state).equals(expected)&&begin.every((v,j)=>v===((expected[9+j]+7)&255)),'Slot and camera coordinates');
+ if(!pass)check(get('cancelled').state===start.state,'Cancel leaves active state intact');
+ const id=buf(dungeon.field)[24],index=id+(r.world?256:0),properties=g.properties[index];
+ if(!pass&&r.world&&!fight){
+  check(xy(get('east')).join()==='206,49'&&xy(get('west')).join()===begin.join()&&get('east').origin[0]!==start.origin[0],'Cross and restore BG origin');
+ }
+ const gain=offset=>buf(returned.state).readUIntLE(offset,3)-expected.readUIntLE(offset,3);
+ const rewards={gil:gain(28),xp:[259,323,387,451].map(gain)};
+ check(moved.state===returned.state,'Party intact on the way to save');
+ if(!pass&&fight){
+  const won=actual.shots.filter(s=>s.label==='return'&&s.result===64);
+  check(actual.entries.length===1&&won.length===1&&won[0].party===returned.state,'Natural victory through world return');
+  check(rewards.gil>0&&rewards.xp.every(x=>x>0),'Party earned gil and experience');
+ }else check(!actual.entries.length&&returned.state===start.state,'No encounter or duplicate award on short return');
+
+ const gateStep=actual.commands.find(s=>buf(s.after)[10]===128);
+ const gate=xy({...start,field:gateStep.after}),t=r.cells[gate[1]*256+gate[0]];
+ check((r.collision[2*t]&129)===128&&r.gates[r.collision[2*t+1]]===id&&id===(r.world?181:107),'C6A1 → C1BB gate lookup');
+ check(dungeon.world===0&&[0,1].every(i=>((buf(dungeon.field)[i]+7)&63)===(properties[i]&31)),'9329 entrance');
+ const exit=properties[11]&63;
+ check(landing.every((v,i)=>v===(r.world?r.exits[exit+i*64]:gate[i])),'E28B or E2CE exit');
+ check(saved.join()!==landing.join()&&xy(get('unsaved')).join()!==saved.join(),'Walk before and after save');
+ const prior=expected;
+ const snapshot=buf(moved.state);snapshot[20]=serial;
+ expected=sourceSeal(data,snapshot,[r.world,0,(saved[0]-7)&255,(saved[1]-7)&255]);
+ const battery=await fs.readFile(output+'.srm'),at=(slot-1)*1024;
+ check(battery.length===32768&&battery.subarray(at,at+1024).equals(expected)&&sourceValid(data,expected,slot),'AE5C/AE97 and disk SRAM');
+ check(buf(get('saved').state).equals(expected)&&get('closed').state===get('saved').state,'Verified acknowledgement');
+ if(pass){
+  check(battery.subarray(at+4096,at+5120).equals(prior),'Previous verified generation');
+  const first=await fs.readFile(out+'/result0.json.srm');
+  check(battery.every((v,i)=>v===first[i]||(i>=at&&i<at+1024)||(i>=at+4096&&i<at+5120)),'Other battery slots untouched');
+  const recovery=JSON.parse(await fs.readFile(out+'/result2.json'));
+  check(recovery.done&&recovery.boots===1&&recovery.romSha256===romSha256&&buf(recovery.storyShots[0].state).equals(prior),'Fresh boot with corrupt primary');
+  await auditJourneyAudio(data,dir,recovery,await fs.readFile(out+'/result2.json.audit.log','utf8'));
+ }
+ serial=serial>=99?1:serial+1;
+ const {bus,requests,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+ for(const [op,arg]of [[2,r.song],[7,19],[2,properties[10]],[7,20],[7,23]])check(requests.some(q=>q.op===op&&q.arg===arg),'Source music/effect '+arg);
+ const directory=actual.home+'/Screenshots/';
+ const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ let pixels=0;
+ for(const s of actual.storyShots){
+  const path=directory+files[photo+s.shot];
+  await fs.copyFile(path,out+'/'+pass+'-'+s.label+'.png');
+  if(['cancel-prompt','confirm','saved'].includes(s.label))continue;
+  const tiles=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
+  const groups=s.world?{...g,properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[tiles],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]}:{...g};
+  const leader=256+initial[14],status=initial[leader+2],graphic=status&32?22:status&8?23:initial[leader]&63;
+  groups.npcGraphics=[...g.npcGraphics];groups.npcGraphics[0]=g.npcGraphics[graphic];
+  const reference=fieldPixels(data,{groups},{exploration:{map:s.world?0:index,paletteBytes:r.player}},{...s,...s.screen});
+  check(reference.equals(screenshotRgb(await fs.readFile(path))),'Every source pixel '+s.label);pixels+=160*144;
+ }
+ photo+=actual.shots.length+actual.storyShots.length;
+ report.push({pass,targets,begin,gate,id,landing,saved,rewards,encounters:actual.entries.map(e=>e.formation),serial:expected[20],frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+}
+await fs.writeFile(out+'/verified.json',JSON.stringify(report,null,2));console.log(report);

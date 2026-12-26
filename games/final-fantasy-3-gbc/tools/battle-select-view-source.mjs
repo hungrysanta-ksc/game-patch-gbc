@@ -24,7 +24,7 @@ export function originalSelectionView(rom,{back=false,actor=0,queued,handMasks,f
   if(handMasks&&id<8)sourceHands.push(Buffer.from(c.m.subarray(0x220+(id&3)*16,0x230+(id&3)*16)));
   if(id<8&&env[8+id]===255){cursors.push([]);continue;}check(parts.length===4,'Original hand population '+id+' '+parts.length);
   const left=Math.min(...parts.map(p=>p.x)),top=Math.min(...parts.map(p=>p.y));let x,y;
-  if(id<8){const canonical=back?240-left:left;[x,y]=adaptPoint(f,canonical,top);x=rearX(back?144-x:x,layout,back)+enemyOffset(f.layout,counts,back,formation)+columnShift(formation,counts,back,id);y+=storyPlacement(formation,counts,back).dy-2;}
+  if(id<8){const canonical=back?240-left:left;[x,y]=adaptPoint(f,canonical,top);x=rearX(back?144-x:x,layout,back)+enemyOffset(f.layout,counts,back,formation)+columnShift(formation,counts,back,id);const {dy,bottom=dy}=storyPlacement(formation,counts,back);y+=((id&1)?bottom:dy)-2;}
   else{x=back?left-16:left-80;y=top-[44,72,100,128][id-8]+[7,31,55,79][id-8];}
   x=Math.max(0,Math.min(144,x));y=Math.max(0,Math.min(128,y+3));cursors.push(parts.map(p=>({...p,x:x+p.x-left,y:y+p.y-top})));
  }

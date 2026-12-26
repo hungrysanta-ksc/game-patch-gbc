@@ -2,7 +2,7 @@ import {check} from './source.mjs';
 import {entryReference,entryAssets} from './battle-entry-source.mjs';
 // Bind original terrain bytes to native bits. Deduplicate by source identity,
 // not the current colors: later mask changes cannot invalidate shared tiles.
-export function terrainAssets(p){
+export function terrainAssets(p,wide=false){
  const b=p.initialPpu,tiles=[],ids=new Map(),map=Buffer.alloc(40),attributes=Buffer.alloc(40);
  for(let t=0;t<40;t++){
   const pixels=[];let palette;
@@ -12,9 +12,10 @@ export function terrainAssets(p){
    const tx=sx>>3,ty=sy>>3,tile=b[0x2000+ty*32+tx],attr=b[0x23c0+(ty>>2)*8+(tx>>2)],pl=(attr>>(((ty&2)<<1)+(tx&2)))&3,src=tile*16+(sy&7)-0x600;
    check(src>=0&&src+8<256,'Terrain pattern owner');palette??=pl;check(palette===pl,'Terrain cell palette crossing');pixels.push([src,7-(sx&7)]);
   }
+  if(wide&&t===20){check(tiles.length<=8,'First terrain row');while(tiles.length<8)tiles.push([]);}
   const key=JSON.stringify(pixels);if(!ids.has(key)){ids.set(key,tiles.length);tiles.push(pixels);}map[t]=ids.get(key);attributes[t]=8+palette;
  }
- check(tiles.length===10,'Bounded terrain tile ABI');
+ check(wide?tiles.length<=16:tiles.length===10,'Bounded terrain tile ABI');
  const refs=new Map(),luts=[],lutIds=new Map();
  for(const [t,pixels]of tiles.entries())for(const [i,pixel]of pixels.entries()){if(!pixel)continue;for(let plane=0;plane<2;plane++){
   const src=pixel[0]+plane*8,dest=t*16+(i>>3)*2+plane,key=src+','+dest;

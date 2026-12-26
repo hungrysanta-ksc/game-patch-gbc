@@ -15,7 +15,7 @@ volatile uint8_t terrain_fault,terrain_scroll;
 volatile uint16_t terrain_max_step;
 uint8_t __at(0xd0c0) terrain_masked[64];
 uint8_t __at(0xd100) terrain_source[256];
-uint8_t __at(0xd500) terrain_pixels[160];
+uint8_t __at(0xd500) terrain_pixels[TERRAIN_TILES*16];
 static uint8_t dirty[2];
 uint8_t terrain_active_profile,terrain_base_tile;
 static const uint8_t *terrain_binding_ptr,*terrain_luts_ptr;
@@ -195,7 +195,7 @@ void ff3_terrain_shutdown(void) NONBANKED {
  if(terrain_registered){remove_LCD(raster);remove_LCD(nowait_int_handler);terrain_registered=0;}
 }
 #endif
-void ff3_terrain_reset(void) NONBANKED {memset(terrain_pixels,0,160);dirty[0]=dirty[1]=3;}
+void ff3_terrain_reset(void) NONBANKED {memset(terrain_pixels,0,sizeof(terrain_pixels));dirty[0]=dirty[1]=3;}
 #ifndef FF3_SCENE_LAYOUT
 void ff3_terrain_load(uint8_t profile) NONBANKED {uint8_t saved=CURRENT_BANK,page,bank,i,row,offset;const TerrainAsset*a;
  if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}terrain_active_profile=profile;a=terrain_assets+profile;terrain_base_tile=a->base;
@@ -203,7 +203,7 @@ void ff3_terrain_load(uint8_t profile) NONBANKED {uint8_t saved=CURRENT_BANK,pag
  SWITCH_ROM(a->bank);memcpy(terrain_source,a->source,256);SWITCH_ROM(saved);
  memset((void*)0xd5a0,0xa8,16);ff3_terrain_reset();
  for(page=0;page<2;page++)for(bank=0;bank<2;bank++){
-  memset(text_staging,0,64);offset=terrain_base_tile+page*10;
+  memset(text_staging,0,64);offset=terrain_base_tile+page*TERRAIN_TILES;
   for(row=0;row<2;row++){
    ff3_native_service();SWITCH_ROM(a->bank);
    for(i=0;i<20;i++)text_staging[row*32+i]=bank?a->attributes[row*20+i]:a->map[row*20+i]+offset;
@@ -228,8 +228,8 @@ uint8_t terrain_dma_mask;
 static uint8_t terrain_dma_hi0,terrain_dma_lo0,terrain_dma_hi1,terrain_dma_lo1;
 void ff3_terrain_prepare(uint8_t page) NONBANKED {uint16_t dest;
  if(page>1){terrain_fault=4;return;}
- dest=0x8000+((uint16_t)terrain_base_tile+page*10)*16;
- terrain_dma_hi0=dest>>8;terrain_dma_lo0=dest;dest+=80;
+ dest=0x8000+((uint16_t)terrain_base_tile+page*TERRAIN_TILES)*16;
+ terrain_dma_hi0=dest>>8;terrain_dma_lo0=dest;dest+=TERRAIN_TILES*8;
  terrain_dma_hi1=dest>>8;terrain_dma_lo1=dest;
  terrain_dma_mask=dirty[page];dirty[page]=0;
 }
@@ -238,11 +238,11 @@ void ff3_terrain_base_cell(uint8_t x,uint8_t y,uint8_t*out) NONBANKED {uint8_t s
  SWITCH_ROM(a->bank);t=a->map[y*20+x];out[16]=a->attributes[y*20+x];SWITCH_ROM(saved);memcpy(out,terrain_pixels+(uint16_t)t*16,16);
 }
 void ff3_terrain_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,i;const TerrainAsset*a=terrain_assets+terrain_active_profile;
- memset(out,0,64);SWITCH_ROM(a->bank);for(i=0;i<20;i++){out[i]=a->map[row*20+i]+terrain_base_tile+page*10;out[32+i]=a->attributes[row*20+i];}SWITCH_ROM(saved);
+ memset(out,0,64);SWITCH_ROM(a->bank);for(i=0;i<20;i++){out[i]=a->map[row*20+i]+terrain_base_tile+page*TERRAIN_TILES;out[32+i]=a->attributes[row*20+i];}SWITCH_ROM(saved);
 }
 #endif
 /* The descriptor is immutable before pending publication. Keep register setup
- * and each 80-byte DMA bounded; permit TIMA between the two chunks. */
+ * and each row DMA bounded; permit TIMA between the two chunks. */
 void ff3_terrain_publish(void) NONBANKED __naked {__asm
  ei
  ld a,(_terrain_dma_mask)
@@ -264,7 +264,11 @@ void ff3_terrain_publish(void) NONBANKED __naked {__asm
  ldh (#0x53),a
  ld a,(_terrain_dma_lo0)
  ldh (#0x54),a
+#ifdef FF3_WORLD
+ ld a,#7
+#else
  ld a,#4
+#endif
  ldh (#0x55),a
  xor a
  ldh (#0x4f),a
@@ -283,13 +287,21 @@ void ff3_terrain_publish(void) NONBANKED __naked {__asm
  ldh (#0x4f),a
  ld a,#0xd5
  ldh (#0x51),a
+#ifdef FF3_WORLD
+ ld a,#0x80
+#else
  ld a,#0x50
+#endif
  ldh (#0x52),a
  ld a,(_terrain_dma_hi1)
  ldh (#0x53),a
  ld a,(_terrain_dma_lo1)
  ldh (#0x54),a
+#ifdef FF3_WORLD
+ ld a,#7
+#else
  ld a,#4
+#endif
  ldh (#0x55),a
  xor a
  ldh (#0x4f),a

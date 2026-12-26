@@ -12,7 +12,7 @@ import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false}={}){
+export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,worldRoute=false}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -112,7 +112,11 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
   // Cross-checked 0520+monster with the Japanese paired dictionary.
-  if(journey)for(const id of [66,67,68,70,175,176,177,178]){
+  if(worldRoute)for(const [id,label] of [[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167]]){
+   const name=labels.get('MSG_MON_NAME_'+label);
+   check(name,'Missing entrance monster '+id);messages.set(0x520+id,glyphs(name));
+  }
+  if(journey&&!worldRoute)for(const id of [66,67,68,70,175,176,177,178]){
    const name=labels.get('MSG_MON_NAME_'+(id>=175?id-5:id));
    check(name,'Missing journey monster '+id);messages.set(0x520+id,glyphs(name));
   }

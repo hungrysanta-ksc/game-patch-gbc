@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "b900c0feb17610c3496178b680b214d8cdb604bfc1ab5a2edde2d96f1c34b29a",
+      "sha256": "00ada7181f5a211a8bd57aecc980f7d3c4fc17576e6a63b36651b237294bfe01",
       "sites": [
         {
           "line": 17,
@@ -422,7 +422,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "0267fbd72eae1ac57a429c7c29288443c9674078267091b4795efa0013524ac1",
+      "sha256": "25e7554042d0d55aa41084cdeebb6d5c72112ebbc4c247dad1098b167caf58a0",
       "sites": []
     },
     {
@@ -626,7 +626,7 @@
     },
     {
       "path": "src/battle-terrain-load.c",
-      "sha256": "4cbdc6c1a3f4654f05070502b313e7264695d9e1a6967ce20fdfd6493fe37e58",
+      "sha256": "f08afb22fb36bd642301279d41f8d4aa0772bfd829dc9932e9f53d8ba9b6f814",
       "sites": [
         {
           "line": 8,
@@ -636,7 +636,7 @@
     },
     {
       "path": "src/battle-terrain.c",
-      "sha256": "564eaa00afbc43e2c27d7e196e5171add3eef8daf70e25844afa7fb1326de843",
+      "sha256": "10fce1fa0e4326e4bfe371d6cbf20d6e788bf611cda956fdc0a4f3ac2e06a985",
       "sites": [
         {
           "line": 16,
@@ -648,7 +648,7 @@
         },
         {
           "line": 18,
-          "text": "uint8_t __at(0xd500) terrain_pixels[160];"
+          "text": "uint8_t __at(0xd500) terrain_pixels[TERRAIN_TILES*16];"
         }
       ]
     },
@@ -890,7 +890,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "d1f159b5d864a440ed1d6f7db8fef07776548401b330f4a3b11a1399729c395f",
+      "sha256": "69f74210151056f5fec0c58c8f87beedff516f22d0f1f151a54c2479a81b2e8b",
       "sites": []
     },
     {
@@ -909,7 +909,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "9e70c67a8c5184eb7d775d1b7fafa1e9be1ed5dacd000a4dc995b632a373f410",
+      "sha256": "8e0fed7dabb3897e04d56cb49f5f56967fc79db6ad18b3c0d083e33816d18cfc",
       "sites": [
         {
           "line": 49,
@@ -919,7 +919,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "39b9ee540b23af750f48065f2cf249feee3378f61467b4ddb74112716adc8c11",
+      "sha256": "a1d5fc62cfcb97fc88a0e0093ed42e78d87ee3dcc32f56800e8b8a8edb98fbfd",
       "sites": [
         {
           "line": 11,
@@ -1221,7 +1221,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "6525d9b049358c0ddb27317cb5538db2c807d665d633a6e1993172b19d866c3c",
+      "sha256": "1005ace606d37a29dd669daeb71387fbd5f2fe70798f2b83f5f9e35369e13525",
       "sites": []
     },
     {

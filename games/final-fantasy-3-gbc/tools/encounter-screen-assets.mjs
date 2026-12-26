@@ -16,11 +16,11 @@ import {strikeAssets} from './battle-strike-assets.mjs';
 import {effectsAssets} from './battle-effects-assets.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 const at=(b,c)=>16+b*8192+(c&8191);
-export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false}={}){
+export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
- const catalog=journey?journeyCatalog(rom):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
+ const catalog=journey?journeyCatalog(rom,worldRoute):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
  const events=map===181?storySites(rom):[];
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -31,7 +31,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===44),'Registered source placement');
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===44||formation===328),'Registered source placement');
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
@@ -41,15 +41,15 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  for(const [j,p]of profiles.entries()){
   // Ordinary planes end at 171. The summon player occupies 230 and
   // the shifted death stamps occupy 233. Keep each DMA source bank-local.
-  const bank=j<44?128+j:234+j-44,i=4+j,base=p.back?2:0,ground=terrainAssets(p);
+  const bank=j<44?128+j:234+j-44,i=4+j,base=p.back?2:0,ground=terrainAssets(p,worldRoute);
   const shared=await fs.readFile(battle+'/generated/party'+base+'.c','utf8');
   for(const [name,bytes]of [['tiles',nativePartyTiles(p.chr)],['palette',p.pal],['blocks',p.commandBlocks],['command_palette',p.commandPalette]]){
    const match=shared.match(new RegExp('const uint8_t party_'+name+base+'\\[\\]=\\{([0-9,]*)\\}'));
    check(match&&Buffer.from(match[1].split(',').map(Number)).equals(bytes),'Exact shared party resource '+i+'/'+name);
   }
   p.enemyXOffset=enemyOffset(p.tailSeed[64],p.counts,p.back,p.formation);
-  const {dy}=storyPlacement(p.formation,p.counts,p.back);
-  if(dy)p.enemyYOffsets=[dy,dy];
+  const {dy,bottom=dy}=storyPlacement(p.formation,p.counts,p.back);
+  if(dy)p.enemyYOffsets=[dy,bottom];
   if(p.formation===0)p.enemyYOffsets=[-4,-6];
   const bg=residentEnemy(p),hit=hitFlashAssets(rom,p,bg);
   for(let slot=0;slot<8;slot++){
@@ -58,7 +58,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    if(k<0){k=plans.length;plans.push(plan);}
    slash.push(k);
   }
-  check(bg.patterns.length<=3776&&bg.objects.length<=8,'Joint enemy/party/status capacity '+i+' '+JSON.stringify(bg.stats));
+  check(bg.patterns.length<=(worldRoute?3584:3776)&&bg.objects.length<=8,'Joint enemy/party/status capacity '+i+' '+JSON.stringify(bg.stats));
   bg.patterns=Buffer.concat([bg.patterns,Buffer.alloc(Math.max(0,2048-bg.patterns.length))]);bg.stats.tiles=bg.patterns.length/16;
   // ROM DMA requires a 16-byte source boundary. Patterns lead their bank;
   // variable-length seeds and byte-copy resources follow, never precede them.

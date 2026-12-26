@@ -293,6 +293,50 @@ class Program {
      JourneyFrame();JourneyFrame();
     }
    }
+   if(c.TryGetProperty("worldBoot",out var worldBoot)){
+    int pass=worldBoot.GetInt32();
+    void Idle(int n=10){Keys("");for(int i=0;i<n;i++)JourneyFrame();}
+    void Press(Audit.Buttons button){
+     Audit.SetInputOverrides(0,button);
+     for(int i=0;i<5;i++)JourneyFrame();
+     Idle(18);
+    }
+    void Snapshot(string label){
+     Idle();Assert(F(5)==0&&Num("story_transition")==0&&Num("text_transfer_busy")==0,"Stable "+label);
+     StoryShot(label);Console.WriteLine(label+" "+Status()+" menu="+Num("world_save"));
+    }
+    void Menu(uint target){
+     Press(new Audit.Buttons{Start=1});
+     Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
+    }
+    Idle(24);
+    Assert(Num("world_loaded")==Math.Min(pass,1)&&Num("story_world")==1,"Battery selection "+Status());
+    Snapshot("start");
+    if(pass==2){
+     Menu(1);Press(new Audit.Buttons{B=1});Idle(30);done=true;return;
+    }
+    if(pass==0){
+     Menu(1);Snapshot("cancel-prompt");Press(new Audit.Buttons{B=1});
+     Assert(Num("world_save")==0,"Cancel save");Snapshot("cancelled");
+     if(!hein&&!c.TryGetProperty("inside",out _)){
+      Walk(255,"RRRRRRRRRR");Snapshot("east");Walk(255,"LLLLLLLLLL");Snapshot("west");
+      Walk(255,"LRU");
+     }else Walk(255,hein?"DU":"U");
+    }else Walk(255,hein?"U":"RU");
+    byte dungeonId=hein?(byte)107:(byte)181;
+    Assert(F(24)==dungeonId&&Num("story_world")==0,"Physical gate "+Status());
+    Snapshot("dungeon");Menu(0);
+    if(pass==0&&c.TryGetProperty("inside",out var inside))Walk(dungeonId,inside.GetString()!);
+    Walk(dungeonId,hein?"U":"D");
+    Assert(F(24)==255&&Num("story_world")==1,"Return to overworld "+Status());Snapshot("returned");
+    Walk(255,hein?"D":"L");Snapshot("moved");
+    Menu(1);Snapshot("confirm");Press(new Audit.Buttons{A=1});
+    Until(()=>Num("world_save")>=2,"Save acknowledgement "+Status(),180);
+    Assert(Num("world_save")==2,"Battery verification "+Status());Snapshot("saved");
+    Press(new Audit.Buttons{B=1});Snapshot("closed");
+    Walk(255,hein?"R":"L");Snapshot("unsaved");
+    Idle(48);done=true;return;
+   }
    if(hein){Walk(142,"UURURRUUURRRRRRRRRRDDDDDRDDDDDDRRDDDRRUU");Walk(143,"UURRRUUUUULLLUU");Walk(139,"UUUUU");}
    else{Walk(236,floorRoute);StoryShot("stairs");Walk(237,bossRoute);}
    Note("approach");StoryShot("approach");int pages=0;

@@ -15,7 +15,7 @@ export function deathMachine(rom,options={}){
  c.banks=[0x2e,0x2f,0x3e,0x3f];c.m[0x7cf6]=0x17;
  const p={...o,frames:[],initialPpu:Buffer.from(m.ppu.bytes),bgPalette:cgbPalette(c.m.subarray(0x7cf7,0x7d07))};
  p.enemyXOffset=enemyOffset(f.layout,f.counts,o.back,o.formation);
- const {dy,gap}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;if(dy)p.enemyYOffsets=[dy,dy];
+ const {dy,bottom=dy,gap}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;if(dy)p.enemyYOffsets=[dy,bottom];
  if(o.formation===0)p.enemyYOffsets=[-4,-6];
  return {m,f,p};
 }
