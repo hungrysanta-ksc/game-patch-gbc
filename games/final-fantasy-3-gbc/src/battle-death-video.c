@@ -1,6 +1,10 @@
 #pragma bank 124
 #include <string.h>
 #include "battle-death-video.h"
+#ifdef FF3_ROUTE
+#include "battle-entry-tail.h"
+extern Ff3EntryTail status_tail;
+#endif
 #include "battle-animation-video.h"
 #include "battle-resident-bg.h"
 #include "battle-effect-freeze.h"
@@ -166,9 +170,10 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
 #endif
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
  if(!active){
-  /* Layout 9 also occurs on an ordinary, non-boss encounter. */
+  /* The entry tail selects the boss renderer with bit 6, not the
+   * layout number. Ordinary large enemies use the same BAA2 wipe. */
 #ifdef FF3_ROUTE
-  {extern volatile uint16_t scene_formation;if(animation_state.layout==9&&scene_formation!=44)return 2;}
+  if(animation_state.layout==9&&(status_tail.flags&64))return 2;
 #else
   if(animation_state.layout==9)return 2;
 #endif

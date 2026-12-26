@@ -53,7 +53,7 @@ void ff3_resident_load(uint8_t profile) FF3_RESIDENT_BANKED {uint8_t saved=CURRE
  ff3_party_palette(1,0,4,text_staging);ff3_party_palette(0,4,4,text_staging);
 #ifdef FF3_ROUTE
  {extern uint8_t encounter_counts[4];extern volatile uint16_t scene_formation;
-  if(scene_formation==335&&encounter_counts[0]==2){
+  if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==37||scene_formation==256||scene_formation==270||scene_formation==329){
    ff3_party_copy(a->bank,a->palette+32,text_staging,24);ff3_party_palette(1,4,3,text_staging);
   }
  }

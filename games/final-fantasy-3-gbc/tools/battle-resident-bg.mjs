@@ -15,9 +15,11 @@ export function storyPlacement(formation,counts,back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
- const outdoor={60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6]}[formation];
+ const outdoor={37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
+  256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],
+  60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
-  columns:outdoor[3]?[34+outdoor[0],[276,327].includes(formation)?42:28,outdoor[3]]:undefined};
+  columns:outdoor[3]?[34+outdoor[0],[256,258,270,276,327,329].includes(formation)?42:28,outdoor[3]]:undefined};
  // Two stacked 48px bodies have a second palette boundary at y=70.
  // Align that edge to 72, keeping both rows and the Odin flash intact.
  if(formation===38)return {dx:back?-18:18,dy:4,bottom:2,gap:0};
@@ -56,6 +58,10 @@ export function residentEnemy(p){
   return pal.readUInt16LE((v?pl*4+v:0)*2);
  }
  const {gap,columns}=storyPlacement(p.formation,p.counts,p.back);const edge=gap===6?44:76;
+ // The two normal attribute regions share colours. Reuse exact
+ // RGB555 entries at projected cell seams, including during A738.
+ const seams={37:[[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]],329:[[0,1,2,5]]}[p.formation];
+ if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows
   // keep the boundary colours intact without stealing party OBJ slots.

@@ -82,5 +82,5 @@ test('BB66 preserves every flipped half of every bolt and the 97C3 flash colour'
   const pos=oam[j+2]*16;
   assert.deepEqual(tiles.subarray(pos,pos+32),expected.subarray(j*8,j*8+32));
  }
- assert.deepEqual(enemySpellAssets(data,records[57]).boss_ink.subarray(6),cgbPalette([39,0,0,0]).subarray(0,2));
+ assert.deepEqual(enemySpellAssets(data,records[57]).boss_ink.subarray(6),cgbPalette([39,22,0,0]).subarray(0,4));
 });

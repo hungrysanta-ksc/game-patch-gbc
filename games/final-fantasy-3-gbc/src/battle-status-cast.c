@@ -90,6 +90,15 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   }else e=0;
  }
 #ifdef FF3_WORLD
+ /* 31/B51F compares the high byte after the low-byte borrow. Full
+  * health clears the graphics mask only. Otherwise BCD2 sees HP x4
+  * before the actor is killed and both status pages go through B129. */
+ if(e==18){
+  uint16_t hp=word(a+3),remaining=word(t+3),damage=hp<<2;
+  if((uint16_t)(hp-word(a+5))<256){c->mask=0;f->messages[0]=68;return hits;}
+  put(f->target_number,damage);put(t+3,remaining>damage?remaining-damage:0);
+  a[3]=a[4]=0;a[1]=128;return hits;
+ }
  /* Une's Clone. B276 keeps the carry from 2*power's ADC clear
   * for Tornado, so HP must strictly exceed the rolled value. */
  if(e==2){
@@ -127,7 +136,7 @@ uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,cons
  const uint8_t*a;uint8_t base,limit,i;
  if(s->actor>=12||s->result||c->item>1||c->spell>=115||(
 #ifdef FF3_WORLD
-    !(s->actor>=4&&!c->item&&((c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])))&&
+    !(s->actor>=4&&!c->item&&((c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
 #endif
     (c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;

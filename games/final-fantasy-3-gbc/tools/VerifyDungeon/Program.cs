@@ -91,9 +91,9 @@ class Program {
   }
   Until(()=>Num("scene_phase")==1&&Num("scene_cycles")==cycle,"Victory field restore",1400);
  }
- void StoryShot(string label){
+ void StoryShot(string label,object? flight=null){
   Audit.TakeScreenshot();
-  storyShots.Add(new{label,frames,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
+  storyShots.Add(new{label,frames,flight,oamClock=c.TryGetProperty("worldBoot",out _)?Num("world_oam_clock"):0u,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",c.TryGetProperty("worldBoot",out _)?80:79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
  }
  void Travel(string path){
   foreach(char key in path){
@@ -206,11 +206,14 @@ class Program {
     Audit.TakeScreenshot();
    }
    void JourneyFrame(){
-    Frame();
+    try{Frame();}
+    catch(Exception ex) when(c.TryGetProperty("worldBoot",out _)){
+     throw new Exception($"Travel frame={frames} formation={Num("scene_formation",2)} turn={Num("turn_phase")} menu={Num("menu_enabled")} action={Num("action_enabled")} owner={Num("animation_video_owner")} cmd={Num("command_phase")}/{Num("command_serial",2)} actor={Mem(39,0x5000+1009,7)} spell={Mem(39,0x5000+1288,6)} queue={Num("native_head")}/{Num("native_tail")} {ex.Message}",ex);
+    }
     if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")} enemyHp={Core.GetMemoryValue(39,0x5103)+256*Core.GetMemoryValue(39,0x5104)}\n");
     if(Num("scene_phase")==3&&Num("party_ready")==165){
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      Assert(Num(key)==0,$"{key}={Num(key)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      Assert(Num(key)==0,$"{key}={Num(key)} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile")} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    void Battle(bool boss){
@@ -228,13 +231,16 @@ class Program {
     entries.Add(new{boss,frames,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     uint lastTurn=0;
-    bool appearing=false;int reveals=0;
+    bool appearing=false;int reveals=0,scanout=0;
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
      if(c.TryGetProperty("worldBoot",out _)&&Num("scene_formation",2)==327&&Num("scene_phase")==3){
+      // The last HBlank table spans 84 lines. The lower four lines of
+      // the shifted GBC plane are visible after the next full scanout.
+      if(scanout>0&&--scanout==0)Note("resident-"+(reveals-1));
       if(Num("reserve_active")!=0){
        if(!appearing){Note("calling-"+reveals);appearing=true;}
       }else if(appearing){
-       Note("reveal-"+reveals++);appearing=false;
+       Note("reveal-"+reveals++);appearing=false;scanout=2;
        journeyTurns.Add(Mem(39,0x5000+808,15));
       }
      }
@@ -285,16 +291,19 @@ class Program {
     Assert(F(24)==id,"Map "+id);Note("map");
     foreach(char direction in path){
      int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
-     string before=Bytes("field",79);
+     int size=c.TryGetProperty("worldBoot",out _)?80:79;
+     string before=Bytes("field",size);
+     byte speed=0;
      Keys(direction.ToString());
      for(int t=0;;t++){
       Assert(t<180,"Step "+direction+" "+Status());JourneyFrame();
+      if(F(5)>speed)speed=(byte)F(5);
       if(F(5)!=0||F(10)!=0)Keys("");
       if((F(28)|(F(29)<<8))!=steps&&F(5)==0)break;
      }
      Keys("");
-     var after=Bytes("field",79);
-     commands.Add(new{before,after});
+     var after=Bytes("field",size);
+     commands.Add(new{before,after,speed});
      if(F(10)==32||Num("scene_phase")!=1)Battle(false);
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){Assert(t<600,"Stair "+Status());JourneyFrame();}
@@ -311,8 +320,14 @@ class Program {
      Idle(18);
     }
     void Snapshot(string label){
-     Idle();Assert(F(5)==0&&Num("story_transition")==0&&Num("text_transfer_busy")==0,"Stable "+label);
-     StoryShot(label);Console.WriteLine(label+" "+Status()+" menu="+Num("world_save"));
+     // The PNG is the last completed LCD frame. A flying vehicle may
+     // publish its next OAM page before the debugger returns from Step.
+     object? before=null;
+     if(F(79)>=4&&Num("story_world")==1){
+      Idle(9);before=new{oam=Mem(44,0,160),oamClock=Num("world_oam_clock")};Idle(1);
+     }else Idle();
+     Assert(F(5)==0&&Num("story_transition")==0&&Num("text_transfer_busy")==0,"Stable "+label);
+     StoryShot(label,before);Console.WriteLine(label+" "+Status()+" menu="+Num("world_save"));
     }
     void Menu(uint target){
      Press(new Audit.Buttons{Start=1});
@@ -321,8 +336,30 @@ class Program {
     Idle(24);
     Assert(Num("world_loaded")==Math.Min(pass,1)&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    if(c.TryGetProperty("vehicleProbe",out var probeId)){
+     Assert(F(79)==probeId.GetInt32(),"Mounted NES slot");
+     Walk(255,"LR");Snapshot("roundtrip");
+     Menu(1);Press(new Audit.Buttons{B=1});Idle(30);done=true;return;
+    }
     if(pass==2){
      Menu(1);Press(new Audit.Buttons{B=1});Idle(30);done=true;return;
+    }
+    if(c.TryGetProperty("ride",out var ride)&&ride.GetBoolean()){
+     if(pass==0){
+      if(hein)Walk(255,"DL");else Press(new Audit.Buttons{A=1});
+      Snapshot("aboard");
+      Assert(F(79)==(hein?3:7),"Board vehicle "+Status());
+      Walk(255,string.Concat(Enumerable.Repeat("LR",hein?30:c.TryGetProperty("longFlight",out var more)&&more.GetBoolean()?17:8)));Snapshot("sailed");
+      Menu(1);Press(new Audit.Buttons{A=1});Until(()=>Num("world_save")>=2,"Mounted save",180);
+      Snapshot("saved");Press(new Audit.Buttons{B=1});
+     }else Assert(F(79)==(hein?3:7),"Resume aboard");
+     if(hein)Walk(255,"R");else Press(new Audit.Buttons{B=1});
+     Snapshot("ashore");Assert(F(79)==0,"Disembark "+Status());
+     if(pass==1){
+      Menu(1);Press(new Audit.Buttons{A=1});Until(()=>Num("world_save")>=2,"Shore save",180);
+      Snapshot("saved");Press(new Audit.Buttons{B=1});
+     }
+     Idle(30);done=true;return;
     }
     if(pass==0){
      Menu(1);Snapshot("cancel-prompt");Press(new Audit.Buttons{B=1});
@@ -340,6 +377,13 @@ class Program {
     Assert(F(24)==dungeonId&&Num("story_world")==0,"Physical gate "+Status());
     Snapshot("dungeon");Menu(0);
     if(pass==0&&c.TryGetProperty("inside",out var inside))Walk(dungeonId,inside.GetString()!);
+    if(pass==0&&c.TryGetProperty("stairs",out var route)){
+     byte next=hein?(byte)108:(byte)182;
+     Walk(dungeonId,route[0].GetString()!);Snapshot("next-floor");
+     Walk(next,route[1].GetString()!);Snapshot("backstairs");
+     dungeonId=hein?(byte)107:(byte)148;
+     Walk(dungeonId,route[2].GetString()!);
+    }
     Walk(dungeonId,hein?"U":"D");
     Assert(F(24)==255&&Num("story_world")==1,"Return to overworld "+Status());Snapshot("returned");
     Walk(255,hein?"D":"L");Snapshot("moved");

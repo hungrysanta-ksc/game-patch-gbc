@@ -13,6 +13,28 @@ uint8_t message_input[10],message_names[24],message_monsters[12];
 uint8_t message_error,message_wait,message_rewind;
 uint16_t message_source;
 static uint8_t packet[18];
+/* 9205 reads an indexed string. The regional build has sparse IDs:
+ * search its ordered directory without paging bank 43 for every name. */
+static uint8_t lookup(uint16_t id,uint8_t *record){
+ uint8_t i;
+#ifdef FF3_WORLD
+ uint8_t lo=0,hi=LIVE_MESSAGE_COUNT;
+ while(lo<hi){
+  uint16_t key;
+  i=lo+((hi-lo)>>1);
+  ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);
+  key=record[0]|((uint16_t)record[1]<<8);
+  if(key==id)return 1;
+  if(key<id)lo=i+1;else hi=i;
+ }
+#else
+ for(i=0;i<LIVE_MESSAGE_COUNT;i++){
+  ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);
+  if((record[0]|((uint16_t)record[1]<<8))==id)return 1;
+ }
+#endif
+ return 0;
+}
 /* 95E1..9647: preserve leading blanks, the zero digit, and the original
  * four-position HP slice even when a supplied 16-bit value exceeds 9999. */
 static void decimal(uint16_t value,uint8_t*out){uint16_t divisor=10000;uint8_t i,d,seen=0;
@@ -52,8 +74,7 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  if(party!=255){memcpy(packet+3,message_names+party*6,6);n=6;
   if(op==15){decimal(message_input[5]|((uint16_t)message_input[6]<<8),digits);memcpy(packet+9,digits+1,4);packet[13]=LIVE_MESSAGE_SLASH;decimal(message_input[7]|((uint16_t)message_input[8]<<8),digits);memcpy(packet+14,digits+1,4);n=15;}
  }else if(id!=65535){
-  for(i=0;i<LIVE_MESSAGE_COUNT;i++){ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);if((record[0]|((uint16_t)record[1]<<8))==id)break;}
-  if(i==LIVE_MESSAGE_COUNT){message_error=3;goto done;}n=record[4];at=record[2]|((uint16_t)record[3]<<8);
+  if(!lookup(id,record)){message_error=3;goto done;}n=record[4];at=record[2]|((uint16_t)record[3]<<8);
 #ifdef FF3_SCENE_LAYOUT
   if(op==9&&t==3){
    decimal(FF3_VICTORY->value,digits);
@@ -63,8 +84,7 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
   }else if(op==9&&t==4){
    uint16_t item=0x400+FF3_VICTORY->value;
    ff3_party_copy(43,live_ui_message_words+at,packet+3,n);
-   for(i=0;i<LIVE_MESSAGE_COUNT;i++){ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);if((record[0]|((uint16_t)record[1]<<8))==item)break;}
-   if(i==LIVE_MESSAGE_COUNT||n+record[4]>14){message_error=4;goto done;}
+   if(!lookup(item,record)||n+record[4]>14){message_error=4;goto done;}
    ff3_party_copy(43,live_ui_message_words+record[2]+((uint16_t)record[3]<<8),packet+3+n,record[4]);n+=record[4];
   }else
 #endif

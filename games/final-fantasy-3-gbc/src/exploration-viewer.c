@@ -31,6 +31,9 @@ void main(void)
 BANKED
 #endif
 {uint8_t k,pressed,old=0,i,was,catchup;
+#ifdef FF3_WORLD
+ uint8_t engine=255;
+#endif
 #ifdef FF3_SCENE_LAYOUT
  if(scene_mode&&scene_phase==4){
   /* F7 saved its next instruction before entering the battle. */
@@ -43,7 +46,7 @@ BANKED
   old=joypad();field.previous=neskeys(old);field.pressed=0;
   ff3_scene_song(story_active?map_workspace.properties[10]:FIELD_SONG);
 #ifdef FF3_WORLD
-  if(story_world)ff3_event_audio(255);
+  if(story_world)ff3_event_audio(world_sound);
 #endif
   if(scene_event_resume&&(scene_result&64)){
    if(!ff3_npc_after_battle(scene_event_id,scene_event_world,scene_event_resume,ff3_game_state)){scene_fault=8;return;}
@@ -87,7 +90,11 @@ BANKED
 #ifdef FF3_SCENE_LAYOUT
  if(story_active)native_argument=map_workspace.properties[10];
 #endif
- native_request=2;deadline();field.ready=0xa5;
+ native_request=2;
+#ifdef FF3_WORLD
+ if(story_world)engine=world_sound;
+#endif
+ deadline();field.ready=0xa5;
 #ifdef FF3_SCENE_LAYOUT
  if(scene_mode)scene_phase=1;
  }
@@ -134,7 +141,9 @@ BANKED
   for(i=0;i<16;i++)if(((volatile uint8_t*)0xd7f0)[i]!=0xa7||((volatile uint8_t*)0xd940)[i]!=0xa7||((volatile uint8_t*)0xdb60)[i]!=0xa7||((volatile uint8_t*)0xdca0)[i]!=0xa7)field.error=10;
   k=joypad();field.polled=k;pressed=k&~old;old=k;
 #ifdef FF3_WORLD
-  if(world_save||((pressed&J_START)&&story_world&&!field.speed&&!field.trigger&&!field.mode)){
+  /* On a mounted resume let the field song take the request slot first. */
+  if(engine!=255){ff3_event_audio(engine);engine=255;}
+  if(world_save||((pressed&J_START)&&story_world&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
    ff3_world_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
   }
 #endif
@@ -174,7 +183,7 @@ BANKED
    if(field.mode||field.error)break;
    field.npc_busy=1;ff3_npc_pixels();
    ff3_npc_schedule();field.npc_busy=0;if(catchup==1)ff3_native_service();
-  }while(catchup<2&&(int16_t)(ff3_clock_now()-field.deadline)>=0);
+  }while(catchup<2&&field.speed<8&&(int16_t)(ff3_clock_now()-field.deadline)>=0);
   if(field.mode==1){npc_draw_valid=0;field.dialogue_frame=field.frame;ff3_field_flush();ff3_field_render(0);ff3_field_flush();ff3_npc_start(field.world,object_part1[field.slot],ff3_game_state);field.mode=npc_active?3:0;dialogue_clock();continue;}
   if(field.render_dirty&&ff3_field_render(0)){field.result=(uint8_t)field.steps;field.render_dirty=0;}
  }

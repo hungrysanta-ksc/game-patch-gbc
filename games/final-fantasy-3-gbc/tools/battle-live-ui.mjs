@@ -113,12 +113,18 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
   // Cross-checked 0520+monster with the Japanese paired dictionary.
-  if(worldRoute)for(const [id,label] of [[23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167]]){
-   if(region!==undefined&&(id===23||id>=95)!==!!region)continue;
+  if(worldRoute)for(const [id,label] of [[31,31],[32,32],[33,33],[34,34],[35,35],[62,62],
+   [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],
+   [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167]]){
+   if(region!==undefined&&(id===23||id>=71)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+label);
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
   }
   if(worldRoute)for(const id of [0x5d4,0x5f2,0x515,0x521,0x522,0x523])messages.delete(id);
+  if(worldRoute&&!region){
+   messages.set(0x50b,glyphs(labels.get('MSG_MON_ATK_03')));
+   messages.set(0x664,glyphs('상황을 살핀다'));
+  }
   if(worldRoute&&region){
    for(const [id,k] of [[0x4cb,22],[0x4d4,21]]){
     const name=labels.get('MSG_MAGIC_NAME_'+k);
@@ -253,6 +259,15 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   check(!messages.has(id),'Distinct region name');
   const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);
   messageWords.push(...words.map(v=>v===255?0:128+nameGlyphs.indexOf(v)));
+ }
+ // World 9205 lookups share the original text ID. Sort just the five-byte
+ // pointers, leaving both glyph namespaces and the word stream unchanged.
+ if(worldRoute){
+  const rows=Array.from({length:messageIndex.length/5},(_,i)=>messageIndex.slice(i*5,i*5+5));
+  const key=row=>row[0]+256*row[1];
+  rows.sort((a,b)=>key(a)-key(b));
+  check(rows.length<256&&rows.every((r,i)=>!i||key(rows[i-1])<key(r)),'World message directory');
+  messageIndex.splice(0,messageIndex.length,...rows.flat());
  }
  let boxOffset=0;const rect=rectangles.map(r=>{const b=[r.x,r.y,r.w,r.h,boxOffset&255,boxOffset>>8];boxOffset+=r.w*r.h/4;return b;});
  const menuLabels=Buffer.alloc(32*5,255);for(let cmd=0;cmd<32;cmd++){const w=messages.get(0x620+cmd);if(w&&w.length<=4){menuLabels[cmd*5]=w.length;w.map(index).forEach((v,i)=>menuLabels[cmd*5+1+i]=v);}}

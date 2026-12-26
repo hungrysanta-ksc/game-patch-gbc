@@ -33,18 +33,18 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===44||formation===328),'Registered source placement');
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===44||formation===328||formation===268),'Registered source placement');
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
- const extra=[],entries=[],terrainOwners=new Map();
+ const packed=[],extra=[],entries=[],terrainOwners=new Map();
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
  const add=(file,type,row)=>{if(!descriptors.has(file))descriptors.set(file,{type,rows:[]});descriptors.get(file).rows.push(row);};
  for(const [j,p]of profiles.entries()){
   // Ordinary planes end at 171. The summon player occupies 230 and
   // the shifted death stamps occupy 233. Keep each DMA source bank-local.
-  const bank=j<44?128+j:234+j-44,i=4+j,base=p.back?2:0,ground=terrainAssets(p,worldRoute);
+  const i=4+j,base=p.back?2:0,ground=terrainAssets(p,worldRoute);
   const shared=await fs.readFile(battle+'/generated/party'+base+'.c','utf8');
   for(const [name,bytes]of [['tiles',nativePartyTiles(p.chr)],['palette',p.pal],['blocks',p.commandBlocks],['command_palette',p.commandPalette]]){
    const match=shared.match(new RegExp('const uint8_t party_'+name+base+'\\[\\]=\\{([0-9,]*)\\}'));
@@ -80,9 +80,24 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const values={patterns:bg.patterns,seed:p.seed,input:p.initial,tail:p.tailSeed,status:p.statusSeed,maps:bg.maps,objects:bg.residual,palette:bg.palette,...Object.fromEntries(Object.entries(ground).filter(([k])=>['map','attributes','bindings','luts','spans','source'].includes(k)).map(([k,v])=>['terrain_'+k,v])),...Object.fromEntries(Object.entries(hit).map(([k,v])=>['hit_'+k,v]))};
   const fields=['map','attributes','bindings','luts','spans','source'];
   const code=hash(Buffer.concat(fields.map(k=>values['terrain_'+k])));
+  // A738 indexes by physical slot. Keep holes and future summons, trim
+  // only *trailing* unreachable slots. Pad each unit to the next DMA boundary.
+  if(worldRoute){
+   const last=p.reserve?6:p.tailSeed.subarray(51,59).findLastIndex(t=>t!==255)+1;
+   check(last>0,'Live flash extent');
+   for(const [k,n] of [['maps',704],['objects',64],['attributes',64]])values['hit_'+k]=values['hit_'+k].subarray(0,last*n);
+  }
+  if(terrainOwners.has(code))for(const k of fields)delete values['terrain_'+k];
+  const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
+  const pad=worldRoute?(-bytes)&15:0;
+  if(pad)values.align=Buffer.alloc(pad);
+  let page=worldRoute?packed.findIndex(n=>n+bytes+pad<=16384):-1;
+  if(page<0){page=packed.length;packed.push(0);}
+  packed[page]+=bytes+pad;
+  const bank=page<44?128+page:234+page-44;
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
-  if(owner.i!==i)for(const k of fields)delete values['terrain_'+k];
+  check(packed[page]<=16384,'Bank-local encounter page '+bank);
   const size=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);check(size<=16384&&bank<256,'Encounter ROM bank capacity '+i+' '+size);
   const name=k=>'encounter_'+k+i;for(const k of Object.keys(values))decl.push('extern const uint8_t '+name(k)+'[];');
   const file=gen+'/encounter'+i+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+Object.entries(values).map(([k,b])=>'const uint8_t '+name(k)+'[]={'+[...(b.length?b:Buffer.from([0]))]+'};').join('\n'));generated.push(file);
@@ -98,7 +113,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  if(worldRoute){
   const {record,fade}=reinforcementAssets(rom);
   let baseline;
-  for(const terrain of [0,2,7]){
+  for(const terrain of [0,1,2,3,4,5,7]){
    const p=statusVideoOracle(rom,{formation:60,counts:[2,0,0,0],terrain,back:false,partyStatus:[0,0,0,0]}),t=terrainAssets(p,true);
    baseline??=t;
    check(['map','attributes','bindings','luts','spans'].every(k=>t[k].equals(baseline[k])),'Shared outdoor bindings');
@@ -127,8 +142,10 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   for(const n of names)s=s.replace(new RegExp('(const uint8_t '+prefix+'_'+n+'\\[\\]=\\{)([0-9,]*)(\\};)'),(_,a,b,c)=>a+b+','+[...values[n]]+c);
   if(journey&&file==='strike54'){
-   const angles=s.match(/const uint8_t strike_angles\[\]=\{[0-9,]*\};/)[0],dest=gen+'/angles.c';
-   s=s.replace(angles,'');
+   const parts=s.match(worldRoute?/const uint8_t strike_(angles|arrow_centers|impact_centers)\[\]=\{[0-9,]*\};/g:/const uint8_t strike_angles\[\]=\{[0-9,]*\};/g);
+   check(parts.length===(worldRoute?3:1),'Banked strike lookup tables');
+   const angles=parts.join('\n'),dest=gen+'/angles.c';
+   for(const part of parts)s=s.replace(part,'');
    await fs.writeFile(dest,'#pragma bank 29\n#include <stdint.h>\n'+angles);generated.push(dest);
   }
   const path=gen+'/'+file+'.c';await fs.writeFile(path,s);generated.push(path);

@@ -1,4 +1,9 @@
 #pragma bank 55
+#ifdef FF3_WORLD
+#define CONTACT_BANK(ranged,kind) ((ranged)||(kind)!=1?29:54)
+#else
+#define CONTACT_BANK(ranged,kind) 54
+#endif
 #ifdef FF3_ROUTE
 #define ANGLE_BANK 29
 #else
@@ -518,7 +523,7 @@ uint8_t ff3_strike_video(void) BANKED {uint8_t i,w,s,page,*out;
   if((party_motion.status[actor]&5)&&(strike_weapons[0]||strike_weapons[1]))return 2;
   if((!animation_state.target_enemy||(party_motion.status[actor]&8))&&!ff3_strike_party_ready(strike_weapons[0],strike_weapons[1]))return 2;
   party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;party_work=0;return 3;}
-  ff3_party_copy(54,(bow_pair||(kind[0]>=5&&kind[0]<=7)?strike_arrow_centers:kind[0]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
+  ff3_party_copy(CONTACT_BANK(bow_pair,kind[0]),(bow_pair||(kind[0]>=5&&kind[0]<=7)?strike_arrow_centers:kind[0]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
   home=party_state.x[actor];memcpy(saved,party_state.pose,4);memcpy(party_motion.x,party_state.x,4);memcpy(party_motion.y,party_state.y,4);memcpy(party_motion.pose,party_state.pose,4);memcpy(party_motion.destination,party_state.x,4);
   party_motion.destination[actor]-=(party_motion.status[actor]&8)?240:party_motion.rows[actor]?32:16;party_motion.frame=0;phase=1;hand=bow_pair?(kind[0]==3?0:1):0;
   /* 33/A077,A094: each original kind owns its hit cap, even an empty
@@ -543,7 +548,7 @@ ff3_text_palette_range(0,3,1,text_staging);if(!publish(255,255))goto fault;phase
   phase=2;
  }
  if(phase==2){while(hand<2&&!kind[hand]&&(kind[0]||kind[1]))hand++;if(hand==2){party_motion.destination[actor]=home;party_motion.frame=0;phase=5;goto pending;}
-  if(!bow_pair&&hand&&kind[0]!=kind[1])ff3_party_copy(54,(kind[hand]>=5&&kind[hand]<=7?strike_arrow_centers:kind[hand]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
+  if(!bow_pair&&hand&&kind[0]!=kind[1])ff3_party_copy(CONTACT_BANK(0,kind[hand]),(kind[hand]>=5&&kind[hand]<=7?strike_arrow_centers:kind[hand]!=1?strike_impact_centers:strike_centers)+(uint16_t)party_profile*32+animation_state.target*4,center,4);
   ff3_party_copy(53,strike_palettes+(uint16_t)strike_weapons[bow_pair?hand^1:hand]*8,text_staging,8);ff3_text_palette_range(0,3,1,text_staging);frame=0;left=hits[hand]?hits[hand]:1;phase=3;
   if(bow_pair){
    party_state.pose[actor]=(hand?6:1)^((party_motion.status[actor]&8)?128:0);

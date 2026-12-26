@@ -11,6 +11,9 @@
 #include "battle-entry-tail.h"
 #include "scene-loop.h"
 #include "encounter-screen-assets.h"
+#ifdef FF3_WORLD
+#include "exploration.h"
+#endif
 extern uint8_t ff3_game_state[1024],message_monsters[12];
 extern Ff3EntryTail status_tail;
 extern volatile uint8_t party_work;
@@ -51,7 +54,7 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==(uint8_t)scene_formation&&encounter_bounds[selected][14]==(scene_formation>>8))break;
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
 #ifdef FF3_WORLD
- if(!encounter_bounds[selected][15]&&(scene_background==2||scene_background==7)){}else
+ if(!encounter_bounds[selected][15]&&(scene_background<=5||scene_background==7)){}else
 #endif
  if(scene_background!=encounter_bounds[selected][15]){encounter_error=2;return 0;}
  party_work=2;ff3_native_service();
@@ -66,6 +69,11 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  for(i=0,k=4;i<4;i++)for(j=0;j<encounter_counts[i];j++){
   if(k>=12){encounter_error=4;return 0;}entry.levels[k++]=encounter_bounds[selected][10+i];
  }
+#ifdef FF3_WORLD
+ /* The field snapshot is complete. DB70 is still intact at dispatch.
+  * 87BE checks the live vehicle before consuming surprise rolls. */
+ if(field.map==255)entry.vehicle=field.vehicle;
+#endif
  entry.world=scene_formation>>8; /* 34/87C6 reads $7CEE. */
  ff3_entry_rules(r,&entry);encounter_type=entry.formation;encounter_first=entry.first;
  for(i=0;i<ENCOUNTER_KEYS;i++){

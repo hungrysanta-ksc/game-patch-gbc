@@ -20,6 +20,9 @@ typedef struct {
  uint8_t event_busy;
  /* Original $F7/$6A/$6B. Persist with field state across scene suspension. */
  uint8_t formation_rng,battle,battle_background;
+#ifdef FF3_WORLD
+ uint8_t vehicle;
+#endif
 } FF3Exploration;
 extern volatile FF3Exploration __at(0xdb70) field;
 extern uint8_t __at(0xdc00) field_oam[160];

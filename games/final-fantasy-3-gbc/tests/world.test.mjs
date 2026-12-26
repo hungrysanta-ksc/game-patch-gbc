@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {worldSlot} from '../tools/world-source.mjs';
+import {convertTiles} from '../tools/map-assets.mjs';
+import {worldDoors} from '../tools/story-field-source.mjs';
+import {travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
 import {segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
 import {statusVideoOracle} from '../tools/battle-status-video.mjs';
@@ -39,19 +41,19 @@ test('C0CD camera and C6A1 terrain retain actual gates and wrapped rows in both 
 });
 test('Do not silently dismount, load a flooded map or accept corrupted SRAM',()=>{
  const b=Buffer.alloc(8192),s=sourceInitialState(data);
- for(const [world,vehicle,flag]of [[3,4,0],[3,0,128],[2,0,0]]){
+ for(const [world,vehicle,flag]of [[3,8,0],[3,0,128],[2,0,0]]){
   s[17]=flag;sourceSeal(data,s,[world,vehicle,0,0]).copy(b,1024);
-  assert.throws(()=>worldSlot(data,b,1),/On-foot/);
+  assert.throws(()=>worldSlot(data,b,1),/Vehicle/);
  }
  b[1300]^=1;assert.throws(()=>worldSlot(data,b,1),/AE97/);
  assert.throws(()=>worldSlot(data,b,0),/slot/);
 });
 test('Entrance groups, separate lower row and every masked terrain pixel',()=>{
  const maps=journeyCatalog(data,true);
- assert.deepEqual(maps.formations,[35,36,38,39,326,327,328]);
+ assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329]);
  for(const id of [38,39])assert.equal(storyPlacement(id,[2,0,0,0],true).bottom,2);
  const masks=entryAssets(data).tables.find(t=>t.name==='masks').bytes;
- for(const [formation,counts,terrain]of [[35,[1,1,0,0],9],[326,[2,0,0,0],84],...[0,2,7].map(t=>[60,[2,0,0,0],t])]){
+ for(const [formation,counts,terrain]of [[35,[1,1,0,0],9],[326,[2,0,0,0],84],...[0,1,2,3,4,5,7].map(t=>[60,[2,0,0,0],t])]){
   const p=statusVideoOracle(data,{formation,counts,terrain,partyStatus:[0,0,0,0],back:false});
   const a=terrainAssets(p,true),bytes=Buffer.alloc(256);
   assert.equal(a.map.every((t,i)=>t>=8*(i/20|0)&&t<8+8*(i/20|0)),true);
@@ -145,5 +147,109 @@ test('B959 publishes one through six enemies without changing previously visible
     assert.equal(actual.words[j],(owner[i]&mask)?base.words[j]:0);
    }
   }
+ }
+});
+
+test('918D numbers identical doors in scan order and E2AF indexes the right destination',()=>{
+ assert.deepEqual(worldDoors(data),[[107,0,30,108],[108,1,15,109],[181,2,3,182],[181,15,25,219],
+  [182,30,3,183],[182,29,30,148],[148,2,3,182],[148,15,25,219]]);
+});
+
+test('C6AD, CD7E, A006 and BC68 apply to each saved vehicle, including the air flag',()=>{
+ for(const world of [0,3]){
+  const tables=travelTables(data,world),catalog=journeyCatalog(data,true,world);
+  for(const [v,[mask,speed,landing,song,sound,rate,group]] of tables.entries()){
+   const c=stateCpu(data),m=c.m;
+   m[0x42]=m[0x46]=v;m[0x78]=world;
+   for(let tile=0;tile<64;tile++){
+    m[0x44]=tile;c.call(0xc6ab);
+    assert.equal(c.p&1,+( (tile&mask)===mask ));
+    if(v>=4){c.a=tile;c.y=v;segment(c,0xc7d5,0xc7d8);assert.equal(c.a,tile&landing);}
+   }
+   c.call(0xcd7e);assert.equal(m[0x34],Math.min(speed,4));c.call(0xcd7e);assert.equal(m[0x34],speed);
+   c.banks[1]=59;c.call(0xa006);assert.deepEqual([m[0x7f43],m[0x7f49]],[song,sound]);
+   c.banks=[46,61,62,63];m[0x27]=world?189:30;m[0x28]=world?42:17;
+   for(const flag of [0,1]){
+    let battles=0;
+    m[0x602f]=flag;
+    const enabled=!!rate&&(v<4||!!flag);
+    for(let i=0;i<256;i++){
+     m[0xf5]=i;m[0xf6]=0;m[0xf7]=i;m[0x44]=64;c.call(0xbc68);
+     assert.equal(m[0xf5],(i+Number(enabled))&255);
+     if(m[0xf7]===i)continue;
+     battles++;
+     const row=catalog.groups.find(r=>r.id===(v?group:world?103:60));
+     const pick=data[0x7bd88+(data[0x7fe10+((i+1)&255)]&63)];
+     assert.equal(m[0x6a]+(world?256:0),row.slots[pick]);
+    }
+    assert.equal(battles,enabled?rate:0);
+   }
+  }
+ }
+});
+
+test('AE5C resumes a mounted party and D8D3 keeps full direction and phase parts',()=>{
+ assert.match(vehicleHeader(data),/vehicle_index/);
+ const b=Buffer.alloc(8192),s=sourceInitialState(data);
+ for(let v=1;v<=7;v++){
+  sourceSeal(data,s,[3,v,189,42]).copy(b,1024);
+  const {state,region:r}=worldSlot(data,b,1);
+  assert.equal(state[15],v);assert.equal(r.vehicles.length,2560);
+  // Independent PRG cross-check of the original PPU transfer ranges.
+  const bank=16+11*8192,alt=state[32]&1?0xf80:state[32]&64?0xe00:0xc80;
+  assert.deepEqual(r.vehicles,convertTiles(Buffer.concat([data.subarray(bank+0x800,bank+0xc80),
+   data.subarray(bank+alt,bank+alt+384),data.subarray(bank+0x1a80,bank+0x1e80)])));
+  for(const dir of [1,2,4,8])for(const phase of [0,1]){
+   const parts=vehiclePose(data,v,dir,phase);
+   assert.ok(parts.length>=4&&parts.length<=20);
+   assert.ok(parts.every(([,,t,a])=>t>=32&&t<192&&(a&15)===12));
+  }
+ }
+});
+
+test('A9CE can select the scratch actor before B936 chooses a free slot',()=>{
+ const {m}=initializedBattle(data,{formation:327,counts:[1,0,0,0],back:false,terrain:84,rows:[0,0,0,0]});
+ const c=m.c,b=c.m;c.banks=[48,49,62,63];b.set(physicalRng(data),0x7be3);
+ b.set([0x75,0x76],0x24);b[0x16]=22;b[0x62]=0;b[0x63]=128;c.call(0xa9ce);
+ assert.deepEqual([b[0x22],b[0x16],b[0x7675+47],b[0x7675+48]],[12,23,data[0x7fd3c],128]);
+});
+
+test('35 uses B51F full HP message, fourfold damage, death and BB38 flash',()=>{
+ for(const hp of [143,142,41]){
+ const {m}=initializedBattle(data,{formation:35,back:false,terrain:0,rows:[0,0,0,0]});
+ const c=m.c,b=c.m;c.banks=[52,53,62,63];b[0x7cf6]=26;c.call(0x8213);
+ b.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
+ b.set(physicalRng(data),0x7be3);b.set([17,0,239],21);
+ b[0x7ac2]=0;b[0x7acb]=128;b.fill(255,0x78da,0x78ee);b.fill(255,0x7e4f,0x7e6f);
+ b.set([144,0,67,128,0],0x7675+44);
+ b.set([0,0,hp,0,143,0],0x7675+1);b.set([0,0,244,1,244,1],0x7575+1);
+ for(let i=0;i<4;i++)b[0x7575+44+i*64]=i;
+ c.call(0x9de4);
+ const full=hp===143;
+ assert.deepEqual([b[0x78d7],b[0x78d8],b[0x78da],b[0x7e99],b[0x7e9b]],full?[255,255,68,0,128]:[195,0,255,128,128]);
+ assert.equal(b[0x7676],full?0:128);
+ assert.equal(b[0x7e4f]|b[0x7e50]<<8,full?65535:hp*4);
+ assert.equal(b[0x7578]|b[0x7579]<<8,full?500:Math.max(0,500-hp*4));
+ assert.equal(b[0xe0],hp===142?128:0);
+ }
+ for(const mask of [0,128]){
+  const {frames,sounds}=magicSource(data,{spell:67,enemySpecial:12,mask,profile:0});
+  assert.equal(frames.filter(f=>f.pc===0x8785&&f.ink===22).length,mask?8:0);
+  assert.equal(sounds.length,mask?1:0);
+ }
+});
+
+test('8876 adds all four shadow cells to the parked and flying Invincible',()=>{
+ const shadow=vehiclePose(data,12,1,0);
+ assert.equal(shadow.length,4);
+ for(const d of [1,2,4,8])for(let phase=0;phase<2;phase++){
+  const c=stateCpu(data),m=c.m;
+  m[0x33]=d;m[0xf0]=phase*4+1;c.y=m[0x42]=7;c.call(0xd8d3);
+  const all=vehiclePose(data,7,d,phase).concat(shadow);
+  assert.equal(all.length*4,m[38]);
+  all.forEach(([x,y,t,a],i)=>{
+   const [py,tile,flags,px]=m.slice(512+i*4,516+i*4);
+   assert.deepEqual([x,y,t,a],[px-112,py-111,tile-64,12|((flags&192)>>1)|((flags&32)<<2)]);
+  });
  }
 });

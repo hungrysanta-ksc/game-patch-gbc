@@ -78,12 +78,65 @@ static uint8_t npc_object(uint8_t *o,uint8_t n,uint8_t i){
   pose+=phase+b[5];n=quad(o,n,px,py,base,field_npc_poses+pose,b[1]);
  return n;
 }
+#ifdef FF3_WORLD
+#include "story-field.h"
+#include "vehicle-poses.h"
+static uint8_t parts(uint8_t*o,uint8_t n,uint8_t pose,int16_t x,int16_t y){
+ const uint8_t*p=vehicle_parts+vehicle_index[pose];
+ uint8_t count=*p++;
+ int16_t xx,yy;
+ while(count--){
+  xx=x+(int8_t)p[0];yy=y+(int8_t)p[1];
+  if(xx>-8&&xx<160&&yy>-8&&yy<144){
+   uint8_t*r=o+(uint16_t)n*4;
+   if(n>=40){field.error=6;return n;}
+   r[0]=yy+16;r[1]=xx+8;r[2]=p[2];r[3]=p[3];n++;
+  }
+  p+=4;
+ }
+ return n;
+}
+static uint8_t parked(uint8_t*o,uint8_t n,uint8_t i,uint8_t pose){
+ int16_t x=(int8_t)(ff3_game_state[i+1]-story_world_x-field.x-7);
+ int16_t y=(int8_t)(ff3_game_state[i+2]-story_world_y-field.y-7);
+ if(x < -6||x>6||y < -6||y>6)return n;
+ return parts(o,n,pose,72+x*16-field.subx,64+y*16-field.suby);
+}
+uint8_t world_oam_clock;
+static uint8_t fleet(uint8_t*o,uint8_t n){
+ uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
+ world_oam_clock=clock;
+ if(v){
+  uint8_t pose=(v-1)*8+((d&1)?0:(d&2)?2:(d&4)?4:6);
+  if(world_jump)n=parts(o,n,pose+14+!!(clock&4),72,64-(j<16?j:31-j));
+  else n=parts(o,n,pose+!!(v>=4?(clock&4):((field.subx|field.suby)&8)),72,64);
+  if(v>=4&&(clock&1))n=parts(o,n,v==7?61:56,world_jump?71:72,64);
+ }
+ if(ff3_game_state[4]&&v!=7&&ff3_game_state[7]==field.world){
+  n=parked(o,n,4,59+!!(clock&16));
+  if(clock&1)n=parked(o,n,4,61);
+ }
+ if(f&1){
+  if(v!=5&&ff3_game_state[0])n=parked(o,n,0,58);
+ }else if(ff3_game_state[3]==field.world){
+  if(f&64){if(v!=6)n=parked(o,n,0,58);}
+  else if(ff3_game_state[0]&&v!=3&&v!=4)n=parked(o,n,0,57);
+ }
+ return n;
+}
+#endif
 /* Separate composition and scanline accounting to bound SM83 stack spills. */
 static uint8_t objects(uint8_t *o){
  uint8_t i,n=0,phase,slot;int16_t px,py;uint16_t pose;
  phase=(field.subx|field.suby)&8;pose=field_player_poses[field.direction&15]+phase+16;px=72;py=61;
  if(phase){if(field.suby)px--;else py--;}
+#ifdef FF3_WORLD
+ if(story_world&&field.vehicle)return fleet(o,0);
+#endif
  n=quad(o,n,px,py,192,field_player_poses+pose,field.current);
+#ifdef FF3_WORLD
+ if(story_world)return fleet(o,n);
+#endif
  if(!field.mode&&npc_draw_valid)swap_npc_draw();
  for(slot=0;slot<12;slot++){i=((field.mode==0||field.mode==3)&&(field.frame&1))?176-slot*16:slot*16;if(!object_part1[i])continue;
   n=npc_object(o,n,i);
