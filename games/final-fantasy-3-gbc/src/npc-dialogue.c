@@ -4,6 +4,11 @@
 #ifdef FF3_EXPLORATION
 #include "exploration.h"
 #include "event-motion-data.h"
+#ifdef FF3_SCENE_LAYOUT
+#include "text-vblank.h"
+extern volatile uint8_t native_argument,native_request;
+void ff3_native_service(void) NONBANKED;
+#endif
 uint8_t npc_execution[5];
 static uint8_t supported(uint8_t op){return op<192?((op&15)<10||(op&15)==12||(op&15)==13):(op>=240&&op<=243)||op==252||op==254||op==255;}
 #endif
@@ -48,6 +53,50 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
 #endif
 }
 #ifdef FF3_EXPLORATION
+#ifdef FF3_SCENE_LAYOUT
+/* Resume at the already advanced D261 pointer, never reselect the NPC or
+ * replay F7. The world used for switches is the original caller's world. */
+uint8_t ff3_npc_after_battle(uint8_t event,uint8_t world,uint16_t resume,uint8_t*state) BANKED {
+ uint8_t op;
+ if(resume<2||resume>=0x4000||!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||
+    !read(resume-2,&op,1)||op!=0xf7)return fail(31);
+ npc_error=0;game=state;npc_event=event;npc_world=world;npc_pc=resume;
+ memset(npc_execution,0,5);npc_active=1;return 1;
+}
+static void event_audio(uint8_t arg){
+ while(native_request){ff3_native_service();__asm halt __endasm;}
+ native_argument=arg&127;
+ native_request=arg==255?8:arg>=128?7:arg==127?5:arg==126?4:arg==125?6:2;
+ while(native_request){ff3_native_service();__asm halt __endasm;}
+}
+static void event_effect(uint8_t op){
+ uint8_t i,t;uint16_t start,color,gray;
+ if(op!=0xe2)event_audio(op==0xd0?0xd8:0xd9);
+ if(op!=0xd0)for(i=0;i<16;i++){
+  color=map_workspace.palette[i];
+  gray=((color&31)+((color>>5)&31)*2+((color>>10)&31))>>2;
+  ((uint16_t*)text_staging)[i]=color;
+  ((uint16_t*)text_staging)[16+i]=gray*1057u;
+ }
+ start=sys_time;
+ for(t=0;t<17;t++){
+  while((uint16_t)(sys_time-start)<=t){ff3_native_service();__asm halt __endasm;}
+  if(op==0xd0)SCX_REG=field.scroll_x^(t&2);
+  else if(t&&!(t&1))ff3_text_palette_range(1,0,4,text_staging+((t&2)?32:0));
+ }
+}
+static uint8_t event_bag(uint8_t arg,uint8_t give){
+ uint8_t i,empty=32,*bag=game+192;
+ for(i=0;i<32;i++){if(bag[i]==arg)break;if(!bag[i]&&empty==32)empty=i;}
+ if(!give){if(i!=32&&bag[32+i]&&!--bag[32+i])bag[i]=0;return 1;}
+ if(i==32)i=empty;
+ if(i==32||bag[32+i]>=99){
+  npc_active=0;npc_text_id=144;
+  if(!ff3_text_open_source(144))return fail(34);
+ }else{bag[i]=arg;bag[32+i]++;}
+ return 1;
+}
+#endif
 /* D219 fetch/repeat + A000 command. One call per field logic frame. FE repeats
  * the PREVIOUS command, and consumes its own frame without dispatching it. */
 uint8_t ff3_npc_frame(void) BANKED {
@@ -60,7 +109,17 @@ uint8_t ff3_npc_frame(void) BANKED {
   if(op==254){e[0]=arg-1;npc_pc+=2;return 1;}
   e[1]=op;e[2]=arg;npc_pc+=(op>=228&&op<=252)?2:1;
  }
- op=e[1];arg=e[2];if(!supported(op))return fail(32);
+ op=e[1];arg=e[2];
+#ifdef FF3_SCENE_LAYOUT
+ if(op==0xf8){event_audio(arg);return 1;}
+ if(op==0xd0||op==0xd1||op==0xe2){event_effect(op);return 1;}
+ if(op==0xf4||op==0xf5){
+  uint8_t*flags=game+(npc_world?160:128)+(arg>>3);
+  if(op==0xf4)*flags|=1<<(arg&7);else *flags&=~(1<<(arg&7));return 1;
+ }
+ if(op==0xf6||op==0xe7)return event_bag(arg,op==0xf6);
+#endif
+ if(!supported(op))return fail(32);
  if(op<192){e[0]+=ff3_npc_command(op);return !field.error;}
  if(op==252){if(!(e[4]&128)){e[4]=128;e[3]=arg;}if(e[3]--){npc_pc-=2;}else e[4]=0;return 1;}
  if(op==255){npc_active=0;return 1;}

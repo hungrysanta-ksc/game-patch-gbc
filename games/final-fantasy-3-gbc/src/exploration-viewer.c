@@ -31,12 +31,17 @@ BANKED
 {uint8_t k,pressed,old=0,i,was,catchup;
 #ifdef FF3_SCENE_LAYOUT
  if(scene_mode&&scene_phase==4){
-  /* Diagnostic completion consumes this request, without a victory/result. */
+  /* F7 saved its next instruction before entering the battle. */
   if(scene_mode==3){field.trigger=0;field.error=0;scene_rng_ready=2;}
   if(!ff3_field_restore_display()){scene_fault=4;return;}
   ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
   old=joypad();field.previous=neskeys(old);field.pressed=0;
-  ff3_scene_song(FIELD_SONG);deadline();field.ready=0xa5;scene_phase=1;
+  ff3_scene_song(FIELD_SONG);
+  if(scene_event_resume&&(scene_result&64)){
+   if(!ff3_npc_after_battle(scene_event_id,scene_event_world,scene_event_resume,ff3_game_state)){scene_fault=8;return;}
+   field.mode=3;
+  }
+  scene_event_resume=0;deadline();field.ready=0xa5;scene_phase=1;
  }else{
 #endif
  cpu_fast();NR52_REG=0;SVBK_REG=1;rROMB1=0;
@@ -82,7 +87,7 @@ BANKED
    ff3_field_flush();
   }
   if(scene_mode==3&&scene_rng_ready&&field.error==4&&field.trigger==0x20&&ff3_encounter_map(field.world,field.map)&&!field.mode&&!field.speed&&!field.subx&&!field.suby&&!field.request&&!npc_active&&!text_visible){
-   if(scene_request!=3)scene_formation=field.battle;
+   if(scene_request!=3){scene_formation=field.battle;scene_event_resume=0;}
    scene_background=field.battle_background;
    if(scene_rng_ready==2){scene_rng_seed=ff3_play_seed((const volatile uint8_t*)&field,ff3_state.ram);scene_rng_ready=1;}
    ff3_field_flush();if(ff3_field_video_suspend()){scene_request=0;return;}

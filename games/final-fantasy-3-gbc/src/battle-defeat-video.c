@@ -3,6 +3,7 @@
 #include <string.h>
 #include "battle-defeat-video.h"
 #include "battle-end.h"
+#include "battle-victory.h"
 #include "battle-ailment.h"
 #include "battle-live-command.h"
 #include "battle-script-video.h"
@@ -94,7 +95,7 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
  if(defeat_error||defeat_phase==5)return;
  if(!defeat_phase){
   if(!ff3_wram_copy(5,816,r,4,0)){defeat_error=1;return;}
-  if(!(r[0]&130))return; /* Victory still belongs to BB49. */
+  if(!(r[0]&194))return;
   memset(end,0,sizeof(*end));end->battle=scene_formation;end->result=r[0];end->first=r[2];
   if(!ff3_end_start(end)){defeat_error=2;return;}defeat_phase=1;
  }
@@ -108,7 +109,13 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
  if(end->request==FF3_END_ANIMATION){
   if(action_request||action_enabled)goto done;
   if(defeat_phase==2){ff3_scene_song(end->song);defeat_phase=3;}
-  frame();if(end->wait_a&&!(ff3_script_buttons()&1))goto done;
+  if(!(end->result&128)){if(!ff3_victory_begin()){defeat_error=6;goto done;}}
+  else frame();
+  if(end->wait_a&&!(ff3_script_buttons()&1))goto done;
+  if(!ack())goto done;
+ }
+ if(end->request==FF3_END_REWARD){
+  if(ff3_victory_next())goto done;
   if(!ack())goto done;
  }
  if(end->request==FF3_END_PARTY){
@@ -138,8 +145,9 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
  }
  if(end->request==FF3_END_RESTART){restart();if(defeat_error||!ack())goto done;}
  else if(end->request==FF3_END_FIELD){
-  if(!(end->result&2)){defeat_error=3;goto done;}
+  if(end->result&128){defeat_error=3;goto done;}
   if(!ack())goto done;
+  scene_result=end->result;
   defeat_phase=command_phase=0;turn_request=command_request=0;scene_request=2;
  }
  done:party_work=0;

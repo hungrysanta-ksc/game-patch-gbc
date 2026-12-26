@@ -12,7 +12,7 @@ import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
+export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -28,7 +28,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
  // The source spell label owns its white/black-school glyph. Korean markup
  // supplies text only; retain the original menu tile without redrawing it.
  for(const [id,words] of messages)if(id>=0x4c8&&id<0x520){const first=text.analysis.entries[id].tokens[0];if(first?.kind==='glyph'&&(first.code===0x74||first.code===0x75))words.unshift(first.code);}
- if(items){const bindings=JSON.parse(await fs.readFile(config.itemNames));for(const id of [...liveItemIds(rom),...sharedCalls(rom).map(c=>c.id)]){const e=bindings.entries[id];check(e?.id===id&&e.reviewed&&e.sourceSha256===text.analysis.entries[0x400+id].sha256,'Reviewed live item name '+id);const first=text.analysis.entries[0x400+id].raw[0],words=[...e.ko].map(ch=>glyphFor(ch,font));
+ if(items){const bindings=JSON.parse(await fs.readFile(config.itemNames));for(const id of [...liveItemIds(rom),...sharedCalls(rom).map(c=>c.id),...drops]){const e=bindings.entries[id];check(e?.id===id&&e.reviewed&&e.sourceSha256===text.analysis.entries[0x400+id].sha256,'Reviewed live item name '+id);const first=text.analysis.entries[0x400+id].raw[0],words=[...e.ko].map(ch=>glyphFor(ch,font));
   if(first>=0x60&&first<0x80)words.unshift(first);
   messages.set(0x400+id,words);}}
  // BBF3 status 14 and subsequent recovery 4 both call op 8. Keep text local.
@@ -111,6 +111,20 @@ export async function liveUiAssets(rom,config,{items=false,episode=null}={}){
  if(items){
   const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
+  if(drops.length){
+   // 9205 message IDs remain the lookup key. Assemble the short NES
+   // notices from the user's private glossary; the newer release has
+   // no capacity mechanic, so its Korean term is a port label.
+   const term=n=>labels.get('MSG_SYSTEM_'+n),[gain,gil]=term(181).split(' ');
+   const up=term('CS_3_001').split(' ')[1];
+   messages.set(0x64d,glyphs(' '+gil+' '+gain));
+   messages.set(0x64e,glyphs(' 캐퍼시티 '+gain));
+   messages.set(0x660,glyphs(' '+term(182).split(' ')[1]+' '+gain));
+   messages.set(0x649,glyphs(gain+': '));
+   messages.set(0x640,glyphs(term(306).split(' ')[1].slice(0,2)+' '+up+'!'));
+   messages.set(0x642,glyphs(term(304)+' '+up+'!'));
+   for(const id of drops)check(messages.get(0x649).length+messages.get(0x400+id).length<=14,'Drop message length '+id);
+  }
   for(let level=0;level<8;level++){
    const name=labels.get('MSG_MAG_INF_'+(49+level)).match(/- (.+?)[을를] 소환/);
    const spell=labels.get('MSG_MAGIC_NAME_'+(49+level)),id=0x4c8+55-level*7;

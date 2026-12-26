@@ -18,6 +18,9 @@ static Reader reader,saved;static uint16_t saved_offset;
 static uint8_t read_count,read_buffer[32],*read_cursor;
 uint8_t __at(0xda60) text_lookup[256];
 #define message reader.message
+#ifdef FF3_SCENE_LAYOUT
+#include "event-return-text.h"
+#endif
 static void checkpoint(void){saved=reader;saved_offset=text_offset;}
 static void rewind_word(void){reader=saved;text_offset=saved_offset;read_count=0;}
 static const uint16_t palette[4]={RGB(1,2,8),RGB(1,2,8),RGB(12,15,23),RGB(31,31,31)};
@@ -26,6 +29,10 @@ static uint8_t raw_word(uint16_t *value){uint16_t remaining;
  if(!read_count){
   if(text_offset>message.length||message.length-text_offset<2)return fail(TEXT_FORMAT);
   remaining=message.length-text_offset;read_count=remaining>32?32:(uint8_t)remaining;
+#ifdef FF3_SCENE_LAYOUT
+  if(!message.bank)memcpy(read_buffer,event_return_text+message.offset+text_offset,read_count);
+  else
+#endif
   if(!ff3_asset_read(&message,text_offset,read_buffer,read_count))return fail(TEXT_FORMAT);read_cursor=read_buffer;
  }
  *value=*read_cursor++;*value|=(uint16_t)*read_cursor++<<8;read_count-=2;text_offset+=2;return 1;
@@ -126,6 +133,11 @@ static uint8_t lookup(uint16_t source_id,FF3Asset *out){
  if(source_id>=1712)return fail(TEXT_SOURCE);
  if(!ff3_asset_open(FF3_TEXT_POINTERS,0,&index)||!ff3_asset_read(&index,source_id*2,record,2))return fail(TEXT_ASSET);
  pointer=record[0]|((uint16_t)record[1]<<8);if(pointer<0x0d60||pointer>=0xe000)return fail(TEXT_SOURCE);
+#ifdef FF3_SCENE_LAYOUT
+ for(mid=0;mid<sizeof(event_return_index)/sizeof(event_return_index[0]);mid++)if(source_id==event_return_index[mid][0]){
+  out->bank=0;out->offset=event_return_index[mid][1];out->length=event_return_index[mid][2];return 1;
+ }
+#endif
  if(!ff3_asset_open(FF3_TEXT_BINDINGS,0,&index))return fail(TEXT_ASSET);
  if(index.length&3)return fail(TEXT_FORMAT);hi=index.length/4;
  while(lo<hi){mid=lo+(hi-lo)/2;if(!ff3_asset_read(&index,mid*4,record,4))return fail(TEXT_ASSET);id=record[0]|((uint16_t)record[1]<<8);

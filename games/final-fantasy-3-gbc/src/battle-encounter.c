@@ -21,10 +21,13 @@ uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;if(world)
 /* 3B/B70F takes the operand from the script. 2E/9E8E selects its
  * page from the caller's world, independently of the terrain owner. */
 uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED {
- uint8_t i;world=!!world;
+ uint8_t i;world=!!world;scene_event_resume=0;
  for(i=0;i<EVENT_BATTLES;i++){
   const uint8_t*r=event_battles[i];
-  if(r[0]==event&&r[1]==index&&r[2]==world)return ((uint16_t)world<<8)|r[3];
+  if(r[0]==event&&r[1]==index&&r[2]==world){
+   scene_event_resume=r[4]|((uint16_t)r[5]<<8);
+   return ((uint16_t)world<<8)|r[3];
+  }
  }
  return 0xffff;
 }

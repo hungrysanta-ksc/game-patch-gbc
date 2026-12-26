@@ -19,7 +19,7 @@ export function sourceCollection(rom,input){const b=Buffer.from(input),op=b[K.op
  };
  if(op===5){if(!reservations())return reject();p[54]=0;project();p[1]=5;}
  else{
-  if(!op||op===6)p=emptyParty();project();if(op===6)p=sourceParty(rom,p,5);
+  if(!op||op===6){p=emptyParty();p.fill(255,6,10);}project();if(op===6)p=sourceParty(rom,p,5);
   if(op===3){if(args[0]>=6)return reject();p=sourceParty(rom,p,3,Buffer.from([...args,0]));}
   else{
    if(op===9){
