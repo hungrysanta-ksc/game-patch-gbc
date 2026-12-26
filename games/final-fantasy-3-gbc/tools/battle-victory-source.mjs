@@ -1,0 +1,78 @@
+import fs from 'node:fs/promises';
+import {parseTsv,glyphFor,fontMap} from './korean-text.mjs';
+import {check} from './source.mjs';
+import {offset} from './render-budget-source.mjs';
+import {initializedBattle} from './battle-transition-source.mjs';
+import {nativePartyTiles} from './battle-party-oam-source.mjs';
+import {battleCpu} from './battle-placement-source.mjs';
+import {formationRecords} from './battle-resource-contracts.mjs';
+
+// 35/BB94..BC26. Collapse immutable indirections only. The counts, rolls,
+// division, bag and growth still belong to the live post-battle consumer.
+export function rewardTables(rom){
+ const bytes=(b,a,n)=>rom.subarray(offset(b,a),offset(b,a)+n);
+ const xp=bytes(0x10,0x9c80,256),rows=[];
+ for(let i=0;i<256;i++){
+  const index=bytes(0x30,0x800f+i*16,1);
+  rows.push(Buffer.concat([bytes(0x10,0x9d80+xp[i]*2,2),bytes(0x30,0x9c58+i*2,2),bytes(0x39,0xb2ae+i,1),index]));
+ }
+ return {victory_rows:Buffer.concat(rows),victory_items:bytes(0x10,0x9b80,256),
+  victory_levels:bytes(0x39,0xa0b0,98*3),victory_growth:bytes(0x39,0xa1d6,22*196)};
+}
+export function victoryDropIds(rom,formations){
+ const {victory_rows:r,victory_items:t}=rewardTables(rom),all=formationRecords(rom),ids=new Set();
+ for(const f of formations)for(const m of all[f].monsters){
+  const p=r[m*6+5];if(m===255||p<32)continue;
+  for(const id of t.subarray((p&31)*8,(p&31)*8+8))if(id)ids.add(id);
+ }
+ return [...ids];
+}
+export function victoryHeader(rom){
+ const {m}=initializedBattle(rom,{formation:3,back:false,rows:[0,0,0,0],terrain:0}),poses=[];
+ // 2F/A96E asks the original job loader for six additional OBJ tiles.
+ for(let job=0;job<22;job++){
+  m.c.m[0x7d8b]=job;m.c.x=0;m.call(0xa96e);
+  poses.push(nativePartyTiles(m.ppu.bytes.subarray(0x1390,0x13f0)));
+ }
+ return Object.entries({...rewardTables(rom),victory_pose:Buffer.concat(poses)})
+  .map(([name,bytes])=>'static const uint8_t '+name+'[]={'+[...bytes]+'};').join('\n')+'\n';
+}
+
+// Execute the original arithmetic and inventory routines, including the
+// original mixed-width comparisons. Only graphics and script calls are traps.
+export function victoryReference(rom,{state,records,ids,counts,uses,rng}){
+ const c=battleCpu(rom,0x1a),m=c.m,step=c.step.bind(c),messages=[];
+ check(state.length===1024&&records.length>=256&&uses.length===16&&rng.length===259,'Victory inputs');
+ m.set(state,0x6000);for(let i=0;i<32;i++){m[0x60c0+2*i]=state[192+i];m[0x60c1+2*i]=state[224+i];}
+ m.set([0,0x61,0,0x62,0x75,0x75],0x57);m.set(records.subarray(0,256),0x7575);
+ m.set(ids,0x7d6b);m.set(counts,0x7dd3);m.set(uses,0x78f0);
+ m.set(rng.subarray(0,256),0x7be3);m.set(rng.subarray(256),0x15);
+ c.step=function(){
+  if(this.pc===0xfa0e||this.pc===0x8ff7){
+   if(this.pc===0x8ff7)messages.push([m[0x78da],m[0x78d5]===4?m[0x78d6]:255,m[0x78d5]===4?0:m[0x78e4]+(m[0x78da]===41?0:m[0x78e5]*256)]);
+   this.pc=(this.pop()|this.pop()<<8)+1;return;
+  }
+  step();
+ };
+ c.call(0xbb49);
+ const result=Buffer.from(m.subarray(0x6000,0x6400));
+ for(let i=0;i<32;i++){result[192+i]=m[0x60c0+2*i];result[224+i]=m[0x60c1+2*i];}
+ return {state:result,messages,counter:Buffer.from(m.subarray(0x15,0x18))};
+}
+export async function eventTextHeader(config){
+ const read=async category=>parseTsv(await fs.readFile(config.translationDir+'/'+category+'_ko.txt','utf8'));
+ const story=await read('story_mes'),system=await read('system'),font=fontMap(await fs.readFile(config.font));
+ const line=i=>story.get('E0060_01_205_a_'+String(i).padStart(2,'0'));
+ const rows=[[144,system.get('MSG_SYSTEM_274')],[169,[1,2,3,4,5].map(line).join('\\n')],
+  [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)],[162,line(10)],[232,story.get('E0259_00_320_a_03')]];
+ const bytes=[],index=[];
+ for(const [id,text] of rows){
+  check(text&&!text.includes('undefined'),'Event text '+id);
+  const start=bytes.length;
+  for(const ch of text.replaceAll('<P>','').replaceAll('\\n','\n')){
+   const v=ch==='\n'?1:0x8000+glyphFor(ch,font);bytes.push(v&255,v>>8);
+  }
+  bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
+ }
+ return 'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n';
+}

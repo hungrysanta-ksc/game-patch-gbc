@@ -22,7 +22,7 @@ uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint
   ui->magic=0;project(s,f,ui);ui->phase=FF3_COLLECTION_CONFIRMED;return 1;
  }
  if(op&&op!=6&&(ui->actor>=4||ui->phase!=FF3_PARTY_SELECT))return 0;
- memcpy(&p,ui,sizeof(p));if(!op||op==6){memset(&p,0,sizeof(p));memset(p.command,255,4);}project(s,f,&p);
+ memcpy(&p,ui,sizeof(p));if(!op||op==6){memset(&p,0,sizeof(p));memset(p.command,255,4);memset(p.slot,255,4);}project(s,f,&p);
  /* 34/81A0 runs before 986F: restore ALL four, even if A433 skips an
   * uncontrollable suffix. Stage in the projection for atomic rejection. */
  if(op==6)for(i=0;i<4;i++)if(p.saved[i]){p.defense[i]=p.saved[i];p.saved[i]=0;}

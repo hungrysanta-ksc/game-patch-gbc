@@ -2,6 +2,7 @@
 #include <string.h>
 #include "battle-live-command.h"
 #include "battle-command.h"
+#include "battle-victory.h"
 #include "battle-turn.h"
 #include "battle-collection.h"
 #include "battle-command-cast.h"
@@ -93,7 +94,7 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i;const LiveCommandAsset*a;
  ff3_turn_entry(battle_result,rng,enemy_plan);
  if(!transfer(PLAN_OFFSET,enemy_plan,sizeof(*enemy_plan),1))return 0;
  if(i<4)memcpy(battle_rng_cursor.counter,rng->counter,3);
- if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;memset(fight,0,sizeof(*fight));if(!transfer(832,fight,sizeof(*fight),1)||!transfer(1020,fight,4,1))return 0;command_ready=1;return 1;
+ if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;memset(fight,0,sizeof(*fight));if(!transfer(832,fight,sizeof(*fight),1)||!transfer(1020,fight,4,1)||!transfer(FF3_COMMAND_USES,fight,16,1))return 0;command_ready=1;return 1;
 }
 void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;const uint8_t*e;
  if(command_error)return;
@@ -219,9 +220,10 @@ static void end_turn(void){uint8_t i,n;
   }
  }
  ff3_result_check(battle_result);
- if(battle_result->result){command_phase=3;turn_phase=7;}
- else{battle_result->first&=8;turn_phase=0;}
- if(!transfer(0,battle_result,sizeof(*battle_result),1))turn_error=7;
+ if(!battle_result->result)battle_result->first&=8;
+ if(!transfer(0,battle_result,sizeof(*battle_result),1)){turn_error=7;return;}
+ /* Do not publish the result boundary during the final banked write. */
+ if(battle_result->result){command_phase=3;turn_phase=7;}else turn_phase=0;
 }
 void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4];
  if(!op||turn_error)return;
@@ -274,6 +276,13 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
   /* Unused mailbox (255) is the legacy diagnostic caller. Once the real
    * collector starts, order cannot bypass 8096/8374 reservation return. */
   if(!transfer(1441,&i,1,0))goto memory_error;if(i!=255&&i!=FF3_COLLECTION_CONFIRMED){turn_error=8;goto done;}
+  /* 80A3/8271 counts the final selected slots once, before order. */
+  if(i==FF3_COLLECTION_CONFIRMED&&!(battle_result->first&128)){
+   uint8_t*uses=battle_workspace.map+600;
+   if(!transfer(1446,prior,4,0)||!transfer(FF3_COMMAND_USES,uses,16,0))goto memory_error;
+   for(i=0;i<4;i++)if(prior[i]<4)uses[i*4+prior[i]]++;
+   if(!transfer(FF3_COMMAND_USES,uses,16,1))goto memory_error;
+  }
   memset(turn,0,sizeof(*turn));for(i=0;i<4;i++)turn->agility[i]=ff3_game_state[280+(uint16_t)i*64];
   ff3_turn_order(battle_result,rng,turn);((uint8_t*)turn)[17]=0;
   if(!transfer(1408,turn,18,1))goto memory_error;

@@ -1,6 +1,10 @@
 #pragma bank 44
 #include <string.h>
 #include "battle-message.h"
+#ifdef FF3_SCENE_LAYOUT
+#include "battle-victory.h"
+#include "battle-end.h"
+#endif
 #include "battle-live-ui.h"
 #include "live-ui-assets.h"
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
@@ -35,7 +39,13 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
   else if(v<0x52)id=0x620+v-0x39;
   else id=0x100+v-0x46;
  }else if(op==8){if(v==255)goto done;packet[1]=3;id=0x100+(uint8_t)(v+12);
- }else if(op==9){if(v==255)goto done;if(v>=144)goto invalid;ff3_party_copy(43,live_ui_message_types+(v>>1),&t,1);t=v&1?t&15:t>>4;if(t>1){message_error=2;goto done;}message_wait=t;packet[1]=4;id=0x620+v;
+ }else if(op==9){if(v==255)goto done;if(v>=144)goto invalid;ff3_party_copy(43,live_ui_message_types+(v>>1),&t,1);t=v&1?t&15:t>>4;if(t>1){
+#ifdef FF3_SCENE_LAYOUT
+   if(FF3_VICTORY->message!=v||!((t==3&&(v==45||v==46||v==64))||(t==4&&v==41))){message_error=2;goto done;}
+#else
+   message_error=2;goto done;
+#endif
+  }message_wait=!!t;packet[1]=4;id=0x620+v;
  }else if(op==15){if(v>=4)goto invalid;if(message_input[9]!=255){message_error=2;goto done;}packet[0]=3;packet[1]=v;party=v;
  }else goto invalid;
  message_source=id;
@@ -44,8 +54,24 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  }else if(id!=65535){
   for(i=0;i<LIVE_MESSAGE_COUNT;i++){ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);if((record[0]|((uint16_t)record[1]<<8))==id)break;}
   if(i==LIVE_MESSAGE_COUNT){message_error=3;goto done;}n=record[4];at=record[2]|((uint16_t)record[3]<<8);
+#ifdef FF3_SCENE_LAYOUT
+  if(op==9&&t==3){
+   decimal(FF3_VICTORY->value,digits);
+   for(i=0;i<5&&!digits[i];i++);
+   if(n+5-i>14){message_error=4;goto done;}
+   memcpy(packet+3,digits+i,5-i);ff3_party_copy(43,live_ui_message_words+at,packet+8-i,n);n+=5-i;
+  }else if(op==9&&t==4){
+   uint16_t item=0x400+FF3_VICTORY->value;
+   ff3_party_copy(43,live_ui_message_words+at,packet+3,n);
+   for(i=0;i<LIVE_MESSAGE_COUNT;i++){ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);if((record[0]|((uint16_t)record[1]<<8))==item)break;}
+   if(i==LIVE_MESSAGE_COUNT||n+record[4]>14){message_error=4;goto done;}
+   ff3_party_copy(43,live_ui_message_words+record[2]+((uint16_t)record[3]<<8),packet+3+n,record[4]);n+=record[4];
+  }else
+#endif
+  {
   if(hits){decimal(hits,digits);packet[3]=digits[3];packet[4]=digits[4];}
   if(n+(hits?2:0)>14){message_error=4;goto done;}ff3_party_copy(43,live_ui_message_words+at,packet+3+(hits?2:0),n);n+=hits?2:0;
+  }
  }
  packet[2]=n;
  for(i=0;i<n;i++){if(packet[3+i]>=LIVE_UI_GLYPHS)goto invalid;ff3_party_copy(43,live_ui_advances+packet[3+i],&advance,1);width+=advance;}

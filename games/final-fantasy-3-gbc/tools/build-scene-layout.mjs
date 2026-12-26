@@ -10,6 +10,7 @@ import {livePartyAssets} from './live-party-source.mjs';
 import {familyAssets} from './summon-program.mjs';
 import {summonAssets} from './battle-summon-source.mjs';
 import {liveCommandAssets,learnedSpellAssets} from './live-command-assets.mjs';
+import {victoryHeader,victoryDropIds,eventTextHeader} from './battle-victory-source.mjs';
 import {liveUiAssets} from './battle-live-ui.mjs';
 import {liveItemAssets} from './live-item-assets.mjs';
 import {stoneSurfaces,stoneSurfaceContract} from './battle-stone-surface.mjs';
@@ -62,7 +63,10 @@ generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
-const ui=await liveUiAssets(data,local.text,{items:true,episode}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
+await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text));
+await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
+const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).formations);
+const ui=await liveUiAssets(data,local.text,{items:true,episode,drops}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 check(ui.rect.length===42,'Integrated action window variants');
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
 for(const id of [0x5d4,0x5f2,0x501,0x515,0x520,0x521,0x522,0x523,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
