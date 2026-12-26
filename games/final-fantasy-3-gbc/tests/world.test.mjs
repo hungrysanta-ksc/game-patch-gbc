@@ -5,7 +5,7 @@ import {convertTiles} from '../tools/map-assets.mjs';
 import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
-import {cabinRoute,worldDoors} from '../tools/story-field-source.mjs';
+import {cabinRoute,earthRoom,worldDoors} from '../tools/story-field-source.mjs';
 import {travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
 import {segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
@@ -53,7 +53,7 @@ test('Do not silently dismount, load a flooded map or accept corrupted SRAM',()=
 });
 test('Entrance groups, separate lower row and every masked terrain pixel',()=>{
  const maps=journeyCatalog(data,true);
- assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329]);
+ assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329,330]);
  for(const id of [38,39])assert.equal(storyPlacement(id,[2,0,0,0],true).bottom,2);
  const masks=entryAssets(data).tables.find(t=>t.name==='masks').bytes;
  for(const [formation,counts,terrain]of [[35,[1,1,0,0],9],[326,[2,0,0,0],84],...[0,1,2,3,4,5,7].map(t=>[60,[2,0,0,0],t])]){
@@ -155,7 +155,9 @@ test('B959 publishes one through six enemies without changing previously visible
 
 test('918D numbers identical doors in scan order and E2AF indexes the right destination',()=>{
  assert.deepEqual(worldDoors(data),[[107,0,30,108],[108,1,15,109],[181,2,3,182],[181,15,25,219],
-  [182,30,3,183],[182,29,30,148],[148,2,3,182],[148,15,25,219]]);
+  [182,30,3,183],[182,29,30,148],[148,2,3,182],[148,15,25,219],
+  [109,3,1,149],[109,22,4,110],[109,10,23,149],[183,0,3,149],[183,31,3,184],
+  [149,30,3,183],[149,29,30,148],[110,3,1,149],[110,22,4,110],[110,10,23,149]]);
 });
 
 test('C6AD, CD7E, A006 and BC68 apply to each saved vehicle, including the air flag',()=>{
@@ -287,6 +289,66 @@ test('87BE, A487 and 84C9 keep every Invincible target, draw and separate random
    const v=ref.numbers.readUInt16LE(i*2);
    if(i<n)assert.ok(v>=250&&v<=312);
    else assert.equal(v,65535);
+  }
+ }
+});
+
+test('Earth trigger and crystal use separate event and visibility switches',()=>{
+ const room=earthRoom(data),c=stateCpu(data);
+ assert.deepEqual([room.x,room.y,room.trigger,room.event,room.formation,room.background],[10,16,62,92,364,15]);
+ const at=0x50010+data.readUInt16LE(0x58890+2*room.trigger);
+ c.m.set(data.subarray(at,at+64),0x7b00);c.banks=[60,61,62,63];
+ for(const done of [false,true]){
+  c.m[0x6027]=done?4:0;c.call(0x9319);
+  assert.equal(c.m[0x6c],done?0:92);
+  for(const jobs of [false,true]){
+   c.m[0x6021]=jobs?8:0;
+   const npc=npcOriginal(data,3,138,c.m.subarray(0x6020,0x6030));
+   assert.equal(npc.event,jobs?197:93);
+  }
+ }
+ const pc=room.resumeOffset-0x50010;
+ c.banks=[58,59,62,63];c.m[0x71]=data[room.resumeOffset-1];c.call(0xb70f);
+ assert.deepEqual([c.m[0x6a],c.m[0xab],c.m[0x44]],[108,32,64]);
+ assert.equal(data[pc+0x50010],248);
+});
+
+test('A09B and A0B1 apply poison before lava only at step completion',()=>{
+ for(const hp of [0,1,2,255,256,9999])for(const moving of [0,1]){
+  const c=stateCpu(data);c.banks=[58,59,62,63];c.m[0x34]=moving;
+  const base=[0,64,128,192].map(n=>0x6100+n);
+  for(const [i,a]of base.entries()){c.m[a+2]=[0,2,66,130][i];c.m[a+12]=hp;c.m[a+13]=hp>>8;}
+  c.call(0xa0b1);assert.equal(c.m[0x7f49],moving?0:150);
+  c.call(0xa09b);assert.equal(c.m[0x7f49],moving?0:192);
+  for(const [i,a]of base.entries()){
+   assert.equal(c.m[a+12]+256*c.m[a+13],moving||hp<2?hp:Math.max(1,hp-(i===1?2:1)));
+  }
+  c.m[0x71]=0xe8;c.call(0xb7b0);c.call(0xb881);c.call(0xb862);
+  assert.deepEqual(base.map(a=>c.m[a+2]),[0,0,64,128]);
+ }
+});
+
+test('Cave and maze color seams leave BG 4..7 available for casting without dropping pixels',()=>{
+ for(const formation of [37,329])for(const back of [false,true]){
+  for(const size of [1,2])for(const other of formation===37?[1,2]:[0]){
+   const counts=[size,other,0,0],terrain=formation===37?9:84;
+   const p=statusVideoOracle(data,{formation,counts,back,terrain,partyStatus:[0,0,0,0]});
+   const {dx,dy,bottom=dy}=storyPlacement(formation,counts,back);
+   p.enemyXOffset=dx;p.enemyYOffsets=[dy,bottom];
+   const {maps,patterns,objects,palette,words}=residentEnemy(p);
+   assert.equal(palette.length,32);
+   assert.ok(objects.length<=8&&maps.subarray(616).every(a=>!(a&4)));
+   const actual=new Uint16Array(words.length);
+   function paint(x,y,t,attr,sprite){
+    for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+     const k=t*16+j*2,bit=7-i;
+     const v=(patterns[k]>>bit&1)|((patterns[k+1]>>bit&1)<<1);
+     if(!sprite||v)actual[(y+j)*448+x+i]=palette.readUInt16LE((attr&3)*8+v*2);
+    }
+   }
+   for(let k=0;k<616;k++)paint(k%56*8,(k/56|0)*8,maps[k],maps[k+616],false);
+   for(const o of [...objects].reverse())paint(o.x,o.y-16,o.tile,o.attr,true);
+   assert.ok(actual.every((v,i)=>v===words[i]),'Formation '+formation+' back='+back+' sizes='+counts);
   }
  }
 });

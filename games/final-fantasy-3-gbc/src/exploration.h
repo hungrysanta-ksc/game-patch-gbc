@@ -41,6 +41,9 @@ void ff3_field_battle_background(void) BANKED;
 void ff3_npc_pixels(void) BANKED;
 void ff3_npc_schedule(void) BANKED;
 uint8_t ff3_npc_command(uint8_t op) BANKED;
+#ifdef FF3_WORLD
+void ff3_open_passage(uint8_t tile) BANKED;
+#endif
 uint8_t ff3_field_render(uint8_t boot) BANKED;
 void ff3_field_video_init(void) NONBANKED;
 uint8_t ff3_field_video_suspend(void) NONBANKED;

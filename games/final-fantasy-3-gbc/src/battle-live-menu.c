@@ -155,12 +155,12 @@ static uint8_t menu_plan(uint8_t*out,uint8_t moving){
  * records and the enemy residuals at their original offsets for BE89.
  * This avoids 21 timed rewrites in the castle's five-enemy back attack. */
 static uint8_t single_page(uint8_t*out,uint8_t n,uint8_t digits){
- uint8_t i,j=0,need=n+digits-36,xy[2],id=0;
+ uint8_t i,j=0,stepping=menu_enabled==4||menu_enabled==7,need=n+digits-(stepping?40:36),xy[2],id=0;
  for(i=0;i<8;i++)if(!out[i*4+2]&&!(out[i*4+3]&24))j++;
  if(j<need)return 0;
  if(digits&&!numerals(animation_base,0)){menu_error=14;return 1;}
  if(menu_enabled==1)hand(animation_base+digits*4,hand_x,hand_y);
- else{
+ else if(!stepping){
   while(!(hand_x&(128>>id)))id++;
   ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
   if(xy[0]>144||xy[1]>128){menu_error=4;return 1;}
@@ -187,6 +187,12 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
  if(!dense_state&&n+digits>36&&(menu_enabled==1||(menu_enabled==2&&count==1&&!(hand_y&8)))&&single_page(out,n,digits))return;
 #endif
  if(moving||menu_enabled==7){
+#ifdef FF3_ROUTE
+  /* BE89/9F11 refresh all icon slots while targets are confirmed.
+   * With eight residuals (329), put only the overflow numerals in
+   * transparent slots. Keep both actor and enemy indices stable. */
+  if(!dense_state&&n+digits>40&&single_page(out,n,digits))return;
+#endif
   if(n+digits<=40){
    if(dense_state)ff3_dense_stop();
    if(digits&&!numerals(out,n))menu_error=14;

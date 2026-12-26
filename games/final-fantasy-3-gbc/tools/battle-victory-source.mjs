@@ -81,6 +81,12 @@ export async function eventTextHeader(config,world=false){
  const rows=[[744,lines('E0060_00_205_a_',4)],[969,lines('E0259_00_320_a_',2)],[144,system.get('MSG_SYSTEM_274')],[169,[1,2,3,4,5].map(line).join('\\n')],
   [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)+'\\n'+line(10)],[162,forest(11,12,13,14,15)],[163,forest(16,17)],[232,story.get('E0259_00_320_a_03')]];
  // The third local slot covers a failed battery readback on GBC.
+ if(world){
+  const crystal=(...ids)=>ids.map(i=>story.get('E0319_00_300_a_0'+i)).join('\\n');
+  // The NES title award closes 0043 before the fanfare. 004F ends
+  // with the tower request. The remake's extra class list has no caller.
+  rows.push([66,lines('E0089_00_300_a_',2)],[67,crystal(1,2,3,4)],[79,crystal(5,6)],[775,lines('E0320_00_300_a_',2)]);
+ }
  if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
  const bytes=[],index=[];
  for(const [id,text] of rows){

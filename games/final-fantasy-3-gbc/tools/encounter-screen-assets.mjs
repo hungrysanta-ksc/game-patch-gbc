@@ -5,7 +5,7 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {encounterCatalog,journeyCatalog} from './encounter-catalog.mjs';
-import {storySites} from './story-field-source.mjs';
+import {earthRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
 import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
@@ -24,7 +24,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=map===181&&!worldRoute?storySites(rom):[];
+ const events=worldRoute?(region?[earthRoom(rom)]:[]):map===181?storySites(rom):[];
+ if(events.length&&worldRoute)maps.push(events[0].map+256);
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
    check(ids[0]===event.monster&&ranges.join()==='17,0,0,0','F7 monster and counts');
@@ -62,6 +63,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    p.initialPpu=Buffer.from(m.ppu.bytes);p.frames=[];p.reserve=true;
   }
   const bg=residentEnemy(p),hit=hitFlashAssets(rom,p,bg);
+  if(p.formation===37||p.formation===329)check(bg.palette.length===32&&bg.objects.length<=(p.formation===37?1:8),'Keep BG 4..7 free for spell casts');
   if(entry){
    const key='reserve_entry'+Number(p.back);
    extra.push([key,shareEntry(entry,bg)]);

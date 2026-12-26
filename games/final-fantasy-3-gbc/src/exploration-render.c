@@ -38,6 +38,22 @@ static void row(uint8_t y,uint8_t boot){uint16_t a=0x9800u+(uint16_t)(y&31)*32;
  if(boot){VBK_REG=0;memcpy((void*)a,field_staging,32);VBK_REG=1;memcpy((void*)a,field_staging+32,32);VBK_REG=0;}
  else ff3_field_strip(a,1);
 }
+#ifdef FF3_WORLD
+/* 3B/B8A6 replaces only the first matching tile each invocation.
+ * Keep the 32x32 room authoritative. Refresh just its two cached
+ * character rows through the normal VBlank queue. */
+void ff3_open_passage(uint8_t tile) BANKED {
+ uint16_t i;uint8_t y,j;
+ for(i=0;i<1024;i++){
+  if(!(i&127))ff3_native_service();
+  if(map_workspace.tiles[i]!=tile)continue;
+  map_workspace.tiles[i]=tile+2;
+  y=(i>>5)*2;
+  for(j=0;j<2;j++,y++)if(((y-field.cache_y)&127)<32)row(y,0);
+  ff3_field_flush();return;
+ }
+}
+#endif
 static void column(uint8_t x){uint8_t i;
  for(i=0;i<32;i++)cell(x,(field.cache_y+i)&127,&field_staging[((field.cache_y+i)&31)*2],&field_staging[((field.cache_y+i)&31)*2+1]);
  ff3_field_strip(0x9800u+(x&31),32);

@@ -22,8 +22,11 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampSets.size<10?32+stampSets.size:[196,197,198,199,31,68,69,70,71][stampSets.size-10],name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
   const stamp=stampSets.get(stampKey);check(Number.isInteger(stamp.bank),'Death stamp bank capacity');check(stamp.stamps.equals(stamps),'Shared source death mask glyphs');
   const name='death_cells'+p.profile,size=bytes.length+bounds.length;check(size<=16384,'Death ROM bank capacity');
-  if(!banks.length||banks.at(-1).bytes+size>16384)banks.push({bank:banks.length<17?172+banks.length+(banks.length>=10?1:0):[217,218,219,229,231,232,233,7][banks.length-17],bytes:0,lines:[]});
-  const packed=banks.at(-1),bank=packed.bank;check(bank<256,'Death bank range');packed.bytes+=size;
+  // Death cells and bounds are addressed as one bank-local pair. Fill
+  // remaining space in earlier banks before reserving another 16 KiB.
+  const available=worldRoute?banks.find(b=>b.bytes+size<=16384):banks.at(-1);
+  if(!available||available.bytes+size>16384)banks.push({bank:banks.length<17?172+banks.length+(banks.length>=10?1:0):[217,218,219,229,231,232,233,7][banks.length-17],bytes:0,lines:[]});
+  const packed=worldRoute&&available?available:banks.at(-1),bank=packed.bank;check(bank<256,'Death bank range');packed.bytes+=size;
   packed.lines.push('const uint8_t '+name+'[]={'+[...bytes]+'};\nconst uint8_t death_bounds'+p.profile+'[]={'+[...bounds]+'};');
   decl.push('extern const uint8_t '+name+'[],death_bounds'+p.profile+'[];');rows.push('{'+[name,'death_bounds'+p.profile,stamp.name,bank,cells.length,pool,half,+back,present,stamp.bank]+'}');
 

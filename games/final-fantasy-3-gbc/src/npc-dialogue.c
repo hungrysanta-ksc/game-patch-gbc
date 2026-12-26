@@ -58,7 +58,18 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_EXPLORATION
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
-  if(field.map==180&&((table==0x880&&npc_event==91)||(id==141&&npc_event==163))){
+  if(table==0x880&&field.map==219&&npc_event==92){
+   /* 5C uses a tile selector. Validate the already advanced F7 PC
+    * before the first movement, flag change or text request. */
+   if(op==0xf7){
+    story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
+    if(!story_site)return fail(35);
+   }else if(!supported(op)&&op!=0xc3&&op!=0xf5&&op!=0xf8)return fail(32);
+  }else if(!world&&(field.map==109||field.map==110)&&id==2&&npc_event==113){
+   if(op!=0xd0&&op!=0xd6&&op!=0xd7&&op!=0xf8)return fail(32);
+  }else if(field.map==219&&id==138&&(npc_event==93||npc_event==197)){
+   if(!supported(op)&&op!=0xe2&&op!=0xf8&&op!=0xe8&&op!=0xd4&&op!=0xd5)return fail(32);
+  }else if(field.map==180&&((table==0x880&&npc_event==91)||(id==141&&npc_event==163))){
    if(!supported(op)&&(op<192||op>201)&&op!=203&&op!=206&&op!=248&&op!=253)return fail(32);
   }else
 #endif
@@ -153,6 +164,18 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  if(op==0xf8){ff3_event_audio(arg);return 1;}
 #ifdef FF3_WORLD
+ if(npc_event==113&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
+ /* B7B0, B881, B862. E8 has a keep mask. Stone and KO still
+  * exclude HP restoration, while the eight MP pairs always refill. */
+ if(field.map==219&&npc_event==197&&(op==0xe8||op==0xd4||op==0xd5)){
+  uint8_t i,j,*member=game+256;
+  for(i=0;i<4;i++,member+=64){
+   if(op==0xe8)member[2]&=arg;
+   else if(op==0xd4){if(!(member[2]&192)){member[12]=member[14];member[13]=member[15];}}
+   else for(j=48;j<64;j+=2)member[j]=member[j+1];
+  }
+  return 1;
+ }
  if((npc_event==91||npc_event==163)&&op>=192&&ff3_cabin_event(op))return !field.error;
 #endif
  if(story_site){

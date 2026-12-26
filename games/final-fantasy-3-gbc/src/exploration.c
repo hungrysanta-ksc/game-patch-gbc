@@ -45,6 +45,37 @@ static void properties(void){uint8_t t;
  if(t>=128){field.error=1;return;}
  field.next=map_workspace.collision[(uint16_t)t*2];field.property=map_workspace.collision[(uint16_t)t*2+1];
 }
+#ifdef FF3_WORLD
+#include "text-vblank.h"
+/* E55B..E56D calls poison first, then floor damage. A09B flashes
+ * during movement, but A0DE and A0A6 debit HP only at speed zero. */
+static void step_damage(void){
+ uint8_t i,sound=0,*p;
+ uint8_t lava=!story_world&&(field.next&8)&&!field.property;
+ if(lava){
+  /* No PPU monochrome bit on CGB. Keep the room palette untouched.
+   * Stage its grayscale counterpart once per step in the idle text area. */
+  if((field.subx|field.suby)==1||(field.subx|field.suby)==15){
+   for(i=0;i<16;i++){
+    uint16_t c=map_workspace.palette[i];
+    ((uint16_t*)text_staging)[i]=c;
+    ((uint16_t*)text_staging)[16+i]=(((c&31)+((c>>5)&31)*2+(c>>10))>>2)*1057u;
+   }
+  }
+  ff3_text_palette_range(1,0,4,text_staging+(field.speed&&(field.frame&1)?32:0));
+ }
+ if(field.speed)return;
+ for(i=0,p=ff3_game_state+256;i<4;i++,p+=64){
+  uint16_t hp=p[12]|((uint16_t)p[13]<<8);
+  if(p[2]<64&&(p[2]&2)){sound=1;if(hp>1)hp--;}
+  /* A100 visits all four slots. A10D leaves HP zero and one intact. */
+  if(lava&&hp>1)hp--;
+  p[12]=hp;p[13]=hp>>8;
+ }
+ if(sound)ff3_event_audio(0x96);
+ if(lava)ff3_event_audio(0xc0);
+}
+#endif
 /* E58F/E5BB/E5F9/E630: negative movement changes the tile at the first pixel. */
 void ff3_field_pixel(void) BANKED {
  uint8_t d=field.direction,s=field.speed;if(!s)return;
@@ -53,6 +84,9 @@ void ff3_field_pixel(void) BANKED {
  else if(d&4){field.suby=(field.suby+s)&15;if(!field.suby){field.speed=0;field.y=(field.y+1)&63;}}
  else{if(!field.suby)field.y=(field.y-1)&63;field.suby=(field.suby-s)&15;if(!field.suby)field.speed=0;}
  if((field.subx|field.suby)==8)field.current=((field.next&4)&&(field.z&1))?0:field.next&0x34;
+#ifdef FF3_WORLD
+ if(!story_world&&((field.next&8)||((ff3_game_state[258]|ff3_game_state[322]|ff3_game_state[386]|ff3_game_state[450])&2)))step_damage();
+#endif
  if(!field.speed)field.steps++;
 }
 void ff3_field_init(void) BANKED {
@@ -125,7 +159,7 @@ void ff3_field_step(uint8_t d) BANKED {
  }else if(story_active&&(field.next&128)){
 #ifdef FF3_WORLD
   if(field.property==240){
-   uint8_t trigger=ff3_cabin_step();
+   uint8_t trigger=ff3_story_step_trigger();
    if(trigger==2)return;
    if(!trigger){blocked();field.blocked++;return;}
   }else
@@ -144,7 +178,8 @@ void ff3_field_step(uint8_t d) BANKED {
  if(field.next&128){field.error=2;return;}
  if(field.next&64)ff3_field_encounter(npc_active);
  if(!ff3_field_terrain()){field.blocked++;return;}
- /* Poison/floor damage and guest following are pending consumers. */
+#ifndef FF3_WORLD
  if(((ff3_game_state[0x102]|ff3_game_state[0x142]|ff3_game_state[0x182]|ff3_game_state[0x1c2])&2)||((field.next&8)&&!field.property)){field.error=5;return;}
+#endif
  ff3_game_state[0x21]&=0xbf;field.speed=1;field.reserved_x=field.target_x;field.reserved_y=field.target_y;
 }

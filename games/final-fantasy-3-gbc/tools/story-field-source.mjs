@@ -1,4 +1,5 @@
 import {check} from './source.mjs';
+import {eventBattleRecords} from './battle-resource-contracts.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {stateCpu} from './state-source.mjs';
 import {convertTiles,makeMapAssets} from './map-assets.mjs';
@@ -45,11 +46,16 @@ export function worldExit(rom){
 // Two identical doors can address different 0700 entries (E2AF).
 export function worldDoors(rom){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
- for(const index of [107,108,437,438,404]){
+ for(const index of [107,108,437,438,404,109,439,405,110]){
   const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
   c.banks[0]=58;m.set(t,0x7400);m.fill(255,0x6040,0x6080);m[0x78]=index>>8?3:0;
   for(let k=128;k<256;k++)m[0x500+k]=g.collision[p[0]>>5][2*rom[0x753d1+k-128]+1];
   c.call(0x918d);
+  // E2BC can only restore the parent through a type-zero exit.
+  if(index>=256){
+   const collision=g.collision[p[0]>>5];
+   check(!t.some(n=>(collision[2*n]&128)&&!collision[2*n+1]),'Maze requires retained parent frames');
+  }
   for(let i=0;i<t.length;i++)if(t[i]>=112&&t[i]<=119){
    const id=m[0x500+m[0x7400+i]]&15;
    doors.push([index&255,i&31,i>>5,rom[0x18010+p.readUInt16LE(12)+id]]);
@@ -73,20 +79,40 @@ export function cabinRoute(rom){
   commands(rom,163).map(c=>c.op).join()==='240,203,253,255','Ladder and helm event programs');
  return {id,stairs};
 }
+// The Earth crystal is a floor trigger, not an NPC F7. Resolve 0720
+// from the map scan, then the actual 9319 selector and the script PC.
+export function earthRoom(rom){
+ const world=1,map=219,index=256+map,props=rom.subarray(0x4010+16*index,0x4020+16*index);
+ const {groups:g}=makeMapAssets(rom,{verify:false}),c=stateCpu(rom);
+ c.banks=[58,59,62,63];c.m.set(props,0x780);c.m.set(g.layout[g.selection[index][0]],0x7400);c.m[0x78]=3;
+ c.call(0x918a);
+ const cell=c.m.subarray(0x7400,0x7800).findIndex(t=>(c.m[0x500+t]&240)===240);
+ check(cell>=0,'Earth trigger');
+ const trigger=c.m[0x720+(c.m[0x500+c.m[0x7400+cell]]&15)];
+ const pointer=rom.readUInt16LE(0x58890+2*trigger);
+ c.m.set(rom.subarray(0x50010+pointer,0x50010+pointer+64),0x7b00);
+ c.banks=[60,61,62,63];c.m.fill(0,0x6020,0x6030);c.call(0x9319);
+ const event=c.m[0x6c],call=eventBattleRecords(rom).calls.find(a=>a.event===event);
+ check(event===92&&trigger===62&&call?.index===28&&call.candidates[world]===364,'Earth room F7 path');
+ const script=commands(rom,event);
+ check(script[call.index].offset===call.offset&&script[call.index-1].op===242&&script[call.index+1].op===248,'Progress before F7 and sound after resume');
+ return {world,fieldWorld:3,map,npc:trigger,trigger,x:cell&31,y:cell>>5,event,index:call.index,operand:call.operand,
+  resumeOffset:call.resumeOffset,offset:call.offset,formation:call.candidates[world],monster:217,background:rom[0x73c10+index],fieldSong:props[10]};
+}
 export function storyHeader(rom,worldRoute=false){
  const a=storySites(rom),exit=worldExit(rom),hide=commands(rom,72).filter(q=>q.op===245).map(q=>q.operand);
  const gate=commands(rom,183);
  check(gate[0].op===231&&gate[0].operand===157&&gate.some(q=>q.op===245&&q.operand===152),'B7 Eureka key and NPC switch');
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
- const rows=(worldRoute?[107,108,181,182,148]:[139,173,235,236,237,142,143]).map(map=>{
-  const id=map+(map>=181||map===148?256:0),base=0x4010+16*id;
-  return [map>=181||map===148?3:0,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
+ const rows=(worldRoute?[107,108,109,110,181,182,148,149,183,219]:[139,173,235,236,237,142,143]).map(map=>{
+  const id=map+(map>=181||map===148||map===149?256:0),base=0x4010+16*id;
+  return [map>=181||map===148||map===149?3:0,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
  if(worldRoute){
-  const {id,stairs}=cabinRoute(rom);
+  const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
-  return '#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+'};\nstatic const uint8_t story_doors[][4]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
+  return 'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][4]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
   'static const uint8_t story_move[]={'+[...rom.subarray(0x761da,0x761de)]+'};\n';
  }
  check(rows[2][3]===a[1].map&&rows[3][3]===a[1].map,'Both Eureka entrances lead to the same room');

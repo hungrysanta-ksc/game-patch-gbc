@@ -146,7 +146,16 @@ uint8_t ff3_story_change(void) BANKED {
  if(op==192){if(!overworld())return 0;}
  else{
   if(op==128){
-   if(depth>=4)return 0;
+   if(depth>=4){
+#ifdef FF3_WORLD
+    /* E299 checks stack space before E2A1 pushes a new frame.
+     * Paired maze stairs have no parent exits (checked at build time).
+     * Older frames cannot be popped even after a crystal detour. */
+    if(field.world==3)depth=0;
+    else
+#endif
+    return 0;
+   }
    parents[depth].map=field.map;parents[depth].x=(field.x+7)&63;parents[depth].y=(field.y+7)&63;depth++;
   }else if(op==64){if(!depth)return 0;depth--;}
   if(!submap(op==64?parents[depth].map:story_destination,op==64)||!ff3_field_restore_display())return 0;
@@ -181,6 +190,9 @@ uint8_t ff3_story_stairs(void) BANKED {
 #endif
  if(!field.property&&depth)field.trigger=64;
  else if((field.property==64||field.property==80)&&find_map(field.world,destination)){
+#ifdef FF3_WORLD
+  if(depth>=4&&field.world!=3)return 0;
+#endif
   if(field.property==80){
    ff3_event_audio(0x83);
    map_workspace.tiles[(uint16_t)field.target_y*32+field.target_x]=0x7e;
