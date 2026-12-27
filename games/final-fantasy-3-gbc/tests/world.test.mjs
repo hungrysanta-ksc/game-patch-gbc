@@ -5,12 +5,13 @@ import {convertTiles,makeMapAssets} from '../tools/map-assets.mjs';
 import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
-import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,worldDoors} from '../tools/story-field-source.mjs';
+import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,towerPaths,worldDoors} from '../tools/story-field-source.mjs';
 import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
 import {gbcPoses} from '../tools/exploration-assets.mjs';
 import {risingBoss} from '../tools/battle-boss-cells.mjs';
 import {tailAssets} from '../tools/battle-entry-tail-source.mjs';
 import {segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
+import {shareWorldDescriptors} from '../tools/encounter-screen-assets.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
 import {statusVideoOracle} from '../tools/battle-status-video.mjs';
 import {terrainAssets,terrainApply,terrainColor} from '../tools/battle-terrain.mjs';
@@ -87,7 +88,7 @@ test('Do not silently dismount, load a flooded map or accept corrupted SRAM',()=
 });
 test('Entrance groups, separate lower row and every masked terrain pixel',()=>{
  const maps=journeyCatalog(data,true);
- assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329,330]);
+ assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329,330,339,340,341,342,343,344,385,348,386,349,387,351]);
  for(const id of [38,39])assert.equal(storyPlacement(id,[2,0,0,0],true).bottom,2);
  const masks=entryAssets(data).tables.find(t=>t.name==='masks').bytes;
  for(const [formation,counts,terrain]of [[35,[1,1,0,0],9],[326,[2,0,0,0],84],...[0,1,2,3,4,5,7].map(t=>[60,[2,0,0,0],t])]){
@@ -193,7 +194,10 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
   [3,181,2,3,182],[3,181,15,25,219],[3,182,30,3,183],[3,182,29,30,148],[3,148,2,3,182],[3,148,15,25,219],
   [3,183,0,3,149],[3,183,31,3,184],[3,149,30,3,183],[3,149,29,30,148],
   [3,184,0,3,150],[3,184,2,23,186],[3,150,0,3,149],[3,150,31,3,184],
-  [3,186,16,29,151],[3,185,16,29,151],[3,151,0,3,150],[3,151,2,23,186]]);
+  [3,186,16,29,151],[3,185,16,29,151],[3,151,0,3,150],[3,151,2,23,186],
+  [3,187,15,3,188],[3,187,15,17,74],[3,188,15,23,189],[3,189,15,4,190],[3,189,21,24,193],
+  [3,190,15,15,191],[3,190,9,22,192],[3,191,15,4,195],[3,192,15,4,190],[3,192,21,24,193],
+  [3,193,15,15,191],[3,193,9,22,192],[3,195,15,23,196],[3,196,15,14,203]]);
  const surface=journeyCatalog(data,true,3),floating=journeyCatalog(data,true,0);
  assert.ok(!floating.maps.some(m=>m.map===149));
  for(const [map,x,y,group] of [[149,29,3,154],[150,30,3,155],[184,1,3,157],[186,16,26,157],[185,16,5,157],[151,2,24,156]]){
@@ -202,6 +206,49 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
  }
  assert.deepEqual(surface.groups.find(g=>g.id===157).slots,[329,330,330,330,329,329,328,328]);
  assert.deepEqual(surface.groups.find(g=>g.id===156).slots,[328,328,329,329,329,328,330,330]);
+});
+
+test('terrain directory preserves profile order, tile base and bank in ROM0',()=>{
+ const rows=['{a,128,4}','{a,128,4}','{a,129,4}','{a,128,5}','{a,128,4}'];
+ const header='#define TERRAIN_PROFILES 5\nstatic const TerrainAsset terrain_assets[]={'+rows.join(',')+'};';
+ const result=shareWorldDescriptors(header,'TerrainAsset');
+ const assets=result.match(/terrain_assets\[\]=\{(.+)\};/)[1].match(/\{[^{}]+\}/g);
+ assert.deepEqual(assets,[rows[0],rows[2],rows[3]]);
+ const indices=result.match(/terrain_index\[\]=\{([\d,]+)\}/)[1].split(',');
+ assert.deepEqual(indices.map(i=>assets[i]),rows);
+ assert.throws(()=>shareWorldDescriptors(header.replace('PROFILES 5','PROFILES 4'),'TerrainAsset'),/Terrain directory/);
+});
+
+test('EAEC surface key selector, 92EE event, 8533 flags and E2DA return',()=>{
+ const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
+ const {up,out}=towerPaths(data);
+ assert.deepEqual(up.map(s=>s.length),[68,110,58,92,48,28,104,70,10]);
+ assert.equal(out.length,69);
+ const maps=journeyCatalog(data,true,3).maps;
+ c.banks=[60,61,62,63];
+ const matches=[];
+ for(let item=152;item<176;item++){
+  const p=0x50010+data.readUInt16LE(0x58840+2*(item-152));
+  if(data[p]!==4)continue;
+  m.set(data.subarray(p,p+64),0x7b00);c.call(0x92ee);
+  matches.push([item,m[0x6c]]);
+ }
+ assert.deepEqual(matches,[[163,105]]);
+ c.banks=[58,59,62,63];m[0x78]=3;
+ for(const [id,group] of [[187,167],[188,168],[189,169],[190,170],[191,171],[192,171],[193,171],[195,172],[196,173]]){
+  const i=256+id,p=g.properties[i],t=g.layout[g.selection[i][0]],col=g.collision[p[0]>>5];
+  const row=maps.find(v=>v.map===id);
+  assert.deepEqual([row.group,row.background,data[0x73e10+i]],[group,79,10]);
+  m[0x48]=id;c.call(0x8533);
+  assert.equal(m[0x53]&64,64);
+  if(id!==187){
+   const stair=t[(p[0]&31)+32*(p[1]&31)];
+   assert.deepEqual([col[stair*2]&128,col[stair*2+1]],[128,0]);
+  }
+ }
+ c.banks=[58,59,62,63];m.set(g.properties[443],0x780);m.set(g.layout[g.selection[443][0]],0x7400);
+ c.call(0x918a);segment(c,0xe2da,0xe2f5);
+ assert.deepEqual([m[0x27]+7,m[0x28]+7],[196,44]);
 });
 
 test('E3B4 permits both labyrinth routes and E2DA lands on the north side',()=>{

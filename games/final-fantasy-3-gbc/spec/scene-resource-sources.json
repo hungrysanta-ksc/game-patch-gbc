@@ -59,7 +59,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "7f770ec0f311d61dce2320c9fc94d671557f45bec578afb3b8c5628d8b49eb05",
+      "sha256": "e8d121713a76beb5b49bd8a3401f9a69a485461266cd163291aa084f621c4a01",
       "sites": [
         {
           "line": 29,
@@ -163,30 +163,30 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "a5548b1ea9981c5364153a378a22b0e3db37397cf1a195caf44f350e7ffbb5c0",
+      "sha256": "112c946f2bb4be6c9495217ae9e82924adb77f4c7704e7c25537bb064177b9d8",
       "sites": [
         {
-          "line": 45,
+          "line": 46,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 46,
+          "line": 47,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 47,
+          "line": 48,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 119,
+          "line": 120,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 122,
+          "line": 123,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 223,
+          "line": 224,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -400,29 +400,29 @@
     },
     {
       "path": "src/battle-live-stone.c",
-      "sha256": "df782a5e4a4cac806345bd65ee6084b583af9a05478408533ac9bb5a969ee388",
+      "sha256": "e7639c5308d5f29000a1c58f753073c5f9eeae2ced0cf3cf6ac8ebe04e3c29c7",
       "sites": [
         {
-          "line": 89,
+          "line": 90,
           "text": "if(v&2){if(count==24){stone_error=6;return 0;}o[0]=y*8+16;o[1]=x*8+8;o[2]=ff3_cell_pool_tile_local(extra);o[3]=31;if(!ff3_wram_copy(6,start+1+(uint16_t)count*4,o,4,1)){stone_error=7;return 0;}count++;}"
         },
         {
-          "line": 92,
+          "line": 93,
           "text": "if(!ff3_wram_copy(6,start,&count,1,1)){stone_error=7;return 0;}return !cell_pool_error;"
         },
         {
-          "line": 108,
+          "line": 109,
           "text": "if(!ff3_wram_copy(6,start,&n,1,0)){stone_error=7;return;}"
         },
         {
-          "line": 113,
+          "line": 114,
           "text": "else if(!ff3_wram_copy(6,start+1+(uint16_t)(i-((stone_state[0]&3)==0?2:0))*4,o,4,0)){stone_error=7;return;}"
         }
       ]
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "ccaadab478ffb98f201cad90bebdb08c6dd052ae1b56ffead5aba6fd38c2f0e4",
+      "sha256": "266042525c41ada3a488388eaaf547e695675f85476a6da0f950aa3e85b98bad",
       "sites": []
     },
     {
@@ -626,10 +626,10 @@
     },
     {
       "path": "src/battle-terrain-load.c",
-      "sha256": "68d13cac25ecec04b70b1a9dfe1beac8490123bd92b4fa306c2523de5090ea39",
+      "sha256": "62a146ae9f64b58fff8117ae6ab80abcef40f82b33dc35a2c5aa0fe437200e13",
       "sites": [
         {
-          "line": 13,
+          "line": 14,
           "text": "extern uint8_t __at(0xd100) terrain_source[256];"
         }
       ]
@@ -909,7 +909,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "7ec38d3c6fc306307e5c0730ed5c15edb369388fda3aba9be0be3d7acb329643",
+      "sha256": "6e88d8d2b4ce0480fdce3bb520eb1f9eb842bb259f6c67aafd47a7e76255e04d",
       "sites": [
         {
           "line": 58,
@@ -947,10 +947,10 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "567ddfcc5ac7df6f470a2086d83903abbe532ce1717c67ac9cb37dc1172419a3",
+      "sha256": "8b6025cad483cbb2b3864de06159ca7b948b6ad9e448816dddf125f1e66753ad",
       "sites": [
         {
-          "line": 27,
+          "line": 28,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

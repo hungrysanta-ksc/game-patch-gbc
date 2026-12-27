@@ -98,7 +98,7 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  if(FF3_TIGHT_NAME(packet[1],n))width-=n;
  if(packet[0]==1){ff3_party_copy(43,live_ui_rect+(uint16_t)(packet[1]+1)*6+2,&advance,1);
 #ifdef FF3_SCENE_LAYOUT
-  if(packet[1]==1&&width>advance-7)ff3_party_copy(43,live_ui_rect+38,&advance,1);
+  if(FF3_WIDE_NAME(packet[1],n)||(packet[1]==1&&width>advance-7))ff3_party_copy(43,live_ui_rect+38,&advance,1);
 #endif
   if(width>advance-7){message_error=4;goto done;}}
  memcpy(live_ui_input,packet,18);live_ui_request=1;ff3_live_ui_update();goto done;

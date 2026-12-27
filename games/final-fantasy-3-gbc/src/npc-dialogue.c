@@ -28,10 +28,21 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
  if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(table+(uint16_t)id*2,p,2))return fail(31);
  pointer=p[0]|((uint16_t)p[1]<<8);if(pointer<0x8000||pointer>0xbfc0)return fail(31);
  if(!read(pointer-0x8000,record,64))return 0;
+#ifdef FF3_WORLD
+ /* EB16 and 92EE skip the NPC byte only after matching the object. */
+ if(table==0x830){
+  if(record[0]!=object_part1[field.slot])return 1;
+  at=1;goto conditions;
+ }
+#endif
  // 92F3 finds the unconditional fallback, then copies exactly 32 dialogue IDs.
  while(at<64){if(record[at]==255){at+=2;break;}while(at<64&&record[at]!=255)at++;at+=2;}
  if(at>32)return fail(31);memcpy(npc_dialogue,record+at,32);
- at=0;while(at<64){match=1;while(at<64&&(code=record[at++])!=255){if(!!(game[0x20+((code&127)>>3)]&(1<<(code&7)))!=!!(code&128))match=0;}if(at>=64)return fail(31);code=record[at++];if(match){npc_event=code;return 1;}}
+ at=0;
+#ifdef FF3_WORLD
+conditions:
+#endif
+ while(at<64){match=1;while(at<64&&(code=record[at++])!=255){if(!!(game[0x20+((code&127)>>3)]&(1<<(code&7)))!=!!(code&128))match=0;}if(at>=64)return fail(31);code=record[at++];if(match){npc_event=code;return 1;}}
  return fail(31);
 }
 uint8_t ff3_npc_select(uint8_t world,uint8_t id,uint8_t *state) BANKED {
@@ -66,6 +77,8 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
    }else if(!supported(op)&&op!=0xc3&&op!=0xf5&&op!=0xf8&&!(npc_event==71&&op==0xf4))return fail(32);
+  }else if(table==0x830&&world==3&&field.map==187&&npc_event==105){
+   if(op!=0xe7&&op!=0xe2&&op!=0xfe&&op!=0xf8&&op!=0xf5&&op!=9)return fail(32);
   }else if(table==0x880&&!world&&field.map==149&&id==47&&npc_event==188){
    if(op!=0xf2&&op!=0xf8&&op!=0xef&&op!=0xf9)return fail(32);
   }else if(!world&&(field.map==109||field.map==110)&&id==2&&npc_event==113){
@@ -103,6 +116,13 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  return start_record(world,id,state,world?0x400:0x200);
 }
 #ifdef FF3_WORLD
+uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
+ /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
+  * event removes the key and F5/09 clear saved and live visibility. */
+ if(field.world!=3||field.map!=187||field.slot||npc!=4||object_part1[0]!=npc||
+    item<0x98||item>=0xb0)return 0;
+ return start_record(3,item-0x98,state,0x830);
+}
 uint8_t ff3_npc_trigger(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  /* 9274 updates the vehicle/status switches before 9319. */
  uint8_t status=state[258]&state[322]&state[386]&state[450];

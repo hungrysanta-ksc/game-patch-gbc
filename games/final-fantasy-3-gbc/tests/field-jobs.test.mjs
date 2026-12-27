@@ -253,6 +253,7 @@ int main(void){
    compare(s,[6,a,id,0],{state:s,result:+!!ok});
    if(ok){
     const deny=[246,247].includes(id)?119:[216,239].includes(id)?120:1;
+    if(id===216||id===239)compare(s,[6,a,id,data[0x73c10+443]],{state:s,result:120});
     compare(s,[6,a,id,96],{state:s,result:deny});
     compare(s,[6,a,id,128],{state:s,result:121});
    }

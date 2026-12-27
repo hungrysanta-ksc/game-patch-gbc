@@ -17,6 +17,7 @@ extern Ff3EntryTail status_tail;
 #include "memory.h"
 #include "platform.h"
 #include "death-assets.h"
+#define FF3_RESIDENT_EXPORT
 #include "resident-bg-assets.h"
 #include "hit-assets.h"
 uint8_t resident_dead,death_video_error;
@@ -58,12 +59,12 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
 /* Like the existing terrain stamp kernel: stay in fixed ROM while selecting
  * the immutable lookup bank once, rather than switching for every byte. */
 static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
- const uint8_t*stamps=a->stamps;uint8_t back=a->back,bank=a->stamp_bank;
+ const uint8_t*stamps=a->stamps;uint8_t second=a->second_mask,bank=a->stamp_bank;
  memset(erase,0,8);SWITCH_ROM(bank);
  for(p=0;p<2;p++){k=6+p*17;owner=cell[k];if(!owner||!((resident_dead|(d?mask:0))&owner))continue;
   for(y=0;y<8;y++){bits=cell[k+9+y];if(!bits)continue;
    if(resident_dead&owner)erase[y]|=bits;
-   else {j=cell[k+1+y];at=((uint16_t)d->x[(j-48)>>3]*8+(j&7))*20+cell[0]+(back?5120u:0u);erase[y]|=bits&~stamps[at];}
+   else {j=cell[k+1+y];at=((uint16_t)d->x[(j-48)>>3]*8+(j&7))*20+cell[0]+((owner&second)?5120u:0u);erase[y]|=bits&~stamps[at];}
   }
  }SWITCH_ROM(saved);
 }

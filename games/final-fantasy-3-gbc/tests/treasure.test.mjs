@@ -37,7 +37,7 @@ test('E917 consumes every cell in the registered dungeon routes using the correc
    s=ref.state;n++;
   }
  }
- assert.equal(n,39);
+ assert.equal(n,68);
 });
 
 test('185 and 186 share two independent switches across save/load and opposite entrances',()=>{

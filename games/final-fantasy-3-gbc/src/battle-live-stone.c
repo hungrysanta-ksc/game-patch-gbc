@@ -9,6 +9,7 @@
 #include "battle-cell-pool.h"
 #include "text-vblank.h"
 #include "memory.h"
+#define FF3_RESIDENT_IMPORT
 #include "resident-bg-assets.h"
 extern Ff3EntryTail status_tail;
 extern volatile uint8_t party_profile;

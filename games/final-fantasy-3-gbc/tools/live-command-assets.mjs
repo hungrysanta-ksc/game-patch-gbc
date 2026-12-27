@@ -205,7 +205,8 @@ export async function liveCommandAssets(rom,gen,profiles){
   // a different image simply because its monster ID occurs elsewhere.
   check(Buffer.from(c.m.subarray(0x7da7,0x7daf)).equals(Buffer.from(p.types)),'Enemy property/spatial slot identity');
   for(let i=0;i<8;i++)if(p.types[i]!==255)check((records[i*64+44]&135)===(128|i),'Enemy property slot flags');
-  const bank=profiles.length>72?[121,122,123,30][Math.floor((p.profile-4)/30)]:121+Math.floor((p.profile-4)/24),name='live_enemy_records'+p.profile;
+  const bank=profiles.length>72?[121,122,123,30,218,219][Math.floor((p.profile-4)/30)]:121+Math.floor((p.profile-4)/24),name='live_enemy_records'+p.profile;
+  check(Number.isInteger(bank),"Enemy record page capacity");
   if(!groups.has(bank))groups.set(bank,[]);groups.get(bank).push({name,records});descriptors.push({name,bank,flags});proof.push({profile:p.profile,bank,source:'31/A400,A4F6..A65D',sha256:hash(records)});
  }
  const files=[];for(const [bank,rows]of groups){const file=gen+'/live-command'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+rows.map(({name,records})=>'const uint8_t '+name+'[]={'+[...records]+'};').join('\n'));files.push(file);}

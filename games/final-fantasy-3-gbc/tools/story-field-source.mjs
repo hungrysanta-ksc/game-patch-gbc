@@ -42,6 +42,33 @@ export function worldExit(rom){
  return {index,x,y,tiles,metas,attributes,collision,palette,graphics:convertTiles(rom.subarray(0x14c10,0x15c10)),song:rom[0x76037]};
 }
 
+// Verification only. Follow the actual entrance cell and E3B4 at each
+// height, never a shortcut across the two disconnected stair landings.
+export function towerPaths(rom){
+ const {groups:g}=makeMapAssets(rom,{verify:false}),cpu=stateCpu(rom);
+ const gates=worldDoors(rom).filter(([w])=>w===3);
+ function walk(map,to,from){
+  const id=256+map,p=g.properties[id],tiles=g.layout[g.selection[id][0]],col=g.collision[p[0]>>5];
+  const [sx,sy]=from??[p[0]&31,p[1]&31];
+  const seen=new Set(),q=[[sx,sy,col[2*tiles[sy*32+sx]]&3,'']];
+  for(const [x,y,z,path] of q){
+   const key=z*1024+y*32+x;if(seen.has(key))continue;seen.add(key);
+   for(const [dx,dy,step] of [[0,-1,'U'],[1,0,'R'],[0,1,'D'],[-1,0,'L']]){
+    const i=x+dx,j=y+dy;if(i<0||j<0||i>=32||j>=32)continue;
+    const at=tiles[j*32+i]*2,k=col[at],code=col[at+1];
+    if(k&128){
+     if(to===255?code===16:gates.some(([,m,a,b,d])=>m===map&&a===i&&b===j&&d===to))return path+step;
+     continue;
+    }
+    cpu.m[0xa5]=z;cpu.a=cpu.m[0x44]=k;cpu.call(0xe3b4);
+    if(!(cpu.p&1))q.push([i,j,cpu.m[0xa5],path+step]);
+   }
+  }
+  throw Error('Tower stair unreachable '+map+' -> '+to);
+ }
+ const chain=[187,188,189,193,192,190,191,195,196,203];
+ return {up:chain.slice(1).map((to,i)=>walk(chain[i],to)),out:walk(187,255,[15,3])};
+}
 // 918D scans the actual decompressed layout, not a tile-type dictionary.
 // Two identical doors can address different 0700 entries (E2AF).
 export function worldDoors(rom){
@@ -51,7 +78,7 @@ export function worldDoors(rom){
   c.banks=[58,59,62,63];m.set(t,0x7400);m.set(p,0x780);m.fill(255,0x6040,0x6080);m[0x78]=index>=256?3:0;
   c.call(0x918a);
   // E2BC can only restore the parent through a type-zero exit.
-  if(index>=256){
+  if(index>=256&&index<256+188){
    const collision=g.collision[p[0]>>5];
    check(!t.some(n=>(collision[2*n]&128)&&!collision[2*n+1]),'Maze requires retained parent frames');
   }

@@ -438,6 +438,41 @@ class Program {
      Press(new Audit.Buttons{A=1});
      Assert(Num("text_visible")==0&&F(19)==0&&Bytes("ff3_game_state",1024)==once,"No repeat "+key);
     }
+    if(c.TryGetProperty("towerPath",out var tower)){
+     var path=tower.GetString()!;
+     void Input(string keys){foreach(char key in keys)MenuKey(key);}
+     Walk(255,"D");Snapshot("north-door");
+     Walk(185,"U");Snapshot("north-exit");
+     Walk(255,"U");Snapshot("tower-entrance");
+     Assert(F(24)==187&&Core.GetMemoryValue(7,Addr("object_part1"))==4,"Sealed tower");
+     // Slot 4 is the escape item in the unchanged surface save.
+     Input("SADDAA");Assert(Num("field_menu_message")==0x78,"Tower escape denied");
+     Note("escape-denied");Input("ABBB");
+     Assert(Num("field_menu_phase")==0,"Close escape prompt");
+     Walk(187,path[..^1]);Snapshot("tower-lock");
+     Press(new Audit.Buttons{Up=1});Assert(F(24)==187&&F(5)==0,"Closed gate collision");
+     Press(new Audit.Buttons{A=1});
+     Until(()=>Num("text_visible")!=0,"Door dialogue",180);
+     Assert(Num("npc_text_id",2)==774,"Source seal text");
+     Note("lock-text");
+     for(int page=0;Num("text_visible")!=0;page++){
+      Assert(page<4,"Seal pages");Press(new Audit.Buttons{A=1});
+     }
+     Until(()=>F(19)==0,"End dialogue",180);
+     var locked=Bytes("ff3_game_state",1024);
+     Input("BB");Input("BDDDDDDDA"); // cancel, then present the other key
+     Assert(Num("field_menu_phase")==0&&Bytes("ff3_game_state",1024)==locked,"Rejected key");
+     Input("BDDDDDDR");
+     Assert(Num("field_menu_phase")==6&&Num("field_menu_pick")==13,"Tower key selected");
+     Note("tower-key");MenuKey('A');
+     Until(()=>F(19)==0&&Num("npc_active")==0,"Seal event",600);
+     Snapshot("unlocked");
+     Assert(Core.GetMemoryValue(7,Addr("object_part1"))==0,"Object 09");
+     Walk(187,"U");Snapshot("tower-second");
+     Walk(188,"UD");Snapshot("tower-parent");
+     Walk(187,c.GetProperty("towerReturn").GetString()!);Snapshot("tower-out");
+     Idle(45);done=true;return;
+    }
     if(c.TryGetProperty("northGate",out var northern)&&northern.GetBoolean()){
      var routeNorth=c.GetProperty("stairs");
      Walk(255,"D");Snapshot("northern-entry");
