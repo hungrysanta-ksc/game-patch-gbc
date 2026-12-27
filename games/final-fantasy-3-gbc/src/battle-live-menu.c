@@ -263,10 +263,10 @@ static uint8_t spell_row(uint8_t actor,uint8_t level,uint8_t*row){
  row[0]=level+1;row[2]=ff3_game_state[305+offset+2*level];
  bits=ff3_game_state[519+offset+level]&127;
  for(id=(7-level)*7;bits&&j<6;bits>>=1,id++)if(bits&1){
-  /* B74A: retain the label even if B8FD denies the current job.
-   * Bit 6 distinguishes unported effects from class rejection (bit 7). */
+  /* B74A: retain the name even if B8FD denies the current job.
+   * The early-close bit in the property table is private to B964. */
   const uint8_t*entry=live_learned_spells+(uint16_t)id*5;
-  row[j++]=(entry[4-(job>>3)]&(1<<(job&7)))?entry[0]:id|128;
+  row[j++]=(entry[4-(job>>3)]&(1<<(job&7)))?id:id|128;
  }
  return 1;
 }
@@ -275,8 +275,21 @@ static uint8_t spell_page(uint8_t actor,uint8_t top,uint8_t focus){
  for(i=0;i<4;i++)if(!spell_row(actor,top-i,rows+i*6))return 0;
  return ff3_live_ui_spells(rows,focus);
 }
+/* 35/B9F0..BA25: both spells and item effects skip manual targeting.
+ * Only death/stone affect this eight-slot scan. A65E handles later
+ * changes and jumping. C0 is retained even for a single survivor. */
+static uint8_t auto_enemies(Ff3Target*t){
+ uint8_t i,status;
+ t->b4=0;t->b5=192;
+ for(i=0;i<8;i++){
+  if(!move((uint16_t)(i+4)*64+1,&status,1,0))return 0;
+  if(!(status&192))t->b4|=128>>i;
+ }
+ return 1;
+}
 static void spell_key(Menu*m,uint8_t actor,uint8_t key){
  uint8_t *p=(uint8_t*)&m->target,old=p[3],col=p[2],row[6],id,property;
+ const uint8_t*entry;
  key&=(uint8_t)(~key)+1;
  if(key==2){
   /* B8EE -> 99FD -> 9955 initializes the command cursor again. */
@@ -287,15 +300,22 @@ static void spell_key(Menu*m,uint8_t actor,uint8_t key){
  if(key==1){
   if(!spell_row(actor,p[0]-p[1],row)){menu_error=15;return;}
   id=row[3+p[2]];
-  if(id>=56||!row[1]){native_argument=6;native_request=7;return;}
-  property=live_learned_spells[(uint16_t)id*5+1];
-  /* B979 -> BA27: a summon reserves only its ID. */
-  if(!(property&24)){
-   if(!collect(9,id,0,0))return;
+  /* B88D denies Mini in restricted battles without hiding its name. */
+  if(id==47&&!move(819,&property,1,0))return;
+  if(id>=56||(id==47&&(property&16))||!row[1]){native_argument=6;native_request=7;return;}
+  native_argument=5;native_request=7; /* B8BB, only after B877 succeeds */
+  entry=live_learned_spells+(uint16_t)id*5;property=entry[1];
+  memset(&m->target,0,sizeof(m->target));
+  /* B979 -> BA27 summons reserve only their ID. B983 -> B9F0
+   * reserves an automatic group without writing a cursor number. */
+  if(!(property&24)||(property&64)){
+   if((property&64)&&!auto_enemies(&m->target))return;
+   if(!collect(9,id,m->target.b4,m->target.b5))return;
    ff3_live_ui_restore();menu_enabled=1;m->row=0;step(actor,1);show();return;
   }
+  /* B964 -> B9A4 closes the list to expose HP before Cure targets. */
+  if(entry[0]&64)ff3_live_ui_restore();
   environment();if(!ff3_target_valid(env)){menu_error=4;return;}
-  memset(&m->target,0,sizeof(m->target));
   ff3_target_begin(&m->target,env,((property&32)?0:1)|((property&128)?2:0));
   m->row=id;menu_enabled=6;return;
  }
@@ -357,7 +377,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  menu_clock=now;
  if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
  key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(((menu_enabled==2||menu_enabled==6)&&(hand_y&16))||dense_state||status_state.targets[0]||status_state.targets[1]||status_state.targets[2]||status_state.targets[3])ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
- if(menu_enabled!=10&&!(menu_enabled==1&&(key==64||key==128)&&m.target.ad==key)){
+ if(menu_enabled!=10&&!(menu_enabled==9&&(key&1))&&!(menu_enabled==1&&(key==64||key==128)&&m.target.ad==key)){
   native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
  }
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
@@ -409,7 +429,7 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
   else if(event==FF3_ITEM_USE){
    if(!ff3_live_items_read(&item)){menu_error=12;goto done;}memset(&m.target,0,sizeof(m.target));
    if(!(item.property&24)){if(!item_finish(&m,actor,1))goto done;}
-   else if(item.property&64){for(i=0;i<8;i++){if(!move((uint16_t)(i+4)*64+1,&raw,1,0))goto done;if(!(raw&192))m.target.b4|=128>>i;}m.target.b5=192;if(!item_finish(&m,actor,1))goto done;}
+   else if(item.property&64){if(!auto_enemies(&m.target)||!item_finish(&m,actor,1))goto done;}
    else{environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}ff3_target_begin(&m.target,env,((item.property&32)?0:1)|((item.property&128)?2:0));menu_enabled=6;if(FF3_ITEM_EFFECT(item.id)>=166&&FF3_ITEM_EFFECT(item.id)<=168)ff3_live_ui_restore();}
   }
  }else{

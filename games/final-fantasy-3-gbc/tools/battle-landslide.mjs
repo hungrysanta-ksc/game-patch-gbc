@@ -13,16 +13,18 @@ export function landslideAssets(rom){
   const q=at+i*4;
   check(rom[q]===((8*(i>>1)-1)&255)&&!rom[q+2]&&rom[q+3]===8*(i&1),'BA95 2x3 cell geometry');
  }
- const r=magicAssets(rom).records[87];
+ const {records}=magicAssets(rom);
  check(!table[6]&&!table[11],'BAE9 small projectile corners');
  const cells=[0,2,1,3,4,6,5,11,7,9,8,10];
- const patterns=Buffer.concat(cells.map(k=>{
+ const patterns=r=>Buffer.concat(cells.map(k=>{
   const id=table[k];
   if(!id)return Buffer.alloc(16);
   check(id>=73&&id<=82,'BAE9 tile bound');
   return r.subarray(16*(id-73),16*(id-72));
  }));
- return {slide_tiles:patterns,slide_palette:r.subarray(512,520),slide_cells:table.subarray(0,12),
+ // B9E6 shares motion and cell ordering, but B589 selects CHR by spell.
+ return {slide_tiles:patterns(records[87]),slide_palette:records[87].subarray(512,520),
+  meteor_tiles:patterns(records[2]),meteor_palette:records[2].subarray(512,520),slide_cells:table.subarray(0,12),
   slide_origin:table.subarray(12,18),slide_start:table.subarray(18)};
 }
 export function landslideHeader(rom){

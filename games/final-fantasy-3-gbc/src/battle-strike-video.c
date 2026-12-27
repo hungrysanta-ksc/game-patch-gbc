@@ -29,6 +29,9 @@ uint8_t ff3_summon_wand(uint8_t frame) BANKED;
 #include "battle-dense-oam.h"
 #include "battle-effect-freeze.h"
 #include "battle-workspace.h"
+#ifdef FF3_PAIRED
+#include "battle-ordinary-video.h"
+#endif
 extern volatile uint8_t quake_next;
 /* Phase 15 reuses the item cast frame counter. */
 #include "battle-live-party.h"
@@ -255,7 +258,9 @@ static uint8_t precast(void){
     * Keep its empty publication before the ten B31B waits. */
    active[1]=*active?10:11;
   }
-  if(!(animation_state.flags&64)||(!*active&&!active[1])){
+  /* B385 and B911 do not go through B937's projectile. Their own
+   * vector, wave or particle loop follows the school animation. */
+  if(!(animation_state.flags&64)||(animation_state.magic&&animation_state.magic<=4)||(!*active&&!active[1])){
    ff3_dense_stop();
    return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;
   }
@@ -297,6 +302,10 @@ static uint8_t precast(void){
  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
  frame++;return 1;
 }
+static void pre_restore(void){
+ memcpy(text_staging,battle_workspace.map+320,256);ff3_text_copy(0,0x8490,text_staging,256);
+ memcpy(text_staging,battle_workspace.map+64,8);ff3_text_palette_range(0,3,1,text_staging);
+}
 /* 33/B385. Eight angles differ by 32 and share the same pair of radii.
  * Reconstruct those from the preceding B6. B417 freezes the last radii
  * and uses a ninth vector to move the origin. No persistent WRAM. */
@@ -333,7 +342,13 @@ static uint8_t spiral_picture(void){
    q=out+n*4;q[0]=16+y;q[1]=8+(back?152-x:x);q[2]=57+((t>>1)&1);q[3]=back?35:3;n++;
   }
  }
- if(!ff3_action_oam_finish(out,0,n,1))return 0;
+ if(!ff3_action_oam_finish(out,0,n,1)){
+#ifdef FF3_PAIRED
+  if(!ff3_ordinary_ring(out,n))return 0;
+#else
+  return 0;
+#endif
+ }
  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
  return 1;
@@ -403,10 +418,7 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
 #ifdef FF3_SCENE_LAYOUT
   /* Release the old OAM first. A DMA during the final wait must never
    * turn a visible star or projectile into an icon. */
-  if(!animation_state.item){
-   memcpy(text_staging,battle_workspace.map+320,256);ff3_text_copy(0,0x8490,text_staging,256);
-   memcpy(text_staging,battle_workspace.map+64,8);ff3_text_palette_range(0,3,1,text_staging);
-  }
+  if(!animation_state.item)pre_restore();
 #endif
   /* The body retains the actor at the advanced position, not the entry
    * shadow. It restores this exact snapshot before backward movement. */
@@ -421,7 +433,7 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
 #ifdef FF3_PAIRED
   if(animation_state.magic==3){phase=animation_state.hit?21:18;frame=0;goto pending;}
 #endif
-  if(animation_state.magic==2){if(animation_state.hit)phase=14;goto pending;}
+  if(animation_state.magic==2&&(animation_state.flags&64)){if(animation_state.hit)phase=14;goto pending;}
 #endif
  }
 #ifdef FF3_SCENE_LAYOUT
@@ -454,7 +466,9 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
   spiral:
   /* B395 and B3A0 hold pose 8. Its patterns are 43..48, so borrow
    * only the unused first pair of job patterns at 39..3A. */
-  if(frame==1){memcpy(text_staging,spiral_tiles,32);ff3_text_copy(0,0x8390,text_staging,32);item_palette(spiral_palette);}
+  /* B395 retired the school page. Restore it before item_palette()
+   * takes the same eight bytes of scratch for B398's new palette. */
+  if(frame==1){if(!animation_state.item)pre_restore();memcpy(text_staging,spiral_tiles,32);ff3_text_copy(0,0x8390,text_staging,32);item_palette(spiral_palette);}
   if(!spiral_picture()){strike_error=7;goto fault;}
   if(++frame==110)phase=16;
   goto pending;

@@ -20,11 +20,14 @@ test('supported live medicines also have the Korean action-name message required
  }
 });
 
+// The legacy shared dictionary is still used for items and enemies. The
+// remaining learned spells render directly from the three-column book.
+const legacy=[...ordinaryDamageIds,33,40,44];
 test('live status casts require complete messages and preserve original spell-school tiles',async()=>{
  const {data,local}=await input(),a=await liveUiAssets(data,local.text,{items:true}),source=originalActionFlow(data,{enemy:true});
  assert.deepEqual([...liveStatusMagic(data)].flatMap((v,i)=>v?[i]:[]),liveSpellIds);
- for(const spell of liveSpellIds){
-  const tile=[5,17,33,40,45].includes(spell)?0x74:0x75;
+ for(const spell of legacy){
+  const tile=spell%7<3?0x75:0x74;
   const c=a.cases.find(c=>c.profile===2&&c.semantic[0]===6&&c.semantic[1]===128+spell);
   assert.equal(c.error,0);assert.equal(c.sourceId,0x4c8+spell);
   const glyph=c.request[3];assert.deepEqual(a.glyphs.subarray(glyph*16,glyph*16+16),source.menuTiles.subarray(tile*16,tile*16+16));
@@ -58,12 +61,12 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
  assert.equal(tiles.length,512);assert.equal(stars.length,256);
  assert.deepEqual(stars.subarray(0,16),tiles.subarray(256,272));
  assert.deepEqual(stars.subarray(224),tiles.subarray(480));
- assert.equal(liveSpellIds.length,19);
+ assert.deepEqual(liveSpellIds,Array.from({length:56},(_,id)=>id).filter(id=>id%7!==6));
  const labels=new Map();
  assert.equal(learned.length,56*5);
  for(let i=0;i<learned.length;i+=5){
   assert.equal(learned[i]&63,i/5);
-  assert.equal(!!(learned[i]&64),i/5%7!==6&&!liveSpellIds.includes(i/5));
+  assert.equal(!!(learned[i]&64),[10,24,38,52].includes(i/5));
   const book=ui.book.subarray(i,i+5);
   const col=i/5%7;
   assert.equal(book[0],col===6?3:col<3?5:4);
@@ -74,12 +77,20 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
    const start=56*5+16*glyph;
    assert.ok(start+16<=ui.book.length&&ui.book.subarray(start,start+16).some(Boolean));
   }
-  if(learned[i]&64){labels.set(i/5,book.filter(Boolean).length);continue;}
-  const id=learned[i];assert.equal(school[id],Number([5,17,33,40,45].includes(id)));
-  const {kind,flags}=sourceMagicTargetMode(data,id),property=learned[i+1];
-  if(id%7===6){assert.equal(kind,'no-selector');assert.equal(flags,null);}
-  else assert.equal(kind,'manual');
-  if(id%7!==6)assert.equal(flags,((property&32)?0:1)|((property&128)?2:0));
+  const id=learned[i]&63;assert.equal(school[id],Number(col>=3&&col<6));
+  const {kind,flags,property}=sourceMagicTargetMode(data,id);
+  assert.equal(learned[i+1],property);
+  if(col===6){assert.equal(kind,'no-selector');assert.equal(flags,null);}
+  else if([2,7,22].includes(id)){assert.equal(kind,'automatic-enemies');assert.equal(flags,null);}
+  else {assert.equal(kind,'manual');assert.equal(flags,((property&32)?0:1)|((property&128)?2:0));}
+  if(col!==6&&!legacy.includes(id)){
+   labels.set(id,book.filter(Boolean).length);
+   for(const glyph of book.subarray(1).filter(Boolean)){
+    const k=56*5+16*glyph;
+    assert.ok(ui.book.subarray(k,k+16).every(b=>!(b&1)),'Seven ink columns '+id);
+   }
+   continue;
+  }
   const entry=ui.cases.find(c=>c.profile===2&&c.sourceId===0x4c8+id);
   assert.ok(entry&&!entry.error);
   for(let k=0;k<ui.message_index.length;k+=5)if(ui.message_index.readUInt16LE(k)===entry.sourceId)labels.set(id,ui.message_index[k+4]);

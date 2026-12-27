@@ -133,8 +133,8 @@ test('ordinary attacks on one or eight targets spend one MP at the selected tier
   assert.deepEqual(r.state.subarray(Q.bag,Q.bag+64),b.subarray(Q.bag,Q.bag+64));
  }
 });
-test('unsupported summon, damage effect, unresolved actor and missing item fail before mutations',async()=>{
- const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=202,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
+test('invalid summon reservation, non-spell command, unresolved actor and missing item fail before mutations',async()=>{
+ const {data}=await input();for(const edit of [b=>b[46]=206,b=>b[46]=199,b=>b[2]=32,b=>b[Q.level]=8]){const b=commandCastSeed(data);edit(b);const r=sourceCommandCast(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);assert.deepEqual([...r.counters],[17,0,239]);}
  const b=commandCastSeed(data,18,{item:170});b[Q.bag]=0;assert.equal(sourceCommandCast(data,b).ok,0);
 });
 test('9F33 spends once before A3D7 filters KO, stone and jump from a reserved group',async()=>{

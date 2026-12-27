@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
-import {check} from './source.mjs';
+import {extractText} from './text-source.mjs';
+import {check,hash} from './source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {convertTiles} from './map-assets.mjs';
-import {fontMap,glyphFor} from './korean-text.mjs';
+import {fontMap,glyphFor,parseTsv} from './korean-text.mjs';
 import {stateCpu} from './state-source.mjs';
 
 // DD06 -> DFD6, DFF8, E092 and E1B0. Keep individual tiles in their
@@ -55,10 +56,25 @@ export async function worldNames(header,text){
  check(re.test(header),'Expected generated field name slots');
  return header.replace(re,'dialogue_names[]={'+names+'}');
 }
+// 3F/F30B uses $01E2 + job. The companion translation moves Karateka
+// after Bard and swaps the highest white and black magic jobs. Bind the
+// two reviewed orders once without renumbering save data or equipment.
+export function jobLabelKey(i){
+ const index=i>=13&&i<=18?[16,13,14,15,18,17][i-13]:i;
+ return 'MSG_JOB_NAME_'+String(index+1).padStart(2,'0');
+}
+export async function verifyJobNames(rom,dir){
+ const entries=extractText(rom,{verify:false}).entries.slice(0x1e2,0x1f8);
+ check(hash(Buffer.concat(entries.map(e=>e.raw)))==='e76f63e31cb4607c68552fb6d1b2155a4f3301e49fcde19ddca45dad6e6f90af','F30B name order');
+ const ja=parseTsv(await fs.readFile(dir+'/system_ja.txt','utf8'));
+ const names=Array.from({length:22},(_,i)=>ja.get('MSG_JOB_NAME_'+String(i+1).padStart(2,'0')));
+ check(hash(Buffer.from(names.join('\n')))==='de0c5e8533ec3cc72c992bfe82207f38b35d6735d9e17747a229487112683129','Translation job order');
+}
 export async function fieldMenuHeader(rom,text){
+ await verifyJobNames(rom,text.translationDir);
  const art=menuArt(rom),map=fontMap(await fs.readFile(text.font));
  const table=new Map((await fs.readFile(text.translationDir+'/system_ko.txt','utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split('\t')));
- const jobs=Array.from({length:22},(_,i)=>table.get('MSG_JOB_NAME_'+String(i+1).padStart(2,'0')).replaceAll(' ',''));
+ const jobs=Array.from({length:22},(_,i)=>table.get(jobLabelKey(i)).replaceAll(' ',''));
  check(jobs.every(s=>s.length<=4),'Menu job name width');
  const gear=JSON.parse(await fs.readFile(text.itemNames,'utf8')).entries;
  check(gear.length===256&&gear.every((e,i)=>e.id===i&&e.reviewed),'Reviewed equipment');

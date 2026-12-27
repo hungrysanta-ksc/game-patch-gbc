@@ -3,6 +3,23 @@ import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {magicFrameAssets,magicFrameReference} from './battle-magic-frames.mjs';
 import {check} from './source.mjs';
+import {offset} from './render-budget-source.mjs';
+// 2F/AFE7 selects a separate sprite request after removing the monster.
+// BE01 consumes just tiles 49/4A, two eight-byte tables and palette BB.
+export function ordinaryVideoHeader(rom){
+ const {m}=initializedBattle(rom,{formation:3,rows:[0,1,0,1],terrain:0}),c=m.c;
+ const tiles=id=>{
+  c.a=id;m.call(0xa1b3);
+  return nativePartyTiles(m.ppu.bytes.subarray(0x1490,0x14b0));
+ };
+ const toad=tiles(11),mini=tiles(12);
+ c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=0xbb;m.call(0xa440);
+ const palette=cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20));
+ const at=offset(0x33,0xbde9),dy=rom.subarray(at,at+8),steps=rom.subarray(at+16,at+24);
+ check(toad.some(Boolean)&&mini.some(Boolean)&&!toad.equals(mini)&&palette.length===8&&
+       steps.every(n=>n===73||n===74)&&dy.reduce((a,b)=>a+b,0)%256===0,'BE01 form sprite requests and displacement');
+ return Object.entries({toad,mini,palette,dy,steps}).map(([k,v])=>'static const uint8_t form_'+k+'[]={'+[...v]+'};\n').join('');
+}
 // Immutable graphics requests 07/08 and palette, not composed animation frames.
 export function magicAssets(rom){
  const a=magicFrameAssets(rom),{m}=initializedBattle(rom,{formation:3,rows:[0,1,0,1],terrain:0}),c=m.c,records=[];

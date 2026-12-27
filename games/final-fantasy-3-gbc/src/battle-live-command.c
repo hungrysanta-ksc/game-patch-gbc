@@ -77,7 +77,7 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
  if(id==72)return (scene_formation==327||scene_formation==340)&&r[48]==128&&r[47];
 #endif
  if(id==77)return !r[47]&&!r[48];
- if((r[48]&128)||(!live_status_magic[id]&&id!=46&&id!=57&&id!=59&&id!=68&&id!=69))return 0;
+ if((r[48]&128)||(live_status_magic[id]!=1&&id!=46&&id!=57&&id!=59&&id!=68&&id!=69))return 0;
  return 1;
 }
 static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t*b=p;uint16_t size;

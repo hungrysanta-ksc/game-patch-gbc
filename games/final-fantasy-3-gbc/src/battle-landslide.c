@@ -94,8 +94,8 @@ uint8_t ff3_landslide(uint8_t t) BANKED {
   slide->retained=i-1;
   begin(slide,party_state.hidden[3]?0:party_state.pose[3]&127,party_state.battle_type==0x88);
   if(slide->cursor>20||!ff3_motion_rng_copy(battle_rng_cursor.variant,0,slide->random))return 0;
-  memcpy(text_staging,slide_tiles,sizeof(slide_tiles));ff3_text_copy(1,0x8000,text_staging,sizeof(slide_tiles));
-  memcpy(text_staging,slide_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  memcpy(text_staging,animation_state.spell==2?meteor_tiles:slide_tiles,sizeof(slide_tiles));ff3_text_copy(1,0x8000,text_staging,sizeof(slide_tiles));
+  memcpy(text_staging,animation_state.spell==2?meteor_palette:slide_palette,8);ff3_text_palette_range(0,3,1,text_staging);
   memset(animation_source,240,160);
   while(native_request){ff3_native_service();__asm halt __endasm;}
   native_argument=animation_state.sound&127;native_request=7;

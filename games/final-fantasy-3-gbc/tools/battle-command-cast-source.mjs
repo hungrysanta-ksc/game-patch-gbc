@@ -219,7 +219,7 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
  for(let item=1;item<200;item++){if(item>=87&&item<152)continue;const id=item<87?weapons[item*8+4]&127:t.itemSpells[item-152];if(id!==127&&!t.ids.includes(id))continue;
   for(const qty of [0,1,2,255])for(const status of [0,64,128]){const b=commandCastSeed(rom,18,{item});b[1]=48;b[65]=status;b[Q.bag+32]=qty;add(item<87?'weapon-no-consumption':'consumable-before-effect',b);}}
  for(const flags of [0,16]){const b=commandCastSeed(rom,47,{item:173});b[R.flags]=flags;add('mallet-boss-before-debit',b);}
- for(const edit of [b=>b[Q.level]=8,b=>b[46]=206,b=>b[46]=202,b=>b[1]=64,b=>b[2]=32,b=>b[47]=0]){const b=commandCastSeed(rom,18);edit(b);add('preflight-boundary',b);}
+ for(const edit of [b=>b[Q.level]=8,b=>b[46]=206,b=>b[46]=199,b=>b[1]=64,b=>b[2]=32,b=>b[47]=0]){const b=commandCastSeed(rom,18);edit(b);add('preflight-boundary',b);}
  {const b=commandCastSeed(rom,18,{item:170});b[Q.bag]=0;add('preflight-boundary',b);}
  for(const equipped of [0,1])for(const qty of [0,1,254,255])for(const empty of [0,1]){const b=commandCastSeed(rom);b[Q.operation]=1;b[Q.bag+7]=empty?0:170;b[Q.bag+39]=qty;
   for(let i=0;i<4;i++){b[i*64+62]=equipped;b[i*64+63]=170;b[i*64+46]=[4,6,7,5][i];}add('confirm-returns-all-reservations',b);}

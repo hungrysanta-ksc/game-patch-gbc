@@ -391,7 +391,11 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
   return r;
  }
 #endif
- if(animation_video_owner==29){uint8_t r=ff3_magic_video();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
+ if(animation_video_owner==29
+#ifdef FF3_PAIRED
+    ||animation_video_owner==34||animation_video_owner==35
+#endif
+ ){uint8_t r=ff3_magic_video();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
  if(animation_video_owner!=28)return 2;
  party_work=2;ff3_native_service();
  if(!number_active){

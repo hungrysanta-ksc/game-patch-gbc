@@ -6,7 +6,6 @@ import {originalActionFlow} from './battle-action-source.mjs';
 import {compactOriginalBox} from './battle-action-ui.mjs';
 import {hpGlyphs} from './battle-hp-font.mjs';
 import {liveUiRgb} from './battle-live-ui.mjs';
-import {liveSpellIds} from './live-command-assets.mjs';
 import {screen} from './battle-screen.mjs';
 import {originalSpellMenu} from './job-magic-entry-source.mjs';
 
@@ -75,7 +74,7 @@ export async function verifySpellWindow(data,local,state,q,actor){
  const expectedHand=Array.from({length:4},(_,i)=>[120+8*(row-scroll+(i>>1)),hand+8+8*(i&1),89+i,3]);
  check(Buffer.from(cursor).equals(Buffer.from(expectedHand.flat())),'Spell hand position '+q.label);
  const {ink,icon,compare}=panel(q,assets,160),rows=book.rows.slice(scroll,scroll+4);
- const result={rows:rows.length,slots:0,pixels:0,denied:0,unsupported:0,empty:0,selectable:0};
+ const result={rows:rows.length,slots:0,pixels:0,denied:0,empty:0,selectable:0};
  for(const [i,r] of rows.entries()){
   const y=5+8*i,mp=String(r.mp).padStart(2)+'/'+String(r.max).padStart(2);
   check(mp.length===5,'MP label '+q.label);
@@ -85,11 +84,10 @@ export async function verifySpellWindow(data,local,state,q,actor){
    if(!slot){result.empty++;continue;}
    result.slots++;
    const x=33+36*j+(j>=col?16:0),{id,allowed,valid}=slot;
-   const {school,letters}=names[id],supported=school===0x72||liveSpellIds.includes(id);
+   const {school,letters}=names[id];
    if(!allowed)result.denied++;
-   else if(!supported)result.unsupported++;
    else if(valid)result.selectable++;
-   icon(x,y,!allowed?0x73:supported?school:0xc7);
+   icon(x,y,allowed?school:0x73);
    letters.forEach((code,k)=>ink(x+8+7*k,y,code));
   }
  }

@@ -26,6 +26,14 @@ export async function jobText(rom,config){
   72:label(39),73:'지진에 약함',74:label(40),75:label(36),76:label(35),77:label(34),78:'암흑검에 약함',
   80:label(71),81:label(78),82:label(72),83:label(75),84:label(73),85:label(74),86:label(76),87:'눈사태'
  }))add(keys,id,s);
+ // 34/91xx op 8 indexes $010C + status, independently of the spell
+ // and its school. These six outcomes are absent from the shared page.
+ const status=Array(20).fill(255);
+ for(const [i,line] of [[0,'부활'],[1,label(237)+' '+label(284)],[6,label(239)+' '+label(284)],
+                         [7,'원상 복귀'],[9,'해독'],[17,label(240)]]){
+  check(text.analysis.entries[0x10c+i].raw.length>1&&line.length<=6,'Status subwindow '+i);
+  add(status,i,line);
+ }
  const bindings=JSON.parse(await fs.readFile(config.itemNames));
  for(let row=0;row<32;row++)for(let slot=0;slot<4;slot++){
   const id=rom[offset(0x10,0x9b80)+8*row+slot];
@@ -40,6 +48,7 @@ export async function jobText(rom,config){
  const tiles=Buffer.concat(ids.slice(12).map(id=>(id>=256?text.glyphs:menu).subarray(id*16,id*16+16)));
  check(tiles.length===(ids.length-12)*16,'Missing job glyph');
  return 'const uint8_t job_glyphs[]={'+[...tiles]+'};\n'+
+  'static const uint8_t job_status[]={'+status+'};\n'+
   'static const uint8_t job_keys[]={'+keys+'},job_items[]={'+items+'};\n'+
   'static const uint8_t job_text[][14]={'+rows.map(r=>'{'+r+'}').join(',')+'};\n';
 }
