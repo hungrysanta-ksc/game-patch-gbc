@@ -68,7 +68,7 @@ function browser(){
   ['원본 배치 검사 통과',fmt(summary.validTuples)+' / '+fmt(summary.countTuples)],
   ['지역 ROM의 편성',c.formations+' / '+summary.formationSlots],
   ['배경이 여러 개인 편성',summary.multiTerrainIds+'개'],
-  ['통합 시 상주 색인',c.residentSlots+' / '+c.profileLimit]
+  [paired?'통합판 상주 색인':'기존 8비트 색인',paired?c.residentSlots+'개 · 16비트':c.residentSlots+' / '+c.profileLimit]
  ]){
   const n=node('div','',el('stats'));node('span',label,n);node('strong',value,n);
  }
@@ -83,11 +83,17 @@ function browser(){
  ].map(([label,k])=>[label,regions.world[k],regions.surface[k]]));
  for(const [area,r] of Object.entries(regions))if(r.staleSources.length)
   line(el('alerts'),regionName(area)+' 이전 링크 기준','소스 변경됨 · '+r.staleSources.join(', '));
- line(el('alerts'),'단일 표 연결 시',c.profiles+'개 묶음에 예약분을 더하면 '+c.profileSlots+'칸, 증원 화면까지 '+c.residentSlots+'칸이 필요하다. 원본 ID를 유지하고 지역별로 나눠야 한다.');
+ line(el('alerts'),'기존 색인의 한계',c.profiles+'개 묶음에 예약분을 더하면 '+c.profileSlots+'칸, 증원 화면까지 '+c.residentSlots+'칸이 필요하다. 통합판은 편성별 마릿수와 방향으로 16비트 번호를 찾는다.');
  line(el('alerts'),'PC 색인 실험',directory.pages.length+'개 논리 페이지 · '+fmt(directory.bytes)+' B · 페이지마다 4칸 예약. 주소표만 포함하며 그림과 실제 뱅크 배치는 제외한다.');
  if(paired){
   node('h3','한 ROM 두 시작 위치 · 검증 결과',m);
   line(m,'동일 이미지',paired.romSha256.slice(0,12)+' · '+paired.stats.profiles+'개 배치');
+  const {pool,stats}=paired;
+  table(m,['공유 대상','지역별 합계 (B)','통합판 (B)'],[['화면 배치','profileBytes'],['사망 셀과 경계','deathBytes'],['사망 연출 무늬','stampBytes']].map(([label,key])=>[label,pool.regionalPayload[key],stats[key]]));
+  line(m,'공유 결과',fmt(pool.sharedBytes)+' B · 중복 '+fmt(pool.savedBytes)+' B 제거 · 비어 있는 뱅크 '+paired.emptyBanks+'개');
+  line(m,'에뮬레이터 표시 검사',fmt(paired.sweep.profiles)+'개 배치 · '+fmt(paired.sweep.frames)+'프레임 · 메뉴 효과음 '+fmt(paired.sweep.effects)+'회');
+  if(paired.replacements?.length)line(m,'340번 증원 교체 별도 시험',paired.replacements.map(q=>(q.slot?'아래':'위')+' '+fmt(q.dots)+'도트').join(' · ')+' (적 HP와 소환 확률 조정)');
+  line(m,'복원 대조',fmt(pool.targets)+'개 표적 · '+fmt(pool.flashSlots)+'개 피격 위치 · '+fmt(pool.deathCells)+'개 사망 셀');
   line(m,'잔여 공간','고정 ROM '+fmt(paired.stats.fixedRomFree)+' B · 전투 WRAM 끝 '+paired.stats.fixedWramFree+' B · 필드 복귀 '+paired.stats.suspensionFree+' B');
   table(m,['시작 위치','던전','조우 편성','프레임','APU 쓰기'],paired.runs.map(r=>[
    r.world?'지상':'부유대륙',r.dungeon,r.encounters.join(' · '),r.frames,r.apuWrites]));
@@ -97,7 +103,7 @@ function browser(){
  line(trial,'원본 PRG',fmt(prg.totalBytes)+' B · 미분류 '+fmt(prg.unclassifiedBytes)+' B 포함');
  line(trial,'두 지역 실측',fmt(c.profileBytes)+' B · '+c.profiles+'개 묶음 합계');
  line(trial,'PC 복원 실험',fmt(c.sharing.trialBytes)+' B · 타일 공유와 피격 지도 차이 저장');
- node('p','GBC 복원 코드, 뱅크 정렬과 경계, 전송 시간, 오디오 부하를 측정하기 전이다. 별도 WRAM을 확보했다고 가정할 수 없다.',trial);
+ node('p','아래 추산은 공유 전 지역별 링크와 초기 PC 실험을 사용한다. 통합판의 실측값과 구분한다.',trial);
  node('h3','현재 묶음 평균으로 추산',trial);
  for(const [label,item] of [['참조 후보',p.candidate],['전체 배치 통과분',p.allPlaced]])
   line(trial,label,fmt(item.profiles)+'개 × 평균 크기 ≈ '+fmt(item.meanRateBytes)+' B');
@@ -122,6 +128,13 @@ function browser(){
   if(address)line(d,'PC 색인 실험','페이지 '+address.page+' · 첫 번호 '+address.first);
   if(!ref(f))node('p','현 조사에 참조가 없다. 새 편성에 할당 가능한 빈 번호로 판단하지 않는다.',d);
   if(u.backgrounds.length)line(d,'배경 확인 필요',u.backgrounds.join(' · ')+'　사용처별로 배경과 플래그를 보존한다.');
+  if(paired&&u.pooled){
+   const views=u.pooled;
+   node('h4','통합판의 실제 배치',d);
+   table(d,['화면 번호','뱅크','수량','방향','개별 데이터 B','증원 교체'],views.map(v=>[
+    v.profile,v.bank,v.counts.join('·'),v.back?'후면':'정면',v.bytes,v.swap===undefined?'—':v.swap+' / '+v.lower]));
+   node('p','공통 타일·배치 행과 사망 마스크는 위 크기에서 제외했다. 교체 번호는 위쪽과 아래쪽 적 자리에 증원이 들어올 때의 순서다.',d);
+  }
   if(u.linked.length){
    line(d,'지역 링크',fmt(u.linked.reduce((n,x)=>n+x.bytes,0))+' B · 사망 셀 제외');
    table(d,['지역','묶음','뱅크','배경','수량','방향','크기 B'],u.linked.map(x=>[
@@ -231,7 +244,12 @@ export async function auditCartridge(rom,{paired=false}={}){
  if(paired){
   const dir=ROOT+'/build/scene-paired';
   const proof=JSON.parse(await fs.readFile(dir+'/paired-verification.json','utf8'));
-  const {stats}=await readRegion(ROOT,'paired');
+  const {stats,linked}=await readRegion(ROOT,'paired');
+  for(const {profile,key,bytes,bank,replacement} of linked.profiles){
+   const u=usage[key[0]];
+   check(u.linked.some(r=>r.counts.join()===key.slice(1,5).join()&&r.direction===key[5]),'Unmatched paired view '+profile);
+   (u.pooled??=[]).push({profile,bytes,bank,counts:key.slice(1,5),back:key[5],swap:replacement?.profile,lower:replacement?.lower});
+  }
   check(!stats.staleSources.length&&stats.romSha256===proof.stats.romSha256&&
    proof.runs.map(r=>r.world).sort().join()==='0,3','Recheck both starting worlds');
   for(const {world} of proof.runs){
@@ -240,7 +258,9 @@ export async function auditCartridge(rom,{paired=false}={}){
    const bytes=await fs.readFile(dirName+'/ff3-pair-'+proof.romSha256.slice(0,12)+'.gbc');
    check(hash(bytes)===proof.romSha256&&runs.length===2&&runs.every(q=>q.romSha256===proof.romSha256&&q.world===world),'Stale paired route');
   }
-  report.paired={stats,runs:proof.runs,romSha256:proof.romSha256};
+  check(proof.pool?.profiles===stats.profiles&&proof.pool.sharedBytes===stats.profileBytes+stats.deathBytes+stats.stampBytes,'Recheck shared cartridge assets');
+  check(proof.sweep?.profiles===stats.profiles&&proof.sweep.romSha256===proof.romSha256,'Recheck display sweep');
+  report.paired={stats,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});
@@ -251,8 +271,8 @@ export async function auditCartridge(rom,{paired=false}={}){
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const {data}=await input();
- const {inventory,budget}=await auditCartridge(data,{paired:process.argv.includes('--paired')});
+ const {inventory,budget,paired}=await auditCartridge(data,{paired:process.argv.includes('--paired')});
  console.log(JSON.stringify({slots:inventory.summary.formationSlots,candidates:inventory.summary.candidateIds,
   linkedProfiles:budget.combined.profiles,linkedProfileBytes:budget.combined.profileBytes,
-  blockers:budget.blockers.map(x=>x.code),warnings:budget.warnings,report:'build/maker/capacity.html'}));
+  ...(paired?{sharedBytes:paired.pool.sharedBytes,displayed:paired.sweep.profiles,regionalBlockers:budget.blockers.map(x=>x.code)}:{blockers:budget.blockers.map(x=>x.code)}),warnings:budget.warnings,report:'build/maker/capacity.html'}));
 }

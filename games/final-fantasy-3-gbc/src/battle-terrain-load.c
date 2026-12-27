@@ -16,7 +16,7 @@ void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
 /* Cold source/table preparation is not an IRQ consumer. Keep its code in
  * bank 204 so fixed ROM remains available for the bounded raster path. */
-void ff3_terrain_load(uint8_t profile) BANKED {uint8_t page,bank,i,row,offset;const TerrainAsset*a;
+void ff3_terrain_load(Ff3Profile profile) BANKED {uint8_t page,bank,i,row,offset;const TerrainAsset*a;
  if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}
 #ifdef FF3_WORLD
  profile=terrain_index[profile];

@@ -222,7 +222,7 @@ void ff3_terrain_shutdown(void) NONBANKED {
 #endif
 void ff3_terrain_reset(void) NONBANKED {memset(terrain_pixels,0,sizeof(terrain_pixels));dirty[0]=dirty[1]=3;}
 #ifndef FF3_SCENE_LAYOUT
-void ff3_terrain_load(uint8_t profile) NONBANKED {uint8_t saved=CURRENT_BANK,page,bank,i,row,offset;const TerrainAsset*a;
+void ff3_terrain_load(Ff3Profile profile) NONBANKED {uint8_t saved=CURRENT_BANK,page,bank,i,row,offset;const TerrainAsset*a;
  if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}terrain_active_profile=profile;a=terrain_assets+profile;terrain_base_tile=a->base;
  if(terrain_base_tile>236){terrain_fault=2;return;}
  SWITCH_ROM(a->bank);memcpy(terrain_source,a->source,256);SWITCH_ROM(saved);
@@ -267,7 +267,9 @@ void ff3_terrain_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint8
 }
 #endif
 /* The descriptor is immutable before pending publication. Keep register setup
- * and each row DMA bounded; permit TIMA between the two chunks. */
+ * and each row DMA bounded; permit TIMA between the two chunks. The
+ * inactive page survives a missed deadline. Retire each successful row
+ * before enabling TIMA so the next VBlank can resume at the first unsent row. */
 void ff3_terrain_publish(void) NONBANKED __naked {__asm
  ei
  ld a,(_terrain_dma_mask)
@@ -297,6 +299,8 @@ void ff3_terrain_publish(void) NONBANKED __naked {__asm
  ldh (#0x55),a
  xor a
  ldh (#0x4f),a
+ ld hl,#_terrain_dma_mask
+ res 0,(hl)
  ei
 002$:
  ld a,(_terrain_dma_mask)
@@ -336,8 +340,6 @@ void ff3_terrain_publish(void) NONBANKED __naked {__asm
  ld (_terrain_dma_mask),a
  ret
 009$:
- ld a,#5
- ld (_terrain_fault),a
  ei
  ret
  __endasm;

@@ -194,6 +194,8 @@ files.push('docs/battle-live-retarget.md','docs/battle-knight-cover.md');
 files.push('tools/cartridge-inventory.mjs','tools/cartridge-budget.mjs','tools/cartridge-directory.mjs','tools/audit-cartridge.mjs','tools/verify-cartridge.mjs');
 files.push('tests/inventory.test.mjs','tests/cartridge-budget.test.mjs','tests/cartridge-pair.test.mjs');
 files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartridge-integration.md');
+files.push('src/encounter-index.h','src/battle-profile.c','src/battle-profile.h','tools/profile-pool.mjs','tools/death-pool.mjs');
+files.push('tools/verify-profile-pool.mjs','tools/verify-profile-sweep.mjs','tests/profile-pool.test.mjs','tests/death-pool.test.mjs','tests/verify-profile-pool.test.mjs','docs/profile-pool.md');
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);

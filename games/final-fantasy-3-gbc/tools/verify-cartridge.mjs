@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import {input,ROOT,hash,check} from './source.mjs';
 import {bindPair,pairedPages} from './world-source.mjs';
 import {readRegion} from './cartridge-budget.mjs';
+import {verifyProfilePool,checkSweep} from './verify-profile-pool.mjs';
 import {cartridgeInventory} from './cartridge-inventory.mjs';
 import {cartridgeDirectory,localProfile} from './cartridge-directory.mjs';
 
@@ -11,7 +12,8 @@ const {data}=await input(),[one,slot,two,other]=process.argv.slice(2);
 const args=[[await fs.readFile(one),Number(slot)],[await fs.readFile(two),Number(other)]];
 const base=ROOT+'/build/scene-paired',json=async file=>JSON.parse(await fs.readFile(base+'/'+file+'.json'));
 const trial=cartridgeDirectory(cartridgeInventory(data));
-const {stats,keys}=await readRegion(ROOT,'paired');
+const paired=await readRegion(ROOT,'paired'),{stats,keys}=paired;
+const pool=verifyProfilePool(paired,await Promise.all(['world','surface'].map(n=>readRegion(ROOT,n))));
 check(!stats.staleSources.length,'Relink the paired engine after source edits');
 const [a,b]=await Promise.all([bindPair(data,...args.flat()),bindPair(data,...args.reverse().flat())]);
 check(a.bytes.equals(b.bytes),'Slot order affected the bound image');
@@ -29,7 +31,7 @@ for(const {region:r,slot,file}of [a,b]){
  const path='route-'+r.world+'/',reports=await json(path+'verified');
  check(hash(await fs.readFile(base+'/'+path+file.split('/').at(-1)))===romSha256,'Stale route image');
  check(reports.length===2&&reports.every((q,i)=>q.pass===i&&q.world===r.world&&q.slot===slot&&q.romSha256===romSha256&&
-  q.id===(r.world?181:107)&&q.targets===410&&q.profiles===keys.length&&q.effects>0&&q.apuWrites>0&&q.timerSpreadMs<0.5)&&
+  q.id===(r.world?181:107)&&q.targets===pool.targets&&q.profiles===keys.length&&q.effects>0&&q.apuWrites>0&&q.timerSpreadMs<0.5)&&
   reports[0].encounters.length&&reports[0].encounters.every(id=>(id>=256)===!!r.world),'Incomplete route '+r.world);
  const recovery=await json(path+'result2');
  check(recovery.done&&recovery.boots===1&&recovery.romSha256===romSha256,'Missing recovery boot');
@@ -40,10 +42,24 @@ for(const {region:r,slot,file}of [a,b]){
 }
 check(reserved.size===10&&a.bytes.every((v,i)=>v===image[i]||i===334||i===335||reserved.has(i>>14)),'Unexpected edits outside rows, regional data or global checksum');
 const remaining={};
-for(const i of [29,43,195,218])remaining[i]=16384-a.symbols['l__CODE_'+i];
+for(const i of [7,29,31,43,124,195,199,218])remaining[i]=16384-a.symbols['l__CODE_'+i];
 const freeBanks=Array.from({length:255},(_,i)=>i+1).filter(i=>!reserved.has(i)&&!a.symbols['l__CODE_'+i]&&
  a.bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255));
-const report={romSha256,stats,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+const sweepRoot=ROOT+'/build/world-sweep/'+romSha256.slice(0,16);
+check(a.bytes.equals(await fs.readFile(sweepRoot+'/sweep.gbc')),'Wrong sweep image');
+const sweep=checkSweep(JSON.parse(await fs.readFile(sweepRoot+'/verified.json')),romSha256,paired);
+// A north-exit battery and controlled enemy stats are specific to these
+// two regressions. Never credit them as natural encounters or rewards.
+const replacements=[];
+if(process.argv.includes('--replacements'))for(const slot of [0,1]){
+ const path='tower-calls'+slot+'-3/',results=await json(path+'verified'),q=results[0];
+ const file=base+'/'+path+a.file.split('/').at(-1);
+ check(hash(await fs.readFile(file))===romSha256&&results.length===1&&q.romSha256===romSha256&&q.replace===slot&&
+  q.summons.length===1&&q.summons[0].slot===slot&&q.summons[0].remaining===2&&q.summons[0].dots>0&&
+  q.frames>0&&q.effects>0&&q.apuWrites>0&&q.timerSpreadMs>=0&&q.timerSpreadMs<0.5,'Incomplete 340 replacement '+slot);
+ replacements.push({slot,wait:q.wait,dots:q.summons[0].dots,frames:q.frames,effects:q.effects,apuWrites:q.apuWrites,timerSpreadMs:q.timerSpreadMs});
+}
+const report={romSha256,stats,pool,sweep,replacements,remaining,freeBanks,hostPagesUsed:[...pages],runs,
  scope:'Two saved starting regions. Counts omit the additional corruption recovery boots. No live inter-world passage or full-game fit claim.'};
 await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

@@ -7,7 +7,8 @@
 #include "scene-memory.h"
 #include "text-vblank.h"
 volatile uint8_t scene_mode,scene_request,scene_phase,scene_fault;
-volatile uint8_t scene_cycles,scene_profile,scene_audio_boots;
+volatile uint8_t scene_cycles,scene_audio_boots;
+volatile Ff3Profile scene_profile;
 volatile uint16_t scene_formation,scene_event_resume;
 volatile uint8_t scene_result;
 volatile uint8_t scene_event_id,scene_event_index,scene_event_world;

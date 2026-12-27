@@ -4,7 +4,8 @@
 import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
-import {encounterCatalog,journeyCatalog,pairedCatalog} from './encounter-catalog.mjs';
+import {profilePool} from './profile-pool.mjs';
+import {encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -27,7 +28,7 @@ export function shareWorldDescriptors(s,type){
   const re=/static const TerrainAsset terrain_assets\[\]=\{(.*)\};/;
   const rows=s.match(re)[1].match(/\{[^{}]+\}/g);
   const unique=[...new Set(rows)],index=rows.map(r=>unique.indexOf(r));
-  check(rows.length===Number(s.match(/TERRAIN_PROFILES (\d+)/)[1])&&rows.length<=255,'Terrain directory');
+  check(rows.length===Number(s.match(/TERRAIN_PROFILES (\d+)/)[1])&&unique.length<=256,'Terrain directory');
   return s.replace(re,'static const TerrainAsset terrain_assets[]={'+unique.join(',')+'};\n#ifdef FF3_TERRAIN_LOOKUP\nstatic const uint8_t terrain_index[]={'+index+'};\n#endif');
  }
  if(type==='ResidentBgAsset')return s.replace(/static const ResidentBgAsset resident_bg_assets\[\]=.*?;/,def=>
@@ -48,7 +49,7 @@ export async function sharedNumberSeeds(gen,source){
   if(index<0)index=unique.push(row)-1;
   indices.push(index);
  }
- check(indices.length<=256&&unique.length*96+528+8<=16384,'Numeral bank capacity');
+ check(unique.length*96+528+8<=16384,'Numeral bank capacity');
  const packed=Buffer.concat(unique);
  check(Buffer.concat(indices.map(i=>packed.subarray(96*i,96*i+96))).equals(bytes),'Exact AD2B seeds');
  await fs.writeFile(gen+'/number-seeds.h','static const uint8_t number_seeds[]={'+indices+'};\n');
@@ -59,7 +60,7 @@ export async function sharedNumberSeeds(gen,source){
 // only share a block when every angle and both contact points agree.
 async function strikeLayouts(gen,parts,count){
  const tables=parts.map(s=>Buffer.from(s.split('{')[1].split('}')[0].split(',').map(Number)));
- check(tables.every(t=>t.length===count*32)&&count<=256,'Strike layout extents');
+ check(tables.every(t=>t.length===count*32),'Strike layout extents');
  const unique=[],index=[];
  for(let i=0;i<count;i++){
   const row=Buffer.concat(tables.map(t=>t.subarray(i*32,i*32+32)));
@@ -95,7 +96,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
- const singles=[],swaps=[];
+ const singles=[],swaps=[],pool=paired?profilePool():null;
+ if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
  const rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
@@ -183,15 +185,19 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
     values['upper_hit_'+k]=upper.flash[k].subarray(0,6*n);
   }
   if(terrainOwners.has(code))for(const k of fields)delete values['terrain_'+k];
+  if(paired){
+   await fs.writeFile(gen+'/raw/encounter'+i+'.chr',values.patterns);
+   pool.pack(values);
+  }
   const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
-  const pad=worldRoute?(-bytes)&15:0;
+  const pad=worldRoute&&!paired?(-bytes)&15:0;
   if(pad)values.align=Buffer.alloc(pad);
   let page=worldRoute?packed.findIndex(n=>n+bytes+pad<=16384):-1;
   if(page<0){page=packed.length;packed.push(0);}
   packed[page]+=bytes+pad;
   // Keep ROM0, world save bindings (190..194) and effects (230..233)
   // separate. Only use the spare switchable pages after 255.
-  const bank=page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<20?152+page:234+page-20):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=16384,'Bank-local encounter page '+bank);
@@ -259,7 +265,19 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
   await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
- for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+rows.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,worldRoute?shareWorldDescriptors(s,type):s);}
+ let poolStats;
+ if(paired){
+  const {files,stats}=await pool.emit(gen);
+  generated.push(...files);poolStats=stats;
+ }
+ for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+rows.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);if(paired&&['ResidentBgAsset','HitFlashAsset'].includes(type)){
+   // Only one directory in bank 199. The active records live in common
+   // DATA, so all renderers see the same view, even after a B93A swap.
+   const bg=type==='ResidentBgAsset',name=bg?'bg':'hit';
+   s=s.replace(/static const (?:ResidentBgAsset|HitFlashAsset) [^;]*;/,v=>
+    '#ifdef FF3_POOL_DATA\n'+v.slice(7)+'\n#endif\nextern '+type+' ff3_current_'+name+';\n#define FF3_CURRENT_'+name.toUpperCase()+' (&ff3_current_'+name+')');
+  }else if(worldRoute)s=shareWorldDescriptors(s,type);
+  await fs.writeFile(gen+'/'+file,s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);
  for(const [j,p]of profiles.entries())if(p.enemyYOffsets)for(let slot=0;slot<8;slot++){
   const dy=p.formation===340&&p.counts[0]===2&&slot===1?3:p.enemyYOffsets[slot&1],dx=columnShift(p.formation,p.counts,p.back,slot);
@@ -282,10 +300,22 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    // Keep the 96-byte records, DMA tiles and palette at 50. The
    // regional bank has room for the separately fetched number anchors.
    const line=s.match(/const uint8_t effect_anchors\[\]=\{[0-9,]+\};/)?.[0];
-   check(line&&extra.reduce((n,[,b])=>n+b.length,0)+16*(profiles.length+4)<=16384,'World number anchor page');
-   await fs.appendFile(gen+'/world-extra.c',line+'\n');s=s.replace(line,'');
+   if(paired){
+    check(line&&16*(profiles.length+4)+24*profiles.length<=16384,'Paired cursor and number bank');
+    const name=gen+'/live-menu-anchors.c';
+    await fs.writeFile(name,'#pragma bank 7\n#include <stdint.h>\n'+line+'\n');generated.push(name);
+   }else{
+    check(line&&extra.reduce((n,[,b])=>n+b.length,0)+16*(profiles.length+4)<=16384,'World number anchor page');
+    await fs.appendFile(gen+'/world-extra.c',line+'\n');
+   }
+   s=s.replace(line,'');
   }
   if(journey&&file==='strike54'){
+   if(paired){
+    const centers=s.match(/const uint8_t strike_centers\[\]=\{[0-9,]+\};/)?.[0],file=gen+'/strike-centers.c';
+    check(centers&&32*(profiles.length+4)<=16384,'Paired strike center page');
+    await fs.writeFile(file,'#pragma bank 31\n#include <stdint.h>\n'+centers+'\n');generated.push(file);s=s.replace(centers,'');
+   }
    const parts=s.match(worldRoute?/const uint8_t strike_(angles|arrow_centers|impact_centers)\[\]=\{[0-9,]*\};/g:/const uint8_t strike_angles\[\]=\{[0-9,]*\};/g);
    check(parts.length===(worldRoute?3:1),'Banked strike lookup tables');
    const angles=worldRoute?await strikeLayouts(gen,parts,4+profiles.length):parts.join('\n'),dest=gen+'/angles.c';
@@ -297,7 +327,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check(plans.length<=256,'Flash plan ids');
  await fs.writeFile(gen+'/summon-flash.h','static const uint8_t slash_ids[]={'+slash+'}, slash_slots[]={'+Buffer.concat(plans).join()+'};\n');
  const keyRows=keys.map((k,j)=>'{'+[k[0]&255,...k.slice(1),4+j,k[0]>>8]+'}').join(',');
- await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define EVENT_BATTLES '+events.length+'\nstatic const uint8_t event_battles[][9]={'+(events.map(e=>'{'+[e.event,e.index,e.world,e.operand,(e.resumeOffset-0x58010)&255,(e.resumeOffset-0x58010)>>8,e.map,e.npc,e.background]+'}').join(',')||'{0}')+'};\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint16_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\nstatic const uint8_t encounter_keys[][8]={'+keyRows+'};\nstatic const uint8_t encounter_bounds[][16]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');
- await fs.writeFile(gen+'/../encounter-resources.json',JSON.stringify({...(journey?{}:{world,map,group,background}),...catalog,events,bounds,profiles:proof,scope:journey?'Regional groups keyed by world page, terrain and formation.':'Complete registered same-terrain encounter groups, shared spatial resources only; source count/entry decision and actions execute at runtime.'},null,2));
+ await fs.writeFile(gen+'/encounter-screen-assets.h','#include <stdint.h>\n#define EVENT_BATTLES '+events.length+'\nstatic const uint8_t event_battles[][9]={'+(events.map(e=>'{'+[e.event,e.index,e.world,e.operand,(e.resumeOffset-0x58010)&255,(e.resumeOffset-0x58010)>>8,e.map,e.npc,e.background]+'}').join(',')||'{0}')+'};\n#define ENCOUNTER_MAPS '+maps.length+'\nstatic const uint16_t encounter_maps[]={'+maps+'};\n#define ENCOUNTER_BACKGROUND '+background+'\n#define ENCOUNTER_KEYS '+keys.length+'\n#define ENCOUNTER_GROUP '+group+'\n'+(paired?buildEncounterIndex(keys,bounds):'static const uint8_t encounter_keys[][8]={'+keyRows+'};\n')+'static const uint8_t encounter_bounds[][16]={'+bounds.map(b=>'{'+b+'}').join(',')+'};\n#define ENCOUNTER_FORMATIONS '+bounds.length+'\n');
+ await fs.writeFile(gen+'/../encounter-resources.json',JSON.stringify({...(journey?{}:{world,map,group,background}),...catalog,events,bounds,poolStats,profiles:proof,scope:journey?'Regional groups keyed by world page, terrain and formation.':'Complete registered same-terrain encounter groups, shared spatial resources only; source count/entry decision and actions execute at runtime.'},null,2));
  return generated;
 }

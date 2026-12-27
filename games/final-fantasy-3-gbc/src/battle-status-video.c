@@ -51,7 +51,7 @@ void ff3_status_command_palette(void) BANKED {
  ff3_party_copy(a->bank,a->palette+24,text_staging,8);
  ff3_party_palette(0,3,1,text_staging);
 }
-void ff3_status_video_reset(uint8_t profile) BANKED {
+void ff3_status_video_reset(Ff3Profile profile) BANKED {
  const StatusVideoAsset*a=status_assets+profile;profile_id=profile;
 #ifdef FF3_SCENE_LAYOUT
  profile_id=FF3_PARTY_SHARED(profile);

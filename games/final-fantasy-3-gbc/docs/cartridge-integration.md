@@ -1,5 +1,7 @@
 # 본편 단일 ROM 수용성 검증
 
+아래 138개 배치 수치는 첫 통합판의 기준선이다. 현재 실행부의 276개 배치와 저장 구조, 재현 절차는 [적 그림과 사망 마스크 공유](profile-pool.md)에서 확인한다.
+
 [작업 계획](implementation-roadmap.md) 1단계의 첫 검증이다. 원본의 전체 크기, 변환 자료의 실제 크기, 게임에서 실제로 도달한 범위를 따로 기록한다. 한글 본편과 후일담은 여전히 각각 빌드한다.
 
 ## 무엇이 들어가는가
@@ -69,6 +71,7 @@ npm run build:paired
 node tools/world-source.mjs --paired "부유대륙.sav" 1 "지상.sav" 3
 node tools/verify-world.mjs "부유대륙.sav" 1 --paired "지상.sav" 3 --battle
 node tools/verify-world.mjs "지상.sav" 3 --paired "부유대륙.sav" 1 --battle
+node tools/verify-profile-sweep.mjs "부유대륙.sav" 1 "지상.sav" 3
 node tools/verify-cartridge.mjs "부유대륙.sav" 1 "지상.sav" 3
 node tools/audit-cartridge.mjs --paired
 node --test tests/inventory.test.mjs tests/cartridge-budget.test.mjs tests/cartridge-pair.test.mjs
@@ -82,6 +85,6 @@ node --test tests/inventory.test.mjs tests/cartridge-budget.test.mjs tests/cartr
 ## 다음 검증
 
 1. F7의 호출 월드와 미해결 9개 조합을 확정하고 배경은 사용처별로 분리한다. 같은 사용처에 대한 편집 충돌과 아직 확인되지 않은 참조를 보존한다.
-2. A14A·A362·A247처럼 현재 전투가 쓰는 적 그림·위치·팔레트를 읽는다. 340번의 교체와 8인 사망이 공존하는 경우까지 포함해 공통 그림과 사망 마스크를 재사용한다. 표본 276개를 모두 같은 GBC 실행부로 읽고 1바이트 경계를 넘나든다. PC의 5페이지 시험은 이 조건을 대체하지 않는다.
+2. [공유판](profile-pool.md)의 주소표를 더 많은 원본 참조로 확장한다. 다음 사전 페이지가 필요할 때마다 코드·다른 자원과의 충돌을 확인한다. 8마리 동시 사망처럼 여러 소유자가 겹치는 상황의 실행 검사를 확대한다.
 3. 진입·피격·사망·복구에서 CPU 시간, 뱅크 전환과 VRAM 전송, 오디오 고갈을 기존 지역판과 대조한다. 남는 고정 WRAM이 없으므로 새 버퍼를 잡기 전에 현재 소유자가 언제 비워 주는지 검증한다.
 4. 실제 지역 전환 호출자를 연결하고 같은 파티로 돌아온 뒤 다시 저장한다. 한글·음원·메뉴와 맵 데이터의 새 사용처가 늘어날 때마다 링크 결과와 최대 연속 여유를 기록한다. 현 구조에서 여유가 확인되기 전까지 후일담과 본편을 한 카트리지에 합치는 계획은 보류한다.

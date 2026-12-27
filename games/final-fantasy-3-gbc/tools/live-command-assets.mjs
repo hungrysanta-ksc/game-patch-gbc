@@ -195,7 +195,7 @@ export function blizzardAssets(rom,tiles){
  check(patterns.length<=64&&objects.every(o=>o.length<=120)&&Math.max(...lines)<=6,'Blizzard OAM budget');
  return {ice_tiles:Buffer.concat(patterns),ice_a:objects[0],ice_b:objects[1],ice_lines:lines,ice_palette:poses[0].palette};
 }
-export async function liveCommandAssets(rom,gen,profiles){
+export async function liveCommandAssets(rom,gen,profiles,paired=false){
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
  const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[],owners=new Map();
  for(const p of profiles){const [formation,...rest]=p.key,counts=rest.slice(0,4),back=!!rest[4];
@@ -210,7 +210,9 @@ export async function liveCommandAssets(rom,gen,profiles){
   // copied into the battle workspace, never mutable AI or HP state.
   const key=records.toString('hex');
   if(!owners.has(key)){
-   const bank=profiles.length>72?[121,122,123,30,218,219][Math.floor(owners.size/30)]:121+Math.floor(owners.size/24);
+   // The paired B93A entry planes already occupy 7,402 bytes of 218.
+   // Page 196 is released by the shared death stencil dictionary.
+   const bank=profiles.length>72?[121,122,123,30,paired?196:218,219][Math.floor(owners.size/30)]:121+Math.floor(owners.size/24);
    check(Number.isInteger(bank),'Enemy record page capacity');
    const name='live_enemy_records'+p.profile;
    if(!groups.has(bank))groups.set(bank,[]);

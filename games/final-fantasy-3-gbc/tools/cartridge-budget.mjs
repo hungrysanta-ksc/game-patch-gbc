@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {hash,check,checkGbc} from './source.mjs';
 import {parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
+import {checkEncounterIndex} from './encounter-catalog.mjs';
+import {expandProfile} from './verify-profile-pool.mjs';
 
 const PAGE=16384, PAGES=256, FIRST=4;
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
@@ -13,7 +15,9 @@ function areas(text,symbols){
  const banks=new Map();
  for(const [,id,addr,size] of text.matchAll(/^_CODE_(\d+)\s+([\da-f]+)\s+([\da-f]+)/gmi)){
   const n=Number(id),bytes=parseInt(size,16);
-  check(n>0&&n<PAGES&&!banks.has(n)&&parseInt(addr,16)===n*65536+0x4000&&
+  // ASlink repeats an area's header when its symbol list continues
+  // on another printed page. Every header must agree with the NOI.
+  check(n>0&&n<PAGES&&(!banks.has(n)||banks.get(n)===bytes)&&parseInt(addr,16)===n*65536+0x4000&&
     symbols['l__CODE_'+id]===bytes&&bytes<=PAGE,'Regional linker map bank '+n);
   banks.set(n,bytes);
  }
@@ -31,7 +35,7 @@ function arrays(source,bytes,s,banks){
   const local=(address&65535)-0x4000,offset=bank*PAGE+local;
   check(!out.has(name)&&local>=0&&local+data.length<=banks.get(bank)&&
     bytes.subarray(offset,offset+data.length).equals(data),'Regional linked array '+name);
-  out.set(name,{bank,local,data});
+  out.set(name,{bank,local,data:bytes.subarray(offset,offset+data.length)});
  }
  return out;
 }
@@ -66,12 +70,26 @@ export async function readRegion(root,area){
   }
   if(p.startsWith(base+'generated/'))sources.set(path.basename(p),b.toString());
  }
- const profiles=manifest.profiles;
- checkProfileKeys(sources.get('encounter-screen-assets.h'),profiles);
+ const profiles=manifest.profiles,pooled=area==='paired',headerText=sources.get('encounter-screen-assets.h');
+ if(pooled){
+  check(symbols._ff3_encounter_prepare>>>16===117,'Paired encounter index code bank');
+  checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(117*PAGE,118*PAGE));
+ }else checkProfileKeys(headerText,profiles);
  const keys=profiles.map(p=>p.key),ids=new Set(keys.map(k=>k[0]));
  const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
  check(ids.size===listed.size&&[...ids].every(id=>listed.has(id)&&(area==='paired'||(area==='world'?id<256:id>=256))),'Regional formation pages');
- const parts=[],pages=new Map();
+ const parts=[],pages=new Map(),pools=new Map(),death=new Map();
+ let chrBytes=0,rowBytes=0;
+ if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
+  for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
+   const chr=key.startsWith('chr_pool');
+   check(!pools.has(bank)&&local===0&&key===(chr?'chr_pool':'row_pool')+bank&&
+    data.length%(chr?16:112)===0,'Packed VRAM page '+key);
+   pools.set(bank,data);pages.set(bank,data.length);
+   if(chr)chrBytes+=data.length;else rowBytes+=data.length;
+  }
+ }
+ if(pooled)check(chrBytes&&rowBytes,'Missing shared CHR or map rows');
  for(const p of profiles){
   const {bank,profile}=p,fields={};
   let n=0;
@@ -79,19 +97,28 @@ export async function readRegion(root,area){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
    fields[m[1]]=entry.data;
-   if(m[1]==='patterns')check(entry.local%16===0,'Regional DMA alignment');
+   if(!pooled&&m[1]==='patterns')check(entry.local%16===0,'Regional DMA alignment');
    n+=entry.data.length;
   }
-  check(n===p.bytes&&n%16===0&&hash(fields.patterns)===p.patternsSha256&&hash(fields.maps)===p.mapsSha256,'Regional profile payload '+profile);
+  const decoded=pooled?expandProfile(fields,pools):fields;
+  check(n===p.bytes&&(pooled||n%16===0)&&hash(decoded.patterns)===p.patternsSha256&&
+   hash(decoded.maps)===p.mapsSha256,'Regional profile payload '+profile);
   pages.set(bank,(pages.get(bank)??0)+n);
-  parts.push(fields);
+  parts.push(decoded);
  }
- // deathAssets() reuses holes after the DMA-aligned encounter bundles.
+ if(pooled){
+  const declared=manifest.poolStats;
+  check(declared&&declared.tiles*16===chrBytes&&declared.rows*112===rowBytes&&
+   declared.bytes===sum([...pages.values()])&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
+ }
+ // Legacy deathAssets() reuses holes after the DMA-aligned encounter bundles.
  // Compare actual link occupancy, not the intermediate packer estimate.
- let deathBytes=0,sharedPageDeathBytes=0;
- for(const [name,text] of sources)if(/^death-bank\d+\.c$/.test(name)){
-  for(const {bank,data} of arrays(text,bytes,symbols,banks).values()){
-   deathBytes+=data.length;
+ let deathBytes=0,sharedPageDeathBytes=0,stampBytes=0;
+ for(const [name,text] of sources)if(/^death-(bank\d+|stamps-[\w-]+)\.c$/.test(name)){
+  for(const [key,{bank,data}] of arrays(text,bytes,symbols,banks)){
+   check(!death.has(key),'Duplicate linked death asset '+key);death.set(key,data);
+   if(/^death_(stamps|edges)_/.test(key))stampBytes+=data.length;
+   else deathBytes+=data.length;
    if(pages.has(bank)){
     pages.set(bank,pages.get(bank)+data.length);
     sharedPageDeathBytes+=data.length;
@@ -114,10 +141,11 @@ export async function readRegion(root,area){
   suspensionFree:4096-layout.suspensionBytes,glyphs,messages,glyphSlotsFree:255-glyphs,messageSlotsFree:255-messages,
   uiBankFree:PAGE-banks.get(ui.get('live_ui_message_index').bank),
   formations:ids.size,profiles:parts.length,replacements:parts.filter(p=>p.upper_maps).length,
-  profileBanks:pages.size,profileBytes:sum(profiles.map(p=>p.bytes)),
+  profileBanks:pages.size,profileBytes:sum(profiles.map(p=>p.bytes))+chrBytes+rowBytes,stampBytes,
+  ...(pooled?{chrBytes,rowBytes}:{}),
   deathBytes,sharedPageDeathBytes,profilePageSlack:sum(holes),largestHole:Math.max(...holes),
   minProfileBytes:Math.min(...profiles.map(p=>p.bytes)),maxProfileBytes:Math.max(...profiles.map(p=>p.bytes))};
- return {stats,parts,keys};
+ return {stats,parts,keys,linked:{profiles,bytes,symbols,banks,sources,death,pooled}};
 }
 
 // 2F/A738 changes only the selected enemy's attribute cells. Take the

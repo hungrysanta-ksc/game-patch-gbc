@@ -1,0 +1,82 @@
+// A37F loads monster CHR once. A247 composes the plane separately.
+// Keep physical tile numbers local to the encounter, including all padding
+// borrowed by B589. Index full bytes, never silhouette or palette proximity.
+import fs from 'node:fs/promises';
+import {check} from './source.mjs';
+
+class Dictionary {
+ constructor(first,limit,bits,size,name){
+  Object.assign(this,{first,limit,bits,size,name,records:[],ids:new Map()});
+ }
+ index(bytes){
+  check(bytes.length%this.size===0,'Incomplete '+this.name);
+  const result=Buffer.alloc(bytes.length/this.size*2);
+  for(let at=0;at<bytes.length;at+=this.size){
+   const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
+   if(!this.ids.has(key)){
+    const id=this.records.length;
+    check(this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
+    this.ids.set(key,id);this.records.push(Buffer.from(row));
+   }
+   const id=this.ids.get(key);
+   check(this.records[id].equals(row),'Pattern mismatch');
+   result.writeUInt16LE(id,at/this.size*2);
+  }
+  return result;
+ }
+ async emit(dir){
+  const files=[],stride=1<<this.bits;
+  for(let i=0;i<this.records.length;i+=stride){
+   const bank=this.first+(i>>this.bits),bytes=Buffer.concat(this.records.slice(i,i+stride));
+   const file=dir+'/pool'+bank+'.c';
+   check(bytes.length<=16384,'Pool page size');
+   await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
+   files.push(file);
+  }
+  return files;
+ }
+}
+
+// A738 selects a physical slot. Preserve interior holes as well as
+// the future reserve slots. Both tile IDs and attributes can change
+// where NES palette groups cross a CGB cell boundary.
+export function flashPatches(rows,hits){
+ check(rows.length===1232&&hits.length>0&&hits.length%704===0&&hits.length<=8*704,'Flash source extent');
+ const base=Buffer.concat(Array.from({length:22},(_,i)=>rows.subarray(i*56,i*56+32)));
+ const directory=Buffer.alloc(hits.length/352),parts=[directory];
+ let offset=directory.length;
+ for(let i=0;i<hits.length;i+=704){
+  const changes=[0],restored=Buffer.from(base);
+  for(let k=0;k<704;k++)if(base[k]!==hits[i+k]){
+   changes[0]++;changes.push(k&255,k>>8,hits[i+k]);restored[k]=hits[i+k];
+  }
+  check(changes[0]<=255&&restored.equals(hits.subarray(i,i+704)),'Flash patch extent');
+  directory.writeUInt16LE(offset,i/352);
+  parts.push(Buffer.from(changes));offset+=changes.length;
+ }
+ return Buffer.concat(parts);
+}
+
+export function profilePool(){
+ const tiles=new Dictionary(128,136,10,16,'chr_pool'),rows=new Dictionary(136,152,7,112,'row_pool');
+ let before=0,after=0;
+ return {
+  pack(values){
+   const sum=()=>Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
+   before+=sum();values.patterns=tiles.index(values.patterns);
+   for(const prefix of values.upper_maps?['','upper_']:['']){
+    const key=prefix+'maps',h=prefix+'hit_maps',plane=values[key];
+    values[h]=flashPatches(plane,values[h]);
+    values[key]=rows.index(Buffer.concat(Array.from({length:22},(_,i)=>{
+     const at=(i>>1)*56+(i&1)*616;return plane.subarray(at,at+56);
+    })));
+   }
+   after+=sum();
+  },
+  async emit(dir){
+   const files=[...await tiles.emit(dir),...await rows.emit(dir)];
+   return {files,stats:{tiles:tiles.records.length,rows:rows.records.length,before,after,
+    bytes:after+tiles.records.length*16+rows.records.length*112}};
+  }
+ };
+}

@@ -16,7 +16,8 @@ extern Ff3PartyOam party_state;
 extern uint8_t __at(0xd6a0) animation_base[160];
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
-extern volatile uint8_t party_page,party_pending,party_profile,quake_next,native_request,native_argument;
+#include "battle-profile.h"
+extern volatile uint8_t party_page,party_pending,quake_next,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
@@ -104,7 +105,7 @@ static uint8_t body(uint8_t*out,uint8_t slide,uint8_t hit){
 }
 static void scatter(void){
  uint8_t xy[4];int16_t x,y;
- ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+4*animation_state.target,xy,4);
+ ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+4*animation_state.target,xy,4);
  x=(int16_t)xy[2]-24+((24u*draw()+140u)>>8);
  y=(int16_t)xy[3]-24+((24u*draw()+140u)>>8);
  point[0]=x<0?0:x>136?136:x;point[1]=y<0?0:y>82?82:y;

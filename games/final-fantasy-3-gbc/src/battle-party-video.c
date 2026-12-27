@@ -53,7 +53,11 @@ void ff3_native_begin(void) NONBANKED;
 void ff3_native_service(void) NONBANKED;
 extern volatile uint16_t native_clock;
 extern volatile uint8_t native_done;
-volatile uint8_t party_ready,party_request,party_profile,party_pause=1,party_step,party_error,party_pending,party_page;
+#include "battle-profile.h"
+#ifndef FF3_PAIRED
+volatile Ff3Profile party_profile;
+#endif
+volatile uint8_t party_ready,party_request,party_pause=1,party_step,party_error,party_pending,party_page;
 #ifdef FF3_BOSS
 volatile uint16_t party_visible;
 uint16_t party_frame;
@@ -73,6 +77,14 @@ static uint16_t last_vblank;
 /* Single producer publishes this descriptor only after its shadow is ready. */
 uint8_t next_page;
 static uint8_t loaded;
+#ifdef FF3_PAIRED
+/* The first function owns SDCC's static const area. Keep the expanded
+ * party directory with its two readers in 73, outside the fixed IRQ bank.
+ * The linked directory is checked against every generated row. */
+static const PartyVideoAsset*party_asset(Ff3Profile id){return party_assets+id;}
+#else
+#define party_asset(id) (party_assets+(id))
+#endif
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED {uint8_t saved=CURRENT_BANK;SWITCH_ROM(bank);memcpy(dest,source,n);SWITCH_ROM(saved);}
 void ff3_party_palette(uint8_t bg,uint8_t first,uint8_t count,const uint8_t*data) NONBANKED {
  ff3_text_palette_range(bg,first,count,data);
@@ -99,6 +111,21 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
  /* 1 publishes on this blank. A scheduled victory page retains the
   * current sprites for the earlier blanks, including the dense owner. */
  if(party_pending>1){party_pending--;ff3_dense_vblank(0);return;}
+#endif
+#if defined(FF3_RESIDENT_BG) && defined(FF3_TERRAIN)
+ /* Transfer only to the hidden page. On a late row keep the old OAM,
+  * raster plan and scroll together until both rows have been committed. */
+ if(party_pending&&terrain_dma_mask){
+  if(ly>=144&&ly<=145&&(STAT_REG&3)==1)ff3_terrain_publish();
+  if(terrain_dma_mask){
+#ifdef FF3_SCENE_LAYOUT
+   ff3_dense_vblank(0);
+#endif
+   return;
+  }
+ }
+#endif
+#ifdef FF3_SCENE_LAYOUT
  ff3_dense_vblank(party_pending);
 #endif
  if(!party_pending||ly<144||(STAT_REG&3)!=1)return;
@@ -124,7 +151,8 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
   quake_scroll=quake_next;
   if(quake_scroll&128)*(volatile uint8_t*)0xd1ff=(quake_scroll<<1)|1;}
 #endif
- terrain_scroll=resident_scroll;ff3_terrain_publish();
+ terrain_scroll=resident_scroll;
+ __asm ei __endasm;
  if(terrain_fault){party_error=20+terrain_fault;party_pending=0;return;}
  LCDC_REG=(LCDC_REG&0xf7)|(resident_page?8:0);
 #ifdef FF3_EFFECTS
@@ -280,7 +308,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #ifdef FF3_SCENE_LAYOUT
 void ff3_party_refresh_present(void) BANKED {present();}
 #endif
-static void reset_motion(void){const PartyVideoAsset*a=party_assets+party_profile;
+static void reset_motion(void){const PartyVideoAsset*a=party_asset(party_profile);
 #ifdef FF3_TERRAIN
  ff3_terrain_reset();
 #endif
@@ -298,9 +326,9 @@ static void reset_motion(void){const PartyVideoAsset*a=party_assets+party_profil
  if(!ff3_entry_start(&party_motion)){party_error=2;return;}present();
 }
 static void load(void){const PartyVideoAsset*a;uint8_t page;
- if(party_profile>=PARTY_PROFILES){party_error=3;return;}a=party_assets+party_profile;
+ if(party_profile>=PARTY_PROFILES){party_error=3;return;}a=party_asset(party_profile);
 #ifdef FF3_SCENE_LAYOUT
- a=party_assets+FF3_PARTY_SHARED(party_profile);
+ a=party_asset(FF3_PARTY_SHARED(party_profile));
 #endif
  /* A request may arrive after the main-loop work flag was sampled. Loading
   * owns the same cooperative two-tick refill contract as picture work. */

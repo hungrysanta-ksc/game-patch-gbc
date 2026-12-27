@@ -38,7 +38,9 @@ volatile uint16_t resident_max_fill,resident_max_transfer,resident_max_service;
 static uint16_t service_ticks;
 static uint8_t measuring;
 static void service(void){uint16_t begin=ff3_clock_now();ff3_native_service();if(measuring)service_ticks+=ff3_clock_now()-begin;}
-uint8_t resident_profile;
+#ifndef FF3_PAIRED
+Ff3Profile resident_profile;
+#endif
 static uint8_t cached[2];
 uint8_t resident_fixed;
 Ff3BattleWorkspace __at(0xd200) battle_workspace;
@@ -46,8 +48,13 @@ Ff3BattleWorkspace __at(0xd200) battle_workspace;
 static void transfer(uint8_t bank,uint16_t address,const uint8_t*src,uint16_t n){uint16_t offset=0,size;
  while(offset<n){size=n-offset;if(size>256)size=256;memcpy(text_staging,src+offset,size);ff3_text_copy(bank,address+offset,text_staging,size);offset+=size;service();}
 }
-void ff3_resident_load(uint8_t profile) FF3_RESIDENT_BANKED {uint8_t saved=CURRENT_BANK,bank;const ResidentBgAsset*a;
- if(profile>=RESIDENT_PROFILES){resident_error=1;return;}resident_profile=profile;a=resident_bg_assets+profile;
+void ff3_resident_load(Ff3Profile profile) FF3_RESIDENT_BANKED {uint8_t saved=CURRENT_BANK,bank;const ResidentBgAsset*a;
+ if(profile>=RESIDENT_PROFILES){resident_error=1;return;}
+#ifdef FF3_PAIRED
+ ff3_pool_select(profile);a=FF3_CURRENT_BG;
+#else
+ resident_profile=profile;a=resident_bg_assets+profile;
+#endif
 #ifdef FF3_EFFECTS
  resident_effect_clone_valid=0;ff3_effect_cache_reset();
 #endif
@@ -55,7 +62,11 @@ void ff3_resident_load(uint8_t profile) FF3_RESIDENT_BANKED {uint8_t saved=CURRE
  if(a->count>16||a->bytes>4096){resident_error=2;return;}
  memset(text_staging,0,256);ff3_party_palette(1,0,4,text_staging);
  for(bank=0;bank<2;bank++)ff3_text_clear_map(bank);
+#ifdef FF3_PAIRED
+ ff3_pool_upload(0x8000,a->bytes);
+#else
  ff3_text_rom_copy(1,0x8000,a->bank,a->patterns,a->bytes);
+#endif
  ff3_party_copy(a->bank,a->palette,text_staging,32);
  // Four original BG palettes also supply the separate color-residual OBJ.
  ff3_party_palette(1,0,4,text_staging);ff3_party_palette(0,4,4,text_staging);
@@ -86,26 +97,30 @@ void ff3_resident_retain(void) FF3_RESIDENT_BANKED {resident_fixed=1;cached[resi
  * restore it before releasing ownership. Use the canonical ROM, not a second
  * VRAM->WRAM archive of the same data. Original B589/B175 keep BG resident. */
 uint8_t ff3_resident_effect_copy(uint16_t address,uint16_t count) FF3_RESIDENT_BANKED {
- const ResidentBgAsset*a=resident_bg_assets+resident_profile;
+ const ResidentBgAsset*a=FF3_CURRENT_BG;
  if(!resident_fixed||(address!=0x8000&&address!=0x9000)||!count||(count&15)||count>2048||a->bytes<2048)return 0;
  /* Keep the signed bank-1 clone until scene reload or a transfer overlaps
   * it. The unsigned borrowed prefix still restores on every release. */
  if(address==0x9000&&count==2048&&resident_effect_clone_valid)return 1;
+#ifdef FF3_PAIRED
+ ff3_pool_upload(address,count);
+#else
  ff3_text_rom_copy(1,address,a->bank,a->patterns,count);
+#endif
  if(address==0x9000&&count==2048)resident_effect_clone_valid=1;return 1;
 }
 #endif
 #ifdef FF3_STONE
 void ff3_terrain_base_cell(uint8_t x,uint8_t y,uint8_t*out) NONBANKED;
 void ff3_terrain_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED;
-void ff3_resident_base_pattern(uint8_t tile,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK;const ResidentBgAsset*a=resident_bg_assets+resident_profile;
+void ff3_resident_base_pattern(uint8_t tile,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK;const ResidentBgAsset*a=FF3_CURRENT_BG;
  SWITCH_ROM(a->bank);memcpy(out,a->patterns+(uint16_t)tile*16,16);SWITCH_ROM(saved);
 }
-void ff3_resident_base_cell(uint8_t x,uint8_t y,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,t;uint16_t at;const ResidentBgAsset*a=resident_bg_assets+resident_profile;
+void ff3_resident_base_cell(uint8_t x,uint8_t y,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK,t;uint16_t at;const ResidentBgAsset*a=FF3_CURRENT_BG;
  if(y<2){ff3_terrain_base_cell(x,y,out);return;}memset(out,0,17);out[16]=8;if(y>=13)return;
  at=(uint16_t)(y-2)*56+x;SWITCH_ROM(a->bank);t=a->maps[at];out[16]=a->maps[616+at];memcpy(out,a->patterns+(uint16_t)t*16,16);SWITCH_ROM(saved);
 }
-void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK;uint16_t at;const ResidentBgAsset*a=resident_bg_assets+resident_profile;
+void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint8_t saved=CURRENT_BANK;uint16_t at;const ResidentBgAsset*a=FF3_CURRENT_BG;
  if(row<2){ff3_terrain_base_row(page,row,out);return;}memset(out,0,64);if(row>=13)return;
  at=(uint16_t)(row-2)*56;SWITCH_ROM(a->bank);memcpy(out,a->maps+at,32);memcpy(out+32,a->maps+616+at,32);SWITCH_ROM(saved);
 }
@@ -162,13 +177,17 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  if(!s->chunk){memcpy(text_staging,rise_pal,8);ff3_party_palette(1,4,1,text_staging);}
  r=back?rise_updates1:rise_updates0;
  if(fading){
-  const ResidentBgAsset*a=resident_bg_assets+resident_profile;
+#ifdef FF3_PAIRED
+  ff3_pool_map(resident_map,0);
+#else
+  const ResidentBgAsset*a=FF3_CURRENT_BG;
   for(k=0;k<11;k++){
    at=(uint16_t)k*56;dst=resident_map+(uint16_t)k*32;
    ff3_party_copy(a->bank,a->maps+at,dst,32);
    ff3_party_copy(a->bank,a->maps+616+at,dst+352,32);
    service();
   }
+#endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
  for(k=0;k<=s->chunk;k++){
   for(n=*r++;n;n--){
@@ -196,7 +215,7 @@ uint8_t ff3_resident_fall(uint8_t picture) BANKED {
 #endif
 static uint8_t contains(uint8_t origin,uint8_t coarse){uint8_t delta;if(origin>=56)return 0;delta=coarse+56-origin;if(delta>=56)delta-=56;return delta<12;}
 void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_RESIDENT_BANKED {
- uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=resident_bg_assets+resident_profile;const uint8_t*r;
+ uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
   if(scene_formation==82){
@@ -250,6 +269,11 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  }}
  begin=ff3_clock_now();service_ticks=0;measuring=1;memset(resident_map,0,704);
  if(!hidden)for(y=0;y<11;y++){
+#ifdef FF3_PAIRED
+  if(a==FF3_CURRENT_BG&&resident_profile>=4){
+   ff3_pool_row(y,origin,resident_map+32u*y);service();continue;
+  }
+#endif
   world=origin;from=(uint16_t)y*56;to=(uint16_t)y*32;count=56-world;if(count>32)count=32;
   ff3_party_copy(a->bank,a->maps+from+world,resident_map+to,count);ff3_party_copy(a->bank,a->maps+616+from+world,resident_map+352+to,count);
   if(count<32){ff3_party_copy(a->bank,a->maps+from,resident_map+to+count,32-count);ff3_party_copy(a->bank,a->maps+616+from,resident_map+352+to+count,32-count);}

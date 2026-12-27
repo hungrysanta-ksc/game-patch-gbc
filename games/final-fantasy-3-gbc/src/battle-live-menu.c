@@ -34,7 +34,8 @@ extern Ff3EntryDisplay party_motion;
 extern Ff3StatusOam status_state;
 extern volatile uint8_t party_error;
 extern uint8_t ff3_game_state[1024],party_work;
-extern volatile uint8_t party_profile,native_request,native_argument;
+#include "battle-profile.h"
+extern volatile uint8_t native_request,native_argument;
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
 void ff3_party_refresh_present(void) BANKED;
@@ -168,7 +169,7 @@ static uint8_t single_page(uint8_t*out,uint8_t n,uint8_t digits){
  if(menu_enabled==1)hand(animation_base+digits*4,hand_x,hand_y);
  else if(!stepping){
   while(!(hand_x&(128>>id)))id++;
-  ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
+  ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
   if(xy[0]>144||xy[1]>128){menu_error=4;return 1;}
   hand(animation_base+digits*4,xy[0],xy[1]);
  }
@@ -231,7 +232,7 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
  }
  for(i=first;i<limit;i++)if(hand_x&(128>>i)){
   ff3_native_service();id=(hand_y&8)+i;
-  ff3_party_copy(43,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
+  ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
   if(id>=8){delta=party_motion.x[i]-((party_motion.rows[i]&1)?224:208);xy[0]+=encounter_type==0x88?(uint8_t)-delta:delta;}
   if(xy[0]>144||xy[1]>128){menu_error=4;return;}
   if(n>36)n=0;hand(out+n*4,xy[0],xy[1]);n+=4;

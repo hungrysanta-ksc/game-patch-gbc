@@ -72,19 +72,59 @@ export function journeyCatalog(rom,worldRoute=false,region){
  }
  return {maps,groups,chests,formations:[...terrain.keys()],terrainByFormation:Object.fromEntries(terrain)};
 }
-// Single-image acceptance slice. Both pages keep their original group,
-// rate, formation ID and slots. Include whole groups, never just the
-// formations seen by a test walk. Vehicle routes stay in regional tests.
+// Import whole 3D/BD4D groups, F5A1 traps, and vehicle tables on both
+// property pages. Keep high bytes even when two group IDs coincide.
 export function pairedCatalog(rom){
- const pages=[0,3].map(world=>journeyCatalog(rom,true,world));
- const maps=pages.flatMap(p=>p.maps).filter(m=>m.map===255?m.sector!==undefined:
-  !m.world||(!eurekaMaps.includes(m.map)&&(!towerMaps.includes(m.map)||m.map===187)));
- const groups=pages.flatMap(p=>p.groups).filter(g=>maps.some(m=>m.group===g.id&&g.page===(m.world?256:0)));
- const formations=[...new Set(groups.flatMap(g=>g.slots))];
- const terrainByFormation={};
- for(const id of formations)terrainByFormation[id]=pages[id>>8].terrainByFormation[id];
- check(!pages.some(p=>p.chests.some(c=>maps.some(m=>m.map+(m.world?256:0)===c.index))),'Pair needs trapped chest resources');
- return {maps,groups,formations,terrainByFormation,chests:[]};
+ const [floating,surface]=[0,3].map(world=>journeyCatalog(rom,true,world));
+ const union={terrainByFormation:{...floating.terrainByFormation,...surface.terrainByFormation}};
+ for(const key of ['maps','groups','formations','chests'])union[key]=floating[key].concat(surface[key]);
+ check(new Set(union.formations).size===union.formations.length,'World formation pages overlap');
+ return union;
+}
+
+// A02A has already selected the formation. A0B7 rolls its four counts.
+// Index just that formation's tuple range, with direction as the low bit.
+// No repeated profile IDs or NES battle IDs. The end sentinel belongs
+// to the last tuple, not the two extra resident views for replacement.
+function encounterIndex(keys,bounds){
+ const starts=[],tuples=[],seen=new Set();
+ check(bounds.length>0&&bounds.length<=255&&keys.length<=65532,'Paired formation index size');
+ for(const b of bounds){
+  const id=b[0]+256*b[14];
+  check(b.length===16&&b.every(n=>Number.isInteger(n)&&n>=0&&n<256)&&id<512&&!seen.has(id),'Paired formation identity');
+  seen.add(id);starts.push(tuples.length);
+  const local=new Set();
+  while(keys[2*tuples.length]?.[0]===id){
+   const i=2*tuples.length,k=keys[i],counts=k.slice(1,5);
+   check(k.length===6&&k[5]===0&&keys[i+1]?.join()===([...k.slice(0,5),1].join()),'Paired direction order');
+   check(counts.every((n,j)=>Number.isInteger(n)&&n>=(b[j+1]>>4)&&n<=(b[j+1]&15)),'Paired A02A count range');
+   const tuple=counts.reduce((v,n)=>v*16+n,0);
+   check(!local.has(tuple),'Duplicate paired count tuple');
+   local.add(tuple);tuples.push(tuple);
+  }
+  check(local.size>0,'Missing paired formation '+id);
+ }
+ starts.push(tuples.length);
+ check(tuples.length*2===keys.length,'Trailing paired keys');
+ return {starts,tuples};
+}
+export function buildEncounterIndex(keys,bounds){
+ const {starts,tuples}=encounterIndex(keys,bounds);
+ return 'static const uint16_t encounter_starts[]={'+starts+'};\nstatic const uint16_t encounter_tuples[]={'+tuples+'};\n';
+}
+export function checkEncounterIndex(header,profiles,bounds,switchedBankBytes){
+ const keys=profiles.map(({key,profile},i)=>{
+  check(profile===4+i,'Paired profile order');
+  return key;
+ });
+ check(header.includes(buildEncounterIndex(keys,bounds)),'Paired encounter index header');
+ const {starts,tuples}=encounterIndex(keys,bounds);
+ check(switchedBankBytes.includes(Buffer.from(bounds.flat())),'Linked paired formation bounds');
+ for(const words of [starts,tuples]){
+  const raw=Buffer.alloc(words.length*2);
+  words.forEach((v,i)=>raw.writeUInt16LE(v,i*2));
+  check(switchedBankBytes.includes(raw),'Linked paired encounter index');
+ }
 }
 // 3D/BDB9/BD4D and 3A/8533: maps reference groups, groups reference
 // formations. Compile a formation once even when several groups select it.
