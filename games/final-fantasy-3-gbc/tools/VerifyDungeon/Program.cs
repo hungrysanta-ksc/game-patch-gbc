@@ -446,7 +446,10 @@ class Program {
       if(c.TryGetProperty("northJobs",out var changeLeader)&&changeLeader.GetBoolean()){
        // Slot 3 has the second member leading the party. Select that
        // member independently in each pane. No party or battle writes.
-       foreach(char key in "SDDADADDAABDDDADARAAB")MenuKey(key);
+       string pathKeys=c.GetProperty("northKit").GetBoolean()
+        ?"SDDADADDAABDDDADADDDDRAAUUUADAADDDDDDDDABB"
+        :"SDDADADDAABDDDADARAAB";
+       foreach(char key in pathKeys)MenuKey(key);
        Assert(Num("field_menu_phase")==0&&Num("world_save")==0,"Indoor job change");
        Snapshot("new-leader");
       }
@@ -468,6 +471,39 @@ class Program {
       foreach(char key in keys)MenuKey(key);
       Assert(Num("field_menu_phase")==phase&&Num("field_menu_message")==msg,"Menu "+label+" "+Num("field_menu_phase")+" msg="+Num("field_menu_message")+" item="+Num("field_menu_pick")+" "+Status());
       Snapshot("job-"+label);
+     }
+     if(c.TryGetProperty("kit",out var kit)&&kit.GetBoolean()){
+      if(pass==0){
+       Inputs("SDDAADDA","strip",4,0x6e);
+       Inputs("AUUA","stock",5);
+       Inputs("A","refused",5,0x6f);
+       Inputs("ABBDDDAADDDDRAA","scholar",1);
+       Inputs("UUUAAADDDDDDDD","book",5);
+       Inputs("A","wear",4);
+       Inputs("BUUA","items",6);
+       Inputs("ARA","exchange",6);
+       Inputs("ALA","undo",6);
+       Inputs("DDDDDR","potion",6);
+       Inputs("A","selected",7);
+       Inputs("A","patient",8);
+       Inputs("BB","cancelled",6);
+       Inputs("AAA","used",6);
+       if(c.GetProperty("injured").GetBoolean()){
+        Inputs("AADA","blocked",8);
+        Inputs("BBUAADA","revived",6);
+        Inputs("UUAADA","cured",6);
+        Inputs("AADA","absent",8);
+        Inputs("BB","back",6);
+       }
+       Inputs("BB","resume",0);
+       Menu(1);MenuKey('A');Assert(Num("world_save")==2,"Inventory save");
+       Snapshot("job-saved");MenuKey('B');
+      }else{
+       Inputs("SDDAA","worn",4);
+       Inputs("BUUADDDDDR","restored",6);
+       Inputs("BB","resume",0);
+      }
+      Idle(45);done=true;return;
      }
      if(c.TryGetProperty("limits",out var limitProbe)&&limitProbe.GetBoolean()){
       Inputs("SUUAA","dead",1);

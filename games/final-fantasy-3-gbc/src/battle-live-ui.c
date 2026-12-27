@@ -73,7 +73,13 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
   }
 #ifdef FF3_SCENE_LAYOUT
   if(menu_open&&first<7){for(yy=0;yy<8;yy++){ff3_party_copy(43,live_ui_menu_box+(uint16_t)(row*8+yy)*14,line,14);for(x=0;x<7;x++){rowdata[x*16+yy*2]=line[x*2];rowdata[x*16+yy*2+1]=line[x*2+1];}}
+   /* Job-specific command labels share the regional name tile page.
+    * Other builds use their ordinary dictionary only. */
+#ifdef FF3_WORLD
+   for(i=0;i<4;i++)text(words[i],lengths[i],20,5+i*8,3,row);
+#else
    for(i=0;i<4;i++)text(words[i],lengths[i],20,5+i*8,0,row);
+#endif
   }
 #endif
 #ifdef FF3_SCENE_LAYOUT

@@ -6,11 +6,11 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {input,ROOT} from '../tools/source.mjs';
 import {fieldMenuHeader} from '../tools/field-menu-source.mjs';
-import {sourceInitialState,stateCpu} from '../tools/state-source.mjs';
+import {sourceInitialState,stateCpu,stateAssets} from '../tools/state-source.mjs';
 import {equipmentProperties} from '../tools/battle-equipment-source.mjs';
 import {rewardTables} from '../tools/battle-victory-source.mjs';
 import {livePartyOriginal} from '../tools/live-party-source.mjs';
-import {fieldJobAssets,sourceJobChange,sourceUnequip} from '../tools/field-jobs-source.mjs';
+import {fieldJobAssets,sourceEquip,sourceMedicine,sourceJobChange,sourceUnequip} from '../tools/field-jobs-source.mjs';
 
 test('014A list, 9698 OAM, menu cache and 91A3 cursor wrap at every reachable unlock',async()=>{
  const {data,local}=await input();
@@ -120,6 +120,7 @@ if(process.env.FF3_HOST_CC)test('field-jobs C vs 6502, every ordered pair and gr
   assert.equal(r.status,0,r.stdout+r.stderr);
  };
  try{
+  await fs.writeFile(path.join(dir,'state-assets.h'),stateAssets(data).header);
   await fs.writeFile(path.join(dir,'field-job-assets.h'),fieldJobAssets(data).header);
   await fs.writeFile(path.join(dir,'test.c'),`
 #include <stdio.h>
@@ -133,7 +134,13 @@ int main(void){
   if(fread(s,1,sizeof s,in)!=sizeof s)return 2;
   a=args[1];j=args[2];
   for(i=0;i<24;i++)result[i]=0;
-  if(args[0])result[1]=ff3_jobs_unequip(s,a,j);
+  if(args[0]==2)result[1]=ff3_field_equip(s,a,j,args[3]);
+  else if(args[0]==3){
+   FF3FieldRng rng={j,args[3]};
+   result[1]=ff3_field_medicine(s,a,17,&rng);
+   result[2]=rng.index;result[3]=rng.direction;
+  }
+  else if(args[0])result[1]=ff3_jobs_unequip(s,a,j);
   else if((result[0]=ff3_jobs_open(s,a))!=0){
    if(result[0]!=ff3_jobs_count(s)||result[0]>22)return 3;
    for(i=0;i<result[0];i++)result[2+i]=ff3_jobs_cost(s,a,i);
@@ -148,7 +155,7 @@ int main(void){
  }
  return fclose(in)||fclose(out);
 }`);
-  const files=['test.c',ROOT+'/src/field-jobs.c',ROOT+'/src/battle-equipment-stats.c'];
+  const files=['test.c',ROOT+'/src/game-state.c',ROOT+'/src/field-jobs.c',ROOT+'/src/battle-equipment-stats.c'];
   run(cc,msvc?['/nologo','/std:c11','/DSTATE_HOST','/I.','/I'+ROOT+'/src',...files,'/Fe:'+exe]:
    ['-std=c11','-DSTATE_HOST','-I.','-I'+ROOT+'/src',...files,'-o',exe]);
   const cases=[],answers=[];
@@ -192,6 +199,27 @@ int main(void){
     if(fill>=3){s[223]=0x4f;s[255]=90;}
     add(s,a,slot,1);add(s,a,4);
    }
+  }
+  function compare(s,args,r){
+   const h=Buffer.alloc(24);h[1]=r.result;if(r.rng)h.set(r.rng,2);
+   cases.push(Buffer.from(args),s);answers.push(Buffer.concat([h,r.state]));
+  }
+  for(let id=1;id<152;id++)for(let job=0;job<22;job++){
+   const a=job%4,s=seed(a,job,42),slot=id<98?(job&1?3:5):id<114?0:id<139?1:2;
+   s[192+11]=id;s[224+11]=31;
+   compare(s,[2,a,slot,11],sourceEquip(data,s,a,slot,11));
+  }
+  for(const id of [32,70,74,79,98,114,139])for(const other of [0,32,70,74,79])for(const slot of [0,1,2,3,5]){
+   const s=seed(1,21,19);s[223]=id;s[255]=3;
+   if(slot>2&&other)s.set([other,1],576+(slot^6));
+   compare(s,[2,1,slot,31],sourceEquip(data,s,1,slot,31));
+  }
+  for(let id=166;id<=175;id++)for(let v=0;v<256;v++){
+   const a=v%4,s=seed(a,1,67),c=256+a*64;
+   s[209]=id;s[241]=v&1?99:1;s[c+2]=v;
+   s.writeUInt16LE(v*3,c+12);s.writeUInt16LE(800,c+14);
+   const idx=v===0?255:v,dir=v&1?128:0;
+   compare(s,[3,a,idx,dir],sourceMedicine(data,s,a,17,idx,dir));
   }
   await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(cases));
   run(path.join(dir,exe),[]);

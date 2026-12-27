@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "1308454761fb34b3b49e388e5c81e194ec992c7e2f9bb2ac38f35569712c8a31",
+      "sha256": "82f2e1d37ec66ceb98cba133625886fe03c4d3cfa41fcbcfccc15d8b21e2cbe7",
       "sites": [
         {
           "line": 17,
@@ -422,7 +422,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "4fa5d18170c724a44975fecb1064a583c390c417ac66792e30b773bc66e69b24",
+      "sha256": "ccaadab478ffb98f201cad90bebdb08c6dd052ae1b56ffead5aba6fd38c2f0e4",
       "sites": []
     },
     {
@@ -446,7 +446,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 80,
+          "line": 86,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -947,10 +947,10 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "41238a41d73fe785e2a476f6a6c5087281edd21607682633578109b48eda2062",
+      "sha256": "7172036c2fc14ccd5ca1240d506fe78258744775006aa8ca9bdc884cf9180fc3",
       "sites": [
         {
-          "line": 25,
+          "line": 26,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

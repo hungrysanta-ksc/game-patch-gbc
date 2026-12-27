@@ -85,6 +85,12 @@ await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).formations);
 const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 check(ui.rect.length===42,'Integrated action window variants');
+if(world){
+ const commands=selectionTables(data).tables.ff3_job_commands;
+ check(commands.length>=88,'Missing party command rows');
+ for(const cmd of commands.subarray(0,88))
+  check(cmd<32&&ui.menuLabels[cmd*5]>0&&ui.menuLabels[cmd*5]<=4,'Unrenderable field job command '+cmd);
+}
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
 for(const id of [...(world?(surface?[0x664,0x65d,0x5cc,0x5f9]:[0x50b,0x664,0x5f1]):[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.

@@ -61,6 +61,66 @@ uint8_t ff3_jobs_unequip(uint8_t *state,uint8_t actor,uint8_t slot) FF3_STATE_BA
  }
 }
 
+static uint8_t weapon_type(uint8_t id){
+ if(id<0x46||id>=0x57)return 0;
+ return id<0x4a?3:id<0x4f?1:2;
+}
+/* 9C01 calls remove first. Only empty slots reach 9C3C. */
+uint8_t ff3_field_equip(uint8_t *s,uint8_t actor,uint8_t slot,uint8_t bag) FF3_STATE_BANKED {
+ uint8_t *c,*e,*b=s+192,id,j,n=1,i;
+ if(actor>=4||bag>=32||slot>5||slot==4)return 0;
+ c=s+256+(uint16_t)actor*64;e=c+256;j=c[0];id=b[bag];
+ if(e[slot]||!valid(c)||!id||!b[32+bag])return 0;
+ if(id>=0x98||!(field_masks[(uint16_t)id*3+(j>>3)]&(1u<<(j&7))))return 0x6f;
+ if(slot<3){
+  if(id<0x62||slot!=(id<0x72?0:id<0x8b?1:2))return 0x6f;
+ }else{
+  uint8_t other=e[slot^6],type=weapon_type(id);
+  if(id>=0x62||(other&&field_pairs[type*4+weapon_type(other)]))return 0x6f;
+  if(type==2)n=b[32+bag]>20?20:b[32+bag];
+ }
+ /* 90B9 finds the first matching stack, even if selected later. */
+ for(i=0;b[i]!=id;i++);
+ if(b[32+i]<n)return 0;
+ e[slot]=id;if(slot>=3)e[slot+1]=n;
+ b[32+i]-=n;if(!b[32+i])b[i]=0;
+ rebuild(c);return 1;
+}
+
+/* A097..A15A. A48A draws once from the field stream on a legal
+ * potion target, even at full HP. A33C debits only after success. */
+uint8_t ff3_field_medicine(uint8_t *s,uint8_t actor,uint8_t bag,FF3FieldRng *rng) FF3_STATE_BANKED {
+ uint8_t *b=s+192,*c,id,i,mask,p;
+ uint16_t hp,cap,add=0;
+ if(actor>=4||bag>=32||!b[32+bag])return 0;
+ c=s+256+(uint16_t)actor*64;id=b[bag];
+ if(id<0xa6||id>0xaf)return 0;
+ if(id<=0xa8){
+  if(c[2]&192)return 0;
+  if(id==0xa8){
+   c[12]=c[14];c[13]=c[15];
+   for(i=48;i<64;i+=2)c[i]=c[i+1];
+  }else{
+   p=id==0xa6?30:120;
+   add=3*(p+(((uint16_t)p*(ff3_field_random(rng)>>1))>>8));
+  }
+ }else if(id==0xa9){
+  if(!(c[2]&128))return 0;
+  c[2]^=128;add=1;
+ }else{
+  mask=64u>>(id-0xaa);
+  if(id!=0xad&&!(c[2]&mask))return 0;
+  c[2]^=mask;
+ }
+ if(add){
+  hp=c[12]|((uint16_t)c[13]<<8);cap=c[14]|((uint16_t)c[15]<<8);
+  hp+=add;if(hp>cap)hp=cap;
+  c[12]=hp;c[13]=hp>>8;
+ }
+ if(!--b[32+bag])b[bag]=0;
+ return 1;
+}
+
 /* 3D/A61B gates entry, 3F/F38A tests consecutive bits. F17E uses an
  * inclusive last index and the last sentinel permits all 22 labels. */
 static uint8_t count(const uint8_t *state){

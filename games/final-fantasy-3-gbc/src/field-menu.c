@@ -18,7 +18,8 @@ volatile uint8_t field_menu_phase,field_menu_choice,field_menu_actor,field_menu_
 #define actor field_menu_actor
 #define pick field_menu_pick
 #define state ff3_game_state
-enum { MAIN=1,SELECT_MEMBER,JOB,EQUIP };
+enum { MAIN=1,SELECT_MEMBER,JOB,EQUIP,EQUIP_BAG,BAG,SECOND,TARGET };
+static uint8_t anchor; /* equipment slot or first item, never a copied bag */
 enum { EQUIPMENT=2,JOBS=5,SAVE=6 };
 extern const uint8_t field_menu_units[],field_menu_characters[],field_menu_palettes[],field_menu_hand[],field_menu_jobColors[];
 extern const uint16_t field_menu_index[],field_menu_words[];
@@ -69,7 +70,17 @@ static void portrait(uint8_t *o,uint8_t i,uint8_t x,uint8_t y){
 static void cursors(uint8_t show){
  uint8_t page=(_shadow_OAM_base==0xc0)?0xdc:0xc0,i,*o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
  ff3_field_flush();memset(o,0,160);
- if(phase<=SELECT_MEMBER){
+ if(phase==TARGET){
+  obj(o,6,39+actor*24,232,3,4);
+  for(i=0;i<4;i++)portrait(o+16+i*24,i,22,38+i*24);
+ }else if(phase>=EQUIP_BAG){
+  if(show){
+   obj(o,(pick&1)*80,47+((pick&7)>>1)*24,232,3,4);
+   if(phase==SECOND&&anchor!=pick&&(anchor>>3)==(pick>>3))
+    obj(o+16,(anchor&1)*80,47+((anchor&7)>>1)*24,232,3,4);
+  }
+  if(phase==EQUIP_BAG)portrait(o+32,actor,96,4);
+ }else if(phase<=SELECT_MEMBER){
   obj(o,104,8+action*16,232,3,4);o+=16;
   if(phase==SELECT_MEMBER){obj(o,7,7+actor*32,232,3,4);o+=16;}
   for(i=0;i<4;i++,o+=24)portrait(o,i,5,(phase==SELECT_MEMBER?18:13)+i*32);
@@ -106,7 +117,7 @@ static void box(uint8_t x,uint8_t y,uint8_t w,uint8_t h){
   }else{r[0]=tile(0xfa);r[w-1]=tile(0xfb);memset(r+1,0,w-2);}
  }
 }
-static void label(uint8_t x,uint8_t y,uint8_t id){
+static void label(uint8_t x,uint8_t y,uint16_t id){
  uint16_t at,g[16];uint8_t i;
  art(field_menu_index+id,&at,2);
  art(field_menu_words+at,g,32);
@@ -155,6 +166,39 @@ static void gear(void){
   if(k>=3&&e[k+1])number(x+5,y-1,e[k+1],2);
  }
 }
+/* AAF1 windows 0B and 05. Keep the original slot order. Four pairs per
+ * page allow two full text lines, independent of the two-digit count. */
+static void bag_page(void){
+ uint8_t i,j,x,y,k,id,*b=state+192;
+ uint16_t at,g[16];
+ box(0,0,20,4);box(0,4,20,14);
+ if(phase==EQUIP_BAG){
+  name(1,1,actor);label(6,1,39+anchor-(anchor==5));
+ }else{
+  label(1,1,22);
+  if(phase==SECOND&&b[anchor])label(5,1,44+b[anchor]);
+ }
+ number(15,1,1+(pick>>3),1);cells(1)[16]=tile(0xc7);number(17,1,4,1);
+ for(i=0;i<8;i++){
+  k=(pick&0xf8)+i;id=b[k];if(!id)continue;
+  x=2+(i&1)*10;y=6+(i>>1)*3;
+  art(field_menu_index+44+id,&at,2);art(field_menu_words+at,g,32);
+  for(j=0;j<12&&g[j];j++)cells(y+(j>=6))[x+j%6]=tile(g[j]);
+  cells(y)[x+6]=two(b[32+k]);
+ }
+}
+static void targets(void){
+ uint8_t i,j,*c,y,id=state[192+pick];
+ box(0,0,20,4);box(0,4,20,14);
+ label(2,1,44+id);label(2,2,303+id-0xa6);
+ for(i=0;i<4;i++){
+  c=member(i);y=5+i*3;
+  name(5,y,i);number(9,y,c[12]|((uint16_t)c[13]<<8),4);
+  cells(y)[13]=tile(0xc7);number(14,y,c[14]|((uint16_t)c[15]<<8),4);
+  for(j=0;j<7;j++)if(c[2]&(128>>j)){label(5,y+1,313+j);break;}
+  for(j=0;j<8;j++)cells(y+1)[10+j]=two(c[48+j*2]);
+ }
+}
 static void main_page(void){
  uint8_t i,j,y,*c,*r;
  box(0,0,13,18);box(13,0,7,15);box(13,14,7,4);
@@ -173,6 +217,9 @@ static void main_page(void){
 static void prompt(uint8_t id){
  box(1,6,18,6);
  switch(id){
+ case 0x6f:label(4,8,300);break;
+ case 0x5a:label(4,8,301);break;
+ case 0x77:label(3,8,302);break;
  case 0x70:label(4,7,30);cells(9)[4]=tile(0x4000);label(6,9,31);cells(9)[10]=tile(0x4001);label(12,9,32);break;
  case 0x71:label(4,7,33);label(4,9,34);break;
  case 0x72:label(4,8,35);break;
@@ -217,7 +264,9 @@ static void draw(void){
  memset(text_cells,0,320);memset(text_lookup,0,256);
  text_cache_count=0;tile(255);
  ff3_text_service();
- if(phase<=SELECT_MEMBER)main_page();
+ if(phase==TARGET)targets();
+ else if(phase>=EQUIP_BAG){bag_page();if(field_menu_message)prompt(field_menu_message);}
+ else if(phase<=SELECT_MEMBER)main_page();
  else{
   box(0,0,12,4);box(14,0,6,4);box(0,4,20,14);
   name(1,1,actor);label(6,1,member(actor)[0]);number(15,1,state[27],3);cells(1)[18]=tile(0x5c);
@@ -247,6 +296,51 @@ static uint8_t move(uint8_t pressed,uint8_t current,uint8_t count,uint8_t stride
  current+=step;
  return current>=count?current-count:current;
 }
+static void bag_input(uint8_t key){
+ uint8_t *b=state+192,id=b[pick],i;
+ if(key&J_B){
+  ff3_event_audio(0x85);
+  if(phase==EQUIP_BAG){pick=anchor;phase=EQUIP;}
+  else if(phase==BAG)phase=MAIN;
+  else if(phase==TARGET)phase=SECOND;
+  else{phase=BAG;pick=anchor;}
+  draw();return;
+ }
+ if(!(key&J_A)){
+  i=pick;
+  if(phase==TARGET)actor=move(key,actor,4,1);
+  else pick=move(key,pick,32,2);
+  if((i>>3)!=(pick>>3))draw();else cursors(1);
+  return;
+ }
+ if(phase==TARGET){
+  ff3_event_audio(0xdd);
+  if(!ff3_field_medicine(state,actor,pick,(FF3FieldRng*)&field.rng_index)){
+   ff3_event_audio(0x86);return;
+  }
+  pose(actor);phase=BAG;
+ }else{
+  ff3_event_audio(0x85);
+  if(phase==EQUIP_BAG){
+   i=ff3_field_equip(state,actor,slot[anchor],pick);
+   if(!i)return;
+   if(i==1){phase=EQUIP;pick=anchor;}
+   else field_menu_message=i;
+  }else if(phase==BAG){anchor=pick;phase=SECOND;}
+  else if(pick!=anchor){
+   b[pick]=b[anchor];b[anchor]=id;
+   i=b[32+pick];b[32+pick]=b[32+anchor];b[32+anchor]=i;
+   phase=BAG;
+  }else if(!b[32+pick]){ff3_event_audio(0x86);return;}
+  else if(id<0xa6||id>0xaf)field_menu_message=0x5a;
+  else{
+   if(!story_world)ff3_field_battle_background();
+   if(!story_world&&(id==0xab||id==0xad)&&(field.battle_background&32))field_menu_message=0x77;
+   else{phase=TARGET;actor=0;}
+  }
+ }
+ draw();
+}
 void ff3_field_menu(uint8_t pressed) BANKED {
  uint8_t i,msg;
  if(world_save){ff3_world_menu(pressed);return;}
@@ -266,6 +360,7 @@ void ff3_field_menu(uint8_t pressed) BANKED {
   }
   draw();return;
  }
+ if(phase>=EQUIP_BAG){bag_input(pressed);return;}
  if(pressed&J_B){
   ff3_event_audio(0x85);
   if(phase==MAIN){close_menu();return;}
@@ -281,6 +376,7 @@ void ff3_field_menu(uint8_t pressed) BANKED {
  }
  ff3_event_audio(0x85);
  if(phase==MAIN){
+  if(!action){phase=BAG;pick=0;draw();return;}
   if(action==SAVE&&story_world){close_menu();ff3_world_menu(J_START);return;}
   if(action==EQUIPMENT||(action==JOBS&&ff3_jobs_count(state))){actor=0;phase=SELECT_MEMBER;cursors(1);return;}
   ff3_event_audio(0x86);return;
@@ -290,6 +386,9 @@ void ff3_field_menu(uint8_t pressed) BANKED {
   pick=0;phase=action==JOBS?JOB:EQUIP;draw();return;
  }
  msg=phase==JOB?ff3_jobs_check(state,actor,pick):ff3_jobs_unequip(state,actor,slot[pick]);
+ if(!msg&&phase==EQUIP&&slot[pick]!=255&&!member(actor)[256+slot[pick]]){
+  anchor=pick;pick=0;phase=EQUIP_BAG;draw();return;
+ }
  if(!msg){ff3_event_audio(0x86);return;}
  field_menu_message=msg;draw();
 }

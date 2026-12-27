@@ -321,7 +321,15 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
   if(key==2){if(!collect(2,0,0,0))return;m.row=0;step(actor,1);show();}
-  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=20&&cmd!=21){menu_error=32+cmd;goto done;}if(!collect(3,m.row,cmd,0))return;
+  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=20&&cmd!=21){
+#ifdef FF3_WORLD
+    /* A field job change can expose commands without an action body.
+     * Reject with the error sound before reserving a turn or target. */
+    native_argument=6;native_request=7;
+#else
+    menu_error=32+cmd;
+#endif
+    goto done;}if(!collect(3,m.row,cmd,0))return;
    if(cmd==4){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
    else if(cmd==21){
     if(!move(819,&raw,1,0))return;

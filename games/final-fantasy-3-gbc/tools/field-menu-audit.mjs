@@ -60,10 +60,11 @@ export async function auditFieldMenu(rom,local,actual){
  const shots=actual.storyShots,second=shots.some(s=>s.label==='job-same');
  const folder=actual.home+'/Screenshots/';
  const files=(await fs.readdir(folder)).filter(s=>s.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- const first=second?files.length-shots.length:0;
+ const kit=shots.some(s=>s.label==='job-resume'),reload=shots.some(s=>s.label==='job-worn');
+ const first=second||reload?files.length-shots.length:0;
  const limits=shots.some(s=>s.label==='job-capacity'),actor=limits?3:0;
  const single=shots.some(s=>s.label==='job-singleton');
- const pages=single?['main','party','list','singleton']:limits?['dead','stone','last','capacity','wrap']:['main','party','list',...(second?['same']:['equipped','exit','equipment','remove','empty','warrior','ask','cancel','changed'])];
+ const pages=kit?(reload?['worn','restored']:['stock','refused','book','wear','items','exchange','undo','potion','selected','patient','cancelled','used']):single?['main','party','list','singleton']:limits?['dead','stone','last','capacity','wrap']:['main','party','list',...(second?['same']:['equipped','exit','equipment','remove','empty','warrior','ask','cancel','changed'])];
  let objects=0,choices=0;
  for(const page of pages){
   const shot=shots.find(s=>s.label==='job-'+page);
@@ -100,7 +101,36 @@ export async function auditFieldMenu(rom,local,actual){
    const color=status&192?3:status&32?2:art.jobColors[job||i&&21+i];
    object(slot,x,y,208+i*6,color,art.characters.subarray(pose*96,pose*96+96));
   }
-  if(['main','party','exit','changed','dead','stone'].includes(page)){
+  if(page==='patient'){
+   box(0,0,20,4);box(0,4,20,14);
+   put(2,1,'하이포션');put(2,2,'누구의 체력을 회복할까요?');
+   hand(0,6,39);
+   for(let i=0;i<4;i++){
+    const c=256+64*i,y=5+3*i;
+    if(s[c+2]&128)put(5,y+1,'사망');
+    put(5,y,names[i]);put(9,y,decimal(s.readUInt16LE(c+12),4)+'/'+decimal(s.readUInt16LE(c+14),4));
+    for(let j=0;j<8;j++)packed(10+j,y+1,decimal(s[c+48+j*2],2));
+    portrait(i,4+i*6,22,38+i*24);
+   }
+  }else if(kit&&!['wear','worn'].includes(page)){
+   const equip=['stock','book','refused'].includes(page);
+   const pick=page==='book'?16:equip||['items','undo'].includes(page)?0:page==='exchange'?1:11;
+   const start=pick&~7;
+   box(0,0,20,4);box(0,4,20,14);
+   if(equip){
+    put(1,1,names[0]);put(6,1,'오른손');portrait(0,8,96,4);
+   }else put(1,1,'아이템');
+   if(page==='selected')put(5,1,'하이포션');
+   put(15,1,(1+start/8)+'/4');
+   for(let i=0;i<8;i++){
+    const id=s[192+start+i];if(!id)continue;
+    const name=gear[id].ko.replaceAll(' ',''),x=i%2?12:2,y=6+3*(i>>1);
+    put(x,y,name.slice(0,6));put(x,y+1,name.slice(6));
+    packed(x+6,y,decimal(s[224+start+i],2));
+   }
+   if(page==='refused'){box(1,6,18,6);put(4,8,'장비할 수 없습니다');}
+   else hand(0,pick%2*80,47+24*((pick-start)>>1));
+  }else if(['main','party','exit','changed','dead','stone'].includes(page)){
    box(0,0,13,18);box(13,0,7,15);box(13,14,7,4);
    hand(0,104,88);
    if(page==='party')hand(4,7,7);
@@ -118,7 +148,7 @@ export async function auditFieldMenu(rom,local,actual){
    box(0,0,12,4);box(14,0,6,4);box(0,4,20,14);
    put(1,1,names[actor]);put(6,1,jobs[s[256+actor*64]]);put(15,1,decimal(s[27],3));plane[1][18]=0x5c;
    portrait(actor,4,96,4);
-   if(['equipment','empty','remove'].includes(page)){
+   if(['equipment','empty','remove','wear','worn'].includes(page)){
     if(page!=='remove')hand(0,0,page==='empty'?103:55);
     for(const [i,k] of [3,0,5,1,null,2].entries()){
      const x=i%2?12:2,y=7+Math.floor(i/2)*3;

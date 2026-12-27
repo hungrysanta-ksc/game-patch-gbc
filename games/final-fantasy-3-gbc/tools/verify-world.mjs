@@ -19,15 +19,17 @@ import {fieldOam,fieldPixels} from './exploration-pixels.mjs';
 import {deathOwnership} from './battle-death-resources.mjs';
 import {residentColor} from './battle-resident-bg.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
-import {sourceJobChange,sourceUnequip} from './field-jobs-source.mjs';
+import {sourceEquip,sourceMedicine,sourceJobChange,sourceUnequip} from './field-jobs-source.mjs';
 const single=process.argv.includes('--job-single'),limits=process.argv.includes('--job-limits');
-const jobs=single||limits||process.argv.includes('--jobs');
+const injured=process.argv.includes('--kit-injured'),kit=injured||process.argv.includes('--kit');
+const jobs=kit||single||limits||process.argv.includes('--jobs');
 check(!(limits&&single),'Choose one job test');
 const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
 const growth=process.argv.includes('--fire-growth'),fireLoss=process.argv.includes('--fire-loss');
 check([growth,fireLoss,process.argv.includes('--fire')].filter(Boolean).length<=1,'Choose one fire room route');
-const northJobs=process.argv.includes('--north-jobs'),northGate=northJobs||process.argv.includes('--north-chests');
+const northKit=process.argv.includes('--north-kit');
+const northJobs=northKit||process.argv.includes('--north-jobs'),northGate=northJobs||process.argv.includes('--north-chests');
 const chests=northGate||process.argv.includes('--labyrinth-chests'),labyrinth=chests||process.argv.includes('--labyrinth');
 if(chests){
  // The verified slot has both boxes open. Restore only the two unopened
@@ -77,6 +79,15 @@ if(single){
  check(Number(process.argv[3])===3&&sourceValid(data,s,3)&&s[8]===3,'Single job needs the surface slot');
  s[33]=(s[33]&224)|2;
  sourceSeal(data,s,[3,s[15],s[9],s[10]]).copy(s);
+}
+if(kit){
+ const s=batteryInput.subarray(3072,4096);
+ check(Number(process.argv[3])===3&&sourceValid(data,s,3)&&s[8]===3,'Equipment probe needs surface slot 3');
+ if(injured){
+  s.writeUInt16LE(173,268);
+  s[322]=130;s.writeUInt16LE(0,332);
+  sourceSeal(data,s,[3,s[15],s[9],s[10]]).copy(s);
+ }
 }
 if(limits){
  // Explicit stress copy, never a change to the player's file. Force all
@@ -133,7 +144,7 @@ const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
 check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
 check(!outside||!reinforce,'Choose a single verification route');
 const fight=outside||reinforce||process.argv.includes('--battle');
-const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(single?'-single':limits?'-limits':jobs?'-jobs':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(single?'/single-':limits?'/limits-':jobs?'/jobs-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
+const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 // Each process reboots the same cartridge three times. A concurrent route
 // must never replace that file between the battery save and resume.
@@ -211,7 +222,7 @@ for(let worldBoot=0;worldBoot<(single||limits?1:jobs||northGate?2:passage||fireL
   // Corrupt only this isolated test cartridge after two verified generations.
   const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
  }
- await fs.writeFile(config,JSON.stringify({worldBoot,jobs,limits,single,northGate,northJobs,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await fs.writeFile(config,JSON.stringify({worldBoot,jobs,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
  await run([runner+'/VerifyDungeon.dll',config]);
  if(!passage&&!fireLoss&&!limits)await fs.copyFile(path,output+'.srm');
 }
@@ -225,6 +236,47 @@ if(jobs){
   const party=label=>Buffer.from(shot(label).state,'hex');
   const same=(a,label)=>{const b=party('job-'+label);check(a.equals(b),'Menu state '+label+' '+a.findIndex((v,i)=>v!==b[i]));};
   const s=party('start');check(s.equals(restored??state),'Job battery restore');
+  if(kit){
+   const sound=await auditJourneyAudio(data,dir,actual,await fs.readFile(file+'.audit.log','utf8'));
+   if(!boot){
+    const off=sourceUnequip(data,s,0).state;
+    same(off,'strip');same(off,'stock');same(off,'refused');
+    check(sourceEquip(data,off,0,3,0).result===111,'Reject non-equipment');
+    const scholar=sourceJobChange(data,off,0,9);
+    check(scholar.check===112,'Scholar available');
+    same(scholar.state,'scholar');same(scholar.state,'book');
+    const equipped=sourceEquip(data,scholar.state,0,3,16);
+    check(equipped.result===1&&equipped.state[515]===66,'Scholar can equip dictionary');
+    const worn=equipped.state;
+    for(const k of ['wear','items','undo','potion','selected','patient','cancelled'])same(worn,k);
+    const swap=Buffer.from(worn);
+    for(const k of [192,224])[swap[k],swap[k+1]]=[swap[k+1],swap[k]];
+    same(swap,'exchange');
+    const rng=label=>Buffer.from(shot('job-'+label).field,'hex').subarray(14,16);
+    const used=sourceMedicine(data,worn,0,11,...rng('potion'));
+    check(worn[203]===167&&used.result===1&&rng('cancelled').equals(rng('potion'))&&rng('used').equals(Buffer.from(used.rng)),'One C711 draw');
+    same(used.state,'used');
+    let final=used.state;
+    if(injured){
+     same(final,'blocked');
+     check(final.readUInt16LE(268)>173,'Hi-potion raised HP');
+     const revived=sourceMedicine(data,final,1,9,...used.rng).state;
+     same(revived,'revived');
+     check(revived[322]===2&&revived.readUInt16LE(332)===1,'Revive at one HP, keep poison');
+     final=sourceMedicine(data,revived,1,5,...used.rng).state;
+     check(!final[322],'Antidote clears poison');
+     for(const k of ['cured','absent','back'])same(final,k);
+     check(rng('back').equals(rng('used')),'No draw on invalid target, revival or cure');
+    }
+    same(final,'resume');
+    check(sound.requests.filter(q=>q.op===7&&q.arg===93).length===(injured?5:1),'958C on confirmation only');
+    const save=Buffer.from(final);save[20]=counter[0]===85&&counter[1]===170?counter[2]:1;
+    restored=sourceSeal(data,save,[s[8],s[15],s[9],s[10]]);
+    same(restored,'saved');
+   }else for(const k of ['worn','restored','resume'])same(restored,k);
+   results.push({boot,...await auditFieldMenu(data,local,actual),frames:actual.frames,writes:sound.bus[6],timerSpreadMs:sound.timerSpreadMs});
+   continue;
+  }
   if(single){
    const opened=sourceJobChange(data,s,0,0,false);
    check(opened.count===1,'Single unlocked job');
@@ -385,8 +437,10 @@ for(let pass=0;pass<(passage||fireLoss?1:2);pass++){
    const wins=actual.shots.filter(s=>s.label==='return'&&s.result===64);
    check(actual.entries.length>0&&wins.length===actual.entries.length,'Northern natural encounters won');
    if(northJobs){
-    const party=buf(gate.state),actor=party[14]>>6,empty=sourceUnequip(data,party,actor),change=sourceJobChange(data,empty.state,actor,1);
-    check(actor===1&&empty.result===0x6e&&change.check===0x70&&change.state.equals(buf(get('new-leader').state)),'Indoor equipment and job change');
+    const job=northKit?9:1,party=buf(gate.state),actor=party[14]>>6;
+    const empty=sourceUnequip(data,party,actor),change=sourceJobChange(data,empty.state,actor,job);
+    const ready=northKit?sourceEquip(data,change.state,actor,3,16):change;
+    check(actor===1&&empty.result===0x6e&&change.check===0x70&&ready.state.equals(buf(get('new-leader').state)),'Indoor equipment and job change');
     const {livePartyAssets,livePartyOriginal}=await import('./live-party-source.mjs');
     const {live_party_patterns:patterns}=livePartyAssets(data);
     for(const e of actual.entries){
@@ -394,14 +448,15 @@ for(let pass=0;pass<(passage||fireLoss?1:2);pass++){
      if(e.type===136)active[512+party[14]+15]^=1;
      const live=livePartyOriginal(data,active),status=live.normalized[actor*2];
      // AA00 selects the current job's second tile block after death.
-     // The field job persists even if the new warrior has fallen.
-     const variant=status&4?44:status&1?45:status&128?23:1;
-     check(active[256+party[14]]===1&&buf(e.leaderEntry.tiles).equals(patterns.subarray(variant*224,(variant+1)*224)),
+     // The field job persists even when the leader has fallen.
+     const variant=status&4?44:status&1?45:status&128?22+job:job;
+     if(northKit)check(active[515+party[14]]===66&&active[516+party[14]]===1,'Scholar right hand through battle');
+     check(active[256+party[14]]===job&&buf(e.leaderEntry.tiles).equals(patterns.subarray(variant*224,(variant+1)*224)),
       'AA00 leader tiles at command input '+variant);
      const record=live.records.subarray(party[14],party[14]+64);
      check(record.equals(buf(e.leaderEntry.record)),'AA16 live leader record '+e.formation);
     }
-    check(buf(exit.state)[256+party[14]]===1,'Changed job after leaving the dungeon');
+    check(buf(exit.state)[256+party[14]]===job,'Changed job after leaving the dungeon');
    }
    landing('labyrinth-reverse',151);landing('labyrinth-last',186);landing('labyrinth-north',185);
    const steps=verifyWalk(185,stairs[11])+verifyWalk(151,'U')+verifyWalk(186,stairs.slice(8,11).join(''));
