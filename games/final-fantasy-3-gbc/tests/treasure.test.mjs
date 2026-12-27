@@ -37,7 +37,18 @@ test('E917 consumes every cell in the registered dungeon routes using the correc
    s=ref.state;n++;
   }
  }
- assert.equal(n,68);
+ assert.equal(n,76);
+});
+
+test('Eureka return and tower entrance share all eight opened chest flags',()=>{
+ const {offsets,cells,ids}=treasureCatalog(data);
+ const row=(values,map)=>values.slice(offsets[256+map],offsets[257+map]);
+ for(const a of [cells,ids])assert.deepEqual(row(a,156),row(a,187));
+ assert.equal(row(ids,156).length,8);
+ for(const cell of row(cells,156))for(const map of [156,187]){
+  const x=cell&31,y=cell>>5,opened=open(fresh(),3,map,x,y);
+  assert.equal(open(opened.state,3,map===156?187:156,x,y),null);
+ }
 });
 
 test('185 and 186 share two independent switches across save/load and opposite entrances',()=>{

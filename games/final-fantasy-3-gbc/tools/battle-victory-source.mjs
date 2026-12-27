@@ -89,6 +89,19 @@ export async function eventTextHeader(config,world=false,rom){
   rows.push([27,lines('E0052_00_192_a_',3)],[31,lines('E0053_00_192_a_',2)],[0x249,lines('E0309_00_192_a_',2)]);
   // 2C/8408, object 04 -> event 01 -> F0 00, surface text $0306.
   rows.push([774,lines('E0090_00_305_a_',2)]);
+  // F0/C8 at the reflecting wall, F1/EB when switch 0B is clear.
+  rows.push([0x3c8,lines('E0258_00_306_a_',2)],[235,story.get('E0258_00_306_a_03')]);
+  const mirror=(id,scene,first,last)=>{
+   const prefix='E0091_'+scene+'_a_',parts=[];
+   for(let n=first;n<=last;n++)parts.push(story.get(prefix+String(n).padStart(2,'0')));
+   check(parts.every(Boolean),'Mirror dialogue '+id);
+   rows.push([id,parts.join('\\n').replace(/\(PC([1-4])\)/g,(_,i)=>['루네스','아르크','레피아','잉구스'][i-1])]);
+  };
+  mirror(68,'00_313',1,2);mirror(69,'00_313',3,3);mirror(70,'00_313',4,9);
+  mirror(71,'01_035',1,2);mirror(72,'02_043',1,2);
+  mirror(73,'03_313',1,1);mirror(74,'03_313',2,7);
+  mirror(75,'04_108',1,2);mirror(76,'05_097',1,2);mirror(149,'05_097',3,5);
+  mirror(77,'06_313',1,3);mirror(78,'06_313',4,4);
   const crystal=(...ids)=>ids.map(i=>story.get('E0319_00_300_a_0'+i)).join('\\n');
   // The NES title award closes 0043 before the fanfare. 004F ends
   // with the tower request. The remake's extra class list has no caller.

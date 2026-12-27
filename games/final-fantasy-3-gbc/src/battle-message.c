@@ -73,6 +73,12 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  message_source=id;
  if(party!=255){memcpy(packet+3,message_names+party*6,6);n=6;
   if(op==15){decimal(message_input[5]|((uint16_t)message_input[6]<<8),digits);memcpy(packet+9,digits+1,4);packet[13]=LIVE_MESSAGE_SLASH;decimal(message_input[7]|((uint16_t)message_input[8]<<8),digits);memcpy(packet+14,digits+1,4);n=15;}
+#ifdef FF3_WORLD
+ }else if(id==0x627){
+  /* 9205 action 40 uses the same regional glyphs as command 07. */
+  ff3_party_copy(43,live_ui_menu_labels+7*5,packet+2,5);
+  n=packet[2];if(!n||n>4)goto invalid;
+#endif
  }else if(id!=65535){
   if(!lookup(id,record)){message_error=3;goto done;}n=record[4];at=record[2]|((uint16_t)record[3]<<8);
 #ifdef FF3_SCENE_LAYOUT

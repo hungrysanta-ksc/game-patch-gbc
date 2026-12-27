@@ -5,7 +5,7 @@ import {convertTiles,makeMapAssets} from '../tools/map-assets.mjs';
 import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
-import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,towerPaths,worldDoors} from '../tools/story-field-source.mjs';
+import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,towerPaths,worldDoors,mirrorRooms} from '../tools/story-field-source.mjs';
 import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
 import {gbcPoses} from '../tools/exploration-assets.mjs';
 import {risingBoss} from '../tools/battle-boss-cells.mjs';
@@ -197,7 +197,8 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
   [3,186,16,29,151],[3,185,16,29,151],[3,151,0,3,150],[3,151,2,23,186],
   [3,187,15,3,188],[3,187,15,17,74],[3,188,15,23,189],[3,189,15,4,190],[3,189,21,24,193],
   [3,190,15,15,191],[3,190,9,22,192],[3,191,15,4,195],[3,192,15,4,190],[3,192,21,24,193],
-  [3,193,15,15,191],[3,193,9,22,192],[3,195,15,23,196],[3,196,15,14,203]]);
+  [3,193,15,15,191],[3,193,9,22,192],[3,195,15,23,196],[3,196,15,14,203],
+  [3,156,15,3,188],[3,156,15,17,74],[3,74,14,20,156],[3,75,14,20,156]]);
  const surface=journeyCatalog(data,true,3),floating=journeyCatalog(data,true,0);
  assert.ok(!floating.maps.some(m=>m.map===149));
  for(const [map,x,y,group] of [[149,29,3,154],[150,30,3,155],[184,1,3,157],[186,16,26,157],[185,16,5,157],[151,2,24,156]]){
@@ -208,6 +209,24 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
  assert.deepEqual(surface.groups.find(g=>g.id===156).slots,[328,328,329,329,329,328,330,330]);
 });
 
+test('E8DB conditional audio, 92EE Eureka key and D219 mirror scripts',()=>{
+ const {steps,maps,songs}=mirrorRooms(data);
+ assert.deepEqual(steps,[[74,14,9,64,94],[75,14,9,64,94],[203,9,7,65,95],[231,15,4,77,108]]);
+ assert.deepEqual(maps,[74,75,156,203,73,231,83,154,155,26,0,204]);
+ const c=stateCpu(data),m=c.m;c.banks=[60,61,62,63];
+ function record(base,i){
+  const p=0x50010+data.readUInt16LE(base+i*2);
+  m.set(data.subarray(p,p+64),0x7b00);
+ }
+ for(const set of [0,255]){
+  m.fill(set,0x6020,0x6030);record(0x58840,157-152);
+  assert.equal(m[0x7b00],152);c.call(0x92ee);assert.equal(m[0x6c],set?183:103);
+  for(const [i,[flag,yes,no]] of songs.entries()){
+   record(0x58880,i);c.call(0x9319);
+   assert.equal(m[0x6c],!!set===!!(flag&128)?yes:no);
+  }
+ }
+});
 test('terrain directory preserves profile order, tile base and bank in ROM0',()=>{
  const rows=['{a,128,4}','{a,128,4}','{a,129,4}','{a,128,5}','{a,128,4}'];
  const header='#define TERRAIN_PROFILES 5\nstatic const TerrainAsset terrain_assets[]={'+rows.join(',')+'};';
@@ -235,13 +254,13 @@ test('EAEC surface key selector, 92EE event, 8533 flags and E2DA return',()=>{
  }
  assert.deepEqual(matches,[[163,105]]);
  c.banks=[58,59,62,63];m[0x78]=3;
- for(const [id,group] of [[187,167],[188,168],[189,169],[190,170],[191,171],[192,171],[193,171],[195,172],[196,173]]){
+ for(const [id,group] of [[156,167],[187,167],[188,168],[189,169],[190,170],[191,171],[192,171],[193,171],[195,172],[196,173]]){
   const i=256+id,p=g.properties[i],t=g.layout[g.selection[i][0]],col=g.collision[p[0]>>5];
   const row=maps.find(v=>v.map===id);
   assert.deepEqual([row.group,row.background,data[0x73e10+i]],[group,79,10]);
   m[0x48]=id;c.call(0x8533);
   assert.equal(m[0x53]&64,64);
-  if(id!==187){
+  if(id!==187&&id!==156){
    const stair=t[(p[0]&31)+32*(p[1]&31)];
    assert.deepEqual([col[stair*2]&128,col[stair*2+1]],[128,0]);
   }

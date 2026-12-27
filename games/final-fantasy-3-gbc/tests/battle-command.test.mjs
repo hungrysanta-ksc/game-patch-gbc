@@ -17,6 +17,17 @@ test('defeat waits for A and skips rewards/party export/row undo; it never reque
 test('0179 loss is an event continuation, while low-byte-only 0079 still restarts',async()=>{
  const {data}=await input();for(const id of [0x79,0x179]){const e=sourceEnd(data,id,128,8);assert.equal(e[2].waitA,+(id===0x79));assert.equal(e.at(-1).request,id===0x179?9:10);assert.equal(e.at(-1).result,id===0x179?0:128);}
 });
+test('9F87 supplies the self target and action name for run and Thief escape',async()=>{
+ const {data}=await input();
+ for(const cmd of [6,7]){
+  const row=commandCase(undefined,cmd);
+  row.s[47]=row.s[48]=0;
+  const {s,call,ok}=sourceCommand(data,row);
+  assert.equal(ok,1);assert.equal(s[R.result],2);
+  assert.deepEqual([...s.subarray(46,49)],[cmd,128,0]);
+  assert.equal(call[6],0x39+cmd);
+ }
+});
 test('escape bypasses end message/rewards; 0173 and 0178 victory also bypass them but their ordinary IDs do not',async()=>{
  const {data}=await input();assert.deepEqual(sourceEnd(data,3,2,8).map(x=>x.request),[1,5,6,7,8,9]);
  for(const id of [0x73,0x78,0x173,0x178])assert.equal(sourceEnd(data,id,64).some(x=>x.request===4),id<256);

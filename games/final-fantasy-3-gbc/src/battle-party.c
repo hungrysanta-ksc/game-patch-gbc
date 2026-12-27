@@ -26,10 +26,10 @@ void ff3_party_previous(Ff3Party *s) FF3_PARTY_CALL {uint8_t original=s->actor,i
  s->actor=original;
 }
 void ff3_party_pick(Ff3Party *s,uint8_t slot,uint8_t command) FF3_PARTY_CALL {if(s->actor<4){s->slot[s->actor]=slot;s->command[s->actor]=command;}}
-/* 35/A853..A86C, A877, A8AB and AA56. This reserves an action; it does
+/* 35/A853..A86C, A877, A8AB/A8B5 and AA56. This reserves an action; it does
  * not apply damage, defense, escape RNG, or consume any item. */
 uint8_t ff3_party_accept(Ff3Party *s,uint8_t command,uint8_t mask,uint8_t flags) FF3_PARTY_CALL {uint8_t i=s->actor*3;if(s->actor>=4)return 0;
  if(command==4){if(!mask)return 1;s->action[i+1]=mask;s->action[i+2]=flags;}
- else if(command!=5&&command!=6)return 0;
+ else if(command!=5&&command!=6&&command!=7)return 0;
  s->action[i]=command;s->actor++;return 1;
 }
