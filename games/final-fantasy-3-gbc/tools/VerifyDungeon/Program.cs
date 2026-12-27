@@ -734,6 +734,17 @@ class Program {
        }
       }
      }
+     if(c.TryGetProperty("wind",out _)&&Num("scene_formation",2)==77&&Num("scene_phase")==3){
+      // Use Antarctic Wind from the seven chests. The regular menu
+      // and reservation logic still own targeting and consumption.
+      uint mode=Num("menu_enabled");
+      for(int k=0;k<4;k++){
+       if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=178||
+          Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))==0)continue;
+       if((mode==1&&JobByte(1515)<3)||(mode==5&&JobByte(1520)<k))keys=new Audit.Buttons{Down=push};
+       break;
+      }
+     }
      // The save's summoner can use the same command against the tower's
      // Death/Breakga caster. Leave MP consumption and targeting to the game.
      bool summon=c.TryGetProperty("towerSummon",out var magic)&&magic.GetBoolean()&&
@@ -769,7 +780,12 @@ class Program {
    }
    void AltarEvent(string label){
     Keys("");int pages=0;
-    for(int i=0;i<900;i++){
+    int title=0;
+    for(int i=0;i<(label=="wind"?7800:900);i++){
+     if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
+      title++;
+      if(title is 590 or 750 or 1370 or 4360 or 4790)StoryShot("prologue-"+title);
+     }
      if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
       for(int j=0;j<3;j++)JourneyFrame();
       StoryShot(label+"-text-"+pages++);PageButton();
@@ -924,6 +940,40 @@ class Program {
         Assert(F(19)==0&&Bytes("ff3_game_state",1024)==once,"Duplicate chest "+label);
        }
       }
+     }
+     if(c.TryGetProperty("wind",out _)){
+      void WindPad(string key){
+       Keys(key);Until(()=>Num("npc_active")!=0,"Wind tile "+Status(),120);Keys("");
+      }
+      Walk(148,"UUUU");Snapshot("wind-gate");
+      WindPad("U");
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<1200,"Wind approach "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+        Idle(3);StoryShot("turtle-line");PageButton();
+       }else JourneyFrame();
+      }
+      Assert(Num("scene_formation",2)==77,"B70F Land Turtle");
+      Battle(false);AltarEvent("turtle");Snapshot("turtle-won");
+      Assert(F(24)==148&&F(19)==0&&Num("scene_result")==64,"Land Turtle return "+Status());
+      Walk(148,"UUUUU");Snapshot("crystal");
+      void TalkWind(string name){
+       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>F(19)!=0,"Crystal interaction "+Status(),120);
+       AltarEvent(name);Snapshot(name+"-done");
+      }
+      TalkWind("wind");
+      MenuKey('S');MenuKey('U');MenuKey('A');MenuKey('A');
+      Assert(Num("field_menu_phase")==3,"First job list "+Status());StoryShot("wind-jobs");
+      MenuKey('R');MenuKey('D');MenuKey('D');
+      Assert(Num("field_menu_pick")==5,"Sixth job selectable");
+      MenuKey('D');Assert(Num("field_menu_pick")<6,"Wind roster bounds");
+      MenuKey('B');MenuKey('B');
+      Assert(Num("field_menu_phase")==0,"Back to crystal "+Status());
+      TalkWind("repeat");
+      Walk(148,"RUUUL");Snapshot("warp-gate");WindPad("U");
+      Until(()=>Num("story_world")==1&&Num("story_transition")==0&&F(24)==255,"Wind exit "+Status(),800);
+      AltarEvent("exit");Snapshot("wind-exit");
      }
      done=true;return;
     }

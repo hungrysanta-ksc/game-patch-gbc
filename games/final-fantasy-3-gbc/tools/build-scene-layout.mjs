@@ -52,7 +52,7 @@ let dungeonReport;
 if(dungeon){
  const entry=dungeonEntry(data),assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  assets.dialogue={diagnostic:{world:entry.world,map:entry.map}};
- const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=paired?{slotSource:'AE97',entrances:[[0,107],[3,181],[3,187]],towerMaps,eurekaMaps,eventRooms:[149,219]}:world?{slotSource:'AE97',entrances:surface?[[3,181],[3,187]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151,towerMaps,eurekaMaps}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
+ const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=paired?{slotSource:'AE97',entrances:[[0,107],[3,181],[3,187]],towerMaps,eurekaMaps,eventRooms:[149,219,148]}:world?{slotSource:'AE97',entrances:surface?[[3,181],[3,187]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151,towerMaps,eurekaMaps}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
  await fs.writeFile(gen+'/exploration-config.h',scene.config+'#define FIELD_NATIVE_ENCOUNTERS 1\n');await fs.writeFile(gen+'/exploration-art.h',scene.art);
  let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',world?await worldNames(header,local.text):header);
  await fs.writeFile(out+'/field-entry.json',JSON.stringify(dungeonReport,null,2));
@@ -85,6 +85,7 @@ if(paired){
  await fs.writeFile(gen+'/battle-terrain-job-assets.h',(await import('./battle-terrain-job-source.mjs')).terrainJobHeader(data));
  await fs.writeFile(gen+'/battle-job-text.h',await (await import('./battle-job-assets.mjs')).jobText(data,local.text));
 }
+if(paired)await fs.writeFile(gen+'/prologue.h',await (await import('./wind-prologue.mjs')).prologueHeader(data,local.text));
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world,paired));
 if(world)await fs.writeFile(gen+'/cannon-assets.h',cannonHeader(data));
@@ -137,7 +138,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...(paired?[['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...(paired?[['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];

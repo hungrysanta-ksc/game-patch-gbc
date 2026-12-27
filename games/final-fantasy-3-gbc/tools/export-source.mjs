@@ -272,6 +272,8 @@ files.push(
  'tools/verify-restart.mjs',
  'tools/verify-opening.mjs',
  'tools/altar-cave.mjs',
+ 'tools/wind-prologue.mjs',
+ 'src/wind-prologue.c',
  'tests/restart-load.test.mjs',
  'tools/division-route.mjs',
  'tests/division-route.test.mjs',

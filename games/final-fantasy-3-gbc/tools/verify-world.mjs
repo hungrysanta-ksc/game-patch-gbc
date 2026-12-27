@@ -485,7 +485,7 @@ for(const [i,p] of records.entries()){
 }
 const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
 if(paired){
- check(catalog.profiles.length===364&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===7,'Paired coordinate owners');
+ check(catalog.profiles.length===366&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===7,'Paired coordinate owners');
  for(const [file,name,bytes] of [['strike-centers','strike_centers',32*(catalog.profiles.length+4)],['live-menu-anchors','effect_anchors',16*(catalog.profiles.length+4)],['live-menu-anchors','live_menu_anchors',24*catalog.profiles.length]]){
   const text=await fs.readFile(dir+'/generated/'+file+'.c','utf8');
   const expected=Buffer.from(text.split(name+'[]={')[1].split('}')[0].split(',').map(Number));

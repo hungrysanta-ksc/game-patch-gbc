@@ -138,24 +138,32 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  const uint8_t *r,*lut;
  uint8_t n,k,lo,hi,tag,*dst,slot,count,page;
  uint16_t size,at,base;
+ uint8_t bank=195;
+ const uint8_t *source=rise_raw,*colors=rise_pal,*updates=back?rise_updates1:rise_updates0,*tail=back?fall_code1:fall_code0;
+#ifdef FF3_PAIRED
+ if((s->graphic&31)==20&&s->chunk<9){
+  bank=218;source=wind_rise_raw;colors=wind_pal;
+  index=back?wind_index1:wind_index0;code=back?wind_rise_code1:wind_rise_code0;
+  updates=back?wind_updates1:wind_updates0;tail=back?wind_fall_code1:wind_fall_code0;
+ }else
+#endif
  if(s->chunk>=20||(s->graphic&31)!=1){resident_error=7;return;}
  at=index[s->chunk];size=index[s->chunk+1]-at;
  if(size){
   if(size>640){resident_error=7;return;}
-  ff3_party_copy(195,code+at,resident_map,size);
-  ff3_party_copy(195,rise_raw+(uint16_t)s->chunk*64,text_staging,64);
+  ff3_party_copy(bank,code+at,resident_map,size);
+  ff3_party_copy(bank,source+(uint16_t)s->chunk*64,text_staging,64);
   if(s->shift==8)memset(raw,0,64);
   else if(!ff3_entry_tail_bytes(s,text_staging,raw)){resident_error=7;return;}
   service();slot=resident_map[0];count=resident_map[1];n=resident_map[2];
   if(fading){
    /* Border cells also hold bits from the next, still intact block. */
-   const uint8_t *tail=back?fall_code1:fall_code0;
    uint16_t u[2],len;
-   ff3_party_copy(195,tail+2*s->chunk,(uint8_t*)u,4);
+   ff3_party_copy(bank,tail+2*s->chunk,(uint8_t*)u,4);
    len=u[1]-u[0];if(len>640-size||(len&1)){resident_error=7;return;}
    memset(text_staging,0,(uint16_t)count*16);
    if(len){
-    ff3_party_copy(195,tail+u[0],resident_map+size,len);r=resident_map+size;
+    ff3_party_copy(bank,tail+u[0],resident_map+size,len);r=resident_map+size;
     while(len){text_staging[r[0]]=r[1];r+=2;len-=2;}
    }
    service();
@@ -174,8 +182,8 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  /* The BG map only changes on the first shift of a new chunk.
   * Build the inactive page from the source-cell updates. */
  if(s->shift!=(fading?1:7))return;
- if(!s->chunk){memcpy(text_staging,rise_pal,8);ff3_party_palette(1,4,1,text_staging);}
- r=back?rise_updates1:rise_updates0;
+ if(!s->chunk){memcpy(text_staging,colors,8);ff3_party_palette(1,4,1,text_staging);}
+ r=updates;
  if(fading){
 #ifdef FF3_PAIRED
   ff3_pool_map(resident_map,0);
@@ -218,7 +226,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==82){
+  if(scene_formation==82||scene_formation==77){
    if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
    if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
     memset(oam+96,0,64);rise(&status_tail,0);return;

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {battleCpu} from '../tools/battle-placement-source.mjs';
-import {earthRoom,fireRoom} from '../tools/story-field-source.mjs';
+import {earthRoom,fireRoom,windRoom} from '../tools/story-field-source.mjs';
 import {segment} from '../tools/state-source.mjs';
 import {pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
 import {pairedPages,bindPair} from '../tools/world-source.mjs';
@@ -54,7 +54,7 @@ test('Disjoint world regions and complete groups including BD4D high page',()=>{
 });
 test('A02A tuple directory preserves both directions beyond profile 255',async t=>{
  const c=pairedCatalog(data),keys=[],bounds=[],rows=[],cpu=battleCpu(data);
- for(const id of [...c.formations,fireRoom(data).formation,earthRoom(data).formation]){
+ for(const id of [...c.formations,fireRoom(data).formation,earthRoom(data).formation,windRoom(data).formation]){
   cpu.m[0x7ced]=id;cpu.m[0x7cee]=id>>8;segment(cpu,0xa02a,0xa0b7);
   const ranges=[...cpu.m.subarray(0x7d6f,0x7d73)],row=bounds.length;
   bounds.push([id&255,...ranges,...Array(9).fill(0),id>>8,0]);
@@ -70,11 +70,11 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
   }
   visit([]);
  }
- assert.equal(keys.length,364);
+ assert.equal(keys.length,366);
  const header=buildEncounterIndex(keys,bounds);
  const words=[...header.matchAll(/\[\]=\{([0-9,]+)\}/g)].flatMap(([,body])=>body.split(',').map(Number));
  const index=Buffer.alloc(words.length*2);words.forEach((v,i)=>index.writeUInt16LE(v,i*2));
- assert.equal(index.length,494);
+ assert.equal(index.length,498);
  const profiles=keys.map((key,i)=>({profile:i+4,key})),bank=Buffer.concat([index,Buffer.from(bounds.flat())]);
  checkEncounterIndex(header,profiles,bounds,bank);
  bank[0]^=1;
@@ -83,7 +83,7 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
  assert.throws(()=>buildEncounterIndex([...keys.slice(0,2),...keys],bounds),/Duplicate paired/);
  assert.throws(()=>buildEncounterIndex(keys,[bounds[1],...bounds.slice(1)]),/Missing paired/);
  if(!process.env.FF3_HOST_CC)return;
- await t.test('Native paired dispatch reads all 364 IDs and rejects unknown tuples',async()=>{
+ await t.test('Native paired dispatch reads all 366 IDs and rejects unknown tuples',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-index-'));
   try{
    await fs.writeFile(path.join(dir,'test.c'),`

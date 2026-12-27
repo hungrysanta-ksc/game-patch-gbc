@@ -93,3 +93,40 @@ test('Spring E9 00 preserves status. B881 skips KO and stone, B862 refills even 
  }
  assert.deepEqual(actual.state,expected);
 });
+
+import {windRoom} from '../tools/story-field-source.mjs';
+import {windSelector} from '../tools/altar-cave.mjs';
+import {prologueData} from '../tools/wind-prologue.mjs';
+test('9319 keeps the turtle, first crystal and exit independent until the gift',()=>{
+ const r=windRoom(data),s=sourceInitialState(data);
+ assert.deepEqual([r.map,r.x,r.y,r.trigger,r.formation,r.background],[148,6,14,24,77,15]);
+ const select=()=>[24,4,46].map(id=>windSelector(data,s,id));
+ assert.deepEqual(select(),[49,75,186]);
+ s[37]|=32;
+ assert.deepEqual(select(),[0,75,186]);
+ s[33]|=1;
+ assert.deepEqual(select(),[0,197,187]);
+ assert.deepEqual([data[0x89e],data[0x8de]],[95,34]);
+});
+test('A326 uses the original crystal dictionary, sparkle and title plus nine pages',async()=>{
+ const p=await prologueData(data,(await input()).local.text);
+ assert.deepEqual([p.crystal.length,p.poses.length,p.sparkle.length,p.colors.length],[80*16,3*120,8*4,5*40]);
+ assert.equal(p.pages.length,10*192);
+ for(let i=0;i<10;i++)assert.ok(p.pages.subarray(i*192,i*192+192).some(Boolean));
+ assert.ok(p.pages.every(id=>16*id<p.letters.length));
+});
+
+test('Rock convergence keeps every original opaque pixel for both OAM orders',async()=>{
+ const {rockPairs}=await import('../tools/wind-prologue.mjs');
+ const pairs=rockPairs(data),base=0x1c010+data[0x1413]*256;
+ const color=(a,b,x)=>((a>>(7-x))&1)|(((b>>(7-x))&1)<<1);
+ for(let v=0;v<8;v++)for(let y=0;y<24;y++)for(let x=0;x<16;x++){
+  function dot(row){
+   if(row<0||row>=16)return 0;
+   const at=base+(v>>1)*64+(row>>3)*32+(x>>3)*16+(row&7);
+   return color(data[at],data[at+8],x&7);
+  }
+  const at=v*96+(y>>3)*32+(x>>3)*16+(y&7)*2;
+  assert.equal(color(pairs[at],pairs[at+1],x&7),dot(y-(v&1))||dot(y-1+(v&1)));
+ }
+});

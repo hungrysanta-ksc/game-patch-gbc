@@ -73,7 +73,17 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-  if(table==0x880&&!world&&!field.map&&npc_event==48){
+  if(!world&&field.map==148&&table==0x880&&id==24&&npc_event==49){
+   if(op==0xf7){
+    story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
+    if(!story_site)return fail(35);
+   }else if(!supported(op)&&op!=0xc3&&op!=0xc7&&op!=0xf5&&op!=0xf8)return fail(32);
+   if(!(scan&15))ff3_native_service();
+  }else if(!world&&field.map==148&&table==0x200&&id==4&&(npc_event==75||npc_event==197)){
+   if(!supported(op)&&op!=0xdb&&op!=0xe2&&op!=0xc7&&op!=0xd1&&op!=0xf8&&op!=0xe8&&op!=0xd4&&op!=0xd5)return fail(32);
+  }else if(!world&&field.map==148&&table==0x880&&id==46&&(npc_event==186||npc_event==187)){
+   if(op!=0xf1&&op!=0xf2&&op!=0xf8&&op!=0xef&&op!=0xf9)return fail(32);
+  }else if(table==0x880&&!world&&!field.map&&npc_event==48){
    if(op==0xf7){
     /* The FA operand, not the trigger map, owns the F7 background. */
     story_site=ff3_encounter_site(0,destination,id,npc_event,scan+1);
@@ -135,7 +145,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(op==0xfa)destination=arg;
   if(npc_event==112&&((op==0xef&&arg!=13)||(op==0xe9&&arg)))return fail(32);
 #endif
-  if(npc_event==188&&((op==0xef&&arg!=13)||(op==0xf9&&arg>=64)))return fail(32);
+  if((npc_event==188||npc_event==187)&&((op==0xef&&arg!=13)||(op==0xf9&&arg>=64)))return fail(32);
 #endif
  }
  npc_active=1;
@@ -238,7 +248,17 @@ uint8_t ff3_npc_frame(void) BANKED {
  }
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
- if(!npc_world&&field.map==149&&npc_event==188){
+ #ifdef FF3_PAIRED
+ if(npc_event==75){
+  if(op==0xdb){
+   extern uint8_t ff3_prologue(void) BANKED;
+   if(!ff3_prologue())return fail(36);
+   return 1;
+  }
+  if(op==0xc7){ff3_story_player(op);return 1;}
+ }
+#endif
+ if(!npc_world&&((field.map==149&&npc_event==188)||(field.map==148&&npc_event==187))){
   if(op==0xef){ff3_fire_warp();return !field.error;}
   if(op==0xf9){story_destination=arg;story_transition=192;return 1;}
  }

@@ -6,13 +6,14 @@ import {initializedBattle} from './battle-transition-source.mjs';
 // selectors once. The eight shifts still come from the live entry tail.
 // Slots 0..127 keep the final enemy, 128..159 the terrain. Before input
 // the death/stone pool at 160..255 can display the emerging pattern.
-export function risingBoss(rom,p,bg){
+export function risingBoss(rom,p,bg,shared){
  const graphic=p.tailSeed[66]&31,a=tailAssets(rom).bosses[graphic],b=p.initialPpu;
- check(graphic===1&&a.chunks===20&&Math.abs(p.enemyXOffset)===2&&p.enemyYOffsets.join()==='4,4','Registered rising plane');
+ const top=p.enemyYOffsets[0];
+ check(((graphic===1&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6))&&Math.abs(p.enemyXOffset)===2&&p.enemyYOffsets[1]===top,'Registered rising plane');
  const raw=rom.subarray(a.begin,a.begin+64*a.chunks);
  const parts=Array.from({length:a.chunks},()=>new Map()),layout=new Map();
- for(let y=4;y<88;y++)for(let x=0;x<160;x++){
-  const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-4+.5)*8/7);
+ for(let y=top;y<88;y++)for(let x=0;x<160;x++){
+  const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-top+.5)*8/7);
   const tx=sx>>3,ty=sy>>3,t=b[0x2000+ty*32+tx],pl=(b[0x23c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3,off=t*16+(sy&7)-0x700;
   if(off<0||off>=raw.length){check(!(b[0x700+off]|b[0x708+off]),'No external boss dots');continue;}
   if(!(b[0x700+off]|b[0x708+off]))continue;
@@ -25,7 +26,7 @@ export function risingBoss(rom,p,bg){
  // replacement is ready; a shared border can be completed by a later block.
  const keys=[...layout.keys()],ids=new Map(),palette=Buffer.alloc(8),updates=[];
  for(const [i,k]of [0,5,6,1].entries())palette.writeUInt16LE(p.bgPalette.readUInt16LE(2*k),2*i);
- const index=[0],code=[],tables=[],final=Buffer.alloc(keys.length*16);
+ const index=[0],code=[],tables=shared?Array.from({length:shared.length/256},(_,i)=>shared.subarray(256*i,256*i+256)):[],final=Buffer.alloc(keys.length*16);
  const written=[];
  for(const [j,block]of parts.entries()){
   const used=new Set(ids.values()),cells=[...block.keys()];
@@ -122,16 +123,16 @@ export function risingBoss(rom,p,bg){
    for(let y=0;y<88;y++)for(let x=0;x<160;x++){
     const k=(y>>3)*32+(x>>3),bit=7-(x&7),off=map[k]*16+2*(y&7);
     const v=(bytes[off]>>bit&1)|((bytes[off+1]>>bit&1)<<1);
-    const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-4+.5)*8/7);
+    const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-top+.5)*8/7);
     const tx=sx>>3,ty=sy>>3,u=q.ppu,ix=u[0x2000+ty*32+tx]*16+(sy&7),pl=(u[0x23c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3;
-    const value=y<4?0:(u[ix]>>(7-(sx&7))&1)|((u[ix+8]>>(7-(sx&7))&1)<<1);
+    const value=y<top?0:(u[ix]>>(7-(sx&7))&1)|((u[ix+8]>>(7-(sx&7))&1)<<1);
     check(colors.readUInt16LE(attrs[k]*8+2*v)===colors.readUInt16LE(pl*8+2*value),'Projected '+(death?'BEA4':'B909')+' dots at wait '+w);
    }
   }
   return hashes;
  }
  const hashes=trace(p.extra.filter(v=>v.tail?.[67]===1),false);
- const fallHashes=trace(bossDeath82(rom,p.back).waits,true);
+ const fallHashes=trace(bossDeath82(rom,p.back,p.formation).waits,true);
  return {hashes,fall,fallHashes,updates:Buffer.from(updates),palette,raw,luts:Buffer.concat(tables),code:Buffer.from(code),index,keys};
 }
 
@@ -139,8 +140,9 @@ export function risingBoss(rom,p,bg){
 // The BB0A caller books the kill and updates the slots *before* BEA4.
 // Capture after A40B (BF58), not during the wait before its PPU writes.
 // Host reference only; no picture or audio recording enters the ROM.
-export function bossDeath82(rom,back=false){
- const {m}=initializedBattle(rom,{formation:82,counts:[1,0,0,0],terrain:15,
+export function bossDeath82(rom,back=false,formation=82){
+ const chunks=formation===77?9:20;
+ const {m}=initializedBattle(rom,{formation,counts:[1,0,0,0],terrain:15,
   rows:[0,1,0,1],partyStatus:[0,0,0,0],back});
  const {c}=m,b=c.m;
  m.call(0xb469,6000000);m.call(0xb304);
@@ -169,10 +171,10 @@ export function bossDeath82(rom,back=false){
   step();
  };
  c.a=128;m.begin();m.call(0xbb0a,6000000);
- check(prefixWaits===1&&waits.length===160&&m.waits.length===161,'BB72 and twenty eight-shift blocks');
+ check(prefixWaits===1&&waits.length===chunks*8&&m.waits.length===chunks*8+1,'BB72 and eight shifts per block');
  // BED5 tests $86 (zero here), not the advancing block index $90.
- check(sounds.length===20&&sounds.every((s,i)=>s.at===8*i&&s.value===0xbc),'BEA4 sound requests');
- check(party.equals(b.subarray(0x2a0,0x300))&&m.ppu.bytes.subarray(0x700,0xc00).every(v=>!v),'BB44 restores the party after the final clear');
+ check(sounds.length===chunks&&sounds.every((s,i)=>s.at===8*i&&s.value===0xbc),'BEA4 sound requests');
+ check(party.equals(b.subarray(0x2a0,0x300))&&m.ppu.bytes.subarray(0x700,0x700+64*chunks).every(v=>!v),'BB44 restores the party after the final clear');
  return {waits,sounds,prefixWaits};
 }
 

@@ -164,7 +164,7 @@ export function cabinRoute(rom){
 // Resolve every numbered trigger in $0720 after 918A. In the fire room
 // the first cell in scan order is the exit, not the F7 trigger.
 function crystalRoom(rom,world,monster){
- const index=crystalRooms[world],map=index&255,fieldWorld=world?3:0;
+ const index=monster===204?148:crystalRooms[world],map=index&255,fieldWorld=world?3:0;
  const props=rom.subarray(0x4010+16*index,0x4020+16*index);
  const {groups:g}=makeMapAssets(rom,{verify:false}),c=stateCpu(rom);
  c.banks=[58,59,62,63];c.m.set(props,0x780);c.m.set(g.layout[g.selection[index][0]],0x7400);c.m[0x78]=fieldWorld;
@@ -188,6 +188,11 @@ function crystalRoom(rom,world,monster){
 export function earthRoom(rom){
  const r=crystalRoom(rom,1,217);
  check(r.event===92&&r.trigger===62&&r.index===28&&r.formation===364&&commands(rom,r.event)[r.index+1].op===248,'Earth room F7 path and sound after resume');
+ return r;
+}
+export function windRoom(rom){
+ const r=crystalRoom(rom,0,204);
+ check(r.event===49&&r.formation===77&&r.index===29&&r.trigger===24&&r.steps.some(s=>s[2]===46&&s[3]===186),'Wind altar selectors');
  return r;
 }
 export function fireRoom(rom){
@@ -246,8 +251,8 @@ export function storyHeader(rom,worldRoute=false,paired=false){
  if(worldRoute){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
-  const intro=paired?openingRoom(rom):null;
-  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom)].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
+  const intro=paired?openingRoom(rom):null,wind=paired?windRoom(rom):null;
+  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
    'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
    '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
   'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom,paired).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+

@@ -129,7 +129,7 @@ function linkedTables({linked,parts}){
  }
  const number=index('number-seeds','number_seeds',49),strike=index('strike-layouts','strike_layouts',55);
  const terrain=index('terrain-assets','terrain_index',204),ground=rows('terrain-assets','terrain_assets','ppppppbb',204);
- const command=rows('live-command-assets','live_command_assets','pbb',120);
+ const command=rows('live-command-assets','live_command_assets','pbb',pooled?204:120);
  const offsets=rows('journey-offsets','journey_offsets','bbbbb',117);
  const party=rows('party-video-assets','party_assets','ppppb',pooled?73:0);
  const status=rows('status-video-assets','status_assets','ppppwbb',11);
@@ -201,7 +201,7 @@ function linkedTables({linked,parts}){
   const source=sources.get(file);
   if(source)for(const [,name,b] of source.matchAll(/const uint8_t (\w+)\[\]=\{([\d,]+)\}/g)){
    if(name==='effect_anchors')continue;
-   const bank=pooled&&name.startsWith('reserve_entry')?218:195;
+   const bank=pooled&&file==='reserve-entry.c'?218:195;
    extra[name]=at(name,b.split(',').length,0,bank);
   }
  }
@@ -225,7 +225,7 @@ export function verifyProfilePool(paired,regions){
  }
  for(const p of paired.linked.profiles){
   const key=p.key.join(),before=reference.get(key),after=actual.read(p);
-  if(p.key[0]<=2||(p.key[0]>=312&&p.key[0]<=321)){
+  if(p.key[0]<=2||p.key[0]===77||(p.key[0]>=312&&p.key[0]<=321)){
    check(!before&&after.tail.subarray(51,59).join()===p.types.join(),'Additional layout '+key);
    if(p.key[0]>=314)check(after.objects.length%100===0&&after.death_cells.length===6000&&after.death_meta[4]===252,'Split plane '+key);
   }else{
@@ -254,7 +254,7 @@ export function verifyProfilePool(paired,regions){
   reference.delete(key);
  }
  const profiles=paired.keys.length;
- check(!reference.size&&profiles===364&&paired.stats.formations===64&&targets===1228&&highIds===112&&
+ check(!reference.size&&profiles===366&&paired.stats.formations===65&&targets===1230&&highIds===114&&
   replacements===2&&flashSlots===812&&deathCells===21052,'Incomplete paired profile coverage');
  const totals={};
  for(const k of ['profileBytes','deathBytes','stampBytes'])totals[k]=regions.reduce((n,r)=>n+r.stats[k],0);
