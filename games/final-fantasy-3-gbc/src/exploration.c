@@ -95,11 +95,20 @@ void ff3_field_init(void) BANKED {
  field.target_x=FIELD_START_X;field.target_y=FIELD_START_Y;properties();field.z=field.next&3;field.current=field.next&0x34;field.next=field.current;field.property=0;
  field.reserved_x=FIELD_START_X;field.reserved_y=FIELD_START_Y;field.npc_rng=0x1b;
 }
+#ifdef FF3_PAIRED
+#include "field-guest.inc"
+#endif
 static void finish_step(void);
 void ff3_field_tick(void) BANKED {
  uint8_t d;field.ticks++;
  if(field.speed)ff3_field_pixel();
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+ if(story_world&&ff3_game_state[11]&&!field.speed&&!field.vehicle&&
+    (field.trigger==128||((field.pressed&128)&&
+     ff3_game_state[1]==(uint8_t)(story_world_x+field.x+7)&&
+     ff3_game_state[2]==(uint8_t)(story_world_y+field.y+7)))&&wait_guest())return;
+#endif
  if(story_world&&ff3_ride_tick())return;
 #endif
  if(field.speed)return;
@@ -160,6 +169,7 @@ void ff3_field_step(uint8_t d) BANKED {
 #ifdef FF3_WORLD
   if(!ff3_world_step()){blocked();field.blocked++;return;}
 #ifdef FF3_PAIRED
+  if(ff3_game_state[11]&&!field.vehicle&&story_transition!=192)guest_push();
   if(story_transition==192)return; /* C986 skips the old map step. */
 #endif
   field.reserved_x=field.target_x;field.reserved_y=field.target_y;
@@ -198,6 +208,9 @@ void ff3_field_step(uint8_t d) BANKED {
 }
 static void finish_step(void){
  if(!ff3_field_terrain()){field.blocked++;return;}
+#ifdef FF3_PAIRED
+ if(ff3_game_state[11])guest_push();
+#endif
 #ifndef FF3_WORLD
  if(((ff3_game_state[0x102]|ff3_game_state[0x142]|ff3_game_state[0x182]|ff3_game_state[0x1c2])&2)||((field.next&8)&&!field.property)){field.error=5;return;}
 #endif

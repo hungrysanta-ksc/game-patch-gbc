@@ -6,6 +6,9 @@
 #include "exploration.h"
 #include "story-field.h"
 #include "story-field-data.h"
+#ifdef FF3_PAIRED
+#include "field-guest.h"
+#endif
 #include "scene-loop.h"
 #include "npc-dialogue.h"
 #include "game-state.h"
@@ -45,6 +48,9 @@ static void position(uint8_t x,uint8_t y){
  field.direction=4;field.face=field.slot=255;field.trigger=field.property=0;
  field.render_dirty=field.pending=field.speed=field.subx=field.suby=0;
  field.npc_cursor=npc_draw_valid=field.pressed=0;
+#ifdef FF3_PAIRED
+ if(ff3_game_state[11])ff3_guest_reset();
+#endif
 }
 #ifdef FF3_WORLD
 #include "story-world.inc"

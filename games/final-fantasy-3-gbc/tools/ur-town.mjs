@@ -1,6 +1,6 @@
 import {cgbPalette} from './field-source.mjs';
 import {check} from './source.mjs';
-import {stateCpu} from './state-source.mjs';
+import {stateCpu,segment} from './state-source.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {placement} from './object-assets.mjs';
 import {decodeEvent} from './registry-core.mjs';
@@ -103,11 +103,22 @@ export function townHeader(rom){
  const {shops}=urAssets(rom);
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
- const {cuts,bytes}=sleepPalette(rom,8);
- check([9,12,13].every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes');
+ // D440/D410 change both palette and fade length at the castle.
+ const colors=[],fadeRows=[],steps=[];
+ for(const [first,...rooms] of [[8,9,12,13],[20,21,23,25,26,27,175,177,178],[187,188,189,190]]){
+  const {cuts,bytes}=sleepPalette(rom,first);
+  check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
+  steps.push(fadeRows.length/4,cuts[0]);
+  for(let i=0;i<bytes.length;i+=8){
+   const b=bytes.subarray(i,i+8);
+   let n=colors.findIndex(c=>c.equals(b));if(n<0)n=colors.push(b)-1;
+   fadeRows.push(n);
+  }
+ }
+ check(colors.length<=256&&fadeRows.length<=1024,'Inn palette capacity');
  const {poses}=kazusAssets(rom),{sand}=vehicleGraphics(rom,Buffer.alloc(1024));
  return 'static const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
- '#define FADE_OUT '+cuts[0]+'\n#define FADE_END '+cuts[1]+'\nstatic const uint8_t inn_palette[]={'+bytes.join()+'};\n'+
+ 'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
 }
@@ -117,6 +128,25 @@ export function urText(story){
  const town=n=>[...story].find(([k])=>k.endsWith('_005_'+String(n).padStart(2,'0')+'_01')&&k.startsWith('N'))?.[1];
  const elder=(...n)=>row('E0010_00_020_a_',...n);
  return [
+  // 92F3 selects the initial ghost king, his alternate line if Sara is
+  // present, or the restored king. F1 labels survive FA and F7.
+  [121,row('E1000_00_999_a_',1,2,3).replace('(PC1)<josa(이에요,예요)>','루네스예요')],
+  ...[122,123,124,107,109,108,110,111].map((id,i)=>[id,story.get('E100'+(i+1)+'_00_999_a_01')]),
+  [131,story.get('E0213_00_035_a_01')],
+  [568,row('E0296_00_022_a_',1,2,3)],[569,story.get('N101_C04_022_02_01')],
+  [570,story.get('N022_C00_026_01_01')],[571,story.get('N022_C00_026_02_01')],
+  [572,story.get('N101_C04_035_04_01')],[573,story.get('N022_C00_023_01_01')],
+  [574,story.get('N101_C04_022_02_02')],[575,row('E0013_00_026_a_',1,2,3,4,5,6,7,8,9)],
+  [548,row('E0014_00_026_a_',1,2,3,4).replace('(PC1)','루네스')],
+  [576,row('E0018_00_026_a_',1,2,3)],[607,story.get('N009_C00_035_05_01')],
+  [577,row('E0298_00_035_a_',1,2,3)],[578,story.get('N104_C03_035_01_01')],
+  [579,story.get('N103_C08_022_01_01')],[580,story.get('N101_C05_022_')],
+  [581,row('E0015_00_163_a_',1,2,3,4,5,6)],[582,row('E0015_00_163_a_',7,8,9,10)],
+  [2,row('E0015_00_163_a_',11).replace('L 버튼','비 버튼')],
+  [10,row('E0016_00_164_a_',1,2)],[11,row('E0016_00_164_a_',3,4,5)],
+  [12,row('E0016_00_164_a_',6,7)],[13,row('E0016_00_164_a_',8,9,10)],
+  [14,row('E0017_00_027_a_',1,2,3)],[5,row('E0017_00_027_a_',4,5)+'\\n'+story.get('E0297_00_027_a_03')],
+  [15,row('E0019_00_013_a_',1,2,3)],
   [546,row('E0011_00_013_a_',1)],[547,row('E0011_00_013_a_',2)],
   [549,story.get('N022_C00_014_01_01')],[555,story.get('N022_C00_016_01_01')],
   [557,story.get('N022_C00_014_04_01')],
@@ -147,7 +177,14 @@ export function auditUr(rom,q,sound){
  const {shops}=urAssets(rom);
  check(f('ur-gate')[24]===114&&shot('ur-villager-text-0').text===518,'Ur NPC 5');
  const prev=state('ur-villager-done'),gift=state('ur-given');
- check(quantity(prev,166)-quantity(gift,166)===1&&gift.subarray(192,224).includes(172)&&shot('ur-gift-text-0').text===4,'EB16 potion exchange');
+ if(shot('sasune-gate')){
+  // The first slot now holds the wind reserved for Djinn. EAEE
+  // rejects B2 before dispatching a presentation script.
+  const original=stateCpu(rom);
+  original.banks=[60,61,62,63];original.m.set(prev,0x6000);original.a=prev[192];original.call(0xeaec);
+  check(prev[192]===178&&original.m[0x67]===178&&gift.equals(original.m.subarray(0x6000,0x6400))&&
+   !shot('ur-gift-text-0')&&shot('ur-given').text===518,'EAEE reserved wind stays in the bag');
+ }else check(quantity(prev,166)-quantity(gift,166)===1&&gift.subarray(192,224).includes(172)&&shot('ur-gift-text-0').text===4,'EB16 potion exchange');
  for(const {map,type} of shops){
   const name=['weapon','armor','item','magic'][type-7]+'-counter';
   check(f(name)[24]===map&&shot(name).screen.oam.startsWith('4708e80f4710e90f4f08ea0f4f10eb0f'),'Counter and hand '+map);
@@ -220,15 +257,126 @@ export function auditKazus(rom,q,sound,log){
  }
  // Derive the initial clock's low two bits from the number of advances.
  // F0 high phase is independent of BC. Compare each full 160-byte DMA.
- const n=pages.length;
- check(n>=61&&n<=64&&[0,4,8,12].some(phase=>Array.from({length:n},(_,i)=>{
+ // On the handoff to the flight renderer the final published page
+ // can be read by FF46 once more. Accept only a byte-identical final
+ // hash and still check every source advance from the initial phase.
+ const n=[pages.length,pages.length-1].find(n=>n>=61&&n<=64&&
+  (n===pages.length||pages[n]===pages[n-1])&&[0,4,8,12].some(phase=>Array.from({length:n},(_,i)=>{
   const clock=64-n+i,offset=i&4?56:0,rotor=(clock+phase)&8?96:40;
   const o=Buffer.alloc(160);o.set(poses.slice(offset,offset+40));o.set(poses.slice(rotor,rotor+16),40);
   for(let j=40;j<56;j+=4)o[j]-=clock>>2;
   return o.reduce((h,v)=>(h*33+v)>>>0,0)===pages[i];
- }).every(Boolean)),'A8A9 sand, rotor and ascent DMA');
+ }).every(Boolean)));
+ check(n,'A8A9 sand, rotor and ascent DMA');
  const vram=Buffer.from(shot('flying').screen.vram,'hex');
  const {sand,vehicles}=vehicleGraphics(rom,helm);
  check(vram.subarray(8192,8256).equals(sand)&&vram.subarray(0x2200,0x2c00).equals(vehicles),'BDE0 resident patterns');
- return {ascent:n,vehicle:field('reboarded')[79],landing:pos('landed')};
+ return {ascent:n,held:pages.length-n,vehicle:field('reboarded')[79],landing:pos('landed')};
+}
+
+// EA56 selects a reply using the active guest and persistent event bits.
+// Use the first real page as the seed (a random battle can occur after
+// descending to 106). Keep one state across the full dialogue cycle.
+export function auditGuestAdvice(rom,q){
+ const shot=label=>q.storyShots.find(s=>s.label===label),buf=h=>Buffer.from(h,'hex');
+ const replies={};
+ for(const [guest,id] of [['sara',1],['cid',2]]){
+  const cpu=stateCpu(rom),m=cpu.m;
+  const key=i=>guest+'-advice-'+i;
+  m.set(buf(shot(key(0)+'-text-0').state),0x6000);
+  check(m[0x600b]===id,'EA56 guest '+guest);
+  replies[guest]=[];
+  for(let i=0;i<5;i++){
+   const first=shot(key(i)+'-text-0'),last=shot(key(i)+'-done');
+   const g=buf(first.guest);
+   check(g.length===12&&!(g[7]&65)&&!g[6],'B785 guest ready '+key(i));
+   m[0x7e]=g[7];m[0xe1]=g[8];m[0xa9]=0;cpu.banks=[60,61,62,63];
+   segment(cpu,0xea56,0xe9dd);
+   check(buf(first.field)[4]===m[0x33]&&m[0xa9]===1,'EA8C face guest '+key(i));
+   const {commands}=decodeEvent(rom,rom.readUInt16LE(0x58610+2*m[0x6c]));
+   check(commands[0].op===241&&commands.at(-1).op===255,'F1 guest dialogue');
+   const text=commands[0].operand;
+   for(const s of q.storyShots.filter(t=>t.label.startsWith(key(i)+'-text-')))
+    check(s.text===text&&buf(s.state).equals(m.subarray(0x6000,0x6400)),'Guest before switch '+s.label);
+   cpu.banks[1]=59;
+   for(const {op,operand}of commands.slice(1,-1)){
+    check(op===242||op===243,'Guest F2/F3');
+    cpu.y=operand;cpu.call(op===242?0xb983:0xb999);
+   }
+   check(last.text===text&&buf(last.state).equals(m.subarray(0x6000,0x6400)),'Guest after switches '+key(i));
+   replies[guest].push(text);
+  }
+ }
+ return replies;
+}
+
+export function sasuneEventState(rom,event,initial){
+ const c=stateCpu(rom),m=c.m;
+ c.banks=[58,59,62,63];m.set(initial,0x6000);m[0x78]=0;
+ // The first observed page is after the F7 battle in event 50.
+ // Replay only the continuation. C0..C3 walk a tile (E55E -> A0B1)
+ // even during dialogue. C4..C7 turn in place without poison damage.
+ const commands=decodeEvent(rom,rom.readUInt16LE(0x58610+2*event)).commands;
+ const start=commands.findIndex(cmd=>cmd.op===247)+1;
+ for(const {op,operand} of commands.slice(start)){
+  if(op>=192&&op<=195){m[0x34]=0;c.call(0xa0b1);}
+  if(op===238)m[0x600b]=operand;
+  if(op>=242&&op<=245){c.y=operand;c.call([0xb983,0xb999,0xb9b1,0xb9e1][op-242]);}
+ }
+ return Buffer.from(m.subarray(0x6000,0x6400));
+}
+
+// Start each comparison at the last observed field state. A battle can
+// change HP, inventory, rewards and encounter state independently of D219.
+export function auditSasune(rom,q,sound,events){
+ const shot=name=>q.storyShots.find(s=>s.label===name);
+ const state=name=>Buffer.from(shot(name).state,'hex');
+ const field=name=>Buffer.from(shot(name).field,'hex');
+ const lines=prefix=>[...new Set(q.storyShots.filter(x=>x.label.startsWith(prefix)).map(x=>x.text))];
+ const c=stateCpu(rom),m=c.m;
+ const select=(s,id,table=0x880)=>{
+  const pc=0x50010+rom.readUInt16LE(0x58010+table+2*id);
+  c.banks=[60,61,62,63];m.set(s,0x6000);m.set(rom.subarray(pc,pc+64),0x7b00);
+  m[0x6c]=0;c.call(0x9319);return m[0x6c];
+ };
+ const replay=(event,first,last)=>{
+  check(state(last).equals(sasuneEventState(rom,event,state(first))),'Persistent event effects '+event+' '+last);
+ };
+ check(field('sasune-gate')[24]===18&&field('sasune-hall')[24]===25&&shot('sasune-rested').text===227,'Gate and castle bed');
+ check(shot('castle-gil-a-done').text===257&&shot('castle-gil-b-done').text===257,'Castle gil, not spell items');
+ check(shot('ghost-king-done').text===575&&field('sealed-gate')[24]===103&&field('skull-done')[24]===104,'King and B8A6');
+ check(lines('sara-text-').join()==='581,582,2'&&state('sara-done')[11]===1,'Sara scene');
+ replay(120,'sara-text-0','sara-done');
+ const before=state('djinn-gate'),after=state('seal-return');
+ check(shot('cave-wind-done').text===345&&before.subarray(192,224).includes(178),'Sealed Cave chest');
+ const stock=(s,id)=>s.subarray(192,224).reduce((n,item,i)=>n+(item===id?s[224+i]:0),0);
+ if(shot('zeus-done')){
+  check(shot('zeus-done').text===374&&stock(before,179)===1&&stock(before,178)===2,'Hidden lightning and both winds');
+  const post=state('seal-text-0');
+  check(stock(post,179)===0&&stock(post,178)===0,'Djinn battle used the selected items');
+ }
+ check(select(before,25)===50&&select(after,25)===0&&select(after,26)===51&&select(state('cid-guest'),26)===0,'Single-use boss and guest');
+ const bosses=q.entries.filter(e=>e.formation===78),wins=q.shots.filter(s=>s.label==='return'&&s.formation===78&&s.result===64);
+ check(bosses.length===1&&wins.length===1&&bosses[0].terrain===rom[0x73c10+106],'B70F battle 78');
+ check(lines('djinn-line-').join()==='10,11'&&lines('seal-text-').join()==='12,13,14,5','F7 continuation and ring');
+ check(field('ring')[24]===182&&field('seal-return')[24]===29&&after[11]===0&&(after[34]&4),'FA B6, EE 00 and FA 1D');
+ replay(50,'seal-text-0','seal-return');
+ check(!(after[46]&1)&&shot('canoe-done').text===576&&(state('canoe-done')[46]&1),'King gives canoe');
+ replay(192,'canoe-text-0','canoe-done');
+ check(q.commands.some(step=>Buffer.from(step.after,'hex')[79]===2)&&field('kazus-free')[24]===10,'Canoe crossing and Kazus');
+ check(shot('cid-guest').text===15&&state('cid-guest')[11]===2,'Cid joins');
+ replay(51,'cid-join-text-0','cid-guest');
+ const follower=shot('cid-walk');
+ check(follower&&state('cid-walk')[11]===2&&select(state('cid-walk'),26)===0&&
+  field('cid-walk')[24]===10&&follower.guest!==shot('cid-guest').guest,'Walk across the consumed Kazus trigger with Cid');
+ const cues=(a,b,op)=>sound.requests.slice(shot(a).serial,shot(b).serial).filter(t=>t.op===op).map(t=>t.arg);
+ const sfx=(a,b)=>cues(a,b,7);
+ const djinn=events.find(e=>e.event===50&&e.formation===78);
+ const music=cues('djinn-gate','seal-return',2);
+ // The script requests 05 before the transfer. Map 29's E8CE
+ // conditional music selector requests 05 again after switch 12.
+ check(djinn&&music.join()===[61,djinn.song,7,rom[0x401a+106*16],12,54,43,5,5].join(),'Djinn, victory, cave, spring, castle audio');
+ check(cues('kazus-free','cid-guest',2).join()==='44'&&cues('kazus-free','cid-guest',4).join()==='126','Cid theme and return');
+ check(sfx('sealed-gate','skull-done').includes(3)&&sfx('seal-text-0','seal-return').includes(12),'Passage and ring sfx');
+ return {advice:auditGuestAdvice(rom,q),boss:78,music,afterRing:after[11],cid:state('cid-guest')[11],formations:q.entries.map(t=>t.formation)};
 }

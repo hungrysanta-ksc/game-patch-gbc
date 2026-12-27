@@ -35,7 +35,7 @@ test('Reconstruct B33E single and mixed cells, prior residual, slot limits and b
  const dual=Buffer.alloc(34),mask=Buffer.alloc(16),limits=Buffer.alloc(52);
  dual[0]=64;dual[17]=1;dual[33]=90;mask[15]=255;limits[51]=18;
  const get=k=>({death_duals:dual,death_mask_1:mask,death_limits:limits})[k];
- const index=Buffer.of(0,128,0,4,219,65,0,36),bounds=Buffer.alloc(16),stamps=Buffer.alloc(1280);
+ const index=Buffer.of(0,128,0,4,219,65,0,40),bounds=Buffer.alloc(16),stamps=Buffer.alloc(1280);
  const edges=Buffer.alloc(16),maps=Buffer.alloc(1232),obj=Buffer.of(152,0,96,27,12);
  edges[1]=44;edges[15]=55;stamps[1279]=1;bounds.writeUInt16LE(1,14);maps[10*56+19]=21;
  const read=()=>expandDeath(index,bounds,stamps,edges,get,maps,obj);

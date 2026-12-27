@@ -240,6 +240,11 @@ static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
   * as objects. Inspect the next row before stable compaction. */
  if((!effect_keep_head||effect_keep_head==FF3_FREEZE_BLIZZARD)&&i>=8&&i<26&&(i-8)%6>=4&&o[0]&&o[2]&&
     o[8]==o[0]+8&&o[9]==o[1]&&((o[11]^o[3])&7))return 1;
+#ifdef FF3_PAIRED
+ /* A palette selected by the magic borrower stays entirely in OBJ.
+  * Keep the policy in the existing freeze cache key. */
+ if(effect_keep_head>=4&&i>=8&&i<32&&((o[3]&7)+4)==effect_keep_head)return o[0]&&o[2];
+#endif
  /* B5B8 prone graphics are 3x2, not 2x3. Only keep the inner
   * columns reached by the enemy effect, plus the whole last slot
   * crossing the live footer. Both rows of each column stay together. */
@@ -406,10 +411,10 @@ static uint8_t compose(uint16_t key,uint8_t tile){uint8_t t,a,x=key%32*8,y=key/3
   * The composed patterns and the source maps keep separate lifetimes. */
  effect_keys[tile]=key|((uint16_t)p<<10);return 1;
 }
-/* A bounded slice contains 4 or 16 blocks. This exact bit test rejects the
- * same BG palettes 4..7 as (attribute & 7) >= 4, without 16-bit pixel indices.
+/* A bounded slice contains 4 or 16 blocks. Test for seam palettes
+ * 4..7 before resorting to the sparse mapping path.
  * No masking/bank change: timer and VBlank keep running during the scan. */
-static uint8_t invalid_map_palettes(uint8_t blocks) __naked {
+static uint8_t has_seams(uint8_t blocks) __naked {
  blocks;
  __asm
  push bc
@@ -429,13 +434,49 @@ static uint8_t invalid_map_palettes(uint8_t blocks) __naked {
  ret
  __endasm;
 }
+/* The terrain and live UI own BG2/3. A738 may also leave enemy seams
+ * on 4..7. Reserve only the palettes the composed party actually uses.
+ * The old OAM membership list is dead here. Its tail holds the four
+ * original palettes and their assignments across all three map slices. */
+static uint8_t remap_seams(uint16_t size,uint8_t*used){
+ uint8_t*source=effect_members+256,*slots=source+32,i,attr,p,next;
+ if(!*used){
+  if(!store(1312,source,32,0))return 0;
+  memset(slots,255,4);*used=15;
+  for(i=0;i<cells;i++)*used|=1<<((effect_keys[i]>>10)&7);
+ }
+ i=0;do{
+  if(!(i&31))ff3_native_service();
+  attr=text_staging[i];if(!(attr&4))continue;
+  p=attr&3;
+#ifdef FF3_PAIRED
+  /* On these 28px seams the resident map uses only indices 0,2,3
+   * of BG5. All three match BG7 exactly, including color zero. */
+  if(p==1){extern volatile uint16_t scene_formation;
+   if(scene_formation==8||scene_formation==10)p=3;
+  }
+#endif
+  next=slots[p];
+  if(next==255){
+   next=p+4;
+   if(*used&(1<<next)){
+    for(next=4;next<8;next++)if(!(*used&(1<<next)))break;
+    if(next==8){effect_freeze_error=8;return 0;}
+   }
+   slots[p]=next;*used|=1<<next;
+   memcpy(effect_palettes+next*8,source+p*8,8);
+  }
+  text_staging[i]=(attr&248)|next;
+ }while(++i!=(uint8_t)size);
+ return 1;
+}
 static void map_overlay(uint8_t bank,uint8_t page,uint8_t tail){uint8_t i,lo,hi,*key=(uint8_t*)effect_keys;
  /* The caller's three slices are exactly [0,256), [256,512), [512,576).
   * Decode the resident tile/attribute key once, without wide subtraction,
   * comparison and shifts for every cell of every slice. */
  for(i=0;i<cells;i++){lo=*key++;hi=*key++;if((hi&3)==page&&(!tail||lo<64))text_staging[lo]=bank?hi>>2:i;}
 }
-static uint8_t prepare_map(void){uint8_t bank,block;uint16_t at,size,i,first,last;uint8_t *prior=effect_members;
+static uint8_t prepare_map(void){uint8_t bank,block,used=0;uint16_t at,size,i,first,last;uint8_t *prior=effect_members;
  memset(map_dirty,0,sizeof(map_dirty));effect_map_saved=effect_map_written=0;
  /* Composition no longer needs pixels/membership scratch. Compare the live
   * source page plus its overlay against the real destination in 256B slices.
@@ -444,7 +485,7 @@ static uint8_t prepare_map(void){uint8_t bank,block;uint16_t at,size,i,first,las
   size=576-at;if(size>256)size=256;
   read_vram(bank,(old_page?0x9c00:0x9800)+at,text_staging,size);
   read_vram(bank,(new_page?0x9c00:0x9800)+at,prior,size);
-  if(bank&&invalid_map_palettes(size>>4)){effect_freeze_error=8;return 0;}
+  if(bank&&has_seams(size>>4)&&!remap_seams(size,&used))return 0;
   map_overlay(bank,at>>8,size!=256);
   /* A VBlank handoff costs more than copying a short unchanged gap. Merge
    * the changed blocks inside this bounded slice; save those gaps too so
@@ -506,9 +547,9 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
 #ifdef FF3_SCENE_LAYOUT
  retained_ready:if(dense_state)effect_retained=8;
 #endif
- effect_freeze_stage=6;if(!ff3_resident_effect_copy(0x9000,2048)){effect_freeze_error=9;return 0;}read_vram(0,0x8700,text_staging,256);effect_freeze_stage=7;
+ effect_freeze_stage=6;if(!ff3_resident_effect_copy(0x9000,2048)){effect_freeze_error=9;return 0;}effect_freeze_stage=3;if(!prepare_map())return 0;
+ read_vram(0,0x8700,text_staging,256);effect_freeze_stage=7;
  if(!ff3_text_frozen_patterns(cells))return 0;
- effect_freeze_stage=3;if(!prepare_map())return 0;
  resident_page=new_page;effect_signed=1;effect_freeze_stage=8;return 1;
 }
 uint8_t ff3_effect_release(uint8_t pairs) BANKED {uint8_t page;if(!effect_signed)return 0;

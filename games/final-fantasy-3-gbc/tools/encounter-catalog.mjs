@@ -27,8 +27,17 @@ export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,18
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
+export const sealedEncounters=[19,20,21,22,23,103,104,105,106];
+export function djinnRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===50),map=106,npc=25;
+ const selector=0x50010+rom.readUInt16LE(0x58890+npc*2);
+ check(rom.subarray(selector,selector+5).join()==='18,255,50,255,0'&&
+  call?.index===30&&call.operand===78&&call.candidates[0]===78,'9319 and F7 Djinn');
+ return {world:0,map,npc,event:call.event,index:call.index,operand:call.operand,resumeOffset:call.resumeOffset,
+  formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
+}
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

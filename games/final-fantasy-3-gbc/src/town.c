@@ -11,10 +11,29 @@
 #include "npc-dialogue.h"
 #include "text-vblank.h"
 #include "town.h"
+#include "field-guest.h"
 #define FF3_RETURN_BYTES
 #include "event-return-text.h"
 extern uint8_t ff3_game_state[1024];
 void ff3_native_service(void) NONBANKED;
+uint8_t ff3_guest_dialogue(uint8_t *state) BANKED;
+/* E33D -> EA9C. NPCs and $90..9F doors take priority over the guest.
+ * EA8C turns toward the previous step while B78A catches up. */
+uint8_t ff3_guest_chat(void) BANKED {
+ uint8_t t,d;
+ if(!ff3_game_state[11]||(field_guest.flags&64))return 0;
+ ff3_field_front();if(ff3_field_talk())return 0;
+ t=((field.target_x|field.target_y)&32)?map_workspace.properties[3]:
+  map_workspace.tiles[(uint16_t)field.target_y*32+field.target_x];
+ d=map_workspace.collision[(uint16_t)t*2+1];
+ if((map_workspace.collision[(uint16_t)t*2]&128)&&(d&240)==144)return 0;
+ if(!ff3_guest_dialogue(ff3_game_state)||!npc_active)return 0;
+ d=field_guest.steps[0]&15;
+ field.direction=d&1?2:d&2?1:d&8?4:8;
+ field_guest.flags|=1;
+ field.mode=3;field.render_dirty=1;field.pressed=0;field.talks++;
+ return 1;
+}
 static uint8_t merchant;
 uint8_t shop_count,shop_type;
 uint8_t ff3_merchant(uint8_t id) BANKED {
@@ -93,10 +112,13 @@ static void motion(uint8_t op){
 static void darken(uint8_t restore){
  /* D3AF runs sound between palette steps. The GBC transfer
   * itself consumes one VBlank, so wait for three before queuing it. */
- uint8_t i=restore?FADE_OUT:0,end=restore?FADE_END:FADE_OUT;
+ uint8_t group=field.map>=187?2:field.map>=20?1:0;
+ uint8_t i=inn_steps[group*2],n=inn_steps[group*2+1],j;
+ if(restore)i+=n;
  uint16_t tick=sys_time;
- while(i<end){
-  memcpy(text_staging,inn_palette+(uint16_t)i*32,32);
+ while(n--){
+  const uint8_t *row=inn_palette+(uint16_t)i*4;
+  for(j=0;j<4;j++)memcpy(text_staging+j*8,inn_colors+(uint16_t)row[j]*8,8);
   while((uint16_t)(sys_time-tick)<3){ff3_native_service();__asm halt __endasm;}
   ff3_text_palette_range(1,0,4,text_staging);tick=sys_time;i++;
  }
@@ -143,7 +165,11 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
  if(m==114)return table==0x800&&e==121;
  if(m&&m<=9)return e==62||(e>=113&&e<=117)||e==148||e==149;
- if(m==10)return table==0x200&&id==30&&e==118;
+ if(m==10)return (table==0x200&&id==30&&e==118)||(table==0x880&&id==26&&e==51);
+ if((m>=18&&m<=30)||(m>=174&&m<=178)||(m>=186&&m<=191))
+  return (table==0x880&&((id==36&&e==62)||(id==78&&e==194)))||(table==0x200&&m==29&&((id==56&&e==192)||(id==206&&e==148)||(id==207&&e==149)));
+ if(m==104||m==105)return table==0x200&&((id==61&&e==120)||(id==2&&e==113));
+ if(m==106)return table==0x880&&id==25&&e==50;
  if(m==11)return table==0x200&&id==206&&e==148;
  if(m==12||m==13)return (table==0x880&&id==36&&e==62)||(m==12&&table==0x200&&id==44&&e==191);
  if(m==95)return table==0x200&&id==169&&e==40;
@@ -158,11 +184,16 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
   if(op==239){launch();return 1;}
   return 0;
  }
- if(field.map!=114&&(!field.map||field.map>17))return 0;
+ /* B6A6 changes the guest, A183/A18E only change visibility.
+  * After F7 the interpreter still owns event 50 across both FA loads. */
+ if(npc_event==50||npc_event==120||npc_event==51){
+  if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
+  if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
+ }else if(npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
  if(op<192&&((op&15)==10||(op&15)==11||(op&15)>=14)){motion(op);return 1;}
  if(op>=192&&op<200){ff3_story_player(op);return 1;}
  if(op==204||op==205){
-  /* A183 toggles only the guest. No guest follows the opening party. */
+  if(ff3_game_state[11])ff3_guest_hide(op&1);
   return 1;
  }
  if(op==210||op==211){darken(op==211);return 1;}
@@ -192,8 +223,11 @@ uint8_t ff3_town_accept(uint8_t op) BANKED {
  if(npc_event==40)return op==201||op==200||op==253||op==248||op==239||op==242;
  if(op<192)return 1;
  switch(op){
- case 192:case 193:case 194:case 197:case 199:case 204:case 205:
- case 208:case 210:case 211:case 212:case 213:case 214:case 215:case 223:
+ case 238:return npc_event==120||npc_event==50||npc_event==51;
+ case 245:return npc_event==50||npc_event==120||npc_event==51;
+ case 244:case 247:case 250:return npc_event==50;
+ case 192:case 193:case 194:case 195:case 196:case 197:case 198:case 199:case 204:case 205:
+ case 208:case 210:case 211:case 212:case 213:case 214:case 215:case 223:case 254:
  case 226:case 231:case 232:case 239:case 240:case 241:case 242:
  case 246:case 248:case 252:case 255:return 1;
  default:return 0;

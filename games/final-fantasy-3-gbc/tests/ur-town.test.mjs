@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {stateCpu} from '../tools/state-source.mjs';
-import {urAssets,sleepPalette} from '../tools/ur-town.mjs';
+import {urAssets,sleepPalette,townHeader,sasuneEventState} from '../tools/ur-town.mjs';
 const {data}=await input(),{shops,beds}=urAssets(data);
 test('Ur E9D3 shop pointers, free bed selectors and both palette passes',()=>{
  assert.deepEqual(shops.map(s=>[s.map,s.id,s.type,s.list.length]),[[3,243,10,1],[4,238,8,5],[5,231,7,5],[8,227,9,3]]);
@@ -90,4 +90,90 @@ test('Kazus step 26 stays inactive until the later guest event',()=>{
   c.call(0x9319);
   assert.equal(m[0x6c],event);
  }
+});
+
+import {makeMapAssets} from '../tools/map-assets.mjs';
+import {makeObjectAssets,sourceObjects} from '../tools/object-assets.mjs';
+import {sourceInitialState,segment} from '../tools/state-source.mjs';
+import {guestArt,gbcPoses} from '../tools/exploration-assets.mjs';
+import {fieldOam} from '../tools/exploration-pixels.mjs';
+
+test('BA5D guest pages and DB58 OAM stay separate from all room slots',()=>{
+ const assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
+ const g=assets.groups,state=sourceInitialState(data);
+ for(const [id,map,count]of [[1,182,3],[1,29,11],[2,10,9]]){
+  const c=stateCpu(data),m=c.m;
+  m[0x600b]=state[11]=id;c.banks=[58,59,62,63];m[0x2d]=1;
+  const p=g.properties[map];m.set(p,0x780);m[0x29]=1;m[0x2a]=2;
+  c.call(0xba15);segment(c,0xba5d,0xbaf1);
+  assert.equal(m[0x65],14);assert.equal(m[0x64],0x97+id);
+  const {part1,part2}=sourceObjects(data,assets,0,map,state.subarray(128,192),0);
+  assert.equal((g.placements[p[4]].length-1)/4,count);
+  const f=Buffer.alloc(80);f[0]=1;f[1]=2;f[4]=4;f[13]=255;f[22]=255;f[24]=map;
+  const shot={world:0,state:state.toString('hex')};
+  const render=hidden=>fieldOam(data,assets,f,part1,part2,{...shot,
+   guest:Buffer.from([m[0xac],m[0xad],0,0,4,0,0,hidden,0,0,0,0]).toString('hex')}).oam;
+  const visible=render(0),hidden=render(64);
+  assert.deepEqual(visible.subarray(0,16),hidden.subarray(0,16));
+  assert.deepEqual(visible.subarray(32),hidden.subarray(16,144));
+  assert.deepEqual([18,22,26,30].map(j=>visible[j]),[208,209,210,211]);
+  assert.equal(visible[16],76);assert.equal(visible[17],80);
+  assert.ok(visible.every((v,i)=>i%4!==2||v<208||i<32));
+ }
+ const poses=gbcPoses(data.subarray(0x7dc7a,0x7dcba));
+ assert.ok(guestArt(data).includes('guest_poses[]={'+[...poses]+'}'));
+});
+
+test('D440 and D410 recover every room fade from the packed palette rows',()=>{
+ const source=townHeader(data);
+ const table=k=>Buffer.from(source.split(k+'[]={')[1].split('}')[0].split(',').map(Number));
+ const colors=table('inn_colors'),rows=table('inn_palette'),steps=table('inn_steps');
+ for(const map of [8,9,12,13,20,21,23,25,26,27,175,177,178,187,188,189,190]){
+  const k=map>=187?4:map>=20?2:0,first=steps[k]*4,n=steps[k+1];
+  const {bytes,cuts}=sleepPalette(data,map);
+  assert.deepEqual(cuts,[n,n*2]);
+  assert.deepEqual(bytes,Buffer.concat([...rows.subarray(first,first+n*8)].map(v=>colors.subarray(v*8,v*8+8))));
+ }
+});
+
+import {sasuneSteps} from '../tools/story-field-source.mjs';
+import {originalTreasure} from '../tools/treasure-source.mjs';
+
+test('E55E debits poison for scripted steps after F7, excluding turns, stone and death',()=>{
+ const state=Buffer.alloc(1024);
+ for(const [i,status] of [2,2,66,130].entries()){
+  const offset=256+64*i;
+  state[offset+2]=status;
+  state.writeUInt16LE([260,3,80,0][i],offset+12);
+ }
+ const hp=s=>[0,1,2,3].map(i=>s.readUInt16LE(268+64*i));
+ const joined=sasuneEventState(data,120,state);
+ assert.equal(joined[11],1);
+ assert.deepEqual(hp(joined),[253,1,80,0]);
+ const sealed=sasuneEventState(data,50,joined);
+ assert.equal(sealed[11],0);
+ assert.deepEqual(hp(sealed),[246,1,80,0]);
+ assert.deepEqual(hp(sasuneEventState(data,51,sealed)),hp(sealed));
+});
+
+test('9319 guards Djinn and Cid on opposite sides of the ring event',()=>{
+ assert.deepEqual(sasuneSteps(data).filter(s=>s[0]===106),[[106,7,23,25,50]]);
+ const c=stateCpu(data),m=c.m;
+ c.banks=[60,61,62,63];
+ for(const flags of [0,4,8,12])for(const id of [25,26]){
+  const pc=0x50010+data.readUInt16LE(0x58890+2*id);
+  m.set(data.subarray(pc,pc+64),0x7b00);m[0x6022]=flags;m[0x6c]=0;
+  c.call(0x9319);
+  assert.equal(m[0x6c],id===25?(flags&4?0:50):(flags===4?51:0));
+ }
+});
+
+test('EA3D resolves the same chest byte to gil at Sasune and an item in Sealed Cave',()=>{
+ const g=makeMapAssets(data,{verify:false}).groups;
+ const chest=(map,x,y)=>originalTreasure(data,sourceInitialState(data),0,map,x,y,g);
+ const a=chest(27,18,23),b=chest(106,27,24);
+ assert.deepEqual([a.item,b.item],[178,178]);
+ assert.deepEqual([a.text,b.text],[257,345]);
+ assert.equal(a.state[192],0);assert.equal(b.state[192],178);
+ assert.equal(originalTreasure(data,b.state,0,106,27,24,g),null);
 });

@@ -68,7 +68,7 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
 static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
  const uint8_t*stamps=a->stamps;uint8_t second=a->second_mask,bank=a->stamp_bank;
 #ifdef FF3_PAIRED
- const uint8_t*edges=a->edges;
+ const uint8_t*edges=death_edge_pages[bank-17];
 #endif
  memset(erase,0,8);SWITCH_ROM(bank);
  for(p=0;p<2;p++){k=6+p*17;owner=cell[k];if(!owner||!((resident_dead|(d?mask:0))&owner))continue;
@@ -85,6 +85,13 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
   }
  }SWITCH_ROM(saved);
 }
+/* Paired profiles interleave the original and back attack in the low bit.
+ * Edge pages are shared by all stamp sets in the same bank. */
+#ifdef FF3_PAIRED
+#define DEATH_BACK (resident_profile&1)
+#else
+#define DEATH_BACK (death_assets[resident_profile-4].back)
+#endif
 static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;uint8_t slot,row,dirty=0,cursor,old,lo,hi;
  /* BB0A includes empty slots in the death mask. They have no stencil.
   * Keep the caller mask intact for credit, but only inspect visible owners. */
@@ -92,13 +99,13 @@ static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;
   ff3_native_service();
 #ifdef FF3_PAIRED
   ff3_party_copy(a->bank,a->bounds+slot*2,cell,2);
-  ff3_party_copy(181,death_limits+((uint16_t)cell[0]+((uint16_t)cell[1]<<8))*26,cell,26);
+  ff3_party_copy(46,death_limits+((uint16_t)cell[0]+((uint16_t)cell[1]<<8))*26,cell,26);
 #else
   ff3_party_copy(a->bank,a->bounds+(uint16_t)slot*26,cell,26);
 #endif
   for(row=0;row<13;row++){lo=cell[row*2];hi=cell[row*2+1];if(lo==255)continue;cursor=death->x[row];old=previous_x[row];
-   if(!death->frame){if(a->back?lo<=cursor+3:hi+3>=cursor)dirty=1;}
-   else if(cursor!=old){if(a->back?(old<=hi&&cursor+3>=lo):(old>=lo&&cursor<=hi+3))dirty=1;}
+   if(!death->frame){if(DEATH_BACK?lo<=cursor+3:hi+3>=cursor)dirty=1;}
+   else if(cursor!=old){if(DEATH_BACK?(old<=hi&&cursor+3>=lo):(old>=lo&&cursor<=hi+3))dirty=1;}
   }
  }memcpy(previous_x,death->x,13);return dirty;
 }
@@ -118,10 +125,11 @@ static void read_cell(const DeathAsset*a,uint8_t i){
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
  key=cell[2]|((uint16_t)cell[3]<<8);
  cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
- if(key<9216u){
+ if(key<10240u){
   page=key>>10;cell[23]=0;
   ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
- }else ff3_party_copy(68,death_duals+(key-9216u)*34u,cell+6,34);
+ }else if(key<10720u)ff3_party_copy(68,death_duals+(key-10240u)*34u,cell+6,34);
+ else ff3_party_copy(46,death_duals_extra+(key-10720u)*34u,cell+6,34);
 #else
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif
@@ -251,7 +259,7 @@ static uint8_t disappear(void){
   if(effect_signed||!command_phase||!ff3_live_command_remove(animation_state.mask,1))goto fault;
   active=1;effect_freeze_cache_valid=0;death_video_picture=254;
   page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
- }else if(death_video_picture==((status_tail.graphic&31)==20?71:159)){
+ }else if(death_video_picture==((status_tail.graphic&31)==20?71:(status_tail.graphic&31)==13?47:159)){
   resident_dead|=animation_state.mask;active=0;
   ff3_resident_retain();party_work=0;return 1;
  }else{
@@ -274,7 +282,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if((scene_formation==82||scene_formation==77)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+  if((scene_formation==82||scene_formation==77||scene_formation==78)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
 #endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the
@@ -286,7 +294,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
 #endif
   if(effect_signed||(!command_phase&&turn_phase!=6)||resident_profile<4||resident_profile>=DEATH_PROFILES+4)return 2;
   if(!ff3_live_command_remove(animation_state.mask,owner==10)){death_video_error=6;return 3;}
-  memset(death,0,sizeof(*death));death->back=death_assets[resident_profile-4].back;
+  memset(death,0,sizeof(*death));death->back=DEATH_BACK;
   if(!ff3_death_start(death)){death_video_error=7;return 3;}memcpy(previous_x,death->x,13);active=1;effect_freeze_cache_valid=0;
   while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=0x31;native_request=7;
  }

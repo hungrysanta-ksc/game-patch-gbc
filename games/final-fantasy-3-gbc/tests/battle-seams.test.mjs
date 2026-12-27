@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {input} from '../tools/source.mjs';
+import {deathMachine} from '../tools/battle-death-resources.mjs';
+import {residentEnemy} from '../tools/battle-resident-bg.mjs';
+import {checkSeamAlias} from '../tools/encounter-screen-assets.mjs';
+
+test('Sealed Cave B68D preserves projected enemy colors across the whole count range and both orientations',async()=>{
+ const {data}=await input(),cases=[];
+ for(const formation of [7,8,10])for(const count of [2,3,4])for(const back of [false,true]){
+  const counts=formation===10?[1,count+1,0,0]:[count,0,0,0];
+  const {p}=deathMachine(data,{formation,counts,back}),bg=residentEnemy(p);
+  if(formation!==7){
+   checkSeamAlias(bg);
+   const palette=Buffer.from(bg.palette);palette[56]^=1;
+   assert.throws(()=>checkSeamAlias({...bg,palette}),/seam palette mismatch/);
+  }
+  const attr=Buffer.alloc(576),oam=Buffer.alloc(32);
+  for(let y=0;y<11;y++)bg.maps.copy(attr,64+y*32,616+y*56,648+y*56);
+  let countObj=0;
+  for(let i=0;i<bg.objects.length;i++){
+   const row=bg.residual.subarray(i*5),x=row.readUInt16LE(0);
+   if(x>=160&&x<=440)continue;
+   oam.set([row[2]+16,x>440?x-440:x+8,row[3],row[4]],countObj++*4);
+  }
+  assert.ok(countObj<=8);
+  cases.push(Buffer.concat([Buffer.from([formation,countObj]),attr,bg.palette.subarray(32,64),oam]));
+ }
+ assert.equal(cases.length,18);
+ if(process.env.FF3_HOST_CC)await checkBorrow(cases);
+});
+
+// Compile the production palette allocator and retained-pair packing.
+// Each 8px glyph holds a unique token so both halves can be compared
+// at their original Y, regardless of blank-half placement.
+async function checkBorrow(cases){
+ const read=f=>fs.readFile(new URL('../src/'+f,import.meta.url),'utf8');
+ const freeze=await read('battle-effect-freeze.c'),magic=await read('battle-magic-video.c');
+ const keep=freeze.match(/^static uint8_t keep\([\s\S]*?^\s*\|\|.*?;\}/m)[0];
+ const remap=freeze.match(/^static uint8_t remap_seams\([\s\S]*?^\}/m)[0];
+ const policy=magic.match(/^static uint8_t seam_policy\([\s\S]*?^\}/m)[0];
+ const pack=magic.slice(magic.indexOf(' retained=paired=0;'),magic.indexOf(' /* B589 ownership:'));
+ assert.ok(pack.includes('retained==18'));
+ const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
+ const dir=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'ff3-seams-'));
+ const exe=process.platform==='win32'?'seams.exe':'seams';
+ const run=(program,args)=>{
+  const r=spawnSync(program,args,{cwd:dir,encoding:'utf8'});
+  if(r.error)throw r.error;
+  assert.equal(r.status,0,r.stdout+r.stderr);
+ };
+ try{
+  await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(cases));
+  await fs.writeFile(path.join(dir,'seams.c'),`#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+#define FF3_PAIRED
+#define FF3_SCENE_LAYOUT
+#define FF3_FREEZE_BLIZZARD 3
+uint8_t animation_base[160],effect_keep_head,stone_live,effect_members[320],text_staging[256],
+ effect_palettes[128],effect_freeze_error,cells,effect_retained,retained,base[72],packed[144],
+ glyph[16],backup[32],attr[576],ink[576];
+uint16_t effect_keys[112];
+volatile uint16_t scene_formation;
+void ff3_native_service(void){}
+uint8_t store(int a,void*p,int n,int w){if(a!=1312||n!=32||w)return 0;memcpy(p,backup,n);return 1;}
+uint8_t ff3_live_stone_overlap(uint8_t x,uint8_t y){return 0;}
+void read_vram(int b,int addr,uint8_t*d,int length){memset(d,(addr-0x8000)/16,length);}
+void ff3_text_copy(int b,int addr,const uint8_t*s,int length){memcpy(ink+addr-0x84a0,s,length);}
+void orient(uint8_t*out,uint8_t flags){memcpy(out,glyph,16);}
+${policy}
+${keep}
+${remap}
+static int pack_retained(uint8_t residual){
+ uint8_t i,ok,step,*q,*below,paired,*tile,*dst;
+ int16_t y,end;
+${pack}
+ return 1;
+}
+static int one(int colors,int residual){
+ uint8_t original[160],mapped[576],used=0;
+ unsigned n=0;cells=0;
+ memset(animation_base,0,128);
+ memset(effect_palettes,0xAA,64);
+ for(int actor=0,a=colors;actor<4;actor++,a/=3)for(int j=0;j<6;j++){
+  uint8_t*q=animation_base+32+actor*24+4*j;
+  q[0]=26+24*actor+8*(j/2);q[1]=136+8*(j%2);q[2]=1+actor*6+j;q[3]=a%3;
+ }
+ effect_keep_head=scene_formation==8?seam_policy():1;
+ for(int i=0;i<40;i++){
+  const uint8_t*q=animation_base+4*i;
+  if(!q[0])continue;
+  if(i>=32||keep(q)){memcpy(original+n*4,q,4);n++;}
+  else effect_keys[cells++]=(4+q[3])<<10;
+ }
+ if(n>20)return 1;
+ for(int off=0;off<576;off+=256){
+  int bytes=off==512?64:256;memcpy(text_staging,attr+off,bytes);
+  if(!remap_seams(bytes,&used))return 2;
+  memcpy(mapped+off,text_staging,bytes);
+ }
+ for(int i=0;i<cells;i++)if(effect_palettes[(effect_keys[i]>>10)*8]!=0xAA)return 3;
+ for(int i=0;i<576;i++){
+  uint8_t a=attr[i],b=mapped[i];if((a&248)!=(b&248))return 4;
+  if(!(a&4)){if(a!=b)return 5;continue;}
+  int row=(a&7)==5?7:a&7;
+  if(memcmp(backup+(row-4)*8,effect_palettes+(b&7)*8,8))return 6;
+ }
+ effect_retained=n;memset(animation_base,0,160);
+ memcpy(animation_base+160-n*4,original,n*4);
+ if(!pack_retained(residual))return 7;
+ for(unsigned i=0;i<n;i++){
+  uint8_t*q=original+4*i;int found=0;
+  for(int j=0;j<retained;j++)for(int half=0;half<=1;half++){
+   uint8_t*p=base+4*j;
+   if(p[0]+8*half==q[0]&&p[1]==q[1]&&p[3]==(q[3]&7)&&ink[j*32+half*16]==q[2])found++;
+  }
+  if(found!=1)return 8;
+ }
+ // A full B68D row has six nonblank cells. Formation 8 retains
+ // one actor without reducing this worst-case row budget.
+ if(scene_formation==8)for(int y=0;y<144;y++)if(packed[y]>4)return 9;
+ return 0;
+}
+int main(void){
+ FILE*f=fopen("cases.bin","rb");uint8_t h[2],oam[32];int i=0;if(!f)return 10;
+ while(fread(h,1,2,f)==2){
+  if(fread(attr,1,576,f)!=576||fread(backup,1,32,f)!=32||fread(oam,1,32,f)!=32)return 11;
+  scene_formation=h[0];
+  for(int c=0;c<81;c++){
+   memcpy(animation_base+128,oam,32);
+   int error=one(c,h[1]);
+   if(error){printf("view=%d colors=%d error=%d",i,c,error);return error;}
+  }
+  i++;
+ }
+ return i!=18;
+}`);
+  run(cc,msvc?['/nologo','/std:c11','seams.c','/Fe:'+exe]:['-std=c11','seams.c','-o',exe]);
+  run(path.join(dir,exe),[]);
+ }finally{
+  assert.equal(path.dirname(await fs.realpath(dir)),await fs.realpath(os.tmpdir()));
+  await fs.rm(dir,{recursive:true});
+ }
+}

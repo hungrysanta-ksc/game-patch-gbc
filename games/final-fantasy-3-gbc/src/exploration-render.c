@@ -77,6 +77,40 @@ static uint8_t quad(uint8_t *o,uint8_t n,int16_t x,int16_t y,uint8_t base,const 
   if(n==40){field.error=6;return n;}*p++=(uint8_t)(yy+16);*p++=(uint8_t)(xx+8);*p++=base+r[q*2];*p++=r[q*2+1]^(q<2?hi:lo);n++;}
  return n;
 }
+#ifdef FF3_PAIRED
+#include "field-guest.h"
+/* BB55 transfers the second character page in addition to the player.
+ * Use the same 0E/9800 and 9900 assets under FF3_NPC_GRAPHICS. VBK1
+ * D0..DF is beyond all 12 NPC pages and the leader, lent to menus until
+ * close_menu. 9123 assigns the guest the room NPC palette indoors. */
+void ff3_guest_upload(uint8_t boot) BANKED {
+ FF3Asset a;
+ uint8_t id=ff3_game_state[11];
+ if(!id)return;
+ if(id>2||!ff3_asset_open(FF3_NPC_GRAPHICS,23+id,&a)||
+    !ff3_asset_read(&a,0,text_staging,256)){field.error=7;return;}
+ if(boot){
+  VBK_REG=1;memcpy((void*)0x8d00,text_staging,256);VBK_REG=0;
+ }else ff3_text_copy(1,0x8d00,text_staging,256);
+ if(story_world){
+  memcpy(text_staging,guest_colors+8*(id-1),8);
+  if(boot)set_sprite_palette(0,1,(const palette_color_t*)text_staging);
+  else ff3_text_palette_range(0,0,1,text_staging);
+ }
+ ff3_native_service();
+}
+/* DB58..DBE3: byte-wrapped camera deltas, guest origin one pixel
+ * above the leader, and the walk-phase bob perpendicular to travel. */
+static uint8_t guest_object(uint8_t *o,uint8_t n){
+ uint8_t x,y,phase;
+ if(field_guest.flags&64)return n;
+ x=((field_guest.x-field.x)*16)+field_guest.sx-field.subx-40;
+ y=((field_guest.y-field.y)*16)+field_guest.sy-field.suby-52;
+ phase=(field_guest.sx|field_guest.sy)&8;
+ if(phase){if(field_guest.sx)y--;else x--;}
+ return quad(o,n,x,y,208,guest_poses+field_player_poses[field_guest.direction]+phase,field_guest.layer);
+}
+#endif
 static void swap_npc_draw(void){uint8_t *a=object_part1+npc_draw[0],j,t;
  for(j=0;j<4;j++){t=a[j+4];a[j+4]=npc_draw[j+1];npc_draw[j+1]=t;}
  t=a[14];a[14]=npc_draw[5];npc_draw[5]=t;t=a[15];a[15]=npc_draw[6];npc_draw[6]=t;
@@ -171,6 +205,14 @@ static uint8_t objects(uint8_t *o){
  if(!cabin_hidden)
 #endif
  n=quad(o,n,px,py,192,field_player_poses+pose,field.current);
+#ifdef FF3_PAIRED
+ if(ff3_game_state[11]){
+  /* D849 places the guest before regular NPCs. D864 swaps the guest
+   * and parked vehicles every other frame on the floating continent. */
+  if(story_world&&(field.frame&1))return guest_object(o,fleet(o,n));
+  n=guest_object(o,n);
+ }
+#endif
 #ifdef FF3_WORLD
  if(story_world)return fleet(o,n);
 #endif
@@ -226,7 +268,7 @@ void ff3_fire_warp(void) BANKED {
  ff3_field_flush();
  /* The mirror has twelve NPC slots. Wait until the last dragon has
   * disappeared before borrowing slots 4..10 for the overlapping stars. */
- if((field.world==3&&field.map==203)||(!field.world&&(field.map==148||field.map==6))){
+ if((field.world==3&&field.map==203)||(!field.world&&(field.map==148||field.map==6||field.map==11||field.map==29))){
   for(i=0;i<sizeof(warp_tiles)/256;i++){
    memcpy(text_staging,warp_tiles+((uint16_t)i<<8),256);
    ff3_text_copy(1,0x8400u+((uint16_t)i<<8),text_staging,256);
@@ -288,6 +330,9 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
   }
   if(!ff3_asset_open(FF3_NPC_GRAPHICS,FIELD_GRAPHIC,&a)||!ff3_asset_read(&a,0,text_staging,256)){field.error=7;return 0;}
   VBK_REG=1;memcpy((void*)0x8c00,text_staging,256);VBK_REG=0;
+#ifdef FF3_PAIRED
+  if(ff3_game_state[11])ff3_guest_upload(1);
+#endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
   if(!field.world&&field.map==148){

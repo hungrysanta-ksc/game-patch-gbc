@@ -10,7 +10,7 @@ import {spawnSync} from 'node:child_process';
 import {battleCpu} from '../tools/battle-placement-source.mjs';
 import {earthRoom,fireRoom,windRoom} from '../tools/story-field-source.mjs';
 import {segment} from '../tools/state-source.mjs';
-import {pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
+import {djinnRoom,pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
 import {pairedPages,bindPair} from '../tools/world-source.mjs';
 import {summonProgram,slashPlan} from '../tools/summon-program.mjs';
 
@@ -37,10 +37,10 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 });
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
- assert.equal(c.formations.length,66);
- assert.equal(c.maps.length,66);
- assert.equal(c.groups.length,37);
- assert.deepEqual(c.chests.map(b=>b.formation),[494]);
+ assert.equal(c.formations.length,77);
+ assert.equal(c.maps.length,75);
+ assert.equal(c.groups.length,44);
+ assert.deepEqual(c.chests.map(b=>b.formation),[254,254,254,494]);
  const regional=[0,3].map(world=>journeyCatalog(data,true,world,true));
  for(const key of ['formations','groups','chests','maps'])assert.deepEqual(c[key],regional.flatMap(p=>p[key]));
  for(const [world,first]of Object.entries(pairedPages)){
@@ -54,9 +54,12 @@ test('Disjoint world regions and complete groups including BD4D high page',()=>{
 });
 test('A02A tuple directory preserves both directions beyond profile 255',async t=>{
  const c=pairedCatalog(data),keys=[],bounds=[],rows=[],cpu=battleCpu(data);
- for(const id of [...c.formations,fireRoom(data).formation,earthRoom(data).formation,windRoom(data).formation]){
+ for(const id of [...c.formations,fireRoom(data).formation,earthRoom(data).formation,windRoom(data).formation,djinnRoom(data).formation]){
   cpu.m[0x7ced]=id;cpu.m[0x7cee]=id>>8;segment(cpu,0xa02a,0xa0b7);
   const ranges=[...cpu.m.subarray(0x7d6f,0x7d73)],row=bounds.length;
+  // Every possible party size, including the all-target cursor, fits
+  // the reserved six 9F71 numerals for the sealed cavern.
+  if(id>=7&&id<=12)assert.ok(ranges.reduce((n,r)=>n+(r&15),0)<=6);
   bounds.push([id&255,...ranges,...Array(9).fill(0),id>>8,0]);
   function visit(counts){
    if(counts.length===4){
@@ -70,11 +73,11 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
   }
   visit([]);
  }
- assert.equal(keys.length,398);
+ assert.equal(keys.length,476);
  const header=buildEncounterIndex(keys,bounds);
  const words=[...header.matchAll(/\[\]=\{([0-9,]+)\}/g)].flatMap(([,body])=>body.split(',').map(Number));
  const index=Buffer.alloc(words.length*2);words.forEach((v,i)=>index.writeUInt16LE(v,i*2));
- assert.equal(index.length,538);
+ assert.equal(index.length,640);
  const profiles=keys.map((key,i)=>({profile:i+4,key})),bank=Buffer.concat([index,Buffer.from(bounds.flat())]);
  checkEncounterIndex(header,profiles,bounds,bank);
  bank[0]^=1;
@@ -83,7 +86,7 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
  assert.throws(()=>buildEncounterIndex([...keys.slice(0,2),...keys],bounds),/Duplicate paired/);
  assert.throws(()=>buildEncounterIndex(keys,[bounds[1],...bounds.slice(1)]),/Missing paired/);
  if(!process.env.FF3_HOST_CC)return;
- await t.test('Native paired dispatch reads all 398 IDs and rejects unknown tuples',async()=>{
+ await t.test('Native paired dispatch reads all 476 IDs and rejects unknown tuples',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-index-'));
   try{
    await fs.writeFile(path.join(dir,'test.c'),`

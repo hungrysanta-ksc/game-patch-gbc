@@ -22,9 +22,10 @@ static uint8_t packet[18];
 /* 9205 reads an indexed string. The regional build has sparse IDs:
  * search its ordered directory without paging bank 43 for every name. */
 static uint8_t lookup(uint16_t id,uint8_t *record){
- uint8_t i;
 #ifdef FF3_WORLD
- uint8_t lo=0,hi=LIVE_MESSAGE_COUNT;
+ /* A full paired directory can exceed 255 records. IDs and offsets in
+  * the source remain 16-bit, while glyph and message lengths stay bytes. */
+ uint16_t i,lo=0,hi=LIVE_MESSAGE_COUNT;
  while(lo<hi){
   uint16_t key;
   i=lo+((hi-lo)>>1);
@@ -34,6 +35,7 @@ static uint8_t lookup(uint16_t id,uint8_t *record){
   if(key<id)lo=i+1;else hi=i;
  }
 #else
+ uint8_t i;
  for(i=0;i<LIVE_MESSAGE_COUNT;i++){
   ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);
   if((record[0]|((uint16_t)record[1]<<8))==id)return 1;

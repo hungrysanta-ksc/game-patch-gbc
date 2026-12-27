@@ -79,7 +79,7 @@ export async function readRegion(root,area){
  const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
  check(ids.size===listed.size&&[...ids].every(id=>listed.has(id)&&(area==='paired'||(area==='world'?id<256:id>=256))),'Regional formation pages');
  const parts=[],pages=new Map(),pools=new Map(),death=new Map();
- let chrBytes=0,rowBytes=0;
+ let chrBytes=0,rowBytes=0,kernelBytes=0;
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
@@ -93,9 +93,16 @@ export async function readRegion(root,area){
  for(const p of profiles){
   const {bank,profile}=p,fields={};
   let n=0;
+  // These two switchable pages start with the animation and numeral
+  // kernels. Only their trailing, byte-addressable area holds profiles.
+  const overlap=pooled&&(bank===47||bank===48);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
+   if(overlap){
+    if(!pages.has(bank)){pages.set(bank,entry.local);kernelBytes+=entry.local;}
+    check(entry.local===pages.get(bank)+n,'Noncontiguous shared encounter tail '+profile);
+   }
    fields[m[1]]=entry.data;
    if(!pooled&&m[1]==='patterns')check(entry.local%16===0,'Regional DMA alignment');
    n+=entry.data.length;
@@ -109,7 +116,7 @@ export async function readRegion(root,area){
  if(pooled){
   const declared=manifest.poolStats;
   check(declared&&declared.tiles*16===chrBytes&&declared.rows*112===rowBytes&&
-   declared.bytes===sum([...pages.values()])&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
+   declared.bytes===sum([...pages.values()])-kernelBytes&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
  }
  // Legacy deathAssets() reuses holes after the DMA-aligned encounter bundles.
  // Compare actual link occupancy, not the intermediate packer estimate.
@@ -133,12 +140,13 @@ export async function readRegion(root,area){
  const ui=arrays(sources.get('live-ui.c'),bytes,symbols,banks),glyphs=ui.get('live_ui_advances').data.length;
  const msg=ui.get('live_ui_message_index').data,messages=msg.length/5;
  const header=sources.get('live-ui-assets.h');
- check(messages<256&&glyphs<256&&Number(header.match(/#define LIVE_UI_GLYPHS (\d+)/)[1])===glyphs&&
+ const maxMessages=pooled?Math.floor(PAGE/5):255;
+ check(Number.isInteger(messages)&&messages<=maxMessages&&glyphs<256&&Number(header.match(/#define LIVE_UI_GLYPHS (\d+)/)[1])===glyphs&&
   Number(header.match(/#define LIVE_MESSAGE_COUNT (\d+)/)[1])===messages,'Regional UI header mismatch');
  const stats={romSha256:r.romSha256,romBytes:bytes.length,staleSources,
   switchedCodeAndData:sum([...banks.values()]),fixedRomFree:layout.fixedRomFree,
   fixedWramFree:layout.fixedFree,commonGap:layout.overlayBase-layout.commonEnd,
-  suspensionFree:4096-layout.suspensionBytes,glyphs,messages,glyphSlotsFree:255-glyphs,messageSlotsFree:255-messages,
+  suspensionFree:4096-layout.suspensionBytes,glyphs,messages,glyphSlotsFree:255-glyphs,messageSlotsFree:maxMessages-messages,
   uiBankFree:PAGE-banks.get(ui.get('live_ui_message_index').bank),
   formations:ids.size,profiles:parts.length,replacements:parts.filter(p=>p.upper_maps).length,
   profileBanks:pages.size,profileBytes:sum(profiles.map(p=>p.bytes))+chrBytes+rowBytes,stampBytes,
