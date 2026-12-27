@@ -176,7 +176,11 @@ static uint8_t begin(void){
  if(effect_signed)return 0;
  effect_freeze_cache_valid=0;memset(w,0,sizeof(*w));
  w->active=1;w->id=animation_state.summon_id*3+animation_state.summon_kind;
- w->bank=205+w->id;w->back=party_state.battle_type==0x88;
+ w->bank=205+w->id;
+#ifdef FF3_PAIRED
+ {extern volatile uint16_t scene_formation;if(w->id==16&&scene_formation==47)w->bank=34;}
+#endif
+ w->back=party_state.battle_type==0x88;
  fetch(0,w->header,16);
  w->pc=word(w->header+3);w->end=w->pc+word(w->header+5)*10;
  w->pal=16+(uint16_t)w->header[1]*16;

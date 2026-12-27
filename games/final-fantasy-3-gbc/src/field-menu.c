@@ -353,6 +353,9 @@ static uint8_t move(uint8_t pressed,uint8_t current,uint8_t count,uint8_t stride
  current+=step;
  return current>=count?current-count:current;
 }
+#ifdef FF3_PAIRED
+#include "field-shop.inc"
+#endif
 static void chart(void){
  text_transfer_busy=1;cover();
  ff3_world_chart();ff3_world_blink(0);sync_menu();SHOW_SPRITES;
@@ -467,13 +470,16 @@ static void bag_input(uint8_t key){
 }
 void ff3_field_menu(uint8_t pressed) BANKED {
  uint8_t i,msg;
+#ifdef FF3_PAIRED
+ if(phase>=STORE){shop_input(pressed);return;}
+#endif
  if(world_save){ff3_world_menu(pressed);return;}
  if(!phase){
   /* EA9C checks the facing object before opening the B item selector.
    * The picker never reorders, equips or consumes an item itself. */
   if(!(pressed&J_START)){
    ff3_field_front();
-   if(!ff3_field_talk()||(object_part1[field.slot]!=4&&object_part1[field.slot]!=152))return;
+   if(!ff3_field_talk()||(object_part1[field.slot]!=4&&object_part1[field.slot]!=152&&object_part1[field.slot]!=5))return;
    focus=object_part1[field.slot];
   }
   ff3_field_flush();ff3_event_audio(0x97);

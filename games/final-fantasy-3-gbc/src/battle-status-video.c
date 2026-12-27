@@ -37,7 +37,14 @@ void ff3_native_service(void) NONBANKED;
 uint8_t status_stage;
 Ff3EntryTail status_tail;
 Ff3StatusOam status_state;
+#ifdef FF3_PAIRED
+/* Between the last effect_member and terrain_pixels in WRAM1.
+ * Only the main thread reads this NES OAM mirror. Field data at this
+ * address is suspended in WRAM7 before the first status update. */
+uint8_t __at(0xd4c0) status_source[64];
+#else
 uint8_t status_source[64];
+#endif
 volatile uint8_t status_load;
 static uint8_t profile_id;
 #ifdef FF3_STONE

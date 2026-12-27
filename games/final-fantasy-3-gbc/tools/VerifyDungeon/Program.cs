@@ -846,16 +846,24 @@ class Program {
      // The PNG is the last completed LCD frame. A vehicle or NPC may
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
-     if(opening&&F(24)==115&&c.TryGetProperty("altar",out _)){
+     if(opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
+        (c.TryGetProperty("ur",out _)&&label.StartsWith("ur-")&&F(24)!=255))){
       // During idle the two spring objects still alternate their OAM order.
       // Capture submitted buffers and their clocks ahead of the LCD DMA.
       var pages=new List<object>();
-      for(int t=0;t<10;t++){
+      var published=new HashSet<string>();var visible=new List<string>();
+      for(int t=0;;t++){
+       Assert(t<90,"Physical field OAM did not catch up "+label);
        Idle(1);
-       if(F(64)==0&&F(46) is 192 or 220)
-        pages.Add(new{clock=Num("world_oam_clock"),oam=Mem(7,(uint)F(46)<<8,160)});
+       if(F(64)==0&&F(46) is 192 or 220){
+        string oam=Mem(7,(uint)F(46)<<8,160);
+        pages.Add(new{clock=Num("world_oam_clock"),oam,field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)});published.Add(oam);
+       }
+       // While rendering, the clock may already describe the next page.
+       visible.Add(Mem(44,0,160));
+       if(t>=9&&published.Contains(visible[^1]))break;
       }
-      before=new{submitted=pages};
+      before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
      }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
       // The LCD may still show the previous DMA page on an NPC pose change.
       // Keep the two preceding physical pages without adding a single tick.
@@ -974,6 +982,45 @@ class Program {
       Walk(148,"RUUUL");Snapshot("warp-gate");WindPad("U");
       Until(()=>Num("story_world")==1&&Num("story_transition")==0&&F(24)==255,"Wind exit "+Status(),800);
       AltarEvent("exit");Snapshot("wind-exit");
+      if(c.TryGetProperty("ur",out _)){
+       // Start on the actual F2 exit. No warp, bag, money or RNG writes.
+       void Shop(string kind,string keys,string label){
+        foreach(char k in keys)MenuKey(k);
+        Snapshot(kind+"-"+label);
+       }
+       void Counter(string kind){
+        Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+        Until(()=>Num("field_menu_phase")==14,"Shop "+kind+" "+Status(),180);
+        Keys("");Until(()=>Num("text_transfer_busy")==0,"Shop draw",400);
+        Snapshot(kind+"-counter");
+       }
+       Walk(255,"DDDDDDD");Snapshot("ur-gate");
+       Walk(114,"UUULLLLLL");MenuKey('D');TalkWind("ur-villager");
+       MenuKey('B');Assert(Num("field_menu_phase")==6,"Ur B item");
+       MenuKey('A');AltarEvent("ur-gift");Snapshot("ur-given");
+       Walk(114,"RRUUUUUULLUU");Snapshot("ur-magic");
+       Walk(3,"UUU");Counter("magic");Shop("magic","AA","list");Shop("magic","BBB","exit");Walk(3,"DDDDD");
+       Walk(114,"DDRRRRU");Snapshot("ur-armor");
+       Walk(4,"UU");Counter("armor");Shop("armor","A","list");Shop("armor","BB","exit");Walk(4,"DDDD");
+       Walk(114,"DRRRRUU");Snapshot("ur-weapon");
+       Walk(5,"UU");Counter("weapon");Shop("weapon","A","list");Shop("weapon","R","four");
+       Shop("weapon","AA","bought");int bought=Array.IndexOf(Convert.FromHexString(Bytes("ff3_game_state",256)),(byte)30,192,32);
+       Assert(bought>=192,"Dagger in inventory");
+       Shop("weapon","BBRAA"+new string('D',bought-192)+"A","confirm");Shop("weapon","B","cancel");
+       Shop("weapon","AA","sold");Shop("weapon","BBB","exit");Walk(5,"DDDD");
+       Walk(114,"DDDDDDDDRRRU");Snapshot("ur-inn");
+       Walk(8,"UUUURRRU");Counter("item");Shop("item","ARRAA","poor");Shop("item","BBB","exit");
+       Walk(8,"DLLLUULLLLUUUUUURRRRRR");Snapshot("ur-bed");
+       WindPad("U");AltarEvent("ur-sleep");Snapshot("ur-rested");
+       Walk(8,"LLLLLLDDDDDDRRRRDDDDDD");Snapshot("ur-outside");
+       Walk(114,"DLLLLLLLLLLLLU");Snapshot("ur-house");
+       Walk(6,"UUULLLLUUULULLLLU");TalkWind("ur-heal");
+       Walk(6,"DRRRRDRDDDRRRRRRRRUUURURRRRU");TalkWind("ur-revive");
+       Walk(6,"DLLLLDLDDDLLLLUU");Snapshot("ur-elder");
+       Walk(7,"UUUUU");TalkWind("ur-topapa");
+       Walk(7,"DDDDD");Walk(6,"DDDDD");Snapshot("ur-square");
+       Walk(114,"DRRRRRRRDDDD");Snapshot("ur-return");
+      }
      }
      done=true;return;
     }

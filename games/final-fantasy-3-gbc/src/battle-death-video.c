@@ -91,8 +91,8 @@ static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;
  for(slot=0;slot<8;slot++)if((a->present&animation_state.mask&~resident_dead)&(128>>slot)){
   ff3_native_service();
 #ifdef FF3_PAIRED
-  ff3_party_copy(a->bank,a->bounds+slot,cell,1);
-  ff3_party_copy(181,death_limits+(uint16_t)cell[0]*26,cell,26);
+  ff3_party_copy(a->bank,a->bounds+slot*2,cell,2);
+  ff3_party_copy(181,death_limits+((uint16_t)cell[0]+((uint16_t)cell[1]<<8))*26,cell,26);
 #else
   ff3_party_copy(a->bank,a->bounds+(uint16_t)slot*26,cell,26);
 #endif
@@ -118,10 +118,10 @@ static void read_cell(const DeathAsset*a,uint8_t i){
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
  key=cell[2]|((uint16_t)cell[3]<<8);
  cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
- if(key<8192u){
+ if(key<9216u){
   page=key>>10;cell[23]=0;
   ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
- }else ff3_party_copy(180,death_duals+(key-8192u)*34u,cell+6,34);
+ }else ff3_party_copy(68,death_duals+(key-9216u)*34u,cell+6,34);
 #else
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif

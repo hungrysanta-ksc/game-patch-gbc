@@ -39,7 +39,7 @@ export function expandProfile(fields,pools){
   for(let i=0;i<refs.length;i+=2){
    const id=refs.readUInt16LE(i),bank=first+(id>>shift),start=(id&((1<<shift)-1))*size;
    const bytes=pools.get(bank);
-   check(bank<(first===128?137:157),'Pool bank overflow '+key);
+   check(bank<(first===128?137:159),'Pool bank overflow '+key);
    slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
   }
   return restored;
@@ -60,7 +60,7 @@ export function expandProfile(fields,pools){
 }
 
 export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
- check(cells.length>0&&cells.length%4===0&&bounds.length===8&&stamps.length===1280,'Death extent');
+ check(cells.length>0&&cells.length%4===0&&bounds.length===16&&stamps.length===1280,'Death extent');
  const raw=Buffer.alloc(cells.length*10);
  for(let i=0;i<cells.length;i+=4){
   const x=cells[i]%20,y=Math.floor(cells[i]/20),owners=cells[i+1],id=cells.readUInt16LE(i+2);
@@ -72,17 +72,17 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
   for(let j=0;j+5<=objects.length;j+=5)if(objects.readUInt16LE(j)===x*8&&objects[j+2]===y*8+16){
    raw.set(objects.subarray(j+3,j+5),at+4);break;
   }
-  if(id<8192){
+  if(id<9216){
    check(!(owners&(owners-1)),'Death single owner');
    raw[at+6]=owners;
    raw.set(slice(get('death_mask_'+(id>>10)),(id&1023)*16,16,'Death mask'),at+7);
   }else{
-   const bytes=slice(get('death_duals'),(id-8192)*34,34,'Death dual');
+   const bytes=slice(get('death_duals'),(id-9216)*34,34,'Death dual');
    check(bytes[0]&&bytes[17]&&(bytes[0]|bytes[17])===owners,'Death dual ownership');
    raw.set(bytes,at+6);
   }
  }
- const limits=get('death_limits'),indices=Buffer.concat([...bounds].map(i=>slice(limits,i*26,26,'Death limits')));
+ const limits=get('death_limits'),indices=Buffer.concat(Array.from({length:8},(_,i)=>slice(limits,bounds.readUInt16LE(i*2)*26,26,'Death limits')));
  const glyphs=Buffer.alloc(10240);
  for(let i=0;i<1280;i++){
   const col=slice(edges,stamps[i]*8,8,'Death edge');
@@ -140,7 +140,7 @@ function linkedTables({linked,parts}){
  check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
  check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?172+Number(k.slice(11)):k==='death_duals'?180:k==='death_limits'?181:0;
+  const expected=k.startsWith('death_mask_')?172+Number(k.slice(11)):k==='death_duals'?68:k==='death_limits'?181:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
@@ -225,7 +225,7 @@ export function verifyProfilePool(paired,regions){
  }
  for(const p of paired.linked.profiles){
   const key=p.key.join(),before=reference.get(key),after=actual.read(p);
-  if(p.key[0]<=2||p.key[0]===77||(p.key[0]>=312&&p.key[0]<=321)){
+  if(p.key[0]<=2||(p.key[0]>=45&&p.key[0]<=48)||p.key[0]===77||(p.key[0]>=312&&p.key[0]<=321)){
    check(!before&&after.tail.subarray(51,59).join()===p.types.join(),'Additional layout '+key);
    if(p.key[0]>=314)check(after.objects.length%100===0&&after.death_cells.length===6000&&after.death_meta[4]===252,'Split plane '+key);
   }else{
@@ -254,7 +254,7 @@ export function verifyProfilePool(paired,regions){
   reference.delete(key);
  }
  const profiles=paired.keys.length;
- check(!reference.size&&profiles===366&&paired.stats.formations===65&&targets===1230&&highIds===114&&
+ check(!reference.size&&profiles===398&&paired.stats.formations===69&&targets===1356&&highIds===146&&
   replacements===2&&flashSlots===812&&deathCells===21052,'Incomplete paired profile coverage');
  const totals={};
  for(const k of ['profileBytes','deathBytes','stampBytes'])totals[k]=regions.reduce((n,r)=>n+r.stats[k],0);

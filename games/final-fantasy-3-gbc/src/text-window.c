@@ -62,7 +62,20 @@ static uint8_t word(uint16_t *value){uint16_t op,arg,glyph;uint8_t slot,i,b[2];F
    reader.pos=reader.count=0;
    if(op==12||(op>=16&&op<=19)){
     if(op==12){slot=text_context.state[14];if(slot&63)return fail(TEXT_CONTEXT);slot>>=6;}
-    else{slot=op-16;if(!raw_word(&arg))return 0;if(arg!=2)return fail(TEXT_UNSUPPORTED);}
+    else{slot=op-16;if(!raw_word(&arg))return 0;
+#ifdef FF3_PAIRED
+     if(arg==1){
+      extern const uint16_t field_menu_index[],field_menu_words[];
+      extern void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
+      uint16_t at;slot=op-16;i=text_context.state[256+64u*slot]&63;
+      if(i>=22)return fail(TEXT_CONTEXT);
+      ff3_party_copy(13,field_menu_index+i,&at,2);
+      ff3_party_copy(13,field_menu_words+at,reader.pending,8);
+      while(reader.count<4&&reader.pending[reader.count])reader.count++;
+      continue;
+     }
+#endif
+     if(arg!=2)return fail(TEXT_UNSUPPORTED);}
     if(!text_context.names)return fail(TEXT_CONTEXT);
     for(i=0;i<6;i++){glyph=text_context.names[slot*6+i];if(glyph<112||glyph>=2606)return fail(TEXT_GLYPH);reader.pending[i]=glyph;}reader.count=6;continue;
    }

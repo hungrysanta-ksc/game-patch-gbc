@@ -174,18 +174,24 @@ export async function auditLandings(data,r,q,projectLayout){
   const actual=screenshotRgb(await fs.readFile(dir+files[s.shot]));
   // Validate the live hardware state unconditionally. A previous pose
   // is admissible only with its measured OAM, clock and object records.
-  let sample={};
+  let sample={},visible=[];
   if(s.flight?.submitted){
    // The physical OAM still belongs to the last completed DMA, while
    // the CPU may already be alternating the next NPC order. Use the
    // clock from that measured submission. Keep the full OAM/pixel check.
    const page=s.flight.submitted.findLast(p=>p.oam===s.screen.oam);
    check(page,'Missing submitted OAM '+s.label);
-   const field=unpack(s.field);field[73]=page.clock;
-   sample={field:field.toString('hex')};
+   const field=unpack(page.field??s.field);field[73]=page.clock;
+   sample={...page,field:field.toString('hex')};
+   for(const oam of s.flight.visible??[]){
+    const prior=s.flight.submitted.findLast(p=>p.oam===oam);
+    if(!prior?.field||oam===page.oam)continue;
+    const pose=unpack(prior.field);pose[73]=prior.clock;
+    visible.push({...prior,field:pose.toString('hex')});
+   }
   }
   const current=render(sample);
-  check(current.equals(actual)||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);
+  check(current.equals(actual)||visible.some(page=>render(page).equals(actual))||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);
   pixels+=160*144;
  }
  return pixels;

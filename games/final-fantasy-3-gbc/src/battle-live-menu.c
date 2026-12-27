@@ -104,7 +104,11 @@ static void hand(uint8_t*out,uint8_t x,uint8_t y){uint8_t i;
  if(menu_enabled==10){out[0]=y&127;out[1]=x;out[2]=93;out[3]=(y&128)?35:3;memset(out+4,0,12);return;}
  for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+((i^flip)&1)*8;out[2]=89+i;out[3]=flip?35:3;}
 }
+#ifdef FF3_PAIRED
+extern uint8_t __at(0xd4c0) status_source[64];
+#else
 extern uint8_t status_source[64];
+#endif
 /* Keep the actual 9F11 page, including holes. Adapt only its anchor:
  * NES Y is one before the top, V6 has an 8px formation retreat. */
 static uint8_t numerals(uint8_t*out,uint8_t n){

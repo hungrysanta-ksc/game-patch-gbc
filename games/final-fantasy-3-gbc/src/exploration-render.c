@@ -226,7 +226,7 @@ void ff3_fire_warp(void) BANKED {
  ff3_field_flush();
  /* The mirror has twelve NPC slots. Wait until the last dragon has
   * disappeared before borrowing slots 4..10 for the overlapping stars. */
- if((field.world==3&&field.map==203)||(!field.world&&field.map==148)){
+ if((field.world==3&&field.map==203)||(!field.world&&(field.map==148||field.map==6))){
   for(i=0;i<sizeof(warp_tiles)/256;i++){
    memcpy(text_staging,warp_tiles+((uint16_t)i<<8),256);
    ff3_text_copy(1,0x8400u+((uint16_t)i<<8),text_staging,256);
@@ -260,7 +260,7 @@ void ff3_fire_warp(void) BANKED {
   world_oam_clock=frame+1;
   ff3_field_publish(page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
   field.oam_page=page;field.draws++;
-  ff3_native_service();ff3_field_flush();
+  ff3_native_service();ff3_field_flush();SHOW_SPRITES;
  }
  field.render_busy=0;
 }

@@ -73,7 +73,8 @@ export function eventLines(text){
   return [...rows,line];
  }).join('\n');
 }
-export async function eventTextHeader(config,world=false,rom){
+import {urText} from './ur-town.mjs';
+export async function eventTextHeader(config,world=false,rom,paired=false){
  const read=async category=>parseTsv(await fs.readFile(config.translationDir+'/'+category+'_ko.txt','utf8'));
  const story=await read('story_mes'),system=await read('system'),font=fontMap(await fs.readFile(config.font));
  const line=i=>story.get('E0060_01_205_a_'+String(i).padStart(2,'0'));
@@ -117,11 +118,13 @@ export async function eventTextHeader(config,world=false,rom){
   rows.push([66,lines('E0089_00_300_a_',2)],[67,crystal(1,2,3,4)],[79,crystal(5,6)],[775,lines('E0320_00_300_a_',2)]);
  }
  if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
+ if(paired)rows.push(...urText(story));
  const bytes=[],index=[];
  for(const [id,text] of rows){
   check(text&&!text.includes('undefined'),'Event text '+id);
   const start=bytes.length;
   for(const ch of eventLines(text)){
+   if((id===538||id===534)&&'@#$%'.includes(ch)){bytes.push(16+'@#$%'.indexOf(ch),0,id===534?2:1,0);continue;}
    const v=ch==='\n'?1:0x8000+glyphFor(ch,font);bytes.push(v&255,v>>8);
   }
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');

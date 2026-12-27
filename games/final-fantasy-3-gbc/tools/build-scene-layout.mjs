@@ -85,6 +85,7 @@ if(paired){
  await fs.writeFile(gen+'/battle-terrain-job-assets.h',(await import('./battle-terrain-job-source.mjs')).terrainJobHeader(data));
  await fs.writeFile(gen+'/battle-job-text.h',await (await import('./battle-job-assets.mjs')).jobText(data,local.text));
 }
+if(paired)await fs.writeFile(gen+'/town.h',(await import('./ur-town.mjs')).townHeader(data));
 if(paired)await fs.writeFile(gen+'/prologue.h',await (await import('./wind-prologue.mjs')).prologueHeader(data,local.text));
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world,paired));
@@ -94,7 +95,7 @@ if(world){
  await fs.writeFile(gen+'/field-job-assets.h',fieldJobAssets(data).header);
  await fs.writeFile(gen+'/field-treasure.h',await treasureHeader(data));
 }
-await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world,data));
+await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world,data,paired));
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const encounters=JSON.parse(await fs.readFile(out+'/encounter-resources.json'));
 const pairedMonsters=paired?new Set(encounters.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255)):undefined;
@@ -138,7 +139,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...(paired?[['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...(paired?[['town','FF3_FIELD'],['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];
@@ -182,6 +183,7 @@ if(paired){
 }else for(const [name,address]of Object.entries(s))if(/^_encounter_patterns\d+$/.test(name))check((address&15)===0,'DMA-aligned encounter patterns '+name);
 // The timed reader switches banks and uses a 16-bit offset from $4000.
 for(let n=0;n<24;n++)if(n<12||n>=15)check(s['_summon_program_'+n]===(205+n)*65536+0x4000,'Summon program address '+n);
+if(paired)check(s._summon_ur===34*65536+0x4000,'Ur Odin packed address');
 // Every generated battle/audio array remains intact at its linked symbol.
 let arrays=0;for(const file of generated.filter(p=>!p.startsWith(gen+'/field-'))){const source=await fs.readFile(file,'utf8');for(const m of source.matchAll(/const uint8_t (\w+)\[\]=\{([0-9,]*)\}/g)){const data=Buffer.from(m[2].split(',').filter(Boolean).map(Number)),at=s['_'+m[1]],offset=(at>>>16)*16384+(at&0x3fff);check(Number.isInteger(at)&&bytes.subarray(offset,offset+data.length).equals(data),'Linked original asset '+m[1]);arrays++;}}
 for(const i of inputs)check(hash(await fs.readFile(ROOT+'/'+i.path))===i.sha256,'Source changed during build '+i.path);

@@ -1,0 +1,88 @@
+/* 3D/AF68, AFFF, B10E. Share menu scratch and the existing hand.
+ * The bag index survives the sale prompt. Only confirmation mutates it. */
+enum { STORE=14, QUANTITY, WARES, SALE };
+extern uint8_t shop_count,shop_type;
+uint8_t ff3_merchant(uint8_t id) BANKED;
+uint8_t ff3_stock(uint8_t n) BANKED;
+uint32_t ff3_purse(void) BANKED;
+uint32_t ff3_quote(uint8_t item,uint8_t count,uint8_t selling) BANKED;
+uint8_t ff3_trade(uint8_t selling,uint8_t index,uint8_t n) BANKED;
+static uint8_t units(void){return anchor==2?10:anchor?4:1;}
+static void price(uint8_t x,uint8_t y,uint32_t v){
+ static const uint32_t scale[]={1000000,100000,10000,1000,100,10,1};
+ uint8_t i,d,seen=0;
+ for(i=0;i<7;i++){
+  d=0;while(v>=scale[i]){v-=scale[i];d++;}
+  if(d||seen||i==6){cells(y)[x+i]=tile(128+d);seen=1;}
+ }
+}
+static void point_shop(void){
+ uint8_t page=_shadow_OAM_base==0xc0?0xdc:0xc0,*o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
+ uint8_t x=phase==STORE?action:anchor,y=7;
+ ff3_field_flush();memset(o,0,160);
+ if(phase>=WARES){x=0;y=10+(pick&3)*2;}
+ obj(o,x*48,y*8-1,232,3,4);
+ ff3_field_publish(page,SCX_REG,SCY_REG);ff3_field_flush();
+}
+static void shop_page(void){
+ uint8_t i,k,y,id,n;
+ text_transfer_busy=1;cover();
+ memset(text_cells,0,320);memset(text_lookup,0,256);text_cache_count=0;tile(255);
+ box(0,0,8,3);box(8,0,12,3);label(2,1,332+shop_type-7);
+ price(10,1,ff3_purse());label(17,1,341);
+ box(0,3,20,3);box(0,6,20,3);box(0,9,20,9);
+ if(phase==SALE){
+  price(1,4,ff3_quote(state[192+pick],anchor?state[224+pick]:1,1));label(9,4,346);
+ }else label(2,4,332+focus);
+ if(phase==STORE){
+  for(i=0;i<3;i++)label(2+i*6,7,336+i);
+ }else{
+  number(2,7,1,1);label(3,7,339);
+  if(action)label(8,7,340);
+  else{number(8,7,4,1);label(9,7,339);number(14,7,10,2);label(16,7,339);}
+  for(i=0;i<4;i++){
+   k=(pick&252)+i;y=10+i*2;
+   id=action?state[192+k]:ff3_stock(k);if(!id)continue;
+   label(2,y,44+id);ff3_text_service();
+   if(action){n=state[224+k];number(16,y,n,2);}
+   else price(12,y,ff3_quote(id,units(),0));
+  }
+ }
+ ff3_text_service();upload();point_shop();sync_menu();SHOW_SPRITES;text_transfer_busy=0;
+}
+uint8_t ff3_shop_open(uint8_t id) BANKED {
+ if(!ff3_merchant(id))return 0;
+ ff3_field_flush();ff3_event_audio(0x97);
+ art(field_menu_hand,text_staging,64);ff3_text_copy(1,0x8e80,text_staging,64);
+ phase=STORE;focus=10;pick=action=anchor=field_menu_message=0;shop_page();return 1;
+}
+static void shop_input(uint8_t key){
+ uint8_t old=pick,id;
+ if(key&(J_A|J_B)){
+  ff3_event_audio(0x85);
+  if(key&J_B){
+   if(phase==STORE){close_menu();return;}
+   phase--;if(phase!=WARES)pick=0;
+   focus=phase==STORE?10:action?(phase==QUANTITY?17:13):11;
+  }else if(phase==STORE){
+   if(action==2){close_menu();return;}
+   phase=QUANTITY;anchor=pick=0;focus=action?17:11;
+  }else if(phase==QUANTITY){phase=WARES;focus=action?13:11;}
+  else if(action&&phase==WARES){
+   id=state[192+pick];
+   if(!id||(id>=154&&id<164)||id==246||id==247)return;
+   phase=SALE;
+  }else{
+   focus=ff3_trade(action,pick,action?anchor:units());phase=WARES;
+  }
+ }else if(key&(J_LEFT|J_RIGHT|J_UP|J_DOWN)){
+  if(phase==STORE){action=move(key,action,3,1);point_shop();return;}
+  if(phase==QUANTITY)anchor=move(key,anchor,action?2:3,1);
+  if(phase==WARES){
+   pick=move(key,pick,action?32:shop_count,1);
+   if((old>>2)==(pick>>2)){point_shop();return;}
+  }
+  if(phase==SALE)return;
+ }else return;
+ shop_page();
+}

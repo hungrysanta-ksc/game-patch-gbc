@@ -152,7 +152,11 @@ BANKED
 #ifdef FF3_WORLD
   /* On a mounted resume let the field song take the request slot first. */
   if(engine!=255){ff3_event_audio(engine);engine=255;}
-  if(world_save||field_menu_phase||(((pressed&J_START)||(!story_world&&field.world==3&&(field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
+  if(world_save||field_menu_phase||(((pressed&J_START)||
+#ifdef FF3_PAIRED
+   (!story_world&&!field.world&&field.map==114&&(pressed&J_B))||
+#endif
+   (!story_world&&field.world==3&&(field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
    ff3_field_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
   }
 #endif
@@ -174,7 +178,7 @@ BANKED
     #ifdef FF3_PAIRED
     /* The cutscene owns its own VBlanks. Resume at the next field
      * deadline even when its duration exceeded one clock wrap. */
-    if(npc_execution[1]==0xdb)deadline();
+    if(npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif
@@ -202,7 +206,12 @@ BANKED
            !(story_world&&field.vehicle>=4)&&
 #endif
            (int16_t)(ff3_clock_now()-field.deadline)>=0);
-  if(field.mode==1){npc_draw_valid=0;field.dialogue_frame=field.frame;ff3_field_flush();ff3_field_render(0);ff3_field_flush();ff3_npc_start(field.world,object_part1[field.slot],ff3_game_state);field.mode=npc_active?3:0;dialogue_clock();continue;}
+  if(field.mode==1){npc_draw_valid=0;field.dialogue_frame=field.frame;ff3_field_flush();ff3_field_render(0);ff3_field_flush();
+#ifdef FF3_PAIRED
+    extern uint8_t ff3_shop_open(uint8_t id) BANKED;
+    if(object_part1[field.slot]>=227&&ff3_shop_open(object_part1[field.slot])){field.mode=0;field.face=255;dialogue_clock();continue;}
+#endif
+    ff3_npc_start(field.world,object_part1[field.slot],ff3_game_state);field.mode=npc_active?3:0;dialogue_clock();continue;}
   if(field.render_dirty&&ff3_field_render(0)){field.result=(uint8_t)field.steps;field.render_dirty=0;}
  }
 }

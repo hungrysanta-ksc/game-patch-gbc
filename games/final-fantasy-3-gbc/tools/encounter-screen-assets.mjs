@@ -85,7 +85,10 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
  const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
- for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
+ // Keep stable indexes for the existing paired catalog, including event owners.
+ const order=[...new Set([...formations,...events.map(e=>e.formation)])];
+ if(paired)order.sort((a,b)=>Number(a>=45&&a<=48)-Number(b>=45&&b<=48));
+ for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
    check(ids[0]===event.monster&&ranges.join()===(event.event===48?'36,0,0,0':'17,0,0,0'),'F7 monster and counts');
    segment(c,0x9d6b,0x9d84);event.song=c.a;event.graphic=c.m[0x7d73];
@@ -100,6 +103,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  const singles=[],swaps=[],pool=paired?profilePool():null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
  const wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
+ const urOdin=paired?summonProgram(rom,16,'ur').body:null;
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
  const add=(file,type,row)=>{if(!descriptors.has(file))descriptors.set(file,{type,rows:[]});descriptors.get(file).rows.push(row);};
@@ -114,7 +118,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   p.enemyXOffset=enemyOffset(p.tailSeed[64],p.counts,p.back,p.formation);
   const {dy,bottom=dy}=storyPlacement(p.formation,p.counts,p.back);
-  if(dy||bottom)p.enemyYOffsets=[dy,bottom];
+  if(dy||bottom||p.formation===46||p.formation===48)p.enemyYOffsets=[dy,bottom];
   if(p.formation===0)p.enemyYOffsets=[-4,-6];
   let entry;
   if(worldRoute&&(p.formation===327||p.formation===340)){
@@ -165,7 +169,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   function slotPlans(flash){
    const slots=[];
    for(let slot=0;slot<8;slot++){
-    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
+    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&p.formation===47?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
     let k=plans.findIndex(q=>q.equals(plan));
     if(k<0){k=plans.length;plans.push(plan);}
     slots.push(k);
@@ -205,7 +209,9 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   packed[page]+=bytes+pad;
   // Keep ROM0, world save bindings (190..194) and effects (230..233)
   // separate. Only use the spare switchable pages after 255.
-  const bank=paired?(page<15?157+page:234+page-15):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  // Keep the 112-byte row reader contiguous through bank 158. Only
+  // encounter descriptors carry a bank byte, so relocate those pages.
+  const bank=paired?(page<2?35+page:page<15?157+page:234+page-15):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=16384,'Bank-local encounter page '+bank);

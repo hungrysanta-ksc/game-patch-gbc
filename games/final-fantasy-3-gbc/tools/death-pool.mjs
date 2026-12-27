@@ -18,9 +18,9 @@ function dictionary(width,limit,what){
 }
 
 export class DeathPool{
- single=dictionary(16,8192,'mask');
+ single=dictionary(16,9216,'mask');
  dual=dictionary(34,Math.floor(16384/34),'mixed mask');
- limits=dictionary(26,256,'slot bounds');
+ limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
  stampBanks=new Map();
  pages=new Map();
@@ -58,7 +58,7 @@ export class DeathPool{
 
  view(profile,cells,bounds){
   check(cells.length>0&&cells.length<=220&&bounds.length===208,'Invalid death view');
-  const entries=Buffer.alloc(cells.length*4),slots=Buffer.alloc(8),seen=new Set();
+  const entries=Buffer.alloc(cells.length*4),slots=Buffer.alloc(16),seen=new Set();
   cells.forEach(({x,y,parts},i)=>{
    const at=y*20+x;
    check(x>=0&&x<20&&y>=0&&y<11&&!seen.has(at)&&[1,2].includes(parts.length),'Invalid death cell');seen.add(at);
@@ -68,10 +68,10 @@ export class DeathPool{
     owners|=owner;
    }
    const id=parts.length===1?this.single.intern(Buffer.concat([parts[0].sy,parts[0].bits])):
-    8192+this.dual.intern(Buffer.concat(parts.flatMap(p=>[Buffer.of(p.owner),p.sy,p.bits])));
+    9216+this.dual.intern(Buffer.concat(parts.flatMap(p=>[Buffer.of(p.owner),p.sy,p.bits])));
    entries[i*4]=at;entries[i*4+1]=owners;entries.writeUInt16LE(id,i*4+2);
   });
-  for(let i=0;i<8;i++)slots[i]=this.limits.intern(bounds.subarray(i*26,i*26+26));
+  for(let i=0;i<8;i++)slots.writeUInt16LE(this.limits.intern(bounds.subarray(i*26,i*26+26)),i*2);
   const bytes=entries.length+slots.length;
   let bank=183;
   while((this.pages.get(bank)?.bytes??0)+bytes>16384)bank++;
@@ -89,7 +89,7 @@ export class DeathPool{
    this.put(bank,'death_edges_'+bank,Buffer.concat(edges.entries,bytes+(bytes&8)));
   }
   for(let i=0;i<this.single.entries.length;i+=1024)this.put(172+i/1024,'death_mask_'+i/1024,Buffer.concat(this.single.entries.slice(i,i+1024)));
-  if(this.dual.entries.length)this.put(180,'death_duals',Buffer.concat(this.dual.entries));
+  if(this.dual.entries.length)this.put(68,'death_duals',Buffer.concat(this.dual.entries));
   this.put(181,'death_limits',Buffer.concat(this.limits.entries));
   return [...this.pages.values()].sort((a,b)=>a.bank-b.bank);
  }
