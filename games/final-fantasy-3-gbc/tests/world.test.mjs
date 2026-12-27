@@ -93,10 +93,10 @@ test('Do not silently dismount, load a flooded map or accept corrupted SRAM',()=
 });
 test('Entrance groups, separate lower row and every masked terrain pixel',()=>{
  const maps=journeyCatalog(data,true);
- assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329,330,339,340,341,342,343,344,385,348,386,349,387,351]);
+ assert.deepEqual(maps.formations,[35,36,38,39,37,326,327,328,329,330,339,340,341,342,343,344,385,348,386,349,387,351,331,332,494]);
  for(const id of [38,39])assert.equal(storyPlacement(id,[2,0,0,0],true).bottom,2);
  const masks=entryAssets(data).tables.find(t=>t.name==='masks').bytes;
- for(const [formation,counts,terrain]of [[35,[1,1,0,0],9],[326,[2,0,0,0],84],...[0,1,2,3,4,5,7].map(t=>[60,[2,0,0,0],t])]){
+ for(const [formation,counts,terrain]of [[35,[1,1,0,0],9],[326,[2,0,0,0],84],[331,[4,0,0,0],85],[332,[4,0,0,0],85],...[0,1,2,3,4,5,7].map(t=>[60,[2,0,0,0],t])]){
   const p=statusVideoOracle(data,{formation,counts,terrain,partyStatus:[0,0,0,0],back:false});
   const a=terrainAssets(p,true),bytes=Buffer.alloc(256);
   assert.equal(a.map.every((t,i)=>t>=8*(i/20|0)&&t<8+8*(i/20|0)),true);
@@ -326,7 +326,8 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
   [3,187,15,3,188],[3,187,15,17,74],[3,188,15,23,189],[3,189,15,4,190],[3,189,21,24,193],
   [3,190,15,15,191],[3,190,9,22,192],[3,191,15,4,195],[3,192,15,4,190],[3,192,21,24,193],
   [3,193,15,15,191],[3,193,9,22,192],[3,195,15,23,196],[3,196,15,14,203],
-  [3,156,15,3,188],[3,156,15,17,74],[3,74,14,20,156],[3,75,14,20,156]]);
+  [3,156,15,3,188],[3,156,15,17,74],[3,231,15,29,232],
+  [3,232,9,16,233],[3,232,23,16,234],[3,232,9,31,235],[3,232,23,31,236],[3,74,14,20,156],[3,75,14,20,156]]);
  const surface=journeyCatalog(data,true,3),floating=journeyCatalog(data,true,0);
  assert.ok(!floating.maps.some(m=>m.map===149));
  for(const [map,x,y,group] of [[149,29,3,154],[150,30,3,155],[184,1,3,157],[186,16,26,157],[185,16,5,157],[151,2,24,156]]){
@@ -335,6 +336,40 @@ test('918D numbers identical doors in scan order and E2AF indexes the right dest
  }
  assert.deepEqual(surface.groups.find(g=>g.id===157).slots,[329,330,330,330,329,329,328,328]);
  assert.deepEqual(surface.groups.find(g=>g.id===156).slots,[328,328,329,329,329,328,330,330]);
+});
+
+test('Eureka BDB9 uses group 159 on both floors and E2BC restores the parent landing',()=>{
+ const {groups:g}=makeMapAssets(data,{verify:false}),surface=journeyCatalog(data,true,3);
+ const slots=surface.groups.find(g=>g.id===159).slots;
+ assert.deepEqual(slots,[331,331,332,332,331,332,331,332]);
+ assert.deepEqual(surface.chests,[{index:488,cell:610,id:238,formation:494}]);
+ assert.equal(surface.terrainByFormation[494],85);
+ for(const map of [231,232]){
+  const index=256+map,p=g.properties[index],tiles=g.layout[g.selection[index][0]],col=g.collision[p[0]>>5];
+  const row=surface.maps.find(r=>r.map===map),c=stateCpu(data),m=c.m;
+  assert.deepEqual([row.world,row.group,row.background,data[0x73e10+index],p[10]],[3,159,85,10,39]);
+  m[0x78]=3;m[0x48]=map;m[0xf8]=10;
+  for(let i=0;i<256;i++){
+   m[0xf7]=i;m[0xab]=0;m[0xf5]=i;m[0xf6]=0;m[0x6c]=1;c.call(0xbdb9);
+   assert.deepEqual([m[0xf5],m[0xf7],m[0xab]],[i,i,0]);
+   m[0x6c]=0;c.call(0xbdb9);
+   const roll=data[16+63*8192+0x1e00+((i+1)&255)];
+   assert.equal(m[0xab],roll<10?32:0);
+   c.banks=[46,61,62,63];m[0xf7]=i;c.a=159;c.call(0xbd4d);
+   assert.equal(m[0x6a]+256,slots[data[16+61*8192+0x1d78+(roll&63)]]);
+  }
+  if(map===232){
+   const at=tiles[2*32+16]*2;
+   assert.deepEqual([p[0]&31,p[1]&31,col[at]&128,col[at+1]],[16,2,128,0]);
+  }else{
+   c.banks=[58,59,62,63];m.set(p,0x780);m.set(tiles,0x7400);c.call(0x918a);
+   m[0x29]=8;m[0x2a]=22;m[0x45]=m[0x500+m[0x7400+29*32+15]];
+   segment(c,0xe2a1,0xe2ac);assert.equal(c.a,0x93);
+   segment(c,0xe2af,0xe2b9);assert.equal(m[0x48],232);
+   m[0x29]=9;m[0x2a]=59;segment(c,0xe2bc,0xe2cb);
+   assert.deepEqual([m[0x48],m[0x29]+7,m[0x2a]+7,m[0xa5]],[231,15,29,0]);
+  }
+ }
 });
 
 test('E8DB conditional audio, 92EE Eureka key and D219 mirror scripts',()=>{

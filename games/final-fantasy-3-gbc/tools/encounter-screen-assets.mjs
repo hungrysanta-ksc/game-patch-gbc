@@ -34,6 +34,26 @@ export function shareWorldDescriptors(s,type){
   '#ifdef FF3_RESIDENT_IMPORT\nextern const ResidentBgAsset resident_bg_assets[];\n#else\n#ifndef FF3_RESIDENT_EXPORT\nstatic\n#endif\n'+def.slice(7)+'\n#endif');
  return s;
 }
+// AD2B uses live damage, type and actor coordinates. The remaining
+// placement state often repeats across unrelated encounters. Intern
+// complete records so the runtime still copies a single unmodified seed.
+export async function sharedNumberSeeds(gen,source){
+ const table=/const uint8_t effect_seeds\[\]=\{([0-9,]+)\};/;
+ const bytes=Buffer.from(source.match(table)[1].split(',').map(Number));
+ check(bytes.length%96===0,'Whole numeral seeds');
+ const unique=[],indices=[];
+ for(let i=0;i<bytes.length;i+=96){
+  const row=bytes.subarray(i,i+96);
+  let index=unique.findIndex(v=>v.equals(row));
+  if(index<0)index=unique.push(row)-1;
+  indices.push(index);
+ }
+ check(indices.length<=256&&unique.length*96+528+8<=16384,'Numeral bank capacity');
+ const packed=Buffer.concat(unique);
+ check(Buffer.concat(indices.map(i=>packed.subarray(96*i,96*i+96))).equals(bytes),'Exact AD2B seeds');
+ await fs.writeFile(gen+'/number-seeds.h','static const uint8_t number_seeds[]={'+indices+'};\n');
+ return source.replace(table,'const uint8_t effect_seeds[]={'+packed.join()+'};');
+}
 export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
@@ -50,7 +70,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268||[339,342,385,386,387].includes(formation)),'Registered source placement');
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268||[339,342,385,386,387,494].includes(formation)),'Registered source placement');
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
@@ -150,7 +170,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   packed[page]+=bytes+pad;
   // Keep ROM0, world save bindings (190..194) and effects (230..233)
   // separate. Only use the spare switchable pages after 255.
-  const bank=page<44?128+page:page<66?234+page-44:[71,70,69,68,31][page-66];
+  const bank=page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=16384,'Bank-local encounter page '+bank);
@@ -229,6 +249,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   for(const n of names)s=s.replace(new RegExp('(const uint8_t '+prefix+'_'+n+'\\[\\]=\\{)([0-9,]*)(\\};)'),(_,a,b,c)=>a+b+','+[...values[n]]+c);
   if(worldRoute&&file==='effects'){
+   s=await sharedNumberSeeds(gen,s);
    // Keep the 96-byte records, DMA tiles and palette at 50. The
    // regional bank has room for the separately fetched number anchors.
    const line=s.match(/const uint8_t effect_anchors\[\]=\{[0-9,]+\};/)?.[0];

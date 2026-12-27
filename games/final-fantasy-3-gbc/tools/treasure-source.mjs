@@ -41,21 +41,24 @@ export function originalTreasure(rom,state,world,map,x,y,g=makeMapAssets(rom,{ve
 // duplicating $80..FF tiles, emit only resolved (cell, treasure ID)
 // records, grouped by map. Switches live exclusively in GameState.
 export function treasureCatalog(rom){
- const {groups:g}=makeMapAssets(rom,{verify:false}),offsets=[0],cells=[],ids=[];
+ const {groups:g}=makeMapAssets(rom,{verify:false}),offsets=[0],cells=[],ids=[],battles=[];
  for(let index=0;index<512;index++){
   const p=g.properties[index],t=g.layout[g.selection[index][0]];
   const {m}=room(rom,p,t,index>=256?3:0);
   for(let i=0;i<1024;i++)if(t[i]>=0x78&&t[i]<=0x7c){
    const tile=m[0x7400+i];
    check(tile>=0xd0&&tile<=0xef&&(tile<0xe0)===(t[i]===0x7c),'Invalid treasure cell '+index+'/'+i);
-   cells.push(i);ids.push(m[0x710+(m[0x500+tile]&15)]);
+   const id=m[0x710+(m[0x500+tile]&15)];
+   cells.push(i);ids.push(id);
+   // F594..F5AC selects a direct battle only for item chests.
+   if(t[i]===0x7c&&!(p[1]&32)&&id>=224)battles.push({index,cell:i,id});
   }
   check(ids.length-offsets.at(-1)<=16,'Map treasure list overflow '+index);
   offsets.push(ids.length);
  }
  const items=rom.subarray(0x3c10,0x3e10); // F5C4, 01/9C00 and 01/9D00
  const prices=Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i)); // F5D4
- return {offsets,cells,ids,items,prices};
+ return {offsets,cells,ids,items,prices,battles};
 }
 export function treasureHeader(rom){
  const {offsets,cells,ids,items,prices}=treasureCatalog(rom);

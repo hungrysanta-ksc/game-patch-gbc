@@ -8,6 +8,12 @@
 #include "battle-hit-video.h"
 #include "battle-magic-video.h"
 #include "effect-assets.h"
+#ifdef FF3_WORLD
+#include "number-seeds.h"
+#define NUMBER_SEED(i) number_seeds[i]
+#else
+#define NUMBER_SEED(i) (i)
+#endif
 #include "text-vblank.h"
 #include "platform.h"
 #ifdef FF3_SCENE_LAYOUT
@@ -338,7 +344,7 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
  if(animation_video_owner!=28)return 2;
  party_work=2;ff3_native_service();
  if(!number_active){
-  ff3_party_copy(50,effect_seeds+(uint16_t)party_profile*96,&numbers,96);memcpy(numbers.values,animation_state.numbers,16);numbers.enemy=animation_state.target_enemy;
+  ff3_party_copy(50,effect_seeds+(uint16_t)NUMBER_SEED(party_profile)*96,&numbers,96);memcpy(numbers.values,animation_state.numbers,16);numbers.enemy=animation_state.target_enemy;
 #ifdef FF3_SCENE_LAYOUT
   memcpy(numbers.types,animation_state.types,8); /* AD5B uses live removed slots. */
 #endif

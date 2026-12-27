@@ -11,7 +11,7 @@ import {fieldMenuHeader,worldNames} from './field-menu-source.mjs';
 import {fieldJobAssets} from './field-jobs-source.mjs';
 import {treasureHeader} from './treasure-source.mjs';
 import {storyHeader} from './story-field-source.mjs';
-import {towerMaps} from './encounter-catalog.mjs';
+import {towerMaps,eurekaMaps} from './encounter-catalog.mjs';
 import {encounterScreenAssets} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
@@ -50,7 +50,7 @@ let dungeonReport;
 if(dungeon){
  const entry=dungeonEntry(data),assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  assets.dialogue={diagnostic:{world:entry.world,map:entry.map}};
- const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181],[3,187]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151,towerMaps}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
+ const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181],[3,187]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151,towerMaps,eurekaMaps}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
  await fs.writeFile(gen+'/exploration-config.h',scene.config+'#define FIELD_NATIVE_ENCOUNTERS 1\n');await fs.writeFile(gen+'/exploration-art.h',scene.art);
  let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',world?await worldNames(header,local.text):header);
  await fs.writeFile(out+'/field-entry.json',JSON.stringify(dungeonReport,null,2));
@@ -93,7 +93,7 @@ if(world){
   check(cmd<32&&ui.menuLabels[cmd*5]>0&&ui.menuLabels[cmd*5]<=4,'Unrenderable field job command '+cmd);
 }
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
-for(const id of [...(world?(surface?[0x4c9,0x4cf,0x4d0,0x4d1,0x5cd,0x664,0x65d,0x5cc,0x5f9]:[0x50b,0x664,0x5f1]):[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
+for(const id of [...(world?(surface?[0x11b,0x4f6,0x5cf,0x5d0,0x5fa,0x4c9,0x4cf,0x4d0,0x4d1,0x5cd,0x664,0x65d,0x5cc,0x5f9]:[0x50b,0x664,0x5f1]):[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
 const stoneSurface=stoneSurfaceContract(stoneSurfaces(data),ui);
 for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles){

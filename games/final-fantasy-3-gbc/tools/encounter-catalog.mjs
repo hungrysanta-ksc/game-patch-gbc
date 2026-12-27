@@ -1,3 +1,4 @@
+import {treasureCatalog} from './treasure-source.mjs';
 import {check} from './source.mjs';
 import {eventBattleRecords} from './battle-resource-contracts.mjs';
 // F7 supplies the operand. The caller's world selects the page at 2E/9E8E.
@@ -19,7 +20,10 @@ const at=(b,c)=>16+b*8192+(c&8191);
 // Distinct spawns on shared layouts (189/192 and 190/193) retain
 // separate group lookups and parent frames. 194 is not a tower stair.
 export const towerMaps=[187,188,189,190,191,192,193,195,196];
-export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151,...towerMaps,156].map(id=>256+id)];
+// E2AF takes the southern stair on 231 to 232. The type-zero
+// return at the landing pops the parent position through E2BC.
+export const eurekaMaps=[231,232];
+export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151,...towerMaps,156,...eurekaMaps].map(id=>256+id)];
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export function journeyCatalog(rom,worldRoute=false,region){
@@ -49,7 +53,18 @@ export function journeyCatalog(rom,worldRoute=false,region){
   }
   groups.push({id,page,slots});
  }
- return {maps,groups,formations:[...terrain.keys()],terrainByFormation:Object.fromEntries(terrain)};
+ // F5A1 queues the chest ID directly, without using BD4D or advancing
+ // the formation RNG. Only its graphics/command resources are shared.
+ const chests=[];
+ if(worldRoute)for(const {index,cell,id} of treasureCatalog(rom).battles){
+  const room=maps.find(q=>q.map!==255&&q.map+(q.world?256:0)===index);
+  if(!room)continue;
+  const formation=(index&256)|id;
+  check(!terrain.has(formation)||terrain.get(formation)===room.background,'Ambiguous chest terrain');
+  terrain.set(formation,room.background);
+  chests.push({index,cell,id,formation});
+ }
+ return {maps,groups,chests,formations:[...terrain.keys()],terrainByFormation:Object.fromEntries(terrain)};
 }
 // 3D/BDB9/BD4D and 3A/8533: maps reference groups, groups reference
 // formations. Compile a formation once even when several groups select it.

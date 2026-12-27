@@ -11,6 +11,10 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   if(!page){page={bank,bytes:0,lines:[]};banks.push(page);}
   page.bytes+=bytes;
  }
+ // Stamps use bank + pointer, with no DMA alignment requirement. Place
+ // each 10 KiB pair after a small immutable party/plane/terrain asset.
+ // This frees 32..37 for aligned encounter pages and 38..41 for cells.
+ const stampBanks=worldRoute?[17,18,19,20,21,22,23,24,25,26,27,28,196,197,198]:[32,33,34,35,36,37,38,39,40,41,196,197,198];
  let dedicated=0;
  // Alternate views share the encounter CHR bank. Their independent
  // stencils follow the ordinary profiles in resident-profile order.
@@ -33,13 +37,13 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const present=cells.reduce((bits,c)=>c.parts.reduce((v,p)=>v|p.owner,bits),0);
   const split=formation===348,dx=Math.abs(a.p.enemyXOffset),gap=a.p.gap,stampKey=split?'rows_'+Number(back):a.p.columns?[dx,...a.p.columns].join('_'):dx*8+gap;
   const stamps=split?Buffer.concat([deathStamps(back,a.glyphs,back?-8:8),deathStamps(back,a.glyphs,back?-12:12)]):Buffer.concat([deathStamps(false,a.glyphs,dx,gap,a.p.columns),deathStamps(true,a.glyphs,-dx,gap,a.p.columns)]);
-  if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampSets.size<10?32+stampSets.size:[196,197,198][stampSets.size-10],name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
+  if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampBanks[stampSets.size],name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});
   const stamp=stampSets.get(stampKey);check(Number.isInteger(stamp.bank),'Death stamp bank capacity');check(stamp.stamps.equals(stamps),'Shared source death mask glyphs');
   const name='death_cells'+p.profile,size=bytes.length+bounds.length;check(size<=16384,'Death ROM bank capacity');
   // Death cells and bounds are addressed as one bank-local pair. Fill
   // remaining space in earlier banks before reserving another 16 KiB.
   const available=worldRoute?banks.find(b=>b.bytes+size<=16384):banks.at(-1);
-  if(!available||available.bytes+size>16384){banks.push({bank:dedicated<17?172+dedicated+(dedicated>=10?1:0):[217,229,231,232,233,7,199][dedicated-17],bytes:0,lines:[]});dedicated++;}
+  if(!available||available.bytes+size>16384){banks.push({bank:dedicated<17?172+dedicated+(dedicated>=10?1:0):[217,229,231,232,233,7,199,...(worldRoute?[38,39,40,41]:[])][dedicated-17],bytes:0,lines:[]});dedicated++;}
   const packed=worldRoute&&available?available:banks.at(-1),bank=packed.bank;check(bank<256,'Death bank range');packed.bytes+=size;
   packed.lines.push('const uint8_t '+name+'[]={'+[...bytes]+'};\nconst uint8_t death_bounds'+p.profile+'[]={'+[...bounds]+'};');
   decl.push('extern const uint8_t '+name+'[],death_bounds'+p.profile+'[];');rows.push('{'+[name,'death_bounds'+p.profile,stamp.name,bank,cells.length,pool,half,+back,present,stamp.bank,split?64:back?255:0]+'}');

@@ -244,11 +244,11 @@ class Program {
      Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
      Note("salvo-menu-"+cycle);
     }
-    if(boss){
+    if(boss||c.TryGetProperty("eurekaWalk",out _)){
      // Wait for hardware publication, since input ownership precedes the
      // command window and the four hand tiles by multiple VBlanks.
      for(int i=0;!Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89);i++){
-      Assert(i<360,"Boss command hand "+Status());JourneyFrame();
+      Assert(i<360,"Battle command hand "+Status());JourneyFrame();
      }
      JourneyFrame();JourneyFrame();
     }
@@ -560,6 +560,32 @@ class Program {
       }
       Until(()=>F(19)==0&&Num("npc_active")==0,"Gate event",600);Snapshot("eureka-open");
       Walk(74,"UUU");Mirror(231,73,231);Snapshot("eureka-in");
+      if(c.TryGetProperty("eurekaWalk",out var eurekaRoute)){
+       Walk(231,eurekaRoute.GetProperty("down").GetString()!);Snapshot("eureka-lower");
+       Walk(232,eurekaRoute.GetProperty("lower").GetString()!);Snapshot("eureka-turn");
+       if(eurekaRoute.GetProperty("trap").GetBoolean()){
+        // The chest at (2,19) issues F5A1 directly after item receipt.
+        // Preserve the original chest switch and bag from the save.
+        uint cell=Addr("map_workspace")+19*32+2,cycles=Num("scene_cycles");
+        Assert(F(4)==2&&Core.GetMemoryValue(7,cell)==124,"Eureka chest before opening");
+        Press(new Audit.Buttons{A=1});
+        Until(()=>F(19)==2&&Num("text_visible")==1,"Eureka trap text",360);
+        Assert(Num("npc_text_id",2)==258&&F(10)==32&&F(77)==238&&
+         Core.GetMemoryValue(7,cell)==125,"F5A1 chest trigger before battle");
+        Note("eureka-trap-text");
+        for(int i=0;F(19)==2;i++){
+         Assert(i<6,"Close trap text");Press(new Audit.Buttons{A=1});
+        }
+        Battle(false);Snapshot("eureka-trap-win");
+        Assert(F(24)==232&&Core.GetMemoryValue(7,cell)==125&&Num("scene_cycles")==cycles+1,"Trap field return");
+        var once=Bytes("ff3_game_state",1024);
+        Press(new Audit.Buttons{A=1});
+        Assert(Num("scene_phase")==1&&Num("text_visible")==0&&F(10)==0&&
+         Num("scene_cycles")==cycles+1&&Bytes("ff3_game_state",1024)==once,"No duplicate chest battle or item");
+       }
+       Walk(232,eurekaRoute.GetProperty("back").GetString()!);Snapshot("eureka-parent");
+       Walk(231,eurekaRoute.GetProperty("up").GetString()!);Snapshot("eureka-restored");
+      }
       Mirror(75,73,75);Snapshot("eureka-back");
       Walk(75,"DDDDDDDDDD");Snapshot("eureka-tower");
       Walk(156,"U");Snapshot("eureka-again");

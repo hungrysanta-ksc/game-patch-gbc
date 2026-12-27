@@ -15,7 +15,7 @@ export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
- const tower={339:[12,4],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4]}[formation];
+ const tower={339:[12,4],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4],494:[12,4]}[formation];
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
  const outdoor={82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],

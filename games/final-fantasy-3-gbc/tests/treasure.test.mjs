@@ -18,6 +18,7 @@ test('E917 consumes every cell in the registered dungeon routes using the correc
  assert.equal(offsets.length,513);
  assert.equal(cells.length,ids.length);
  assert.equal(offsets.at(-1),ids.length);
+ const traps=[];
  let n=0;
  for(const page of dungeonMaps){
   const w=page>255?3:0,map=page&255;
@@ -26,7 +27,10 @@ test('E917 consumes every cell in the registered dungeon routes using the correc
    const cell=cells[i],id=ids[i],item=items[(w?256:0)+id];
    const ref=open(s,w,map,cell&31,cell>>5);
    assert.equal(layout(page)[cell],0x7c);
-   assert.deepEqual([ref.item,ref.tile,ref.sound,ref.text,ref.battle],[item,125,63,0x159,null]);
+   const trapped=page===488&&cell===19*32+2;
+   if(trapped)traps.push([id,item]);
+   assert.deepEqual([ref.item,ref.tile,ref.sound,ref.text,ref.battle],
+    [item,125,63,trapped?0x102:0x159,trapped?238:null]);
    const next=Buffer.from(s);
    next[(w?96:64)+(id>>3)]^=1<<(id&7);
    const slot=next.subarray(192,224).indexOf(item);
@@ -37,7 +41,8 @@ test('E917 consumes every cell in the registered dungeon routes using the correc
    s=ref.state;n++;
   }
  }
- assert.equal(n,76);
+ assert.equal(n,81);
+ assert.deepEqual(traps,[[238,113]]);
 });
 
 test('Eureka return and tower entrance share all eight opened chest flags',()=>{
