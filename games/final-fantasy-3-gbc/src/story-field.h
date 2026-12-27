@@ -5,6 +5,13 @@ extern volatile uint8_t story_active,story_world,story_transition,story_revision
 extern uint8_t story_site,story_destination,story_world_x,story_world_y;
 #ifdef FF3_WORLD
 extern volatile uint8_t world_loaded,world_save;
+#ifdef FF3_PAIRED
+extern uint8_t world_first_bank;
+#define FF3_WORLD_ROWS world_first_bank
+#else
+#define FF3_WORLD_ROWS 190
+#endif
+#define FF3_WORLD_RESOURCES (FF3_WORLD_ROWS+4)
 extern uint8_t world_jump,world_sound,cabin_hidden;
 uint8_t ff3_story_step_trigger(void) BANKED;
 uint8_t ff3_cabin_event(uint8_t op) BANKED;

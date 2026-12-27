@@ -45,7 +45,13 @@ export function journeyCatalog(rom,worldRoute=false,region){
  const groups=[],terrain=new Map();
  for(const {world,group:id,background} of maps){
   const page=world?256:0;
-  if(groups.some(g=>g.id===id&&g.page===page))continue;
+  const previous=groups.find(g=>g.id===id&&g.page===page);
+  if(previous){
+   // A reused group can be called from maps with a different backdrop.
+   // The current runtime only has one terrain owner per formation.
+   check(previous.slots.every(f=>terrain.get(f)===background),'Ambiguous shared group terrain '+id);
+   continue;
+  }
   const offset=at(0x2e,0x94f0)+id*8,slots=Array.from(rom.subarray(offset,offset+8),v=>page|v);
   for(const formation of slots){
    check(!terrain.has(formation)||terrain.get(formation)===background,'Ambiguous encounter terrain');
@@ -65,6 +71,20 @@ export function journeyCatalog(rom,worldRoute=false,region){
   chests.push({index,cell,id,formation});
  }
  return {maps,groups,chests,formations:[...terrain.keys()],terrainByFormation:Object.fromEntries(terrain)};
+}
+// Single-image acceptance slice. Both pages keep their original group,
+// rate, formation ID and slots. Include whole groups, never just the
+// formations seen by a test walk. Vehicle routes stay in regional tests.
+export function pairedCatalog(rom){
+ const pages=[0,3].map(world=>journeyCatalog(rom,true,world));
+ const maps=pages.flatMap(p=>p.maps).filter(m=>m.map===255?m.sector!==undefined:
+  !m.world||(!eurekaMaps.includes(m.map)&&(!towerMaps.includes(m.map)||m.map===187)));
+ const groups=pages.flatMap(p=>p.groups).filter(g=>maps.some(m=>m.group===g.id&&g.page===(m.world?256:0)));
+ const formations=[...new Set(groups.flatMap(g=>g.slots))];
+ const terrainByFormation={};
+ for(const id of formations)terrainByFormation[id]=pages[id>>8].terrainByFormation[id];
+ check(!pages.some(p=>p.chests.some(c=>maps.some(m=>m.map+(m.world?256:0)===c.index))),'Pair needs trapped chest resources');
+ return {maps,groups,formations,terrainByFormation,chests:[]};
 }
 // 3D/BDB9/BD4D and 3A/8533: maps reference groups, groups reference
 // formations. Compile a formation once even when several groups select it.

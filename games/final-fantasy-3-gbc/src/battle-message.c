@@ -50,7 +50,13 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  }else if(op==5||op==7){
   if(v==255)goto done;packet[1]=op==5?0:2;
   if(v<128){if(v>=4)goto invalid;party=v;}
-  else {v&=127;if(op==7&&v==8)id=0x636;else {if(v>=8||message_monsters[v]>=4)goto invalid;v=message_monsters[8+message_monsters[v]];if(op==7&&v==255)goto done;id=0x520+v;}}
+  else {v&=127;if(op==7&&v==8)id=0x636;else {if(v>=8)goto invalid;
+   /* 34/9191: a clone can reserve a now-empty slot (A9CE).
+    * Type $ff would index $7d6b+$ff, the unused $ff numeral
+    * at $7e6a. Take 919A -> 91CB without indexing outside. */
+   if(op==7&&message_monsters[v]==255)goto done;
+   if(message_monsters[v]>=4)goto invalid;
+   v=message_monsters[8+message_monsters[v]];if(op==7&&v==255)goto done;id=0x520+v;}}
  }else if(op==6){packet[1]=1;
   if(message_input[2])id=0x400+v;
   else if(v==255)goto done;

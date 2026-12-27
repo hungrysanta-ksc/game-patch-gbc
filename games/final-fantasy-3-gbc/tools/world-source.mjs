@@ -193,25 +193,56 @@ export function worldSlot(rom,battery,slot){
  const region=worldRegion(rom,state),counter=battery.subarray(0x1f38,0x1f3b);
  return {state,counter,region,slot};
 }
-export async function bindWorld(rom,battery,slot,{write=true}={}){
- const info=worldSlot(rom,battery,slot),{state,counter,region:r}=info;
- const base=ROOT+'/build/'+(r.world?'scene-surface':'scene-world')+'/ff3-scene-layout';
- const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
- const at=190*16384,resources=194*16384;
- check(symbols._ff3_world_step&&bytes.subarray(at,195*16384).every(v=>v===255),'Reserved world banks 190..194');
+// Four CC47 row banks and one 8F43 region/slot bank. The two bank
+// sets belong to one diagnostic executable, not embedded cartridges.
+export const pairedPages=Object.freeze({0:190,3:37});
+export const pairHeader=()=>`#define PAIR_FLOATING ${pairedPages[0]}\n#define PAIR_SURFACE ${pairedPages[3]}\n`;
+function packRegion(bytes,symbols,first,{state,counter,region:r,slot}){
+ const at=first*16384,resources=at+65536;
+ check(symbols._ff3_world_step&&resources+16384<=bytes.length&&
+  bytes.subarray(at,resources+16384).every(v=>v===255),'Reserved world page at '+first);
+ for(let i=first;i<=first+4;i++)check(!symbols['l__CODE_'+i],'Linked world bank collision '+i);
  r.cells.copy(bytes,at);
- // The layout is consumed by story-world.inc. No pre-rendered screens.
- for(const [offset,part]of [[0,r.meta],[512,r.attr],[640,r.collision],[896,r.palette],[1024,r.graphics],
-   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5376,r.sectors],[5184,r.gates],[5248,r.exits],[5440,Buffer.from(r.travel.flat())],[5496,r.vehiclePalette],[6144,state],[7168,r.vehicles]]){
+ let end=0;
+ for(const [offset,part] of [[0,r.meta],[512,r.attr],[640,r.collision],[896,r.palette],[1024,r.graphics],
+   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5184,r.gates],[5248,r.exits],[5376,r.sectors],[5440,Buffer.from(r.travel.flat())],[5496,r.vehiclePalette],[6144,state],[7168,r.vehicles]]){
+  check(offset>=end&&offset+part.length<=16384,'Overlapping or oversized world data at '+offset+' after '+end);
+  end=offset+part.length;
   part.copy(bytes,resources+offset);
  }
+}
+function finishWorld(bytes){
  bytes.fill(0,334,336);bytes.writeUInt16BE(bytes.reduce((sum,v)=>sum+v,0)&65535,334);
  checkGbc(bytes,256,0x1b,3);
+}
+export async function bindPair(rom,battery,slot,otherBattery,otherSlot,{write=false}={}){
+ const a=worldSlot(rom,battery,slot),b=worldSlot(rom,otherBattery,otherSlot);
+ check(a.region.world!==b.region.world&&slot!==otherSlot,'Two different worlds and independent SRAM slots required');
+ const dir=ROOT+'/build/scene-paired',base=dir+'/ff3-scene-layout';
+ const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
+ const report=JSON.parse(await fs.readFile(dir+'/report.json'));
+ check(symbols._world_first_bank&&hash(bytes)===report.romSha256&&
+  await fs.readFile(dir+'/generated/paired-world.h','utf8')===pairHeader(),'Rebuild the paired cartridge');
+ for(const info of [a,b])packRegion(bytes,symbols,pairedPages[info.region.world],info);
+ finishWorld(bytes);
+ const file=dir+'/ff3-pair-'+hash(bytes).slice(0,12)+'.gbc';
+ if(write)await fs.writeFile(file,bytes);
+ return {...a,bytes,file,symbols};
+}
+export async function bindWorld(rom,battery,slot,{write=true}={}){
+ const info=worldSlot(rom,battery,slot),{state,region:r}=info;
+ const base=ROOT+'/build/'+(r.world?'scene-surface':'scene-world')+'/ff3-scene-layout';
+ const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
+ packRegion(bytes,symbols,190,info);
+ finishWorld(bytes);
  const file=base.slice(0,base.lastIndexOf('/'))+'/ff3-world-'+r.world+'-'+slot+'-'+hash(state).slice(0,12)+'.gbc';
  if(write)await fs.writeFile(file,bytes);
  return {...info,bytes,file,symbols};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {data}=await input();
- console.log((await bindWorld(data,await fs.readFile(process.argv[2]),Number(process.argv[3]))).file);
+ if(process.argv[2]==='--paired'){
+  const [, , ,first,slot,second,other]=process.argv;
+  console.log((await bindPair(data,await fs.readFile(first),Number(slot),await fs.readFile(second),Number(other),{write:true})).file);
+ }else console.log((await bindWorld(data,await fs.readFile(process.argv[2]),Number(process.argv[3]))).file);
 }

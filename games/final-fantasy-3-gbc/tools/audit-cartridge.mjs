@@ -1,0 +1,258 @@
+// Offline maker report. Read only the supported local input and both verified
+// regional links. No generated scene payload or translation is embedded.
+import fs from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {ROOT,check,input,hash} from './source.mjs';
+import {battleCpu} from './battle-placement-source.mjs';
+import {segment} from './state-source.mjs';
+import {cartridgeDirectory} from './cartridge-directory.mjs';
+import {cartridgeInventory} from './cartridge-inventory.mjs';
+import {cartridgeBudget,readRegion} from './cartridge-budget.mjs';
+
+async function usageIndex(rom,inventory,budget){
+ const {formations,groups,events,chests,multiTerrain}=inventory;
+ const cpu=battleCpu(rom);
+ const usage=formations.map(f=>{
+  cpu.m[0x7ced]=f.id;cpu.m[0x7cee]=f.id>>8;
+  segment(cpu,0xa02a,0xa0b7);
+  return {
+   palettes:Array.from(cpu.m.subarray(0x7d69,0x7d6b)),
+   groups:groups.flatMap((g,i)=>g.ids.includes(f.id)?[i]:[]),
+   events:events.filter(e=>e.candidates.includes(f.id)).map(e=>e.event),
+   chests:chests.filter(c=>c.formation===f.id).map(c=>({map:c.index,cell:c.cell})),
+   backgrounds:multiTerrain.find(t=>t.id===f.id)?.backgrounds??[],
+   linked:[]
+  };
+ });
+ for(const [area,region] of Object.entries(budget.regions)){
+  const manifest=JSON.parse(await fs.readFile(ROOT+'/build/scene-'+area+'/encounter-resources.json','utf8'));
+  let total=0;
+  for(const {key,bytes,profile,bank} of manifest.profiles){
+   const id=key[0];
+   const background=manifest.terrainByFormation[id]??manifest.events.find(e=>e.formation===id)?.background??null;
+   check(Number.isInteger(bytes)&&bytes>0&&profile>=4&&profile<256,'Invalid linked profile');
+   usage[id].linked.push({area,background,profile,bank,bytes,counts:key.slice(1,5),direction:key[5]});
+   total+=bytes;
+  }
+  check(manifest.profiles.length===region.profiles&&total===region.profileBytes,'Regional totals changed');
+ }
+ check(usage.filter(u=>u.linked.length).length===budget.combined.formations,'Linked formation count');
+ return usage;
+}
+
+// Embedded as a standalone function in the local file. All variable content
+// goes through textContent, including any paths and diagnostic messages.
+function browser(){
+ const el=id=>document.getElementById(id);
+ const {inventory,budget,usage,directory,paired}=JSON.parse(el('data').textContent);
+ const {formations,groups,prg,summary}=inventory;
+ const {regions,combined:c,projection:p}=budget;
+ const fmt=x=>typeof x==='number'?x.toLocaleString('ko-KR'):x;
+ const node=(tag,text,parent)=>{
+  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;
+ };
+ const line=(parent,label,text)=>{const n=node('p','',parent);node('b',label+'　',n);n.append(text);};
+ const regionName=x=>x==='world'?'부유대륙':'지상';
+ const table=(parent,head,rows)=>{
+  const wrap=node('div','',parent);wrap.className='scroll';
+  const t=node('table','',wrap);
+  const h=node('tr','',node('thead','',t));
+  for(const label of head)node('th',label,h);
+  const b=node('tbody','',t);
+  for(const row of rows){
+   const tr=node('tr','',b);
+   for(const text of row)node('td',fmt(text),tr);
+  }
+ };
+ for(const [label,value] of [
+  ['원본 배치 검사 통과',fmt(summary.validTuples)+' / '+fmt(summary.countTuples)],
+  ['지역 ROM의 편성',c.formations+' / '+summary.formationSlots],
+  ['배경이 여러 개인 편성',summary.multiTerrainIds+'개'],
+  ['통합 시 상주 색인',c.residentSlots+' / '+c.profileLimit]
+ ]){
+  const n=node('div','',el('stats'));node('span',label,n);node('strong',value,n);
+ }
+ const m=el('measured');
+ table(m,['지역별 링크 결과','부유대륙','지상'],[
+  ['ROM 전체 크기','romBytes'],['전투 화면 묶음 수','profiles'],['묶음 총 크기','profileBytes'],
+  ['사망 셀·경계 총 크기','deathBytes'],['묶음 뱅크 수','profileBanks'],
+  ['뱅크 내 최대 연속 여유','largestHole'],['가장 작은 묶음','minProfileBytes'],
+  ['고정 ROM 여유','fixedRomFree'],['전투 고정 WRAM 끝 여유','fixedWramFree'],
+  ['공통 WRAM과 전환 영역 간격','commonGap'],['복귀 WRAM 여유','suspensionFree'],
+  ['글자 색인 잔여 수','glyphSlotsFree'],['메시지 색인 잔여 수','messageSlotsFree'],['메시지 뱅크 여유','uiBankFree']
+ ].map(([label,k])=>[label,regions.world[k],regions.surface[k]]));
+ for(const [area,r] of Object.entries(regions))if(r.staleSources.length)
+  line(el('alerts'),regionName(area)+' 이전 링크 기준','소스 변경됨 · '+r.staleSources.join(', '));
+ line(el('alerts'),'단일 표 연결 시',c.profiles+'개 묶음에 예약분을 더하면 '+c.profileSlots+'칸, 증원 화면까지 '+c.residentSlots+'칸이 필요하다. 원본 ID를 유지하고 지역별로 나눠야 한다.');
+ line(el('alerts'),'PC 색인 실험',directory.pages.length+'개 논리 페이지 · '+fmt(directory.bytes)+' B · 페이지마다 4칸 예약. 주소표만 포함하며 그림과 실제 뱅크 배치는 제외한다.');
+ if(paired){
+  node('h3','한 ROM 두 시작 위치 · 검증 결과',m);
+  line(m,'동일 이미지',paired.romSha256.slice(0,12)+' · '+paired.stats.profiles+'개 배치');
+  line(m,'잔여 공간','고정 ROM '+fmt(paired.stats.fixedRomFree)+' B · 전투 WRAM 끝 '+paired.stats.fixedWramFree+' B · 필드 복귀 '+paired.stats.suspensionFree+' B');
+  table(m,['시작 위치','던전','조우 편성','프레임','APU 쓰기'],paired.runs.map(r=>[
+   r.world?'지상':'부유대륙',r.dungeon,r.encounters.join(' · '),r.frames,r.apuWrites]));
+  node('p','지역별로 부팅해 저장과 재개를 확인했다. 플레이 도중의 월드 전환은 남아 있다. 손상 복구 부팅은 프레임·음원 집계에서 제외했다.',m);
+ }
+ const trial=el('trial');
+ line(trial,'원본 PRG',fmt(prg.totalBytes)+' B · 미분류 '+fmt(prg.unclassifiedBytes)+' B 포함');
+ line(trial,'두 지역 실측',fmt(c.profileBytes)+' B · '+c.profiles+'개 묶음 합계');
+ line(trial,'PC 복원 실험',fmt(c.sharing.trialBytes)+' B · 타일 공유와 피격 지도 차이 저장');
+ node('p','GBC 복원 코드, 뱅크 정렬과 경계, 전송 시간, 오디오 부하를 측정하기 전이다. 별도 WRAM을 확보했다고 가정할 수 없다.',trial);
+ node('h3','현재 묶음 평균으로 추산',trial);
+ for(const [label,item] of [['참조 후보',p.candidate],['전체 배치 통과분',p.allPlaced]])
+  line(trial,label,fmt(item.profiles)+'개 × 평균 크기 ≈ '+fmt(item.meanRateBytes)+' B');
+ node('p','정면·백어택을 모두 가정했다. 사망 셀, 추가 지형, 미해결 조합, 필드, 엔진, 한글, 오디오는 제외했다. 이 수치로 최종 ROM 크기나 수용 여부를 확정할 수 없다.',trial);
+ node('h3','참조 후보를 모두 넣는 경우의 가정',trial);
+ line(trial,'기본 사용량',fmt(p.stress.fixedScenario)+' B · 큰 쪽의 기존 코드·기타 자원과 고정 1개, 월드 10개 뱅크');
+ line(trial,'공유 적용',fmt(p.stress.bodies)+' B · 새 고유 타일은 없다고 가정');
+ line(trial,'사망 데이터',fmt(p.stress.deaths)+' B · 현재 셀과 경계의 평균');
+ line(trial,'합계 추산',fmt(p.stress.total)+' B / '+fmt(p.romBytes)+' B');
+ node('p','타일 사전을 유지하면 배치 한 건당 사망 셀 포함 약 '+fmt(p.stress.budgetPerView)+' B를 쓸 수 있다. 추가 기능과 뱅크에 흩어진 빈 공간을 고려하면 실제 여유는 더 작아질 수 있다.',trial);
+ const ref=f=>f.event||f.group||f.chest;
+ const unresolved=f=>f.combinations.some(q=>q.issue);
+ const issues={'empty-monster-group':'빈 적 묶음','positive-count-for-sentinel':'없는 적에 수량 지정',
+  'occupied-slot-outside-layout':'배치 범위 밖','slot-assignment-overlap':'슬롯 겹침'};
+ const shared=(f,field)=>formations.filter(g=>g.id!==f.id&&g[field]===f[field]).map(g=>g.id);
+ const groupLabel=g=>'그룹 '+g.group+' · 페이지 '+g.page;
+ const show=id=>{
+  const f=formations[id],u=usage[id],d=el('detail');d.replaceChildren();
+  node('h3','편성 #'+id,d);
+  line(d,'몬스터 묶음 '+f.set+' · 수량 행 '+f.row,'원본 팔레트 번호 '+u.palettes.join(' / '));
+  const address=directory.directory[id];
+  if(address)line(d,'PC 색인 실험','페이지 '+address.page+' · 첫 번호 '+address.first);
+  if(!ref(f))node('p','현 조사에 참조가 없다. 새 편성에 할당 가능한 빈 번호로 판단하지 않는다.',d);
+  if(u.backgrounds.length)line(d,'배경 확인 필요',u.backgrounds.join(' · ')+'　사용처별로 배경과 플래그를 보존한다.');
+  if(u.linked.length){
+   line(d,'지역 링크',fmt(u.linked.reduce((n,x)=>n+x.bytes,0))+' B · 사망 셀 제외');
+   table(d,['지역','묶음','뱅크','배경','수량','방향','크기 B'],u.linked.map(x=>[
+    regionName(x.area),x.profile,x.bank,x.background??'미확인',x.counts.join('·'),x.direction?'후면':'정면',x.bytes]));
+  }else node('p','현재 두 지역의 링크 자료에 포함되지 않았다.',d);
+  node('h4','원본 사용처',d);
+  if(f.event)line(d,'이벤트 F7',u.events.join(' · ')+'　호출 월드 확인 전 양쪽 페이지 후보');
+  if(f.chest)line(d,'상자',u.chests.map(x=>'맵 '+x.map+' 셀 '+x.cell).join(' · '));
+  for(const i of u.groups){
+   const g=groups[i],details=node('details','',d);
+   details.open=g.refs.length<=8;
+   node('summary',groupLabel(g)+' · 사용처 '+g.refs.length+'개',details);
+   for(const r of g.refs)node('p',r.mapIndex!==undefined?
+    '맵 '+r.mapIndex+' · 원시 배경 '+r.background+' · 조우 기준 '+r.rate:
+    '월드 '+r.world+' · 탈것 '+r.vehicle+' · 구역 '+r.x+', '+r.y,details);
+  }
+  for(const [label,field] of [['몬스터 묶음 공유','set'],['수량 행 공유','row']]){
+   const ids=shared(f,field);
+   if(ids.length){
+    const details=node('details','',d);node('summary',label+' · 다른 편성 '+ids.length+'개',details);
+    for(const i of ids){
+     const btn=node('button','#'+i,details);
+     btn.onclick=()=>{el('filter').value='all';el('query').value=i;update();};
+    }
+   }
+  }
+  node('h4','원본 수량 조합',d);
+  table(d,['수량 4칸','배치 번호','시드 수','판정'],f.combinations.map(q=>[
+   q.counts.join(' · '),q.layout??'—',q.seeds,q.issue?(issues[q.issue]??q.issue):'배치 통과']));
+ };
+ function update(){
+  const query=el('query').value.trim(),filter=el('filter').value,n=el('results');n.replaceChildren();
+  const hits=formations.filter(f=>{
+   const u=usage[f.id];
+   if(query!==''&&String(f.id)!==query)return false;
+   return {all:true,source:ref(f),group:f.group,event:f.event,chest:f.chest,linked:!!u.linked.length,
+    missing:ref(f)&&!u.linked.length,terrain:!!u.backgrounds.length,issue:ref(f)&&unresolved(f),
+    anyIssue:unresolved(f),unknown:!ref(f)}[filter];
+  });
+  el('count').textContent=hits.length+'개';
+  for(const f of hits){
+   const u=usage[f.id],b=node('button','#'+f.id,n);
+   node('small',[f.group&&'일반',f.event&&'이벤트',f.chest&&'상자',u.backgrounds.length&&'배경',u.linked.length&&'링크',unresolved(f)&&'미해결'].filter(Boolean).join(' · ')||'참조 미확인',b);
+   b.onclick=()=>{
+    n.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+    b.setAttribute('aria-pressed','true');show(f.id);
+   };
+  }
+  if(hits.length)n.firstElementChild.click();
+  else el('detail').textContent='일치하는 편성이 없습니다. 필터와 원본 ID를 확인하세요.';
+ }
+ el('filter').onchange=el('query').oninput=update;
+ el('reset').onclick=()=>{el('query').value='';el('filter').value='all';update();};
+ update();
+}
+
+function html(report){
+ const data=JSON.stringify(report).replaceAll('<','\\u003c');
+ return `<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>전투 자원과 용량 · RPG 제작 도구</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101824;color:#e4edf7;font:15px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
+main{margin:auto;width:min(1200px,94%);padding:2rem 0}a,strong,h4{color:#88e5d2}a{text-decoration:none}
+h1,h2,h3,h4,p{margin:.65rem 0}h1{font-size:clamp(24px,4vw,35px)}h2{font-size:21px}
+p,small,span{color:#b7c7d9}b,th{color:#e4edf7}small{font-size:13px}
+.grid,#stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:1rem 0}
+#stats{grid-template-columns:repeat(4,1fr)}#stats div,article,aside{padding:16px;border-radius:12px;background:#1a283a;min-width:0}
+strong{display:block;font-size:1.45rem}aside{border-left:4px solid #efb563;background:#322d28}aside p{color:#f4d6a9}
+.scroll{overflow:auto;max-height:370px}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}
+th,td{text-align:right;padding:5px 8px;border-bottom:1px solid #334358}th:first-child,td:first-child{text-align:left}th{position:sticky;top:0;background:#23344b}
+label,button,select,input{font:inherit;color:inherit}button,select,input{border:1px solid #485c73;background:#172537;padding:7px 12px;border-radius:7px;max-width:100%}
+button,summary,select{cursor:pointer}input{width:118px}button:hover,button[aria-pressed=true]{background:#1d4951;border-color:#88e5d2}
+#search,details{margin:8px 0}#search{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#explore{grid-template-columns:minmax(240px,1fr) minmax(0,2fr)}
+#results{max-height:620px;overflow:auto}#results button{display:flex;text-align:left;width:100%;align-items:center;justify-content:space-between;margin:3px 0}
+details button{margin:3px}summary{color:#bad4ee}h4{margin-top:1.4rem}
+@media(max-width:800px){.grid,#explore{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr}#results{max-height:168px}article,#stats div{padding:11px}strong{font-size:1.15rem}}
+</style>
+<main>
+<a href="index.html">← RPG 제작 도구</a>
+<h1>전투 자원과 카트리지 용량</h1>
+<p>원본 편성의 사용처와 두 지역의 빌드 결과를 비교합니다. 읽기 전용 · 로컬 보고서</p>
+<div id="stats"></div><aside id="alerts"></aside>
+<section class="grid"><article><h2>지역별 실측</h2><p>크기와 여유의 단위는 바이트입니다.</p><div id="measured"></div></article>
+<article id="trial"><h2>원본과 PC 실험</h2></article></section>
+<h2>편성 사용처 찾기</h2>
+<p>일반 그룹에는 조우 기준이 0인 맵도 포함됩니다. 배경 차이는 기준이 양수인 일반맵에서만 집계했습니다. 시드 수는 시작값 256개 중 해당 수량이 나온 횟수입니다.</p>
+<div id="search"><label>원본 ID <input type="search" id="query" inputmode="numeric" placeholder="0–511"></label>
+<select id="filter" aria-label="사용처 필터">
+<option value="all">모든 편성</option><option value="source">참조 후보</option><option value="group">일반 그룹</option>
+<option value="event">이벤트 후보</option><option value="chest">보물상자</option><option value="linked">지역 ROM에 포함</option>
+<option value="missing">참조 후보 중 지역 ROM에 없음</option><option value="terrain">배경이 여러 개인 편성</option>
+<option value="issue">참조 후보 중 미해결</option><option value="anyIssue">전체 미해결</option><option value="unknown">참조 미확인</option>
+</select><button id="reset">초기화</button><span id="count" aria-live="polite"></span></div>
+<div class="grid" id="explore"><div id="results"></div><article id="detail"></article></div>
+</main>
+<script type="application/json" id="data">${data}</script><script>(${browser.toString()})();</script></html>`;
+}
+
+export async function auditCartridge(rom,{paired=false}={}){
+ const inventory=cartridgeInventory(rom),budget=await cartridgeBudget(ROOT,inventory);
+ const usage=await usageIndex(rom,inventory,budget);
+ const {pages,directory,profiles,swaps,bytes}=cartridgeDirectory(inventory);
+ const report={schema:1,inventory,budget,usage,directory:{pages,directory,profiles,swaps,bytes}};
+ if(paired){
+  const dir=ROOT+'/build/scene-paired';
+  const proof=JSON.parse(await fs.readFile(dir+'/paired-verification.json','utf8'));
+  const {stats}=await readRegion(ROOT,'paired');
+  check(!stats.staleSources.length&&stats.romSha256===proof.stats.romSha256&&
+   proof.runs.map(r=>r.world).sort().join()==='0,3','Recheck both starting worlds');
+  for(const {world} of proof.runs){
+   const dirName=dir+'/route-'+world;
+   const runs=JSON.parse(await fs.readFile(dirName+'/verified.json','utf8'));
+   const bytes=await fs.readFile(dirName+'/ff3-pair-'+proof.romSha256.slice(0,12)+'.gbc');
+   check(hash(bytes)===proof.romSha256&&runs.length===2&&runs.every(q=>q.romSha256===proof.romSha256&&q.world===world),'Stale paired route');
+  }
+  report.paired={stats,runs:proof.runs,romSha256:proof.romSha256};
+ }
+ const dest=ROOT+'/build/maker';
+ await fs.mkdir(dest,{recursive:true});
+ await fs.writeFile(dest+'/capacity.json',JSON.stringify(report,null,2)+'\n');
+ await fs.writeFile(dest+'/capacity.html',html(report));
+ return report;
+}
+
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ const {data}=await input();
+ const {inventory,budget}=await auditCartridge(data,{paired:process.argv.includes('--paired')});
+ console.log(JSON.stringify({slots:inventory.summary.formationSlots,candidates:inventory.summary.candidateIds,
+  linkedProfiles:budget.combined.profiles,linkedProfileBytes:budget.combined.profileBytes,
+  blockers:budget.blockers.map(x=>x.code),warnings:budget.warnings,report:'build/maker/capacity.html'}));
+}

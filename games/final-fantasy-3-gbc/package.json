@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:paired": "node tools/build-scene-layout.mjs --paired",
+    "audit:cartridge": "node tools/audit-cartridge.mjs",
     "build:maker": "node tools/build-rpg-database.mjs",
     "build:episode": "node tools/build-scene-layout.mjs --dungeon --project",
     "verify:episode-elixir": "node tools/verify-dungeon.mjs --items-elixir --project",

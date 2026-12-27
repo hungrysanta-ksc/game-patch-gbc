@@ -489,10 +489,10 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "50b365f59f603dbd6ceb2035a0d1551c6e8f818ad3e411b69c16e97d68b50752",
+      "sha256": "1ebd311367942f6c07a31356a156a1e755d2a03d9f283a1270d884a10f6b8d1b",
       "sites": [
         {
-          "line": 43,
+          "line": 44,
           "text": "Ff3BattleWorkspace __at(0xd200) battle_workspace;"
         }
       ]
@@ -890,7 +890,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "b08ce20ffa1ef4490c02e37ad34708e72803e2e7a66d0de7811864780b562ea9",
+      "sha256": "86ee40fdaf662b6de24cd70bdf87fc1d1cde1b32072eadb76f5faf3447faf569",
       "sites": []
     },
     {
@@ -947,7 +947,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "30832c92ff160dab8dbb125dba39343303859de2982c0f52dcc9cb0c68c5b8e9",
+      "sha256": "38efc7a5cdde105136b2f4de48e3693680f7b8c700890a8371ce2113cebc4364",
       "sites": [
         {
           "line": 28,
@@ -1245,10 +1245,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "e2a9f2d77f3eba20ee024941f2392450c06f41c4e8ddab7ac0ba16f6f22de0bb",
+      "sha256": "b703193ece51143b1cbb3f9929cdc026919f0877a8c832ed3fd9575f3db8882c",
       "sites": [
         {
-          "line": 279,
+          "line": 288,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

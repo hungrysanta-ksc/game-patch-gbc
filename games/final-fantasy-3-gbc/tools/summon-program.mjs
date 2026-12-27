@@ -109,7 +109,9 @@ export function slashPlan(objects,body){
 // Retain all 34 tall objects and Y=24. The transparent halves must
 // avoid the color fragments of every A738 target in this region.
 export function summonProgram(data,n,region){
- const bands=region===3?[0,0,0,4,2,4,3,3,2,2,1,3,8]:region===0?[0,0,0,6,3,3,2,2,0,0,2,5,9]:slashBands;
+ // A shared solution for both worlds, with every transparent half
+ // counted. slotPlans rechecks all A738 targets including replacements.
+ const bands=region==='paired'?[0,0,9,4,2,4,3,3,2,2,2,3,8]:region===3?[0,0,0,4,2,4,3,3,2,2,1,3,8]:region===0?[0,0,0,6,3,3,2,2,0,0,2,5,9]:slashBands;
  const id=Math.floor(n/3),tall=id>=5||n===5,h=tall?16:8,frames=[],post=[],body=[],patterns=[],pages=[],commands=[];
  const src=summonGraphics(data,id,n%3,false,({pc,z,branch,tiles,audio,fade})=>{
   if(!branch||![0xf8b2,0xf8c7,0xf8be,0x89d9,0x8bea].includes(pc))return;

@@ -5,7 +5,7 @@ import {originalSelectionView} from './battle-select-view-source.mjs';
 import {commandCastAssets} from './battle-command-cast-source.mjs';
 import {deathAssets} from './death-assets.mjs';
 import {restartAssets} from './battle-restart-source.mjs';
-import {vehicleHeader} from './world-source.mjs';
+import {vehicleHeader,pairHeader,pairedPages} from './world-source.mjs';
 import {journeyOffsets} from './battle-resident-bg.mjs';
 import {fieldMenuHeader,worldNames} from './field-menu-source.mjs';
 import {fieldJobAssets} from './field-jobs-source.mjs';
@@ -32,11 +32,13 @@ import {ROOT,input,hash,check,checkGbc} from './source.mjs';
 import {commonModules,fieldModules,worldModules,battleModules,overlayBase,relocateField,parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
 import {episodeArgs,episodeItem} from './episode-item.mjs';
 const project=episodeArgs(process.argv);
-const surface=process.argv.includes('--surface'),world=surface||process.argv.includes('--world');
+const paired=process.argv.includes('--paired');
+check(!paired||!process.argv.some(x=>['--world','--surface','--journey','--dungeon'].includes(x)),'Choose a single cartridge target');
+const surface=paired||process.argv.includes('--surface'),world=surface||process.argv.includes('--world');
 const journey=world||process.argv.includes('--journey');
 const dungeon=journey||process.argv.includes('--dungeon');
 check(!project||dungeon&&!journey,'Episode requires its own integrated dungeon build');
-const {data,local}=await input(),episode=project?await episodeItem(data,local.text,project):null,out=ROOT+'/build/'+(surface?'scene-surface':world?'scene-world':journey?'scene-journey':episode?'scene-episode':dungeon?'scene-dungeon':'scene-layout'),gen=out+'/generated',field=ROOT+'/build/exploration',battle=ROOT+'/build/battle-effects';await fs.mkdir(gen,{recursive:true});
+const {data,local}=await input(),episode=project?await episodeItem(data,local.text,project):null,out=ROOT+'/build/'+(paired?'scene-paired':surface?'scene-surface':world?'scene-world':journey?'scene-journey':episode?'scene-episode':dungeon?'scene-dungeon':'scene-layout'),gen=out+'/generated',field=ROOT+'/build/exploration',battle=ROOT+'/build/battle-effects';await fs.mkdir(gen,{recursive:true});
 const run=promisify(execFile),compiler=local.gbdk+'/bin/lcc.exe',lock=JSON.parse(await fs.readFile(ROOT+'/spec/toolchain.json'));check(hash(await fs.readFile(compiler))===lock.gbdk.lccSha256,'Pinned compiler');
 const evidence=[];for(const [dir,name,key]of [[field,'ff3-exploration','romSha256'],[battle,'ff3-battle-effects-video','videoRomSha256']]){const r=JSON.parse(await fs.readFile(dir+'/report.json')),rom=await fs.readFile(dir+'/'+name+'.gbc');check(hash(rom)===r[key],'Input diagnostic identity');evidence.push({name,sha256:r[key]});}
 // Common generated headers must agree except the original audio diagnostic
@@ -50,14 +52,14 @@ let dungeonReport;
 if(dungeon){
  const entry=dungeonEntry(data),assets=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  assets.dialogue={diagnostic:{world:entry.world,map:entry.map}};
- const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=world?{slotSource:'AE97',entrances:surface?[[3,181],[3,187]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151,towerMaps,eurekaMaps}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
+ const scene=explorationAssets(data,assets,entry.song,{dungeon:true});dungeonReport=paired?{slotSource:'AE97',entrances:[[0,107],[3,181]],eventRooms:[149,219]}:world?{slotSource:'AE97',entrances:surface?[[3,181],[3,187]]:[[0,107]],nextFloor:surface?182:108,deeperFloor:surface?183:109,lowerFloor:surface?184:110,...(surface?{finalFloor:186,northGate:185,reverseFloor:151,towerMaps,eurekaMaps}:{}),eventRoom:surface?219:149}:journey?{slotSource:'AE97',entrances:[[0,142],[3,236]]}:{...scene.report,...entry};
  await fs.writeFile(gen+'/exploration-config.h',scene.config+'#define FIELD_NATIVE_ENCOUNTERS 1\n');await fs.writeFile(gen+'/exploration-art.h',scene.art);
  let header=await fs.readFile(gen+'/dialogue-config.h','utf8');for(const [name,value]of Object.entries({MAP:entry.map,X:entry.start[0],Y:entry.start[1]}))header=header.replace(new RegExp('(#define DIALOGUE_'+name+' )\\d+u'),'$1'+value+'u');await fs.writeFile(gen+'/dialogue-config.h',world?await worldNames(header,local.text):header);
  await fs.writeFile(out+'/field-entry.json',JSON.stringify(dungeonReport,null,2));
 }
 const counts=array('asset_counts'),offsets=array('asset_offsets'),present=array('asset_present');check(counts&&offsets&&present,'Field catalog syntax');
 const original=await fs.readFile(field+'/ff3-exploration.gbc'),banks=new Map();present.forEach((v,i)=>{if(v)banks.set(i,original.subarray(i*16384,(i+1)*16384));});
-const relocated=relocateField(banks,counts,offsets),generated=await familyAssets(data,gen,world?(surface?3:0):undefined);
+const relocated=relocateField(banks,counts,offsets),generated=await familyAssets(data,gen,paired?'paired':world?(surface?3:0):undefined);
 generated.push(...await liveItemAssets(data,local.text,gen,episode));
 generated.push(await restartAssets(data,local.text,gen));
 generated.push(await liveStoneAssets(data,gen));
@@ -68,11 +70,12 @@ const mr=JSON.parse(await fs.readFile(battle+'/magic-residency.json'));
 const partyResources=livePartyAssets(data);
 await fs.writeFile(gen+'/live-party-assets.h','#include <stdint.h>\n'+Object.keys(partyResources).map(n=>'extern const uint8_t '+n+'[];').join('\n')+'\n');
 for(const bank of [15,78]){const file=gen+'/live-party'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+Object.entries(partyResources).filter(([n])=>(n==='equipment_properties')===(bank===15)).map(([n,b])=>'const uint8_t '+n+'[]={'+[...b]+'};').join('\n'));generated.push(file);}
-generated.push(...await encounterScreenAssets(data,gen,battle,{journey,worldRoute:world,region:surface?3:0,map:dungeon?181:29,maps:dungeon?[181,111,115,112,22,113]:[29]}));
+generated.push(...await encounterScreenAssets(data,gen,battle,{journey,worldRoute:world,paired,region:paired?'paired':surface?3:0,map:dungeon?181:29,maps:dungeon?[181,111,115,112,22,113]:[29]}));
 generated.push(...await deathAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles,journey,world));
 generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles));
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
+if(paired)await fs.writeFile(gen+'/paired-world.h',pairHeader());
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
 if(world)await fs.writeFile(gen+'/cannon-assets.h',cannonHeader(data));
@@ -83,8 +86,10 @@ if(world){
 }
 await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,world,data));
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
-const drops=victoryDropIds(data,JSON.parse(await fs.readFile(out+'/encounter-resources.json')).formations);
-const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
+const encounters=JSON.parse(await fs.readFile(out+'/encounter-resources.json'));
+const pairedMonsters=paired?new Set(encounters.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255)):undefined;
+const drops=victoryDropIds(data,encounters.formations);
+const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,pairedMonsters,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
 check(ui.rect.length===42,'Integrated action window variants');
 if(world){
  const commands=selectionTables(data).tables.ff3_job_commands;
@@ -93,7 +98,8 @@ if(world){
   check(cmd<32&&ui.menuLabels[cmd*5]>0&&ui.menuLabels[cmd*5]<=4,'Unrenderable field job command '+cmd);
 }
 const messageIds=new Set(Array.from({length:ui.messageCount},(_,i)=>ui.message_index.readUInt16LE(i*5)));
-for(const id of [...(world?(surface?[0x111,0x5d1,0x5d2,0x503,0x11b,0x4f6,0x5cf,0x5d0,0x5fa,0x4c9,0x4cf,0x4d0,0x4d1,0x5cd,0x664,0x65d,0x5cc,0x5f9]:[0x50b,0x664,0x5f1]):[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
+if(paired)for(const id of pairedMonsters)check(messageIds.has(0x520+id),'Missing paired enemy '+id);
+for(const id of [...(paired?[0x50b,0x664,0x4f6]:world?(surface?[0x111,0x5d1,0x5d2,0x503,0x11b,0x4f6,0x5cf,0x5d0,0x5fa,0x4c9,0x4cf,0x4d0,0x4d1,0x5cd,0x664,0x65d,0x5cc,0x5f9]:[0x50b,0x664,0x5f1]):[0x5d4,0x5f2,0x515,0x521,0x522,0x523]),0x501,0x520,0x654,0x4e4,0x4ed,0x4f3,0x11f,0x4e9,0x4f0,0x4f4,0x636,0x11e,0x11c,0x114,0x670,0x672,0x673,0x10e,0x10f,0x117,0x118,0x119,0x11a,0x110])check(messageIds.has(id),'Live action needs reviewed private text binding '+id.toString(16));
 // This gate verifies the actual generated UI, not a historical palette ID.
 const stoneSurface=stoneSurfaceContract(stoneSurfaces(data),ui);
 for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles){
@@ -115,6 +121,7 @@ const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#incl
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];
 if(journey)flags.push('-DFF3_ROUTE');
 if(world)flags.push('-DFF3_WORLD');
+if(paired)flags.push('-DFF3_PAIRED');
 if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='+episode.presetId,'-DFF3_EPISODE_QTY='+episode.quantity);
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
@@ -136,6 +143,9 @@ async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-
 let s=await link();const layout=checkSceneLayout(s);await config(layout.fieldBytes,layout.battleBytes);
 await object(['scene-memory',null]);await object(['scene-layout-probe',null]);s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
+if(paired)for(const first of Object.values(pairedPages)){
+ for(let i=first;i<first+5;i++)check(!s['l__CODE_'+i]&&bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255),'Reserve pair bank '+i);
+}
 check(bytes[0x48]===0xc3&&bytes.readUInt16LE(0x49)===s._ff3_battle_lcd,'One exact shared STAT vector');
 for(const [bank,data]of relocated.banks)check(bytes.subarray(bank*16384,(bank+1)*16384).equals(data),'Linked relocated field bytes '+bank);
 checkEncounterAssets(bytes,s,data);
@@ -150,5 +160,5 @@ for(let n=0;n<24;n++)if(n<12||n>=15)check(s['_summon_program_'+n]===(205+n)*6553
 // Every generated battle/audio array remains intact at its linked symbol.
 let arrays=0;for(const file of generated.filter(p=>!p.startsWith(gen+'/field-'))){const source=await fs.readFile(file,'utf8');for(const m of source.matchAll(/const uint8_t (\w+)\[\]=\{([0-9,]*)\}/g)){const data=Buffer.from(m[2].split(',').filter(Boolean).map(Number)),at=s['_'+m[1]],offset=(at>>>16)*16384+(at&0x3fff);check(Number.isInteger(at)&&bytes.subarray(offset,offset+data.length).equals(data),'Linked original asset '+m[1]);arrays++;}}
 for(const i of inputs)check(hash(await fs.readFile(ROOT+'/'+i.path))===i.sha256,'Source changed during build '+i.path);
-const report={episode:episode??undefined,dungeonEntry:dungeonReport,scope:world?'Regional vehicle travel, Fire and Earth crystal rooms, labyrinth and Crystal Tower floors by region, locally bound NES slot and GBC battery resume.':journey?'Regional save import, live encounters, previous maps and story battles. Bind an accepted local NES slot before play.':'Combined real field/effects modules with cold diagnostics and mode 4 controlled display / mode 5 canonical-party / mode 6 selected-encounter resource roundtrips. Mode 6 defaults to approved live field/audio seed; natural map/action/result bridge remains pending.',romSha256:hash(bytes),evidence,layout,relocation:{entries:relocated.entries,changedBytes:relocated.changedBytes,payloads:relocated.payloads},linkedBattleArrays:arrays,inputs,roundtripReady:false,...(journey?{}:{controlledRoundtripMode:4,controlledLivePartyMode:5,controlledEncounterMode:6})};
+const report={episode:episode??undefined,dungeonEntry:dungeonReport,scope:paired?'Single engine, two bound world pages. Boot selects one saved route. No scenario transition.':world?'Regional vehicle travel, Fire and Earth crystal rooms, labyrinth and Crystal Tower floors by region, locally bound NES slot and GBC battery resume.':journey?'Regional save import, live encounters, previous maps and story battles. Bind an accepted local NES slot before play.':'Combined real field/effects modules with cold diagnostics and mode 4 controlled display / mode 5 canonical-party / mode 6 selected-encounter resource roundtrips. Mode 6 defaults to approved live field/audio seed; natural map/action/result bridge remains pending.',romSha256:hash(bytes),evidence,layout,relocation:{entries:relocated.entries,changedBytes:relocated.changedBytes,payloads:relocated.payloads},linkedBattleArrays:arrays,inputs,roundtripReady:false,...(journey?{}:{controlledRoundtripMode:4,controlledLivePartyMode:5,controlledEncounterMode:6})};
 await fs.writeFile(out+'/report.json',JSON.stringify(report,null,2));await fs.copyFile(battle+'/conversion.bin',out+'/conversion.bin');await fs.writeFile(out+'/audio.json',JSON.stringify(JSON.parse(await fs.readFile(battle+'/report.json')).audio));console.log(JSON.stringify({...report,inputs:inputs.length,relocation:{entries:relocated.entries,payloadBanks:relocated.payloads.length}},null,2));

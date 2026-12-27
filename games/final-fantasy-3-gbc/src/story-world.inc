@@ -1,12 +1,18 @@
 /* Bound world ROM pages. CC47's rows and the result of 8F43 are independent:
  * the same tile may stop being a gate after a story flag changes. */
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
+#ifdef FF3_PAIRED
+#include "paired-world.h"
+/* Selected once, suspended with the rest of the field, never consumed
+ * by battle code. A different boot may select another saved world. */
+uint8_t world_first_bank;
+#endif
 static uint8_t slot,counter[3],gate_x,gate_y;
 volatile uint8_t world_loaded,world_save;
 static void region(uint16_t addr,void *dst,uint16_t size){
  while(size){
   uint8_t n=size>128?128:size;
-  ff3_party_copy(194,(const void*)addr,dst,n);
+  ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)addr,dst,n);
   addr+=n;dst=(uint8_t*)dst+n;size-=n;
   if(scene_phase==1||scene_phase==4)ff3_native_service();
  }
@@ -16,8 +22,8 @@ static void window_rows(void){
  uint16_t a;uint8_t *dst=map_workspace.tiles;
  for(i=0;i<32;i++,dst+=32){
   y=story_world_y+i;a=0x4000u+((uint16_t)(y&63)<<8);
-  ff3_party_copy(190+(y>>6),(const void*)(a+x),dst,n);
-  if(n<32)ff3_party_copy(190+(y>>6),(const void*)a,dst+n,32-n);
+  ff3_party_copy(FF3_WORLD_ROWS+(y>>6),(const void*)(a+x),dst,n);
+  if(n<32)ff3_party_copy(FF3_WORLD_ROWS+(y>>6),(const void*)a,dst+n,32-n);
   if(scene_phase==1&&!(i&3))ff3_native_service();
  }
 }
@@ -228,6 +234,9 @@ uint8_t ff3_world_restore(void) BANKED {
 }
 uint8_t ff3_story_resume(void) BANKED {
  uint8_t header[7],world;
+#ifdef FF3_PAIRED
+ world_first_bank=(joypad()&J_SELECT)?PAIR_SURFACE:PAIR_FLOATING;
+#endif
  DISPLAY_OFF;HIDE_WIN;region(0x5410,header,7);
  slot=header[0];memcpy(counter,header+3,3);
  region(0x5808,&world,1);
@@ -316,8 +325,8 @@ void ff3_world_chart(void) BANKED {
  for(y=0;y<112;y++){
   if(!(y&7)){memset(text_staging,0,256);memset(text_lookup,0,256);}
   wy=top+y;a=0x4000u+((uint16_t)(wy&63)<<8);
-  ff3_party_copy(190+(wy>>6),(const void*)(a+left),row,n);
-  if(n<128)ff3_party_copy(190+(wy>>6),(const void*)a,row+n,128-n);
+  ff3_party_copy(FF3_WORLD_ROWS+(wy>>6),(const void*)(a+left),row,n);
+  if(n<128)ff3_party_copy(FF3_WORLD_ROWS+(wy>>6),(const void*)a,row+n,128-n);
   for(k=0;k<16;k++){
    uint8_t lo=0,hi=0;
    j=k*16+(y&7)*2;

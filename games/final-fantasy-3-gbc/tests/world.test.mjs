@@ -531,6 +531,57 @@ test('A9CE can select the scratch actor before B936 chooses a free slot',()=>{
  assert.deepEqual([b[0x22],b[0x16],b[0x7675+47],b[0x7675+48]],[12,23,data[0x7fd3c],128]);
 });
 
+test('A732 and 9177 accept an Une clone scratch target after its caller dies',async()=>{
+ const {turnSeed,sourceTurn,PLAN}=await import('../tools/battle-turn-source.mjs');
+ const {motionRngTable}=await import('../tools/battle-motion-sprites.mjs');
+ const {R}=await import('../tools/battle-result-source.mjs');
+ const state=turnSeed(),table=motionRngTable(data,0);
+ for(let i=4;i<12;i++)state[i*64+1]=128;
+ state.fill(255,R.types,R.types+8);state[R.types+1]=1;
+ state.set(reinforcementAssets(data,327).record,5*64);
+ state.set([1,0,169,23,23,23],PLAN);
+ const counters=[77,182,65],expected=sourceTurn(data,state,counters,table);
+ assert.deepEqual([...expected.state.subarray(366,369)],[12,data[0x7fd3c],128]);
+ assert.deepEqual([...expected.counters],[77,197,65]);
+ // 7ECD remembers previously visible monster types. Slot 2 never appeared.
+ const c=battleCpu(data,0x1a),m=c.m;
+ c.banks=[52,53,62,63];m[0x7cf6]=26;c.call(0x8213);
+ m.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
+ m.set(table,0x7be3);m.set(expected.counters,21);
+ m.set(expected.state.subarray(0,768),0x7575);m.set(state.subarray(R.types,R.types+8),0x7da7);
+ m.set([0,1,255,255,255,255,255,255],0x7ecd);m.set(state.subarray(PLAN+2,PLAN+6),0x7d6b);
+ m[0x7ac2]=0;m[0x7acb]=129;m.fill(255,0x78da,0x78ee);m.fill(255,0x7e4f,0x7e6f);c.call(0x9de4);
+ assert.deepEqual([m[0x78d7],m[0x78d8],m[0x7e99],m[0x7e9b],m[0x7e6a]],[140,130,0,0,255]);
+ segment(c,0x9177,0x91cb);assert.equal(c.a,255);
+ if(!process.env.FF3_HOST_CC)return;
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-scratch-'));
+ try{
+  const {animationAssets}=await import('../tools/battle-animation-source.mjs');
+  await fs.writeFile(path.join(dir,'state-assets.h'),stateAssets(data).header);
+  await fs.writeFile(path.join(dir,'battle-animation-assets.h'),animationAssets(data).header);
+  await fs.writeFile(path.join(dir,'test.c'),`
+#include "battle-turn.h"
+#include <string.h>
+int main(void){
+ Ff3BattleResult s;
+ Ff3EnemyPlan p;
+ FF3BattleRng rng={{${[...table]}},{${counters}}};
+ const uint8_t initial[]={${[...state]}},want[]={${[...expected.state.subarray(0,768)]}},end[]={${[...expected.counters]}};
+ memcpy(&s,initial,sizeof s);memcpy(&p,initial+${PLAN},sizeof p);
+ if(!ff3_turn_enemies(&s,&rng,&p))return 1;
+ return memcmp(s.records,want,sizeof want)||memcmp(rng.counter,end,3);
+}`);
+  const cc=process.env.FF3_HOST_CC,exe=process.platform==='win32'?'scratch.exe':'scratch';
+  const files=['test.c',...['battle-turn','battle-ailment','game-state'].map(s=>ROOT+'/src/'+s+'.c')];
+  const args=/^cl(\.exe)?$/i.test(path.basename(cc))?['/nologo','/std:c11','/DSTATE_HOST','/DFF3_WORLD','/I.','/I'+ROOT+'/src',...files,'/Fe:'+exe]:
+   ['-std=c11','-DSTATE_HOST','-DFF3_WORLD','-I.','-I'+ROOT+'/src',...files,'-o',exe];
+  for(const [cmd,argv]of [[cc,args],[path.join(dir,exe),[]]]){
+   const r=spawnSync(cmd,argv,{cwd:dir,encoding:'utf8'});if(r.error)throw r.error;
+   assert.equal(r.status,0,r.stdout+r.stderr);
+  }
+ }finally{await fs.rm(dir,{recursive:true});}
+});
+
 test('35 uses B51F full HP message, fourfold damage, death and BB38 flash',()=>{
  for(const hp of [143,142,41]){
  const {m}=initializedBattle(data,{formation:35,back:false,terrain:0,rows:[0,0,0,0]});

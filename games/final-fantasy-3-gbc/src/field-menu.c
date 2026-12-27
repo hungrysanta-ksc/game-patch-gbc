@@ -320,7 +320,7 @@ static void close_menu(void){
  uint8_t *c=state+256+state[14];FF3Asset a;
  uint8_t leader=c[2]&32?22:c[2]&8?23:c[0]&63;
  ff3_field_flush();
- ff3_party_copy(194,(const void*)0x5578,text_staging,8);
+ ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5578,text_staging,8);
  ff3_text_palette_range(0,4,1,text_staging);
  if(!ff3_asset_open(FF3_NPC_GRAPHICS,leader,&a)||!ff3_asset_read(&a,0,text_staging,256)){text_error=TEXT_ASSET;return;}
  ff3_text_copy(1,0x8c00,text_staging,256);
