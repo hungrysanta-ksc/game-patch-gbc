@@ -268,6 +268,8 @@ files.push(
  'docs/enemy-specials.ko.md',
  'docs/division.ko.md',
  'tools/division-assets.mjs',
+ 'tools/division-route.mjs',
+ 'tests/division-route.test.mjs',
  'tools/verify-division.mjs',
  'tools/verify-division-planes.mjs',
  'tests/mixed-magic-ai.test.mjs',

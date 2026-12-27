@@ -91,17 +91,24 @@ export function worldDoors(rom,paired=false){
 }
 // Event-only submaps are not random encounter sources. Follow FA, including
 // the legitimate map zero operand, through the original D219 stream.
-export function mirrorRooms(rom){
+export function mirrorRooms(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),steps=[],maps=new Set([74,75,156,203]);
- for(const [map,event] of [[74,94],[75,94],[203,95],[231,108]]){
+ for(const [map,event] of [[74,94],[75,94],[203,95],[231,108],...(paired?[[164,90]]:[])]){
   const id=map+256,p=g.properties[id],c=stateCpu(rom),m=c.m;
   c.banks=[58,59,62,63];m[0x78]=3;m.set(p,0x780);
   m.set(g.layout[g.selection[id][0]],0x7400);c.call(0x918a);
   const cell=m.subarray(0x7400,0x7800).findIndex(t=>m[0x500+t]===240);
   const trigger=m[0x720],ptr=rom.readUInt16LE(0x58890+2*trigger);
   m.set(rom.subarray(0x50010+ptr,0x50010+ptr+64),0x7b00);
+  if(map===164)m[0x6027]=2;
   c.banks=[60,61,62,63];c.call(0x9319);
   check(cell>=0&&m[0x6c]===event,'Mirror trigger '+map);
+  // 164 has a conditional floor event. With both switches set
+  // the original returns event zero. A first visit selects script 90.
+  if(map===164){
+   m[0x6027]=3;c.call(0x9319);
+   check(trigger===60&&m[0x6c]===0,'Completed passage on 164');
+  }
   steps.push([map,cell&31,cell>>5,trigger,event]);
   for(const {op,operand} of commands(rom,event))if(op===250)maps.add(operand);
  }
@@ -197,7 +204,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
  check(gate[0].op===231&&gate[0].operand===157&&gate.some(q=>q.op===245&&q.operand===152),'B7 Eureka key and NPC switch');
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
- const mirrors=worldRoute?mirrorRooms(rom):null;
+ const mirrors=worldRoute?mirrorRooms(rom,paired):null;
  const rows=(worldRoute?[...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];

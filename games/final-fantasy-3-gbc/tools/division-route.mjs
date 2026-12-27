@@ -1,0 +1,181 @@
+// Diagnostic itineraries only. Resolve the active landing through 918A/E2AF
+// and walk using E3B4, including the same tile on the return trip.
+import fs from 'node:fs/promises';
+import {fieldPixels} from './exploration-pixels.mjs';
+import {screenshotRgb} from './map-pixels.mjs';
+import {makeObjectAssets} from './object-assets.mjs';
+import {makeMapAssets} from './map-assets.mjs';
+import {worldDoors} from './story-field-source.mjs';
+import {decodeEvent} from './registry-core.mjs';
+import {encounterEntryOriginal} from './encounter-entry-source.mjs';
+import {stateCpu,segment} from './state-source.mjs';
+import {check} from './source.mjs';
+
+export function divisionRoute(data,gate){
+ check(gate===137||gate===164,'Unsupported surface gate');
+ const {groups:g}=makeMapAssets(data,{verify:false}),doors=worldDoors(data,true);
+ const cpu=stateCpu(data);
+ function land(i,from){
+  const a=256+i,p=g.properties[a],t=g.layout[g.selection[a][0]],c=g.collision[p[0]>>5],x0=p[0]&31,y0=p[1]&31;
+  const [sx,sy]=from??[x0,y0],q=[[sx,sy,0,'']],seen=new Set(),out=new Map();
+  for(const [x,y,z,path] of q){
+   let key=x+32*y+1024*z;if(seen.has(key))continue;seen.add(key);
+   for(let [dx,dy,d] of [[0,-1,'U'],[1,0,'R'],[0,1,'D'],[-1,0,'L']]){
+    let u=x+dx,v=y+dy;if(u<0||v<0||u>=32||v>=32)continue;
+    let pos=u+v*32,n=t[pos],k=c[n*2],code=c[n*2+1];
+    if(k&128&&!(i===164&&code===240)){if(!out.has(pos))out.set(pos,{x:u,y:v,n,code,to:doors.find(r=>r[0]===3&&r[1]===i&&r[2]===u&&r[3]===v)?.[4],path:path+d});continue}
+    cpu.m[0xa5]=z;cpu.a=cpu.m[0x44]=k&128?0:k;cpu.call(0xe3b4);if(!(cpu.p&1))q.push([u,v,cpu.m[0xa5],path+d]);
+   }
+  }
+  return [...out.values()]
+ }
+ const plan=[{map:255,path:'U',to:gate}],stack=[];
+ let map=gate,from;
+ const itinerary=gate===137?[139,138,140,141,0,142,143,144,145,146,147]:
+  [166,0,165,167,171,0,170,0,169,0,168,0,172,173];
+ while(itinerary.length||map!==255){
+  const dest=itinerary.shift()??0;
+  const step=land(map,from).find(s=>dest?s.to===dest:s.code===0);
+  check(step,'Missing landing '+map+' to '+dest);
+  const {path,x,y}=step;
+  if(dest)stack.push({map,from:[x,y]});
+  const next=dest?{map:dest}:stack.pop()??{map:255};
+  plan.push({map,path,to:next.map,from,landing:next.from});
+  map=next.map;from=next.from;
+ }
+ return plan;
+}
+
+const unpack=hex=>Buffer.from(hex,'hex');
+function position(f,origin){
+ return [0,1].map(i=>origin?(origin[i]+f[i]+7)&255:(f[i]+7)&63);
+}
+function checkLanding(g,s,map,revision,xy){
+ const f=unpack(s.field),world=map===255;
+ check(f[23]===3&&f[24]===map&&s.world===Number(world)&&s.revision===revision,'Landing '+map);
+ const expected=xy??[...g.properties[256+map].subarray(0,2)].map(n=>n&31);
+ check(position(f,world?s.origin:null).join()===expected.join(),'Landing coordinates '+map);
+}
+export function auditDivisionWalk(data,catalog,spec,q){
+ const {groups:g}=makeMapAssets(data,{verify:false}),cpu=stateCpu(data),m=cpu.m;
+ const route=spec.divisionRoute,gate=route[0].to,origin=gate===164?[45,64]:[212,95];
+ const rooms=new Set(),stairs=worldDoors(data,true);
+ let steps=0,battles=0,rolls=0,passages=0;
+ check(q.storyShots.length===route.length+1,'Every stair sampled');
+ checkLanding(g,q.storyShots[0],255,0,origin);
+ for(const [i,{map,path,to,landing}] of route.entries()){
+  const index=256+map,world=map===255;
+  const tiles=g.layout[g.selection[index][0]],col=g.collision[g.properties[index][0]>>5];
+  let prior=unpack(q.storyShots[i].field);
+  if(!world)rooms.add(map);
+  for(const [j,d] of [...path].entries()){
+   const step=q.commands[steps++],f=unpack(step.before),a=unpack(step.after),last=j===path.length-1;
+   const where=map+' step '+steps;
+   check(f[23]===3&&f[24]===map&&f[0]===prior[0]&&f[1]===prior[1]&&step.speed===1&&
+    a[4]===({L:2,R:1,U:8,D:4})[d]&&((a[0]-f[0])&63)===(((d==='R')-(d==='L'))&63)&&
+    ((a[1]-f[1])&63)===(((d==='D')-(d==='U'))&63),'Walk '+where);
+   prior=a;
+   if(world){
+    check(last&&a[10]===128&&a[9]<64&&data[0x850+a[9]]===to,'World gate');
+    continue;
+   }
+   const [x,y]=position(a),tile=tiles[y*32+x],k=col[tile*2],code=col[tile*2+1];
+   check(f[25]===(spec.divisionWalkOnly&&battles?0:data[0x73e10+index]),'Encounter rate '+where);
+   if(last){
+    const restore=!!landing||to===255;
+    check((k&128)&&a[10]===(restore?64:128)&&(restore?code===0:
+     stairs.some(r=>r[0]===3&&r[1]===map&&r[2]===x&&r[3]===y&&r[4]===to)),'E2AF/E2BC '+where);
+    continue;
+   }
+   if(k&128){
+    check(map===164&&code===240&&a[10]===0&&(unpack(q.storyShots[i].state)[39]&3)===3,'Trigger 60 '+where);
+    passages++;
+   }
+   m[0xa5]=f[6];cpu.a=m[0x44]=k&128?0:k;cpu.call(0xe3b4);
+   check(!(cpu.p&1)&&m[0xa5]===a[6],'E3B4 '+where);
+   if((k&192)!==64){check(!a[10],'Unexpected trigger '+where);continue;}
+   rolls++;
+   m[0x78]=3;m[0x48]=map;m[0xf8]=f[25];m[0x6c]=m[0xab]=0;
+   m[0xf5]=f[14];m[0xf6]=f[15];m[0xf7]=f[76];m[0x6a]=f[77];cpu.call(0xbdb9);
+   check(m[0xf5]===a[14]&&m[0xf6]===a[15]&&m[0xf7]===a[76]&&m[0x6a]===a[77]&&m[0xab]===a[10],'BDB9 '+where);
+   if(a[10]===32){
+    const e=q.entries[battles++],room=catalog.maps.find(r=>r.world===3&&r.map===map);
+    const src=encounterEntryOriginal(data,e.formation,e.seed,unpack(e.party));
+    check(e.formation===256+a[77]&&e.terrain===room.background&&src.type===e.type&&src.counts.join()===unpack(e.counts).join(),'A02A '+where);
+   }
+  }
+  const shot=q.storyShots[i+1];
+  check(shot.label==='landing-'+steps,'Landing order');
+  checkLanding(g,shot,to,i+1,to===255?[origin[0],origin[1]-1]:landing);
+ }
+ const returns=q.shots.filter(s=>s.label==='return');
+ check(steps===q.commands.length&&battles===q.entries.length&&battles>0&&returns.length===battles&&returns.every(s=>[2,64].includes(s.result)),'Battle returns');
+ check(rooms.size===(gate===137?11:10)&&passages===(gate===137?0:2),'Route coverage');
+ return {rooms:[...rooms],steps,transitions:route.length,passages,rolls,isolate:spec.divisionWalkOnly,formations:q.entries.map(e=>e.formation)};
+}
+
+// Check the whole surface page, including maps outside the cartridge's
+// registered encounter set. An outgoing link alone is not an entrance.
+export function checkDetachedTopology(data){
+ const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
+ const detached=id=>id===174||id===175;
+ check(!data.subarray(0x850,0x890).some(detached),'Surface gate to detached room');
+ for(let event=0;event<254;event++){
+  const {commands}=decodeEvent(data,data.readUInt16LE(0x58610+event*2));
+  check(!commands.some(r=>r.op===250&&detached(r.operand)),'FA to detached room '+event);
+ }
+ const incoming=[];
+ for(let map=0;map<256;map++){
+  const id=256+map,t=g.layout[g.selection[id][0]];
+  c.banks=[58,59,62,63];m.set(t,0x7400);m.set(g.properties[id],0x780);
+  m[0x78]=3;m.fill(255,0x6040,0x6080);c.call(0x918a);
+  for(const n of t)if(n>=112&&n<=119){
+   m[0x45]=m[0x500+n];segment(c,0xe2af,0xe2b9);
+   if(detached(m[0x48]))incoming.push([map,m[0x48]]);
+  }
+ }
+ check(incoming.length===1&&incoming[0].join()==='174,175','Unaccounted entrance '+incoming);
+ const id=256+174,p=g.properties[id],tiles=g.layout[g.selection[id][0]],col=g.collision[p[0]>>5];
+ const start=(p[0]&31)+32*(p[1]&31);
+ for(const delta of [-32,32,-1,1]){
+  c.a=m[0x44]=col[2*tiles[start+delta]];m[0xa5]=0;c.call(0xe3b4);
+  check(c.p&1,'174 landing has a walkable neighbour');
+ }
+ return g;
+}
+
+export function auditDetached(data,q){
+ const g=checkDetachedTopology(data);
+ check(q.entries.length===0&&q.commands.length===1&&q.storyShots.length===3,'Detached probe');
+ checkLanding(g,q.storyShots[1],174,1);
+ const step=q.commands[0],a=unpack(step.after);
+ check(position(unpack(step.before)).join()==='13,2'&&position(a).join()==='13,1'&&a[10]===128&&
+  worldDoors(data,true).some(r=>r.join()==='3,174,13,1,175'),'Detached door position');
+ checkLanding(g,q.storyShots[2],175,2);
+ return {rooms:[174,175],detached:true,steps:1,transitions:1};
+}
+
+// Compare the actual LCD capture as well as OAM and scroll registers.
+// Use the saved leader at this landing, including the changed job.
+export async function auditLandings(data,r,q){
+ const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),dir=q.home+'/Screenshots/';
+ const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ let pixels=0;
+ for(const s of q.storyShots){
+  const groups={...g,npcGraphics:[...g.npcGraphics]},party=unpack(s.state),leader=256+party[14],status=party[leader+2];
+  groups.npcGraphics[0]=g.npcGraphics[status&32?22:status&8?23:party[leader]&63];
+  if(s.world){
+   const cells=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
+   Object.assign(groups,{properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[cells],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]});
+  }
+  const map=s.world?0:256+unpack(s.field)[24],paletteBytes=Buffer.concat([r.player,r.vehiclePalette]);
+  const render=page=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map,paletteBytes}},{...s,...s.screen,...page});
+  const actual=screenshotRgb(await fs.readFile(dir+files[s.shot]));
+  // Validate the live hardware state unconditionally. A previous pose
+  // is admissible only with its measured OAM, clock and object records.
+  const current=render({});
+  check(current.equals(actual)||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);
+  pixels+=160*144;
+ }
+ return pixels;
+}

@@ -748,6 +748,10 @@ class Program {
    void Walk(byte id,string path){
     Assert(F(24)==id,"Map "+id);Note("map");
     foreach(char direction in path){
+     // Optional navigation isolation after the first real encounter.
+     // No teleport, injected outcome, input change or RNG cursor write.
+     if(entries.Count>0&&c.TryGetProperty("divisionWalkOnly",out var isolate)&&isolate.GetBoolean())
+      Core.SetMemoryValue(7,Addr("field")+25,0);
      int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
      int size=c.TryGetProperty("worldBoot",out _)?80:79;
      string before=Bytes("field",size);
@@ -760,7 +764,7 @@ class Program {
      }
      Keys(direction.ToString());
      for(int t=0;;t++){
-      if(t>=180)throw new Exception("Step "+direction+" "+Status());JourneyFrame();
+      if(t>=180)throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if(F(5)>speed)speed=(byte)F(5);
       if(F(5)!=0||F(10)!=0)Keys("");
       if((F(28)|(F(29)<<8))!=steps&&F(5)==0)break;
@@ -787,7 +791,12 @@ class Program {
      // The PNG is the last completed LCD frame. A vehicle or NPC may
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
-     if((F(79)>=4&&Num("story_world")==1)||F(24)==219||(hein&&F(24)==149)){
+     if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
+      // The LCD may still show the previous DMA page on an NPC pose change.
+      // Keep the two preceding physical pages without adding a single tick.
+      object Page()=>new{oam=Mem(44,0,160),field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)};
+      Idle(8);var first=Page();Idle(1);before=new{pages=new[]{first,Page()}};Idle(1);
+     }else if((F(79)>=4&&Num("story_world")==1)||F(24)==219||(hein&&F(24)==149)){
       Idle(9);before=new{oam=Mem(44,0,160),oamClock=Num("world_oam_clock")};Idle(1);
      }else Idle();
      Assert(F(5)==0&&Num("story_transition")==0&&Num("text_transfer_busy")==0,"Stable "+label);
@@ -813,6 +822,17 @@ class Program {
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
     Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    if(c.TryGetProperty("divisionRoute",out var divisionRoute)){
+     foreach(var leg in divisionRoute.EnumerateArray()){
+      var map=leg.GetProperty("map").GetByte();
+      var path=leg.GetProperty("path").GetString()!;
+      Walk(map,path);
+      Snapshot("landing-"+commands.Count);
+      Assert(F(24)==leg.GetProperty("to").GetByte()&&F(23)==3,"Wrong destination "+Status());
+     }
+     Assert(Num("story_world")==1&&Num("scene_cycles")==entries.Count,"Return via the same gate");
+     done=true;return;
+    }
     if(c.TryGetProperty("divisionMap",out var divisionMap)){
      // The gate test uses the regular overworld tile. Deeper floors
      // start at their transition, before any field RNG/BD4D selection.
@@ -826,6 +846,26 @@ class Program {
      if(c.TryGetProperty("divisionCounter",out var counter))
       Core.SetMemoryValue(7,Addr("field")+76,counter.GetByte());
      Snapshot("dungeon");
+     if(c.TryGetProperty("unusedDoor",out var door)){
+      Assert(id==174,"Detached room");
+      var startXY=Bytes("field",2);
+      foreach(char key in "UDLR"){
+       Keys(key.ToString());for(int j=0;j<8;j++)JourneyFrame();
+       Idle();Assert(F(24)==id&&F(5)==0&&Bytes("field",2)==startXY,"Unexpected exit from isolated landing");
+      }
+      // Diagnostic position only. Exercise the actual step onto the
+      // surviving staircase, including the destination resolver.
+      Core.SetMemoryValue(7,Addr("field"),door[0].GetByte());
+      Core.SetMemoryValue(7,Addr("field")+1,door[1].GetByte());
+      // Align the diagnostic cache origin as in ff3_field_render.
+      Core.SetMemoryValue(7,Addr("field")+44,(byte)((door[0].GetByte()*2+1)&127));
+      Core.SetMemoryValue(7,Addr("field")+45,(byte)((door[1].GetByte()*2+2)&127));
+      Walk(id,"U");Snapshot("unused-175");
+      Assert(F(24)==175,"Detached stair");done=true;return;
+     }
+     if(c.TryGetProperty("divisionSeed",out var startSeed)){
+      Put("scene_rng_seed",startSeed.GetByte());Put("scene_rng_ready",1);
+     }
      Walk(id,c.GetProperty("inside").GetString()!);
      Assert(done&&entries.Count==1,"Division encounter "+Status());
      return;

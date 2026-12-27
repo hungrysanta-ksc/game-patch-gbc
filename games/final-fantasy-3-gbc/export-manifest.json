@@ -160,8 +160,8 @@
     },
     {
       "path": "tools/story-field-source.mjs",
-      "bytes": 12887,
-      "sha256": "56a4ff4b665305b7d32806a6885e04875d987b4d51b66f267639e6feb5e5ce31",
+      "bytes": 13211,
+      "sha256": "be53000d48f831f8654127de2f2b9eeb9b2473aa35e88d0152f2b9f31bbef364",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4120,8 +4120,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 32066,
-      "sha256": "9acfc16ad92954905c7ff195a0d896e02f47ec9dcd3b27ca6a492cee93d36f3d",
+      "bytes": 32129,
+      "sha256": "a153a1981f328d529fca53446257321f4911c1cdfb41fe16db43e2645546bbef",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4996,8 +4996,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 162983,
-      "sha256": "5801c784728741481c5ff025b0f2891ee0d51977592eb0d68977a906cbc88915",
+      "bytes": 165365,
+      "sha256": "00564f350f5459899f4675110559d320e0d8784a3d1da82f141d3456ceb7b7a0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5980,8 +5980,8 @@
     },
     {
       "path": "docs/division.ko.md",
-      "bytes": 6360,
-      "sha256": "a074290c7547f5aa3f73d1f8c061a9dfbf51579993c355fdd5ec588e1f4653c7",
+      "bytes": 10514,
+      "sha256": "44d27baac7605ef9be45c69e78e4c087d62ef8fb9e7b9f5d23099bd9d8b22176",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5991,9 +5991,21 @@
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
+      "path": "tools/division-route.mjs",
+      "bytes": 9515,
+      "sha256": "7e5bba15e9f802e98155142880f8ff77cf1224f7bb59e34f0538661593e17c54",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tests/division-route.test.mjs",
+      "bytes": 1737,
+      "sha256": "bd90b6aa2fb7d7ef5858d9945c50e123186f9813dd0dc487a53988e0a419c07d",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
       "path": "tools/verify-division.mjs",
-      "bytes": 8078,
-      "sha256": "f31574b9aa3897798a5c50d7624fa68fe8f4e1d07bcf318f3b258fe9ab6dbd1a",
+      "bytes": 10602,
+      "sha256": "039931ea258422c17410a0572da0c1f7cee989bc4fe2bb9314a0f74760bd78ea",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
