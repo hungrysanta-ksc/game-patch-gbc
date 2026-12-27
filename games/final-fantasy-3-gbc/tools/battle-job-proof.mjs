@@ -4,10 +4,10 @@ import {check} from './source.mjs';
 
 // Ailments, scripts, job poses, jump, dispatch, hits, reservation, live commands, exit and growth.
 // Count each local code area independently of unoccupied ROM banks.
-export const jobBanks=[13,16,45,46,49,56,63,74,76,118,120,125,182];
+export const jobBanks=[13,16,42,43,45,46,49,56,63,74,76,117,118,120,125,182];
 
-function validRun(q,sha){
- return q.verified&&q.romSha256===sha&&[36,327].includes(q.formation)&&
+function validRun(q,sha,formationOK=[36,327].includes(q.formation)){
+ return q.verified&&q.romSha256===sha&&formationOK&&
   q.actions?.length===4&&q.actions.every((a,i)=>a.actor===i&&a.serial>0)&&
   q.frames>0&&q.effects>0&&q.apuWrites>0&&q.stackMargin>0&&
   q.timerSpreadMs>=0&&q.timerSpreadMs<0.5&&q.sampledLine>0&&q.sampledLine<=10&&
@@ -144,6 +144,57 @@ export function jobChangeProof(proof,sha,rom,growth){
   screens:sum('screens'),fields:sum('fields'),minStack:Math.min(...visits.map(v=>v.stack)),maxSpread:Math.max(...visits.map(v=>v.spread)),
   details:proof.results.map(({id,actor,old,target,skills,cp})=>({id,actor,old,target,skills,cp}))};
 }
+// Replay 9A69's four command IDs and AD85's discount from the same source
+// ROM. No battle takes place between the changes on one approach to a fight.
+export function jobEntryProof(proof,sha,rom){
+ const ids=new Set(['red','white','steal','terrain','jump','sing']),seen=new Set(),details=[];
+ const range=(v,n)=>Number.isInteger(v)&&v>=0&&v<n;
+ const bytes=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(x=>range(x,256));
+ check(proof.verified&&proof.romSha256===sha&&proof.results?.length===ids.size,'Missing first encounter evidence');
+ const {prices}=jobChangeRules(rom),base=offset(0x34,0x9b21);
+ for(const q of proof.results){
+  const {id,formation,type,forced,actors,changes,actions}=q;
+  const region=range(formation,512)&&((formation<256)===(id==='red'||id==='white'));
+  check(ids.delete(id)&&!q.boss&&!q.controlled&&validRun(q,sha,region)&&
+   q.windows===4&&q.pixels===4*56*38&&actors?.length===4&&changes?.length>0&&
+   new Set(actions.map(a=>a.serial)).size===4,'Incomplete first battle or menu evidence');
+  check(q.books?.length===(id==='red'?2:id==='white'?1:0)&&q.books.every(b=>b.pixels===160*38),
+   'Missing learned spell window');
+  check([0,128,136].includes(type)&&Number.isInteger(forced)&&
+   ((type&128)?forced>0&&forced<=12:forced===0)&&actions.every(a=>a.serial>forced),
+   'Unexpected manual action before the enemy round');
+  const last=[];
+  for(const c of changes){
+   const prev=last[c.actor];
+   check(range(c.actor,4)&&range(c.from,22)&&range(c.to,22)&&c.from!==c.to&&(!prev||prev.to===c.from)&&
+    range(c.rank,100)&&c.rank>0&&c.cost===Math.max(0,prices[c.from][c.to]-c.rank+1),'Incorrect first battle job change');
+   last[c.actor]=c;
+  }
+  for(const [i,p] of actors.entries()){
+   const {job,commands,rank,progress,gear,attack,defense}=p,a=actions[i],cmd=a.command;
+   check(p.actor===i&&range(job,22)&&range(rank,100)&&rank>0&&range(progress,100)&&
+    (!last[i]||(job===last[i].to&&rank===last[i].rank))&&bytes(gear,5)&&bytes(attack,2)&&range(defense,256),
+    'Incorrect first battle party');
+   check(bytes(commands,4)&&commands.every((n,j)=>n===rom[base+4*job+j])&&
+    range(a.slot,4)&&commands[a.slot]===cmd&&Number.isInteger(a.serial),'Stale job command slot');
+   const effect=cmd===11||cmd===21?20:[12,13,14,16].includes(cmd)?24:cmd;
+   check(a.effect===effect,'First battle action not executed');
+   if(cmd>=8||a.refused!=null)check(last[i],'Tested action requires an actual job change');
+   if(cmd===11)check(a.terrainMap===181&&a.terrainSpell===82,'Wrong suspended map or terrain attack');
+   if(cmd===16)check(gear.slice(3).every(w=>w<70||w>73),'Expected Sing without harp');
+   if(cmd===21)check(a.spell===35&&a.queue?.id===a.spell&&a.queue.actor===i&&a.queue.pixels===74*8&&bytes(a.mp,2)&&a.mp[0]===a.mp[1]+1,'Missing learned spell or MP debit');
+   if(a.refused!=null){
+    check(cmd===4&&commands.includes(21)&&['job','mp'].includes(a.refused),'Invalid spell fallback');
+    seen.add(a.refused);
+   }
+   seen.add(cmd);
+  }
+  details.push({id,formation,type,forced,changes,actors,actions});
+ }
+ check([8,11,12,13,14,15,16,17,18,21,'job','mp'].every(c=>seen.has(c)),'Incomplete first battle command coverage');
+ return {...metrics(proof.results),windows:details.length*4,pixels:details.length*4*56*38,details};
+}
+
 function metrics(all){
  const sum=key=>all.reduce((n,q)=>n+q[key],0),max=key=>Math.max(...all.map(q=>q[key]));
  return {cases:all.length,edited:all.filter(q=>q.editedSlot).length,frames:sum('frames'),apuWrites:sum('apuWrites'),

@@ -97,7 +97,7 @@ await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const encounters=JSON.parse(await fs.readFile(out+'/encounter-resources.json'));
 const pairedMonsters=paired?new Set(encounters.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255)):undefined;
 const drops=victoryDropIds(data,encounters.formations);
-const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,pairedMonsters,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types};
+const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,pairedMonsters,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types,book:ui.book};
 check(ui.rect.length===42,'Integrated action window variants');
 if(world){
  const commands=selectionTables(data).tables.ff3_job_commands;
@@ -151,7 +151,13 @@ for(let i=0;i<generated.length;i+=4){const r=await Promise.allSettled(generated.
 const rom=out+'/ff3-scene-layout.gbc';
 async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...[...objects,...assetObjects].map(file=>file.slice(out.length+1))],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
 let s=await link();const layout=checkSceneLayout(s);await config(layout.fieldBytes,layout.battleBytes);
-await object(['scene-memory',null]);await object(['scene-layout-probe',null]);s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
+// Recompile every layout consumer using the measured sizes and its
+// original data segment. AAC3 reads the map behind the saved field image.
+for(const entry of entries){
+ const source=await fs.readFile(ROOT+'/src/'+entry[0]+'.c','utf8');
+ if(/^\s*#\s*include\s*["<]scene-layout-config\.h[">]/m.test(source))await object(entry);
+}
+s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
 if(paired)for(const first of Object.values(pairedPages)){
  for(let i=first;i<first+5;i++)check(!s['l__CODE_'+i]&&bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255),'Reserve pair bank '+i);

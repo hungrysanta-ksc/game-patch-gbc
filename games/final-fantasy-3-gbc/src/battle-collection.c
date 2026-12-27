@@ -36,11 +36,17 @@ uint8_t ff3_collection(Ff3BattleResult*s,Ff3Fight*f,uint8_t*bag,Ff3Party*ui,uint
       (args[2]&63)||(!(args[2]&128)&&(args[1]&15))||p.used[i]||
       !s->records[i][14-args[0]/7])return 0;
    p.action[3*i]=p.command[i]=200+args[0];
+   /* B8DF..B8E9: C8 + the first summon is also the blank code FF. */
+   if(p.command[i]==255)p.magic|=128>>i;
    p.action[3*i+1]=args[1];p.action[3*i+2]=args[2];p.actor++;
   }
   if(op==2)ff3_party_previous(&p);
   if(op==4){if(args[0]!=p.command[p.actor]||!ff3_party_accept(&p,args[0],args[1],args[2]))return 0;}
   ff3_party_enter(&p);
+  /* 34/991E..993F: 80 and 88 return before the first manual input.
+   * Keep the preceding automatic status choices and the enemy plan.
+   * End of turn clears bit 7, retaining the reversed rows in bit 3. */
+  if((s->first&128)&&p.phase==FF3_PARTY_SELECT){p.actor=4;p.phase=FF3_PARTY_READY;}
   if(p.phase==FF3_PARTY_RETURN_ITEM){i=p.actor;equipped=s->records[i][62];
    if(!ff3_inventory_return(bag,p.used+i,&equipped))return 0;
    s->records[i][62]=equipped;p.phase=FF3_PARTY_SELECT;

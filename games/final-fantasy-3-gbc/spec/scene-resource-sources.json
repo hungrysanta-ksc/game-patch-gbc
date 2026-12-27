@@ -424,7 +424,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "eca0d11b9484d5a25e41c3646532cd1fefd7bce20ec9ba166779323f2443de38",
+      "sha256": "5b80a73678220ff1dcf6b72112f83937d9dcc8746683fa26f1d1aceb740feefe",
       "sites": [
         {
           "line": 17,
@@ -474,7 +474,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "70368c202763ff69991cdb63342249775c5d67268848c7f538201c21dc0b7bf6",
+      "sha256": "5b3369f677d277c7208c77d8ab44ea70abc928a16ddd1db968ac33527f45346e",
       "sites": []
     },
     {

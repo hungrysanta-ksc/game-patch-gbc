@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {offset} from '../tools/render-budget-source.mjs';
-import {jobStatusProof,jobGrowthProof,jobChangeProof} from '../tools/battle-job-proof.mjs';
+import {jobStatusProof,jobGrowthProof,jobChangeProof,jobEntryProof} from '../tools/battle-job-proof.mjs';
 
 function sample(){
  const cases=[['dead-row',2,0],['stone-steal',14,0],['sleep-charge',15,1],
@@ -109,5 +109,46 @@ test('paired job switches use post-battle progress, destination discounts and bo
   (_,g)=>g['row-charge'].growth.after[3]=[15,99]
  ]){
   const args=setup();damage(args[0].results,args[3]);assert.throws(()=>jobChangeProof(...args));
+ }
+});
+
+test('first battles reject stale commands, wrong CP, incomplete equipment, missing refusals and skipped actions',async()=>{
+ const {input}=await import('../tools/source.mjs'),{data}=await input();
+ const {jobChangeRules}=await import('../tools/job-change-planner.mjs');
+ const {prices}=jobChangeRules(data),base=offset(0x34,0x9b21);
+ const rows=[
+  ['red',[5,21],[5,4,'mp']],['white',[3,4,'job']],
+  ['steal',[8,14],[9,12],[9,13]],['terrain',[10,11],[13,15]],
+  ['jump',[11,8],[16,17]],['sing',[16,16],[16,18]]
+ ].map(([id,...picks],n)=>{
+  const actors=[],actions=[],changes=[];
+  for(let actor=0;actor<4;actor++){
+   const [job,command,refused]=picks[actor]??[0,4];
+   const commands=[...data.subarray(base+4*job,base+4*job+4)];
+   actors.push({actor,job,commands,gear:[0,0,0,0,0],rank:2,progress:50,attack:[10,10],defense:7});
+   if(actor<picks.length)changes.push({actor,from:0,to:job,cost:Math.max(0,prices[0][job]-1),rank:2});
+   const effect=({11:20,12:24,13:24,14:24,16:24,21:20})[command]??command;
+   actions.push({actor,command,slot:commands.indexOf(command),effect,serial:actor+1+(n===3?5:0),refused,
+    ...(command===11?{terrainMap:181,terrainSpell:82}:{}),
+    ...(command===21?{spell:35,mp:[3,2],queue:{actor,id:35,pixels:592}}:{})});
+  }
+  if(id==='white')changes.unshift({actor:0,from:3,to:0,cost:prices[3][0],rank:1});
+  return {...sample().results[0],controlled:undefined,id,formation:n<2?35:327,type:n===3?136:0,forced:n===3?5:0,windows:4,pixels:8512,actors,actions,changes,
+   books:Array.from({length:n===0?2:n===1?1:0},()=>({pixels:6080}))};
+ });
+ const verify=results=>jobEntryProof({verified:true,romSha256:'same',results},'same',data);
+ const {cases,windows,pixels}=verify(rows);
+ assert.deepEqual([cases,windows,pixels],[6,24,51072]);
+ for(const damage of [
+  r=>r.pop(),r=>r[0]=r[1],r=>r[0].romSha256='old',r=>r[1].formation=327,
+  r=>r[3].forced=0,r=>r[3].actions[0].terrainSpell=80,r=>r[3].actions[0].serial=3,
+  r=>r[0].books.pop(),r=>r[0].actions[0].queue.id=55,
+  r=>r[2].changes.pop(),r=>r[1].changes=[],r=>r[3].changes[0].cost++,r=>r[1].changes[1].from=1,
+  r=>r[0].actors[0].rank++,r=>r[4].actors[0].gear.pop(),r=>r[0].actors[1].commands[3]=0,
+  r=>r[5].actors[0].gear[4]=70,r=>r[2].actions[0].slot++,r=>r[3].actions[1].effect=0,
+  r=>r[1].actions[0].refused='mp',r=>r[0].actions[0].mp[1]++,r=>r[0].actions[1].refused=null,
+  r=>r[4].actions[0].serial=2,r=>r[2].pixels--,r=>r[1].sampledLine=11,r=>r[3].effects=0
+ ]){
+  const copy=structuredClone(rows);damage(copy);assert.throws(()=>verify(copy),String(damage));
  }
 });
