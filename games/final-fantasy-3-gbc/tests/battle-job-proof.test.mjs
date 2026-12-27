@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {offset} from '../tools/render-budget-source.mjs';
-import {jobStatusProof,jobGrowthProof} from '../tools/battle-job-proof.mjs';
+import {jobStatusProof,jobGrowthProof,jobChangeProof} from '../tools/battle-job-proof.mjs';
 
 function sample(){
  const cases=[['dead-row',2,0],['stone-steal',14,0],['sleep-charge',15,1],
@@ -78,5 +78,36 @@ test('paired growth rejects stale, incomplete, duplicate and miscalculated victo
   (_,flight)=>flight[0].escapes.pop(),(_,flight)=>flight[1].romSha256='stale'
  ]){
   const args=growthSample();damage(args[0].results,args[3]);assert.throws(()=>jobGrowthProof(...args));
+ }
+});
+
+test('paired job switches use post-battle progress, destination discounts and both battery generations',async()=>{
+ const {input}=await import('../tools/source.mjs'),{data}=await input();
+ function setup(){
+  const growth={},results=[];
+  for(const [id,actor,old,target,cost,back,before,other] of [
+   ['terrain',2,1,4,15,0,[27,0],[2,52]],
+   ['row-charge',2,1,4,15,0,[26,48],[2,52]],
+   ['row-charge',3,3,2,16,1,[16,0],[1,0]]]){
+   const run=growth[id]??=growthSample()[0].results[0];
+   run.actions[actor].job=old;
+   Object.assign(run.growth,{id,eligible:[true,true,true,true]});
+   run.growth.after[actor]=before;
+   const visits=[15,11,0].map((screens,pass)=>({pass,cost:[cost,back][pass],
+    frames:100,stack:110,apuWrites:80,effects:3,spread:0.3,fields:pass===2?1:2,
+    screens,pixels:screens*160*144,periods:pass===2?[]:[16,15]}));
+   results.push({id,actor,old,target,weapon:43,cp:[165,165-cost,165-cost-back],skills:[before,other,[...before]],visits});
+  }
+  return [{verified:true,romSha256:'same',results},'same',data,growth];
+ }
+ const summary=jobChangeProof(...setup());
+ assert.deepEqual([summary.cases,summary.boots,summary.screens,summary.fields],[3,9,78,15]);
+ for(const damage of [
+  q=>q.pop(),q=>q[2]=q[1],q=>q[0].weapon=0,q=>q[1].skills[2][1]=0,q=>q[2].cp[2]++,
+  q=>q[0].visits[1].periods=[15,15],q=>q[0].visits[0].screens--,q=>q[0].visits.pop(),
+  q=>q[2].visits[1].cost=0,q=>q[1].visits[2].effects=0,(_,g)=>g.terrain.romSha256='stale',
+  (_,g)=>g['row-charge'].growth.after[3]=[15,99]
+ ]){
+  const args=setup();damage(args[0].results,args[3]);assert.throws(()=>jobChangeProof(...args));
  }
 });

@@ -972,7 +972,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "49ae38f3ca10cfa21bbc6509f4bb6f267dc0c472086d23c8ad43ae1ae24f4872",
+      "sha256": "daaf942bdf055fe73efa0319c057c5b41e6f2c0f0af8b323a94952881810bceb",
       "sites": []
     },
     {
@@ -1029,7 +1029,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "38efc7a5cdde105136b2f4de48e3693680f7b8c700890a8371ce2113cebc4364",
+      "sha256": "21297f9c0cfb53347806af734fdf7c1c21c3a62857ddd4058097d66898338d3e",
       "sites": [
         {
           "line": 28,

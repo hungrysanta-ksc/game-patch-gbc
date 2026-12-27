@@ -107,6 +107,13 @@ function menuCpu(rom,state,actor){
 }
 const snapshot=c=>Buffer.from(c.m.subarray(0x6000,0x6400));
 
+// Main-menu A (A5C9) and B (A64E) consume the transient pose marker.
+export function sourceMenuClear(rom,state){
+ const c=menuCpu(rom,state,0);
+ c.call(0xa654);
+ return snapshot(c);
+}
+
 // Execute the original remove-all loop or the selected slot through D10B.
 // Stop immediately before the unrelated message window or empty-slot return.
 export function sourceUnequip(rom,state,actor,slot=255){

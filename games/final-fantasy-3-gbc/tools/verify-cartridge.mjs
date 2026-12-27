@@ -2,7 +2,7 @@
 // the exact same cartridge, not merely two executables of equal size.
 import fs from 'node:fs/promises';
 import {input,ROOT,hash,check} from './source.mjs';
-import {jobBanks,jobProof,jobStatusProof,jobGrowthProof} from './battle-job-proof.mjs';
+import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof} from './battle-job-proof.mjs';
 import {bindPair,pairedPages} from './world-source.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyProfilePool,checkSweep} from './verify-profile-pool.mjs';
@@ -76,7 +76,10 @@ if(process.argv.includes('--crossings'))for(const world of [2,3]){
 const jobs=process.argv.includes('--jobs')?jobProof(await json('jobs-matrix'),romSha256):undefined;
 const jobStatus=process.argv.includes('--job-status')?jobStatusProof(await json('jobs-status'),romSha256):undefined;
 const jobGrowth=process.argv.includes('--job-growth')?jobGrowthProof(await json('jobs-growth'),romSha256,data,await json('flee-0-0/verified')):undefined;
-const report={romSha256,stats,pool,sweep,replacements,crossings,jobs,jobStatus,jobGrowth,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+const jobChange=process.argv.includes('--job-change')?jobChangeProof(await json('jobs-change'),romSha256,data,{
+ terrain:await json('job-growth-terrain/verified'),'row-charge':await json('job-growth-row-charge/verified')
+}):undefined;
+const report={romSha256,stats,pool,sweep,replacements,crossings,jobs,jobStatus,jobGrowth,jobChange,remaining,freeBanks,hostPagesUsed:[...pages],runs,
  scope:'Two regional routes. Separate flight saves and recovery boots are counted independently. Coverage excludes full-game fit.'};
 await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

@@ -11,15 +11,16 @@ export function menuArt(rom){
  const at=(b,p)=>16+b*8192+(p&8191);
  const bytes=(b,p,n)=>rom.subarray(at(b,p),at(b,p)+n);
  const graphics=p=>convertTiles(bytes(40+(p>=0xa000),p,96));
- const poses=[];
+ const poses=[],jumps=[];
  for(let i=0;i<22;i++){
   const p=rom.readUInt16LE(at(63,0xe0c7+2*i));
-  check(p>=0x8000&&p+224<=0xbae0,'E092 menu pose pointer');
+  check(p>=0x8000&&p+480<=0xbae0,'E092 menu pose pointer');
   poses.push(graphics(p),graphics(p+128));
+  jumps.push(graphics(p+0x180)); // E0AE..E0B4, third six-tile block
  }
  // 3C/8136 uses a separate six-tile block for death, frog and mini.
  poses.push(...[0xbae0,0xbb40,0xbba0].map(graphics));
- const characters=Buffer.concat(poses),hand=convertTiles(bytes(13,0xb440,64));
+ const characters=Buffer.concat([...poses,...jumps]),hand=convertTiles(bytes(13,0xb440,64));
  const palettes=cgbPalette(bytes(63,0xe1c8,20)),jobColors=bytes(60,0x82d8,25);
  const start=0x30010+rom.readUInt16LE(0x30010+2*0x14a),list=rom.subarray(start,start+187);
  for(let i=0;i<22;i++){
@@ -29,9 +30,10 @@ export function menuArt(rom){
  }
  // Check each six-part pose and palette against the original OAM writer.
  const c=stateCpu(rom);
- for(let actor=0;actor<4;actor++)for(let job=0;job<22;job++)for(const status of [0,8,32,64,128]){
+ for(let actor=0;actor<4;actor++)for(let job=0;job<22;job++)for(const status of [0,1,8,32,64,128])for(const phase of [0,16]){
+  c.m[0xf0]=phase;
   const a=actor*64;c.m[0x6100+a]=job;c.m[0x6102+a]=status;c.m[0x7f]=a;c.m[0x26]=0;c.call(0x9698);
-  const base=status===128?72:status===32?78:status===8?84:actor*18+(status===64?6:0);
+  const base=status===128?72:status===32?78:status===8?84:actor*18+(status===64?6:status===1&&!phase?12:0);
   const color=status&192?3:status===32?2:jobColors[job||actor&&21+actor];
   for(let i=0;i<6;i++)check(c.m.subarray(512+i*4,516+i*4).every((v,k)=>v===[16+(i>>1)*8,base+i,color,176+(i&1)*8][k]),'9698 character OAM '+[actor,job,status,i]);
  }

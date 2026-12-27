@@ -654,6 +654,10 @@ class Program {
      bool traceLava=hein&&c.TryGetProperty("deep",out var trace)&&trace.GetBoolean();
      string? partyBefore=traceLava?Bytes("ff3_game_state",512):null;
      byte speed=0;
+     // Reproduce the required turn order with neutral pad input before the encounter.
+     if(id==107&&steps==61&&c.TryGetProperty("jobStepWait",out var delay)){
+      Keys("");for(int j=0;j<delay.GetInt32();j++)JourneyFrame();
+     }
      Keys(direction.ToString());
      for(int t=0;;t++){
       if(t>=180)throw new Exception("Step "+direction+" "+Status());JourneyFrame();
@@ -709,6 +713,43 @@ class Program {
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
     Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    if(c.TryGetProperty("jobSwitch",out var itinerary)){
+     // Real controller actions only, from a previous victory battery.
+     foreach(var step in itinerary.EnumerateArray()){
+      string label=step.GetProperty("label").GetString()!;
+      foreach(char key in step.GetProperty("keys").GetString()!)MenuKey(key);
+      if(label=="ask"){
+       // 96DA / A305 cannot dismiss until ALL keys have been released.
+       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>Num("field_menu_message")==112,"Change-job confirmation",180);
+       for(int j=0;j<96;j++)JourneyFrame();
+       Audit.SetInputOverrides(0,new Audit.Buttons{Right=1});
+       for(int j=0;j<8;j++)JourneyFrame();
+       Idle();
+      }
+      uint phase=step.GetProperty("phase").GetUInt32(),msg=step.GetProperty("msg").GetUInt32();
+      Assert(Num("field_menu_phase")==phase&&Num("field_menu_message")==msg&&
+       (phase<3||Num("field_menu_pick")==step.GetProperty("pick").GetUInt32()),
+       "Switch "+label+" phase="+Num("field_menu_phase")+" msg="+Num("field_menu_message")+" pick="+Num("field_menu_pick")+" "+Status());
+      if(label=="changed"){
+       // Measure OAM publication without injecting the pose or its clock.
+       uint at=4*(4+6*Num("field_menu_actor"))+2,previous=Core.GetMemoryValue(44,at);
+       for(int i=0,n=0;n<3;i++){
+        Assert(i<90,"Menu pose did not alternate "+Status());
+        Idle(1);uint tile=Core.GetMemoryValue(44,at);
+        if(tile!=previous){
+         previous=tile;Idle(3);StoryShot("job-pose-"+n++);
+        }
+       }
+      }
+      Snapshot("job-"+label);
+     }
+     if(itinerary.GetArrayLength()>0){
+      Menu(1);MenuKey('A');Assert(Num("world_save")==2,"Changed party battery save");
+      Snapshot("saved");MenuKey('B');
+     }
+     Idle(45);done=true;return;
+    }
     if(crossing){
      if(pass==0&&passage.GetProperty("world").GetInt32()==2){
       Walk(255,"D");Idle();Assert(F(79)==3,"Board Enterprise "+Status());

@@ -22,7 +22,7 @@ import {originalTreasure} from './treasure-source.mjs';
 import {deathOwnership} from './battle-death-resources.mjs';
 import {residentColor} from './battle-resident-bg.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
-import {sourceFieldCast,sourceEquip,sourceMedicine,sourceJobChange,sourceUnequip} from './field-jobs-source.mjs';
+import {sourceFieldCast,sourceEquip,sourceMedicine,sourceJobChange,sourceMenuClear,sourceUnequip} from './field-jobs-source.mjs';
 const single=process.argv.includes('--job-single'),limits=process.argv.includes('--job-limits');
 const injured=process.argv.includes('--kit-injured'),kit=injured||process.argv.includes('--kit');
 const spells=process.argv.includes("--spells");
@@ -378,8 +378,9 @@ if(jobs){
     check(sourceEquip(data,off,0,3,0).result===111,'Reject non-equipment');
     const scholar=sourceJobChange(data,off,0,9);
     check(scholar.check===112,'Scholar available');
-    same(scholar.state,'scholar');same(scholar.state,'book');
-    const equipped=sourceEquip(data,scholar.state,0,3,16);
+    same(scholar.state,'scholar');
+    const ready=sourceMenuClear(data,scholar.state);same(ready,'book');
+    const equipped=sourceEquip(data,ready,0,3,16);
     check(equipped.result===1&&equipped.state[515]===66,'Scholar can equip dictionary');
     const worn=equipped.state;
     for(const k of ['wear','items','undo','potion','selected','patient','cancelled'])same(worn,k);
@@ -440,8 +441,8 @@ if(jobs){
    same(empty.state,'empty');
    const ask=sourceJobChange(data,empty.state,0,1,false);check(ask.check===0x70,'Confirmed job');
    for(const label of ['warrior','ask','cancel'])same(ask.state,label);
-   const changed=sourceJobChange(data,empty.state,0,1);same(changed.state,'changed');same(changed.state,'field');
-   const save=Buffer.from(changed.state);save[20]=counter[0]===85&&counter[1]===170?counter[2]:1;
+   const changed=sourceJobChange(data,empty.state,0,1);same(changed.state,'changed');
+   const save=sourceMenuClear(data,changed.state);same(save,'field');save[20]=counter[0]===85&&counter[1]===170?counter[2]:1;
    restored=sourceSeal(data,save,[s[8],s[15],s[9],s[10]]);
    same(restored,'saved');
    check((await fs.readFile(file+'.srm')).subarray((slot-1)*1024,slot*1024).equals(restored),'Battery after job');
@@ -814,7 +815,7 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    if(!towerBattles)for(const actor of [0,1]){
     const off=sourceUnequip(data,party,actor),job=sourceJobChange(data,off.state,actor,8);
     check(off.result===0x6e&&job.check===0x70,'Thief job '+actor);
-    party=job.state;
+    party=sourceMenuClear(data,job.state);
    }
    check(party.equals(buf(get('expedition').state)),'Expedition loadouts and capacity');
    steps=verifyWalk(187,towerPath);
@@ -883,7 +884,8 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    if(northJobs){
     const job=northKit?9:1,party=buf(gate.state),actor=party[14]>>6;
     const empty=sourceUnequip(data,party,actor),change=sourceJobChange(data,empty.state,actor,job);
-    const ready=northKit?sourceEquip(data,change.state,actor,3,16):change;
+    const clean=sourceMenuClear(data,change.state);
+    const ready=northKit?sourceEquip(data,clean,actor,3,16):{state:clean};
     check(actor===1&&empty.result===0x6e&&change.check===0x70&&ready.state.equals(buf(get('new-leader').state)),'Indoor equipment and job change');
     const {livePartyAssets,livePartyOriginal}=await import('./live-party-source.mjs');
     const {live_party_patterns:patterns}=livePartyAssets(data);
