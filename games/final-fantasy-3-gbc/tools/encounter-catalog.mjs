@@ -28,7 +28,7 @@ export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?divisionMaps.map(id=>256+id):[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

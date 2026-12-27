@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import {profilePool} from './profile-pool.mjs';
 import {encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
-import {earthRoom,fireRoom,storySites} from './story-field-source.mjs';
+import {earthRoom,fireRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
 import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
@@ -83,11 +83,11 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
- if(worldRoute)for(const event of events)maps.push(event.map+event.world*256);
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
-   check(ids[0]===event.monster&&ranges.join()==='17,0,0,0','F7 monster and counts');
+   check(ids[0]===event.monster&&ranges.join()===(event.event===48?'36,0,0,0':'17,0,0,0'),'F7 monster and counts');
    segment(c,0x9d6b,0x9d84);event.song=c.a;event.graphic=c.m[0x7d73];
   }
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;

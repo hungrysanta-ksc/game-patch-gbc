@@ -46,7 +46,7 @@ BANKED
    memcpy(dialogue_name_state,dialogue_names,sizeof(dialogue_name_state));
    text_context.state=ff3_game_state;text_context.names=dialogue_name_state;text_context.item=0xa6;
    memset(shadow_OAM,0,160);memset(field_oam,0,160);
-   if(!ff3_story_resume()||!ff3_field_render(1)){scene_fault=9;return;}
+   if(!ff3_story_resume()||(story_world&&!ff3_field_render(1))){scene_fault=9;return;}
    scene_result=0;
   }else if(story_world){if(!ff3_world_restore()){scene_fault=4;return;}}else
 #endif

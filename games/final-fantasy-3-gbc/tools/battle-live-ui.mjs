@@ -147,7 +147,10 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    const name=labels.get('MSG_MON_NAME_'+label);
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
   }
-  if(worldRoute)for(const id of [0x5d4,0x5f2,0x515,0x521,0x522,0x523])messages.delete(id);
+  if(worldRoute)for(const id of [0x5d4,0x5f2,0x515,0x521,0x522,0x523]){
+   // Group zero reuses the reviewed dictionary for the cave monsters.
+   if(id===0x515||!pairedMonsters?.has(id-0x520))messages.delete(id);
+  }
   if(worldRoute&&(!region||pairedMonsters)){
    messages.set(0x50b,glyphs(labels.get('MSG_MON_ATK_03')));
    messages.set(0x664,glyphs('상황을 살핀다'));

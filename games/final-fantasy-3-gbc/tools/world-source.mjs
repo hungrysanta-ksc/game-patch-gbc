@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,input,check,checkGbc,hash} from './source.mjs';
-import {sourceValid,stateCpu,segment} from './state-source.mjs';
+import {sourceValid,sourceInitialState,stateCpu,segment} from './state-source.mjs';
 import {boundaryFade} from './world-boundary-source.mjs';
 import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
@@ -286,8 +286,19 @@ function finishWorld(bytes){
  checkGbc(bytes,256,0x1b,3);
 }
 export async function bindPair(rom,battery,slot,otherBattery,otherSlot,{write=false}={}){
- const a=worldSlot(rom,battery,slot),b=worldSlot(rom,otherBattery,otherSlot);
- check([a.region.world,b.region.world].sort().join()==='0,3'&&slot!==otherSlot,'Two different worlds and independent SRAM slots required');
+ return packPair(rom,worldSlot(rom,battery,slot),worldSlot(rom,otherBattery,otherSlot),write,false);
+}
+// No imported battery. The two placeholder pages supply world tables
+// only. C0E6 starts from BAC6, never by loading either placeholder.
+export async function campaign(rom,{write=false}={}){
+ function page(world,slot){
+  const state=sourceInitialState(rom);state[8]=world;
+  return {slot,state,counter:Buffer.alloc(3),region:worldRegion(rom,state)};
+ }
+ return packPair(rom,page(0,1),page(3,2),write,true);
+}
+async function packPair(rom,a,b,write,menu){
+ check([a.region.world,b.region.world].sort().join()==='0,3'&&a.slot!==b.slot,'Two different worlds and independent SRAM slots required');
  check(a.region.graphics.subarray(0,2048).equals(b.region.graphics.subarray(0,2048)),'Shared world CHR');
  const dir=ROOT+'/build/scene-paired',base=dir+'/ff3-scene-layout';
  const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
@@ -298,8 +309,9 @@ export async function bindPair(rom,battery,slot,otherBattery,otherSlot,{write=fa
   const info={...original,region:{...original.region}};
   packRegion(bytes,symbols,pairedPages[info.region.world],info,additions(rom,info));
  }
+ if(menu)bytes[(pairedPages[0]+4)*16384+5143]=1;
  finishWorld(bytes);
- const file=dir+'/ff3-pair-'+hash(bytes).slice(0,12)+'.gbc';
+ const file=dir+(menu?'/ff3-campaign-':'/ff3-pair-')+hash(bytes).slice(0,12)+'.gbc';
  if(write)await fs.writeFile(file,bytes);
  return {...a,bytes,file,symbols};
 }
@@ -316,7 +328,8 @@ export async function bindWorld(rom,battery,slot,{write=true}={}){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {data}=await input();
- if(process.argv[2]==='--paired'){
+ if(process.argv[2]==='--campaign')console.log((await campaign(data,{write:true})).file);
+ else if(process.argv[2]==='--paired'){
   const [, , ,first,slot,second,other]=process.argv;
   console.log((await bindPair(data,await fs.readFile(first),Number(slot),await fs.readFile(second),Number(other),{write:true})).file);
  }else console.log((await bindWorld(data,await fs.readFile(process.argv[2]),Number(process.argv[3]))).file);

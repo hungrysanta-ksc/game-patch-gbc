@@ -48,5 +48,5 @@ for(const {profile,residualObjects:n} of profiles){
   check(d<=24,'B385 scanline overflow '+[profile,actor,t]);changed++;peak=Math.max(peak,d);
  }
 }
-check(profiles.length===338&&pictures===338*4*108,'Paired census size');
+check(profiles.length===352&&pictures===profiles.length*4*108,'Paired census size');
 console.log(JSON.stringify({profiles:profiles.length,pictures,changed,peak}));

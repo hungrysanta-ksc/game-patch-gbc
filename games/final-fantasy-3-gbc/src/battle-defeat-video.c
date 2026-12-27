@@ -86,7 +86,11 @@ static void restart(void){uint8_t i,row,rows,page=party_page^1,*out=page?party_o
   * developer/prophecy and opens B9F6's three-slot/new-game menu. */
  ff3_terrain_shutdown();memset(page?party_oam1:party_oam0,0,160);next_page=page;party_pending=1;
  while(party_pending){ff3_native_service();__asm halt __endasm;}
- if(!ff3_scene_field_discard()){defeat_error=4;return;}effect_freeze_cache_valid=resident_effect_clone_valid=0;
+#ifdef FF3_PAIRED
+ if(scene_request!=5)
+#endif
+ if(!ff3_scene_field_discard()){defeat_error=4;return;}
+ effect_freeze_cache_valid=resident_effect_clone_valid=0;
 #ifdef FF3_WORLD
  load_previews();if(defeat_error)return;
 #else
@@ -114,9 +118,13 @@ static void restart(void){uint8_t i,row,rows,page=party_page^1,*out=page?party_o
  ff3_party_copy(126,restart_palette,text_staging,8);ff3_text_palette_range(1,0,1,text_staging);
  memset(ff3_game_state+256,0,256); /* 3D/BA00: active character preview. */
  frame();SCX_REG=SCY_REG=0;LCDC_REG=0x93;scene_phase=5;defeat_phase=5;
- /* This boundary is deliberately a load-menu owner, not a fake revival.
-  * Save-slot selection/new-game field startup has a separate consumer. */
 }
+#ifdef FF3_PAIRED
+void ff3_start_menu(void) BANKED {
+ restart();
+ while(!defeat_error&&scene_request!=2)load_tick();
+}
+#endif
 void ff3_defeat_video(void) BANKED {uint8_t r[4];
 #ifdef FF3_WORLD
  if(!defeat_error&&defeat_phase==5){load_tick();return;}

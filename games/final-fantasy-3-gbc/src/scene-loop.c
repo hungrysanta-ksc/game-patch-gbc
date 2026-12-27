@@ -21,20 +21,40 @@ void ff3_scene_song(uint8_t song) BANKED {
  native_argument=song;native_request=2;
  while(native_request){ff3_native_service();__asm halt __endasm;}
 }
+#ifdef FF3_PAIRED
+#include "paired-world.h"
+void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
+void ff3_native_begin(void) NONBANKED;
+#endif
 void ff3_scene_run(void) BANKED {
+#ifdef FF3_PAIRED
+ uint8_t menu;
+ ff3_party_copy((uint8_t)(PAIR_FLOATING+4u),(const void*)0x5417,&menu,1);
+#endif
  if(!scene_mode)scene_mode=1;
  if(scene_mode==3)scene_rng_ready=2;
  if(!ff3_scene_field_begin()){scene_fault=1;return;}
  while(!scene_fault){
-  field_legacy_main();if(scene_fault)return;
+#ifdef FF3_PAIRED
+  if(menu==1){
+   menu=2;scene_request=5;ff3_native_begin();
+  }else
+#endif
+  field_legacy_main();
+  if(scene_fault)return;
   scene_phase=2;scene_result=0;
   if(!ff3_scene_battle_begin()){scene_fault=2;return;}
-  if(scene_mode==3&&!ff3_encounter_prepare()){scene_fault=5;return;}
+  if(scene_mode==3&&scene_request!=5&&!ff3_encounter_prepare()){scene_fault=5;return;}
   battle_legacy_main();if(scene_fault)return;
 #ifdef FF3_WORLD
   if(scene_phase==5){
    if(!(scene_result&128)||!ff3_scene_field_begin()){scene_fault=3;return;}
-   scene_phase=4;scene_cycles++;continue;
+   scene_phase=4;
+#ifdef FF3_PAIRED
+   if(menu==2)menu=0;else
+#endif
+   scene_cycles++;
+   continue;
   }
 #endif
   scene_phase=4;

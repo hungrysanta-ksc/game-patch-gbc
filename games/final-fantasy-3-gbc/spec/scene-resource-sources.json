@@ -9,7 +9,7 @@
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "bf48bc2e11f9d48fa07a5a062f2d4c9611e75e5b12675bfeac85a8b0d1b11a84",
+      "sha256": "deaabec78814cbb248ae0c7f3edcfccfbdff3dc2dbf86afc93b467f6a7674053",
       "sites": [
         {
           "line": 147,
@@ -193,7 +193,7 @@
     },
     {
       "path": "src/battle-defeat-video.c",
-      "sha256": "540827ca507bbcb8370f5d595eafec8203180c7f617ad39fb1bcf4dcb6d71b03",
+      "sha256": "503337040386bfae193a06ff8ebb11151b472c4542051903fc9095056b84984c",
       "sites": [
         {
           "line": 32,
@@ -208,7 +208,7 @@
           "text": "static uint8_t read_party(void){uint8_t i;for(i=0;i<4;i++){if(!ff3_wram_copy(5,(uint16_t)i*64,(uint8_t*)0xd600+(uint16_t)i*64,64,0))return 0;ff3_native_service();}return 1;}"
         },
         {
-          "line": 126,
+          "line": 134,
           "text": "if(!ff3_wram_copy(5,816,r,4,0)){defeat_error=1;return;}"
         }
       ]
@@ -555,7 +555,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "6ea72392019e48afde094d9de574bcd1f627ee2727f358efa1c0c2e46c8cc227",
+      "sha256": "4e2916f2afc06fe40c1ecc7f04c3f14d5a103313c6506c5d870da07befe083f9",
       "sites": [
         {
           "line": 71,
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "2be5526fe6268d8a22569333be6d5861918c1050526b47e0c88a5dc72e6be7d7",
+      "sha256": "a4bda8f5a7159aecad86b9865eb62c7f03764e21fd1b348bf1689c89ae5c6dba",
       "sites": [
         {
           "line": 67,
@@ -1263,6 +1263,11 @@
       ]
     },
     {
+      "path": "src/npc-dialogue.c",
+      "sha256": "edebead416b9f720bcbbf4e93d844680a8096d3e27907ab9e26f45f25003183a",
+      "sites": []
+    },
+    {
       "path": "src/object-viewer.c",
       "sha256": "9b0358c90d785d525801433037e7d5d435e7665e2163fadc3481be0f716a2dfa",
       "sites": [
@@ -1303,7 +1308,7 @@
     },
     {
       "path": "src/restart-load.inc",
-      "sha256": "8a724f60536c28cf39f0f7aa31eb8a72f6e9f36276087ccf0108e6011c826c20",
+      "sha256": "1878e2d40062831b927ad000860591190c338e24fbf6b9badbf38e288ffa6656",
       "sites": []
     },
     {
@@ -1318,12 +1323,12 @@
     },
     {
       "path": "src/scene-loop.c",
-      "sha256": "248a9bce4b301bd5f45bfefc98de7c4b7f5cf952041e2c9ebc413a70e4cf554f",
+      "sha256": "e5bbb0cfb8de22f82b713c08d5f141c98a64672450b312bb50652f07c0a28216",
       "sites": []
     },
     {
       "path": "src/scene-memory.c",
-      "sha256": "3b53f98f54d96e382568a665c18deae1433330ca4cb1788cc7e6ef7af8ae03f3",
+      "sha256": "17e558e8f86bb91e895480c223c03f673c57af7b71b5d812b8537f264ce06847",
       "sites": [
         {
           "line": 21,
@@ -1362,10 +1367,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "5321d40ab28047c343ef5bb264019fb7f467561d9bc033a70342a9798c65713c",
+      "sha256": "2c25760e97ca899dcead90185db48463cce49fe3c59c068dd0a3baa9f6fa87e4",
       "sites": [
         {
-          "line": 412,
+          "line": 427,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

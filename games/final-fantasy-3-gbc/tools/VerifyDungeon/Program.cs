@@ -199,18 +199,19 @@ class Program {
   if(c.TryGetProperty("journey",out var journey)){
    // No debugger writes, including at boot. Walk each map with joypad
    // input and allow any naturally selected fights to interrupt the trip.
+   bool opening=c.TryGetProperty("opening",out var startChoice);
    bool hein=journey.GetString()=="hein";
    bool paired=c.TryGetProperty("paired",out var pairFlag)&&pairFlag.GetBoolean();
    // Same cartridge and button logic on fresh boots, resumes and
    // recovery. The selected slot still has to pass AE97 in cartridge code.
-   if(paired)Audit.SetInputOverrides(0,new Audit.Buttons{Select=(byte)(hein?0:1)});
+   if(paired&&!opening)Audit.SetInputOverrides(0,new Audit.Buttons{Select=(byte)(hein?0:1)});
    File.WriteAllText(Text("output")+".progress","");
    // WRAM is undefined before the cartridge has initialized the scene.
-   for(int i=0;Num("state_ready")!=165||Num("scene_phase")!=1||F(26)!=165;i++){
-    if(i>=700)Assert(false,"Journey boot "+Status());
+   for(int i=0;Num("state_ready")!=165||(opening?Num("scene_phase")!=5:Num("scene_phase")!=1||F(26)!=165);i++){
+    if(i>=700)Assert(false,"Journey boot "+Status()+" scene="+Num("scene_phase")+" fault="+Num("scene_fault")+" menu="+Num("defeat_error")+" pending="+Num("party_pending"));
     Step();
    }
-   if(paired){
+   if(paired&&!opening){
     Keys("");
     // SELECT chooses a save slot, not the current world recorded in it.
     int expected=crossing?(c.GetProperty("worldBoot").GetInt32()==1?0:passage.GetProperty("world").GetInt32()):hein?0:3;
@@ -841,6 +842,42 @@ class Program {
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
+    if(opening){
+     StoryShot("start-menu");
+     if(startChoice.GetInt32()==1)Press(new Audit.Buttons{Down=1});
+     Press(new Audit.Buttons{Right=1});
+     StoryShot("speed");
+     Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+     for(int i=0;Num("scene_phase")!=1;i++){
+      Assert(i<640,"Opening load "+Status()+" scene="+Num("scene_phase")+" menu="+Num("defeat_error"));
+      JourneyFrame();if(i==4)Keys("");
+     }
+     Keys("");
+     Assert(Num("world_loaded")==0&&Num("npc_event")==48&&F(24)==0,"Spawn tile E890 "+Status());
+     StoryShot("spawn");
+     void ScriptUntil(bool after){
+      uint pc=0;
+      for(int i=0;Num("scene_phase")==1;i++){
+       if(after&&Num("npc_active")==0&&F(19)==0)return;
+       if(Num("npc_pc",2)!=pc){
+        pc=Num("npc_pc",2);
+        Console.WriteLine($"step {frames} {pc:X} {F(24)} {(F(0)+7)&63} {(F(1)+7)&63} {F(19)}");
+        roundShots.Add(new{frames,pc,map=F(24),x=(F(0)+7)&63,y=(F(1)+7)&63,direction=F(4)});
+       }
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+        Idle(3);StoryShot("line-"+Num("npc_text_id",2)+"-"+Num("text_page"));PageButton();continue;
+       }
+       Assert(i<2000,"Opening script "+Status());JourneyFrame();
+      }
+      Assert(!after,"Unexpected second encounter");
+     }
+     ScriptUntil(false);Battle(false);
+     Assert(Num("scene_result")==64&&Num("scene_cycles")==1,"Opening victory");
+     ScriptUntil(true);Snapshot("free");
+     Assert(F(24)==181&&F(25)==6&&Num("story_world")==0,"Altar cave "+Status());
+     Walk(181,"U");Snapshot("moved");
+     done=true;return;
+    }
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
     Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
