@@ -3,8 +3,7 @@
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #ifdef FF3_PAIRED
 #include "paired-world.h"
-/* Selected once, suspended with the rest of the field, never consumed
- * by battle code. A different boot may select another saved world. */
+/* Rebound on C165 and on resume. Suspended with the field during battle. */
 uint8_t world_first_bank;
 #endif
 static uint8_t slot,counter[3],gate_x,gate_y;
@@ -17,11 +16,53 @@ static void region(uint16_t addr,void *dst,uint16_t size){
   if(scene_phase==1||scene_phase==4)ff3_native_service();
  }
 }
+#ifdef FF3_PAIRED
+/* CC47, world 2. The 57 distinct rows fit alongside the other surface
+ * assets. Expand only the requested interval, without a third tilemap.
+ * A chart owns text_staging, so keep one small run list on the stack. */
+static void flooded_row(uint8_t x,uint8_t y,uint8_t*dst,uint8_t count){
+ uint8_t id,run[40],i=0,n;
+ region(0x7000u+y,&id,1);
+ region(0x7100u+40u*id,run,40);
+ while(count){
+  while(run[i]<x)i+=2;
+  n=run[i]-x;
+  n=n>=count?count:n+1;
+  memset(dst,run[i+1],n);
+  dst+=n;count-=n;x+=n;
+  if(!x)i=0;
+ }
+}
+/* $78 owns the current resource binding. The slot and its save counter
+ * remain the ones selected at boot, independently of the active rows. */
+static uint8_t bind_world(uint8_t world){
+ if(world!=0&&world!=2&&world!=3)return 0;
+ world_first_bank=world?PAIR_SURFACE:PAIR_FLOATING;
+ return 1;
+}
+static void switches(void){
+ uint8_t i,to,from;
+ if(field.world!=3)return;
+ for(i=0;i!=5;i++)if(ff3_game_state[46]&(2<<i)){
+  to=i==4?74:64+i;from=i==4?3:0;
+  memcpy(map_workspace.metas+4u*to,map_workspace.metas+4u*from,4);
+  map_workspace.attributes[to]=map_workspace.attributes[from];
+  memcpy(map_workspace.collision+2u*to,map_workspace.collision+2u*from,2);
+ }
+}
+#define TRAVEL_BASE (field.world==2?0x6f40u:0x5540u)
+#else
+#define TRAVEL_BASE 0x5540u
+#endif
 static void window_rows(void){
  uint8_t i,y,x=story_world_x,n=x>224?(uint8_t)(0-x):32;
  uint16_t a;uint8_t *dst=map_workspace.tiles;
  for(i=0;i<32;i++,dst+=32){
-  y=story_world_y+i;a=0x4000u+((uint16_t)(y&63)<<8);
+  y=story_world_y+i;
+#ifdef FF3_PAIRED
+  if(field.world==2){flooded_row(x,y,dst,32);ff3_native_service();continue;}
+#endif
+  a=0x4000u+((uint16_t)(y&63)<<8);
   ff3_party_copy(FF3_WORLD_ROWS+(y>>6),(const void*)(a+x),dst,n);
   if(n<32)ff3_party_copy(FF3_WORLD_ROWS+(y>>6),(const void*)a,dst+n,32-n);
   if(scene_phase==1&&!(i&3))ff3_native_service();
@@ -33,7 +74,7 @@ uint8_t world_jump,world_sound;
 static uint8_t riding,fast,ride_wait,jump_steps;
 static void select_ride(uint8_t v,uint8_t play){
  uint8_t row[7];
- region(0x5540u+7*v,row,7);
+ region(TRAVEL_BASE+7*v,row,7);
  riding=v;map_workspace.properties[10]=row[3];world_sound=row[4];
  field.rate=row[5];
  if(play){ff3_scene_song(row[3]);ff3_event_audio(world_sound);field.render_dirty=1;}
@@ -119,7 +160,7 @@ static void action(uint8_t b){
   world_jump=map_workspace.collision[(uint16_t)ground(3)*2]&48?0xc1:0x81;
   ff3_event_audio(0xac);return;
  }else if(v>=4){
-  region(0x5542u+7*v,&l,1);
+  region(TRAVEL_BASE+2+7*v,&l,1);
   if(map_workspace.collision[(uint16_t)t*2]&l)return;
   park();ff3_event_audio(v==4?0xd3:0xa4);v=v==4?3:0;
  }else return;
@@ -149,7 +190,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 }
 static uint8_t travel(uint8_t x,uint8_t y){
  uint8_t v=field.vehicle,f=ff3_game_state[32],a=field.next,row[7],id,t=ground(1);
- region(0x5540u+7*v,row,7);
+ region(TRAVEL_BASE+7*v,row,7);
  if((a&row[0])==row[0]){
   if(world_jump){a=0;} /* C21E ignores carry over the ridge */
   else if((!v||v==3)&&(ff3_game_state[46]&1)&&!(a&2)){
@@ -164,8 +205,10 @@ static uint8_t travel(uint8_t x,uint8_t y){
   }else return 0;
   a=0;
  }
- if((!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4))||
-    (v>=4&&(!field.world?t==100:x==32&&y==224)))return 0;
+ if(!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4))return 0;
+#ifndef FF3_PAIRED
+ if(v>=4&&(!field.world?t==100:x==32&&y==224))return 0;
+#endif
  if(a&128){
   if(field.property>=128||v==1)return 0;
   if(v<4){
@@ -178,9 +221,23 @@ static uint8_t travel(uint8_t x,uint8_t y){
   ff3_field_encounter(npc_active);
   if(world_jump&&field.trigger){world_jump=0x90;jump_steps=0;}
  }
+#ifdef FF3_PAIRED
+ /* C556/C566/C966 follow C65D. A jump calls CA67 directly. Outward
+  * the last step completes, inward no movement starts on the old map. */
+ if(v>=4&&!world_jump){
+  if(!field.world&&t==100){
+   ff3_game_state[12]=story_world_x+field.x;ff3_game_state[13]=story_world_y+field.y;
+   story_destination=ff3_game_state[33]&32?3:2;
+   gate_x=32;gate_y=222;field.trigger=192;
+  }else if(field.world&&x==32&&y==224){
+   gate_x=ff3_game_state[12]+7;gate_y=ff3_game_state[13]+7;
+   story_destination=0;story_transition=192;return 1;
+  }
+ }
+#endif
  /* C4B8 checks the chain after the destination check. */
  if(v==3&&riding==3&&(!field.world?((f&4)&&x==67&&y==32):((f&32)&&x<166)))return 0;
- if(v!=field.vehicle)region(0x5540u+7*field.vehicle,row,7);
+ if(v!=field.vehicle)region(TRAVEL_BASE+7*field.vehicle,row,7);
  field.speed=world_jump?1:row[1];
  if(field.speed==8){if(!fast)field.speed=4;fast=1;}else fast=0;
  return 1;
@@ -195,6 +252,9 @@ uint8_t ff3_world_group(void) BANKED {
 uint8_t ff3_world_step(void) BANKED {
  uint8_t dx=0,dy=0;
  if(!travel(story_world_x+field.target_x,story_world_y+field.target_y))return 0;
+#ifdef FF3_PAIRED
+ if(story_transition==192)return 1;
+#endif
  /* Cache origins are 2*x-13 and 2*y-12, with 32 tiles of lookahead.
   * Centres 7..22 keep every incoming strip in the 64x64 source.
   * Shifting by exactly one hardware map preserves published cells. */
@@ -214,21 +274,76 @@ static void load_world(uint8_t x,uint8_t y){
  window_rows();
  region(0x4000,map_workspace.metas,512);region(0x4200,map_workspace.attributes,128);
  region(0x4280,map_workspace.collision,256);region(0x4380,map_workspace.palette,32);
+#ifdef FF3_PAIRED
+ switches();
+#endif
  memset(map_workspace.properties,0,16);select_ride(field.vehicle,0);
  memset(object_part1,0,192);memset(object_part2,0,192);object_count=0;
  position(16,16);
 }
-static void world_video(void){
+/* Only a direct crossing retains the common BG half and BDE0 vehicle
+ * pages. A menu, dungeon or battle can have replaced either range. */
+static void world_video(uint8_t retain){
  VBK_REG=0;
- region(0x4400,(void*)0x9000,2048);region(0x4c00,(void*)0x8800,2048);
- VBK_REG=1;region(0x5c00,(void*)0x8200,2560);VBK_REG=0;
+ if(!retain)region(0x4400,(void*)0x9000,2048);
+ region(0x4c00,(void*)0x8800,2048);
+ VBK_REG=1;
+#ifdef FF3_PAIRED
+ /* BDE0/BE7C select the current party's airship, never the other save. */
+ if(!retain){
+  region(0x5c00,(void*)0x8200,1152);
+  region((ff3_game_state[32]&1)?0x6a00:(ff3_game_state[32]&64)?0x6880:0x6700,(void*)0x8680,384);
+  region(0x6200,(void*)0x8800,1024);
+ }
+ if(field.world)region(0x6600,(void*)0x8000,256);
+#else
+ region(0x5c00,(void*)0x8200,2560);
+#endif
+ VBK_REG=0;
  region(0x5578,text_staging,8);set_sprite_palette(4,1,(const palette_color_t*)text_staging);
  set_bkg_palette(0,4,map_workspace.palette);_shadow_OAM_base=0;LCDC_REG=3;
 }
+#ifdef FF3_PAIRED
+/* D336/D469. Do not restart audio or detach its timer. Only changed
+ * 16-colour BG steps need a transfer. Preserve the 3/4/4/... hold times. */
+static void wait_blank(uint8_t start,uint8_t ticks){
+ while((uint8_t)(sys_time-start)<ticks){ff3_native_service();__asm halt __endasm;}
+}
+static void world_fade(uint8_t enter){
+ uint8_t stage,stamp;
+ wait_blank((uint8_t)sys_time,1);
+ HIDE_SPRITES;
+ stamp=(uint8_t)sys_time;
+ for(stage=1;stage<(enter?4:5);stage++){
+  region(0x6e00u+32u*(stage+(enter?5:0)),text_staging,32);
+  /* Queue before the target blank. The palette transfer waits for it. */
+  wait_blank(stamp,stage==1?2:3);
+  while(LY_REG>=144){ff3_native_service();__asm halt __endasm;}
+  ff3_text_palette_range(1,0,4,text_staging);
+  stamp=(uint8_t)sys_time;
+ }
+ wait_blank(stamp,4);
+ if(enter)SHOW_SPRITES;
+}
+static uint8_t cross_world(void){
+ uint8_t direction=field.direction;
+ if(!bind_world(story_destination))return 0;
+ field.world=story_destination;
+ load_world(gate_x,gate_y);
+ field.direction=direction;
+ if(ff3_game_state[0]&128){
+  ff3_game_state[0]=1;ff3_game_state[1]=ff3_game_state[572];ff3_game_state[2]=ff3_game_state[573];
+ }
+ world_video(1);
+ region(0x6ea0,text_staging,32);
+ set_bkg_palette(0,4,(const palette_color_t*)text_staging);
+ return ff3_field_render(2);
+}
+#endif
 /* C8E6 after a battle. The suspended field already owns the row window,
  * camera and both random cursors. Replace only the battle VRAM state. */
 uint8_t ff3_world_restore(void) BANKED {
- DISPLAY_OFF;HIDE_WIN;world_video();WX_REG=7;WY_REG=80;
+ DISPLAY_OFF;HIDE_WIN;world_video(0);WX_REG=7;WY_REG=80;
  memset(shadow_OAM,0,160);memset(field_oam,0,160);
  return ff3_field_render(1);
 }
@@ -243,7 +358,12 @@ uint8_t ff3_story_resume(void) BANKED {
  if(slot<1||slot>3||(world!=0&&world!=3))return 0;
  world_loaded=ff3_save_read(slot,ff3_game_state);
  if(world_loaded){
+#ifdef FF3_PAIRED
+  world=ff3_game_state[8];
+  if(!bind_world(world)||ff3_game_state[15]>7||(ff3_game_state[17]&128)||(ff3_game_state[14]&63))return 0;
+#else
   if(ff3_game_state[8]!=world||ff3_game_state[15]>7)return 0;
+#endif
   counter[0]=0x55;counter[1]=0xaa;counter[2]=ff3_game_state[20];
   ff3_save_count_commit(counter);
  }else{
@@ -251,7 +371,7 @@ uint8_t ff3_story_resume(void) BANKED {
   if(!ff3_state_valid(ff3_game_state))return 0;
  }
  ff3_field_init();field.world=world;field.vehicle=ff3_game_state[15];
- load_world(ff3_game_state[9]+7,ff3_game_state[10]+7);world_video();
+ load_world(ff3_game_state[9]+7,ff3_game_state[10]+7);world_video(0);
  return 1;
 }
 /* A597 and A897: indoor menu excludes save. The local cartridge is
@@ -324,9 +444,14 @@ void ff3_world_chart(void) BANKED {
  }
  for(y=0;y<112;y++){
   if(!(y&7)){memset(text_staging,0,256);memset(text_lookup,0,256);}
-  wy=top+y;a=0x4000u+((uint16_t)(wy&63)<<8);
+  wy=top+y;
+#ifdef FF3_PAIRED
+  if(field.world==2)flooded_row(left,wy,row,128);
+  else
+#endif
+  {a=0x4000u+((uint16_t)(wy&63)<<8);
   ff3_party_copy(FF3_WORLD_ROWS+(wy>>6),(const void*)(a+left),row,n);
-  if(n<128)ff3_party_copy(FF3_WORLD_ROWS+(wy>>6),(const void*)a,row+n,128-n);
+  if(n<128)ff3_party_copy(FF3_WORLD_ROWS+(wy>>6),(const void*)a,row+n,128-n);}
   for(k=0;k<16;k++){
    uint8_t lo=0,hi=0;
    j=k*16+(y&7)*2;
@@ -380,5 +505,5 @@ static uint8_t overworld(void){
   if(!field.world&&field.map==FIRE_MAP)i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }
- load_world(gate_x,gate_y);world_video();return ff3_field_render(1);
+ load_world(gate_x,gate_y);world_video(0);return ff3_field_render(1);
 }

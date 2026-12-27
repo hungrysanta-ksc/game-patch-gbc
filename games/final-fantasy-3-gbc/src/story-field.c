@@ -142,17 +142,28 @@ static uint8_t overworld(void){
 #endif
 uint8_t ff3_story_change(void) BANKED {
  uint8_t op=story_transition;
+#ifdef FF3_PAIRED
+ uint8_t crossing=story_world&&op==192;
+ if(crossing){ff3_field_flush();ff3_text_drain();world_fade(0);}
+#endif
 #ifdef FF3_WORLD
  /* Release the menu window before the scene video owner can detach. */
  if(op==32||op==33){HIDE_SPRITES;ff3_text_video(0);}
 #endif
  if(!ff3_field_video_suspend())return 0;
+#ifdef FF3_PAIRED
+ if(!crossing)
+#endif
  if(op!=32&&op!=33)ff3_event_audio(op==128?0x93:0x94);
  DISPLAY_OFF;HIDE_WIN;_shadow_OAM_base=0;
 #ifdef FF3_WORLD
  if(op==33)op=64; /* 958C already requested the escape sound */
+#ifdef FF3_PAIRED
+ if(crossing){if(!cross_world())return 0;}
+ else
+#endif
  if(story_world&&op==32){
-  world_video();if(!ff3_field_render(1))return 0;
+  world_video(0);if(!ff3_field_render(1))return 0;
  }else if(story_world&&op==128){
   story_world=0;
   if(!submap(story_destination,0)||!ff3_field_restore_display())return 0;
@@ -196,6 +207,9 @@ uint8_t ff3_story_change(void) BANKED {
  if(story_world&&op!=32)ff3_event_audio(world_sound);
 #else
  if(story_world)ff3_event_audio(255);
+#endif
+#ifdef FF3_PAIRED
+ if(crossing)world_fade(1);
 #endif
  story_transition=0;story_revision++;return 1;
 }

@@ -153,6 +153,9 @@ void ff3_field_step(uint8_t d) BANKED {
  if(story_world){
 #ifdef FF3_WORLD
   if(!ff3_world_step()){blocked();field.blocked++;return;}
+#ifdef FF3_PAIRED
+  if(story_transition==192)return; /* C986 skips the old map step. */
+#endif
   field.reserved_x=field.target_x;field.reserved_y=field.target_y;
   ff3_game_state[0x21]&=0xbf;return;
 #else

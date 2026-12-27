@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,input,check,checkGbc,hash} from './source.mjs';
 import {sourceValid,stateCpu,segment} from './state-source.mjs';
+import {boundaryFade} from './world-boundary-source.mjs';
 import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {parseSymbols} from './scene-link-layout.mjs';
@@ -15,6 +16,7 @@ export function vehiclePose(rom,v,d,phase){
  const c=stateCpu(rom),m=c.m;
  m[0x33]=d;m[0x35]=v<=3?phase*8:0;m[0xf0]=phase*4;
  if(v<=7){m[0x42]=c.y=v;c.call(0xd8d3);}
+ else if(v===14){m[0x27]=25;m[0x28]=215;m[0x42]=7;m[0xf0]=phase;c.call(0x8887);}
  else if(v===8){m[0xf0]=1;c.call(0xd9da);}
  else if(v===12){m[0x40]=112;m[0x41]=119;m[0xf0]=1;c.call(0x8876);}
  else if(v===13){m[0x40]=112;m[0x41]=95;c.call(0x87a1);}
@@ -27,8 +29,8 @@ export function vehiclePose(rom,v,d,phase){
  for(let i=512;i<512+m[38];i+=4){
   const [y,t,a,x]=m.subarray(i,i+4);
   if(y>=240)continue;
-  check((t>=32&&t<128||t>=192)&&(a&3)===3,'Vehicle OBJ range');
-  parts.push([x-112,y-111,t>=192?t-64:t,12|((a&192)>>1)|((a&32)<<2)]);
+  check((t>=32&&t<128||t>=192||v===14&&t>=160&&t<176)&&(a&3)===3,'Vehicle OBJ range');
+  parts.push([x-112,y-111,t>=192?t-64:v===14?t-160:t,12|((a&192)>>1)|((a&32)<<2)]);
  }
  return parts;
 }
@@ -116,11 +118,18 @@ export function fireWarpAssets(rom,direction=8){
  check(oam.length===112&&index.length===9&&patterns.length===112&&m[0x704a]===0,'EF 0D trajectory and VBK1 space');
  return {oam,tiles:Buffer.concat(patterns),sine,index,tail};
 }
-export function vehicleHeader(rom){
+export function vehicleHeader(rom,paired=false){
  const pieces=[],poses=[];
  for(let v=1;v<=13;v++)for(const d of v<=7||v===13?[1,2,4,8]:[1])for(let phase=0;phase<(v<=7||v===11||v===13?2:1);phase++){
   const a=vehiclePose(rom,v,d,phase);
   poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
+ }
+ if(paired){
+  const even=vehiclePose(rom,14,1,0),odd=vehiclePose(rom,14,1,1);
+  check(poses.length===70&&even.length===16&&odd.length===20,'8887 island parts');
+  for(const a of [even,odd,even.slice(2),even.slice(0,2)]){
+   poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
+  }
  }
  const {tiles,index,sine,tail}=fireWarpAssets(rom);
  return 'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n'+
@@ -128,14 +137,14 @@ export function vehicleHeader(rom){
   'static const uint16_t warp_index[]={'+index+'};\nstatic const uint8_t warp_tail[]={'+tail+'};\n';
 }
 export function travelTables(rom,world){
- const offset=world?16:0;
+ const offset=world?(world-1)*8:0;
  const get=(addr,n)=>rom.subarray(addr+16,addr+16+n);
  const masks=get(0x7c6cd,8),speeds=get(0x7cd76,8),land=get(0x7c851,8);
  const songs=get(0x76027+offset,8),sounds=get(0x76047+offset,8);
  const groups=get(0x5dd40,7),rates=get(0x5dd47,9);
  return Array.from({length:8},(_,v)=>{
-  const k=v===0?0:v===1?-1:v<=3?v-1:world?3:-1;
-  return [masks[v],speeds[v],land[v],songs[v],sounds[v]|128,k<0?0:rates[(world?4:0)+k],
+  const k=world===2?(v?-1:0):v===0?0:v===1?-1:v<=3?v-1:world?3:-1;
+  return [masks[v],speeds[v],land[v],songs[v],sounds[v]|128,k<0?0:rates[(world===2?3:world?4:0)+k],
    k<=0?255:groups[(world?3:0)+k-1]];
  });
 }
@@ -152,11 +161,12 @@ function vehicleGraphics(rom,state){
   else write(k,v);
  };
  c.call(0xbde0);
- return convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)]));
+ return {vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
+  continent:convertTiles(chr.subarray(0x1a00,0x1b00))};
 }
 export function worldRegion(rom,state){
  const world=state[8],x=(state[9]+7)&255,y=(state[10]+7)&255;
- check([0,3].includes(world)&&state[15]<8&&!(state[17]&128),'Vehicle 0..7, unflooded world 0 or 3 required');
+ check([0,2,3].includes(world)&&state[15]<8&&!(state[17]&128),'Vehicle 0..7, world 0, 2 or 3 required');
  const c=stateCpu(rom),m=c.m;
  c.banks=[58,59,62,63];m.set(state,0x6000);m[0x78]=world;c.call(0x8f43);
  const cells=Buffer.alloc(65536),meta=Buffer.alloc(512),attr=Buffer.alloc(128);
@@ -168,7 +178,7 @@ export function worldRegion(rom,state){
  c.banks[0]=58;c.call(0x9091);
  const palette=cgbPalette([...m.subarray(0x3c0,0x3d0)]);
  const player=cgbPalette([...m.subarray(0x3d0,0x3d8)]),vehiclePalette=cgbPalette([...m.subarray(0x3dc,0x3e0)]);
- const vehicles=vehicleGraphics(rom,state);
+ const {vehicles,continent}=vehicleGraphics(rom,state);
  const travel=travelTables(rom,world);
  for(let j=0;j<256;j++){
   m[0x2c]=j;m[0x30]=0;c.call(0xcc47);
@@ -182,8 +192,8 @@ export function worldRegion(rom,state){
  const gates=rom.subarray(gate,gate+64),exits=rom.subarray(0x890,0x910);
  const song=rom[0x76037+songIndex],sound=rom[0x76057+songIndex]|128;
  const sectors=rom.subarray(world?0x5dd10:0x5dd00,world?0x5dd50:0x5dd10);
- const rate=rom[world?0x5dd5b:0x5dd57];
- return {travel,vehicles,vehiclePalette,sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
+ const rate=travel[0][5];
+ return {travel,vehicles,continent,vehiclePalette,sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
 }
 export function worldSlot(rom,battery,slot){
  check(battery.length===8192&&Number.isInteger(slot)&&slot>=1&&slot<=3,'NES battery slot 1..3');
@@ -197,7 +207,67 @@ export function worldSlot(rom,battery,slot){
 // sets belong to one diagnostic executable, not embedded cartridges.
 export const pairedPages=Object.freeze({0:190,3:37});
 export const pairHeader=()=>`#define PAIR_FLOATING ${pairedPages[0]}\n#define PAIR_SURFACE ${pairedPages[3]}\n`;
-function packRegion(bytes,symbols,first,{state,counter,region:r,slot}){
+// 2 and 3 select the same immutable 8F43 base. Only 3 applies 8FD1
+// switches. Keep the resource pages independent of either slot's history.
+export function floodRows(cells){
+ check(cells.length===65536,'Flooded row extent');
+ const index=Buffer.alloc(256),rows=[],known=new Map();
+ for(let i=0;i<256;i++){
+  const row=cells.subarray(i*256,i*256+256),key=row.toString('hex');
+  if(!known.has(key)){
+   // CC47 run boundaries in cumulative form, for direct window reads.
+   const record=Buffer.alloc(40);
+   let k=0;
+   for(let j=0;j<256;j++)if(row[j]!==row[j+1]){
+    check(k<40,'Flooded row capacity');
+    record[k++]=j;record[k++]=row[j];
+   }
+   check(rows.length<96,'Flooded dictionary capacity');
+   known.set(key,rows.length);rows.push(record);
+  }
+  index[i]=known.get(key);
+ }
+ return Buffer.concat([index,...rows]);
+}
+function additions(rom,info){
+ const {state,region:r}=info,world=r.world;
+ const s=Buffer.from(state);s[46]=0;
+ const extra=[];
+ if(world){
+  s[8]=2;
+  const flood=worldRegion(rom,s);
+  check(flood.graphics.equals(r.graphics)&&flood.palette.equals(r.palette),'Shared surface art');
+  // Pack clean terrain into the regular slots. Select flags at runtime.
+  for(const k of ['meta','attr','collision'])info.region[k]=flood[k];
+  extra.push([0x2600,r.continent],[0x2f40,Buffer.from(flood.travel.flat())],[0x3000,floodRows(flood.cells)]);
+ }
+ // Both region banks have the same idle tail. Put the selection tables
+ // at fixed offsets so no writable pointers survive a map change.
+ const c=stateCpu(rom),leaders=[];
+ for(let i=0;i<26;i++){
+  c.banks=[58,59,62,63];c.m[0x78]=world;
+  const leader=i>=23?(i-22)*64:0;
+  c.m[0x600e]=leader;c.m[0x6100+leader]=i>=22?0:i;
+  c.m[0x6102+leader]=i===22?32:0;c.call(0x9091);
+  leaders.push(cgbPalette([...c.m.subarray(0x3d0,0x3d8)]));
+ }
+ const combine=frames=>Buffer.concat(frames.filter((_,i)=>!i||i%4===3).map(a=>cgbPalette([...a])));
+ const fade=Buffer.concat([combine(boundaryFade(rom,state,world)),combine(boundaryFade(rom,state,world,true))]);
+ check(fade.length===288,'D469 palette steps');
+ extra.push([0x2c00,Buffer.concat(leaders)],[0x2e00,fade]);
+ for(const [index,flags]of [0,64,1].entries()){
+  s[32]=flags;
+  s[8]=world;
+  const {vehicles}=vehicleGraphics(rom,s);
+  for(const target of [0,2,3]){
+   s[8]=target;
+   check(vehicles.equals(vehicleGraphics(rom,s).vehicles),'Shared vehicle CHR');
+  }
+  extra.push([0x2700+384*index,vehicles.subarray(0x480,0x600)]);
+ }
+ return extra.sort(([a],[b])=>a-b);
+}
+function packRegion(bytes,symbols,first,{state,counter,region:r,slot},extra=[]){
  const at=first*16384,resources=at+65536;
  check(symbols._ff3_world_step&&resources+16384<=bytes.length&&
   bytes.subarray(at,resources+16384).every(v=>v===255),'Reserved world page at '+first);
@@ -205,7 +275,7 @@ function packRegion(bytes,symbols,first,{state,counter,region:r,slot}){
  r.cells.copy(bytes,at);
  let end=0;
  for(const [offset,part] of [[0,r.meta],[512,r.attr],[640,r.collision],[896,r.palette],[1024,r.graphics],
-   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5184,r.gates],[5248,r.exits],[5376,r.sectors],[5440,Buffer.from(r.travel.flat())],[5496,r.vehiclePalette],[6144,state],[7168,r.vehicles]]){
+   [5120,r.player],[5136,Buffer.from([slot,r.song,r.sound,...counter,r.rate])],[5184,r.gates],[5248,r.exits],[5376,r.sectors],[5440,Buffer.from(r.travel.flat())],[5496,r.vehiclePalette],[6144,state],[7168,r.vehicles],...extra]){
   check(offset>=end&&offset+part.length<=16384,'Overlapping or oversized world data at '+offset+' after '+end);
   end=offset+part.length;
   part.copy(bytes,resources+offset);
@@ -217,13 +287,17 @@ function finishWorld(bytes){
 }
 export async function bindPair(rom,battery,slot,otherBattery,otherSlot,{write=false}={}){
  const a=worldSlot(rom,battery,slot),b=worldSlot(rom,otherBattery,otherSlot);
- check(a.region.world!==b.region.world&&slot!==otherSlot,'Two different worlds and independent SRAM slots required');
+ check([a.region.world,b.region.world].sort().join()==='0,3'&&slot!==otherSlot,'Two different worlds and independent SRAM slots required');
+ check(a.region.graphics.subarray(0,2048).equals(b.region.graphics.subarray(0,2048)),'Shared world CHR');
  const dir=ROOT+'/build/scene-paired',base=dir+'/ff3-scene-layout';
  const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
  const report=JSON.parse(await fs.readFile(dir+'/report.json'));
  check(symbols._world_first_bank&&hash(bytes)===report.romSha256&&
   await fs.readFile(dir+'/generated/paired-world.h','utf8')===pairHeader(),'Rebuild the paired cartridge');
- for(const info of [a,b])packRegion(bytes,symbols,pairedPages[info.region.world],info);
+ for(const original of [a,b]){
+  const info={...original,region:{...original.region}};
+  packRegion(bytes,symbols,pairedPages[info.region.world],info,additions(rom,info));
+ }
  finishWorld(bytes);
  const file=dir+'/ff3-pair-'+hash(bytes).slice(0,12)+'.gbc';
  if(write)await fs.writeFile(file,bytes);
@@ -231,6 +305,7 @@ export async function bindPair(rom,battery,slot,otherBattery,otherSlot,{write=fa
 }
 export async function bindWorld(rom,battery,slot,{write=true}={}){
  const info=worldSlot(rom,battery,slot),{state,region:r}=info;
+ check(r.world!==2,'Flooded world requires the paired engine');
  const base=ROOT+'/build/'+(r.world?'scene-surface':'scene-world')+'/ff3-scene-layout';
  const symbols=parseSymbols(await fs.readFile(base+'.noi','utf8')),bytes=await fs.readFile(base+'.gbc');
  packRegion(bytes,symbols,190,info);

@@ -125,12 +125,26 @@ static uint8_t parked(uint8_t*o,uint8_t n,uint8_t i,uint8_t pose){
 uint8_t world_oam_clock;
 static uint8_t fleet(uint8_t*o,uint8_t n){
  uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
+#ifdef FF3_PAIRED
+ /* D8AA/D8B3 -> 8887. Rotate the first six NES entries before clipping.
+  * The Invincible stays above the island. A smaller craft and its shadow
+  * take four or six slots, so two leading island pieces may move too. */
+ int16_t ix=(int8_t)(32-story_world_x-field.x-7),iy=(int8_t)(222-story_world_y-field.y-7);
+ uint8_t island=field.world&&ix>=-6&&ix<=6&&iy>=-6&&iy<=5,behind=v>=4&&v<7;
+ if(island){
+  ix=72+16*ix-field.subx;iy=64+16*iy-field.suby;
+  if(behind)n=parts(o,n,(clock&1)?71:72,ix,iy);
+ }
+#endif
  if(v){
   uint8_t pose=(v-1)*8+((d&1)?0:(d&2)?2:(d&4)?4:6);
   if(world_jump)n=parts(o,n,pose+14+!!(clock&4),72,64-(j<16?j:31-j));
   else n=parts(o,n,pose+!!(v>=4?(clock&4):((field.subx|field.suby)&8)),72,64);
   if(v>=4&&(clock&1))n=parts(o,n,v==7?61:56,world_jump?71:72,64);
  }
+#ifdef FF3_PAIRED
+ if(island&&(!behind||!(clock&1)))n=parts(o,n,behind?73:70+(clock&1),ix,iy);
+#endif
  if(ff3_game_state[4]&&v!=7&&ff3_game_state[7]==field.world){
   n=parked(o,n,4,59+!!(clock&16));
   if(clock&1)n=parked(o,n,4,61);
@@ -229,6 +243,11 @@ void ff3_fire_warp(void) BANKED {
 #endif
 uint8_t ff3_field_render(uint8_t boot) BANKED {
  uint8_t i,page,tx,ty,*o;uint16_t begin,stage,elapsed;FF3Asset a;
+#ifdef FF3_PAIRED
+ /* A fast airship can reach the next strip while a strided column is
+  * still draining, especially on a CC47 rebase. Don't skip a strip. */
+ if(!boot&&story_world&&field.vehicle>=4&&(field.pending||field.upload_pending))ff3_field_flush();
+#endif
  if(!boot&&(field.pending||field.upload_pending))return 0;
  field.render_busy=1;begin=ff3_clock_now();
  field.camera_x=((((uint16_t)((field.x+7)&63)<<4)+field.subx)-72)&1023;
@@ -254,7 +273,17 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
     ff3_native_service();
    }
   }
-  ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5400,text_staging,16);set_sprite_palette(2,2,(const palette_color_t*)text_staging);
+#ifdef FF3_PAIRED
+  /* 9050 uses the live leader, including the four onion palettes. */
+  {uint8_t index=ff3_game_state[14],*member=ff3_game_state+256+index;
+   uint8_t job=member[2]&32?22:member[0]&63;
+   if(job>22){field.error=7;return 0;}
+   if(!job&&index)job=22+(index>>6);
+   ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)(0x6c00u+16u*job),text_staging,16);}
+#else
+  ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5400,text_staging,16);
+#endif
+  set_sprite_palette(2,2,(const palette_color_t*)text_staging);
 #else
   set_sprite_palette(2,2,field_player_palette);
 #endif
@@ -267,7 +296,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  object_oam_count=objects(o);object_line_peak=line_peak(o,object_oam_count);
  if(object_line_peak>10){field.error=9;return 0;}
  elapsed=ff3_clock_now()-stage;if(elapsed>field.max_oam_ticks)field.max_oam_ticks=elapsed;stage=ff3_clock_now();
- if(boot){_shadow_OAM_base=page;SCX_REG=(uint8_t)field.camera_x;SCY_REG=(uint8_t)field.camera_y;LCDC_REG=0x83;}
+ if(boot){_shadow_OAM_base=page;SCX_REG=(uint8_t)field.camera_x;SCY_REG=(uint8_t)field.camera_y;LCDC_REG=boot==2?0x81:0x83;}
  else ff3_field_publish(page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
  field.oam_page=page;field.draws++;
  elapsed=ff3_clock_now()-stage;if(elapsed>field.max_publish_ticks)field.max_publish_ticks=elapsed;elapsed=ff3_clock_now()-begin;if(elapsed>field.max_render_ticks)field.max_render_ticks=elapsed;

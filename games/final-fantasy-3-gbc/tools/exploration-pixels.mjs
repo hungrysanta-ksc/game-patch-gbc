@@ -1,20 +1,37 @@
 import {check} from './source.mjs';import {stateCpu} from './state-source.mjs';import {fieldAddresses} from './exploration-source.mjs';import {npcSprites} from './npc-motion-source.mjs';
 import {originalTreasureTiles} from './treasure-source.mjs';
+import {convertTiles} from './map-assets.mjs';
+const hasContinent=(s,f)=>s?.world&&(s.continent??!!s.worldFirstBank)&&(f[23]===2||f[23]===3);
 // Player tile/attribute/animation decisions execute the NES renderer. Only the
 // viewport anchor and the CGB tile/palette numbering change below.
 export function fieldOam(rom,assets,f,part1,part2,s){
  const c=stateCpu(rom);fieldAddresses.forEach((a,i)=>c.m[a]=f[i]);c.y=s?.world?f[79]:0;c.m[0xf0]=s?.oamClock??f[73]??0;c.m[0x42]=c.y;c.call(0xd8d3);const sprites=[];
  const add=(x,y,t,a,p)=>{if(x<=-8||x>=160||y<=-8||y>=144)return;sprites.push(y+16,x+8,t,8+p+(a&1)+((a&64)?32:0)+((a&128)?64:0)+((a&32)?128:0));};
  if(s?.world){
-  const state=Buffer.from(s.state,'hex'),v=f[79];
+  const state=Buffer.from(s.state,'hex'),v=f[79],continent=hasContinent(s,f);
   const draw=(slot=null)=>{
    for(let i=512;i<512+c.m[38];i+=4){
     const [y,t,a,x]=c.m.subarray(i,i+4);if(y>=240)continue;
     const delta=j=>slot!==null?((state[slot+j+1]-s.origin[j]-f[j]-7)<<24>>24)*16-f[j+2]:0;
-    add(x-40+delta(0),y-47+delta(1),t<32?t+192:t>=192?t-64:t,a,t<32?2:3);
+    const tile=t<32?t+192:t>=192?t-64:continent&&t>=160&&t<176?t-160:t;
+    add(x-40+delta(0),y-47+delta(1),tile,a,t<32?2:3);
    }
   };
+  if(continent){
+   // D8D3 can switch banks. D5E3 reinstates 3C before 8887 tests the
+   // world camera, emits 86DC and rotates the first six NES objects.
+   // Run that ordering before clipping to the smaller GBC viewport.
+   // Ground and sea keep their live player ahead of this landmark
+   // instead of moving its pieces to the NES-only OAM tail at $02F0.
+   c.banks[0]=0x3c;
+   c.m[0x27]=s.origin[0]+f[0];c.m[0x28]=s.origin[1]+f[1];
+   c.m[0x35]=f[2];c.m[0x36]=f[3];
+   c.m[0x42]=v<4?7:v;
+   c.call(0x8887);c.m[0x42]=v;
+  }
   draw();c.m.set(state,0x6000);c.m[0x78]=f[23];
+  // DBE4 uses a local (7,7) anchor. draw(slot) applies the live camera once.
+  c.m[0x27]=c.m[0x28]=c.m[0x35]=c.m[0x36]=0;
   for(const [proc,slot] of [[0xd666,4],[0xdb09,0],[0xdb2f,0],[0xdad4,0]]){
    c.m[38]=0;c.m[0x6001+slot]=c.m[0x6002+slot]=7;
    c.call(proc);
@@ -33,6 +50,13 @@ export function fieldPixels(rom,assets,report,s){
  check(s.oam===expected.oam.toString('hex'),'Original OAM composition '+s.label);check(Buffer.from(s.scroll,'hex').equals(Buffer.from([expected.cameraY&255,expected.cameraX&255])),'Camera latch '+s.label);
  for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
  if(assets.world)assets.world.vehicles.copy(gfx,512);
+ if(hasContinent(s,f)){
+  // 3D/BE46 copies $0B:9980 into PPU $1A00. Compare all 16 patterns
+  // to the cartridge independently of the generated OAM pose table.
+  const start=16+0x0b*8192+0x1980,expected=convertTiles(rom.subarray(start,start+256));
+  check(expected.equals(assets.world.continent),'Floating continent CHR');
+  expected.copy(gfx,0);
+ }
  const cells=s.world===0&&s.state&&'world' in assets?originalTreasureTiles(rom,p,g.layout[layout],f[23],Buffer.from(s.state,'hex')):g.layout[layout];
  const out=Buffer.alloc(160*144*3),o=expected.oam;
  for(let y=0;y<144;y++)for(let x=0;x<160;x++){

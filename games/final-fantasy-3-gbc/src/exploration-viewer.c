@@ -183,7 +183,11 @@ BANKED
    if(field.mode||field.error)break;
    field.npc_busy=1;ff3_npc_pixels();
    ff3_npc_schedule();field.npc_busy=0;if(catchup==1)ff3_native_service();
-  }while(catchup<2&&field.speed<8&&(int16_t)(ff3_clock_now()-field.deadline)>=0);
+  }while(catchup<2&&field.speed<8&&
+#ifdef FF3_PAIRED
+           !(story_world&&field.vehicle>=4)&&
+#endif
+           (int16_t)(ff3_clock_now()-field.deadline)>=0);
   if(field.mode==1){npc_draw_valid=0;field.dialogue_frame=field.frame;ff3_field_flush();ff3_field_render(0);ff3_field_flush();ff3_npc_start(field.world,object_part1[field.slot],ff3_game_state);field.mode=npc_active?3:0;dialogue_clock();continue;}
   if(field.render_dirty&&ff3_field_render(0)){field.result=(uint8_t)field.steps;field.render_dirty=0;}
  }

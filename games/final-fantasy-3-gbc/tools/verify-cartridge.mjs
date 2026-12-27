@@ -42,7 +42,7 @@ for(const {region:r,slot,file}of [a,b]){
 }
 check(reserved.size===10&&a.bytes.every((v,i)=>v===image[i]||i===334||i===335||reserved.has(i>>14)),'Unexpected edits outside rows, regional data or global checksum');
 const remaining={};
-for(const i of [7,29,31,43,124,195,199,218])remaining[i]=16384-a.symbols['l__CODE_'+i];
+for(const i of [7,10,29,31,43,72,77,124,195,199,218])remaining[i]=16384-a.symbols['l__CODE_'+i];
 const freeBanks=Array.from({length:255},(_,i)=>i+1).filter(i=>!reserved.has(i)&&!a.symbols['l__CODE_'+i]&&
  a.bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255));
 const sweepRoot=ROOT+'/build/world-sweep/'+romSha256.slice(0,16);
@@ -59,7 +59,20 @@ if(process.argv.includes('--replacements'))for(const slot of [0,1]){
   q.frames>0&&q.effects>0&&q.apuWrites>0&&q.timerSpreadMs>=0&&q.timerSpreadMs<0.5,'Incomplete 340 replacement '+slot);
  replacements.push({slot,wait:q.wait,dots:q.summons[0].dots,frames:q.frames,effects:q.effects,apuWrites:q.apuWrites,timerSpreadMs:q.timerSpreadMs});
 }
-const report={romSha256,stats,pool,sweep,replacements,remaining,freeBanks,hostPagesUsed:[...pages],runs,
- scope:'Two saved starting regions. Counts omit the additional corruption recovery boots. No live inter-world passage or full-game fit claim.'};
+const crossings=[];
+if(process.argv.includes('--crossings'))for(const world of [2,3]){
+ const path='crossing-'+world+'/',q=await json(path+'verified');
+ const file=base+'/'+path+a.file.split('/').at(-1);
+ check(q.verified&&q.romSha256===romSha256&&hash(await fs.readFile(file))===romSha256&&
+  q.world===world&&q.slot===(a.region.world?a:b).slot&&q.screens===(world===2?13:12)&&q.pixels===q.screens*160*144&&q.passes.length===3&&
+  q.passes.every((v,i)=>v.pass===i&&v.frames>0&&v.apuWrites>0&&v.effects>0&&v.stackMargin>0&&v.timerSpreadMs>=0&&
+   v.timerSpreadMs<0.5&&v.transfers.length===(i===2?2:1)),'Stale crossing '+world);
+ const trips=q.passes.flatMap(v=>v.transfers);
+ check(trips.every((t,i)=>t.from===(i%2?0:world)&&t.to===(i%2?world:0)&&t.vehicle===(world===2?4:6)&&
+  t.step===!!(i%2)&&t.spans.every(n=>n>0))&&trips[2].y===trips[0].y+1,'Incomplete round trip '+world);
+ crossings.push(q);
+}
+const report={romSha256,stats,pool,sweep,replacements,crossings,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+ scope:'Two regional routes. Separate flight saves and recovery boots are counted independently. Coverage excludes full-game fit.'};
 await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

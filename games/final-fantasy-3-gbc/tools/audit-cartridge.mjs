@@ -97,7 +97,14 @@ function browser(){
   line(m,'잔여 공간','고정 ROM '+fmt(paired.stats.fixedRomFree)+' B · 전투 WRAM 끝 '+paired.stats.fixedWramFree+' B · 필드 복귀 '+paired.stats.suspensionFree+' B');
   table(m,['시작 위치','던전','조우 편성','프레임','APU 쓰기'],paired.runs.map(r=>[
    r.world?'지상':'부유대륙',r.dungeon,r.encounters.join(' · '),r.frames,r.apuWrites]));
-  node('p','지역별로 부팅해 저장과 재개를 확인했다. 플레이 도중의 월드 전환은 남아 있다. 손상 복구 부팅은 프레임·음원 집계에서 제외했다.',m);
+  if(paired.crossings?.length){
+   node('h3','같은 파티의 월드 왕복과 저장 검증',m);
+   table(m,['부유대륙 왕복','탈것','경계 통과','대조 화면','APU 쓰기','최대 타이머 편차'],paired.crossings.map(q=>[
+    q.world===2?'수몰 세계':'지상',q.world===2?'엔터프라이즈':'노틸러스',q.passes.flatMap(p=>p.transfers).length,q.screens,
+    fmt(q.passes.reduce((n,p)=>n+p.apuWrites,0)),Math.max(...q.passes.map(p=>p.timerSpreadMs)).toFixed(3)+' ms']));
+   node('p','각 항로는 독립된 실세이브를 사용한다. 양쪽 저장·재개 후 마지막 부팅에서는 재시작 없이 연속 왕복했다.',m);
+  }
+  node('p','던전 경로 집계에서 손상 복구 부팅과 월드 왕복은 제외했다.',m);
  }
  const trial=el('trial');
  line(trial,'원본 PRG',fmt(prg.totalBytes)+' B · 미분류 '+fmt(prg.unclassifiedBytes)+' B 포함');
@@ -260,7 +267,11 @@ export async function auditCartridge(rom,{paired=false}={}){
   }
   check(proof.pool?.profiles===stats.profiles&&proof.pool.sharedBytes===stats.profileBytes+stats.deathBytes+stats.stampBytes,'Recheck shared cartridge assets');
   check(proof.sweep?.profiles===stats.profiles&&proof.sweep.romSha256===proof.romSha256,'Recheck display sweep');
-  report.paired={stats,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
+  for(const q of proof.crossings??[]){
+   const checked=JSON.parse(await fs.readFile(dir+'/crossing-'+q.world+'/verified.json','utf8'));
+   check(q.verified&&q.romSha256===proof.romSha256&&JSON.stringify(checked)===JSON.stringify(q),'Stale flight evidence');
+  }
+  report.paired={stats,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});
