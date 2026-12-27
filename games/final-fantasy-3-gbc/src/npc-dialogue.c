@@ -102,7 +102,15 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    if(op!=0xf2&&op!=0xf8&&op!=0xef&&op!=0xf9)return fail(32);
   }else if(table==0x830&&world==3&&npc_event==103){
    if(op!=0xd1&&op!=0xfe&&op!=0xf1)return fail(32);
-  }else if(!world&&(field.map==109||field.map==110)&&id==2&&npc_event==113){
+#ifdef FF3_PAIRED
+  }else if(!world&&table==0x200&&field.map==115&&id==1&&npc_event==112){
+   if(op!=0xf0&&op!=0xf8&&op!=0xef&&op!=0xe2&&op!=0xe9&&op!=0xd4&&op!=0xd5)return fail(32);
+#endif
+  }else if(!world&&(field.map==109||field.map==110
+#ifdef FF3_PAIRED
+    ||field.map==181
+#endif
+    )&&id==2&&npc_event==113){
    if(op!=0xd0&&op!=0xd6&&op!=0xd7&&op!=0xf8)return fail(32);
   }else if((world==3&&field.map==219&&id==138&&(npc_event==93||npc_event==197))||
            (!world&&field.map==149&&id==180&&(npc_event==76||npc_event==197))){
@@ -125,6 +133,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
   if(op==0xfa)destination=arg;
+  if(npc_event==112&&((op==0xef&&arg!=13)||(op==0xe9&&arg)))return fail(32);
 #endif
   if(npc_event==188&&((op==0xef&&arg!=13)||(op==0xf9&&arg>=64)))return fail(32);
 #endif
@@ -236,10 +245,16 @@ uint8_t ff3_npc_frame(void) BANKED {
  if(npc_event==113&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
  /* B7B0, B881, B862. E8 has a keep mask. Stone and KO still
   * exclude HP restoration, while the eight MP pairs always refill. */
- if(npc_event==197&&(op==0xe8||op==0xd4||op==0xd5)){
+#ifdef FF3_PAIRED
+ /* B6B4 shares the crystal's special animation. B694 ORs zero
+  * before BA5D, leaving status and the resident player pose intact. */
+ if(npc_event==112&&op==0xef){ff3_fire_warp();return !field.error;}
+#endif
+ if((npc_event==197||npc_event==112)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
   uint8_t i,j,*member=game+256;
   for(i=0;i<4;i++,member+=64){
    if(op==0xe8)member[2]&=arg;
+   else if(op==0xe9)member[2]|=arg;
    else if(op==0xd4){if(!(member[2]&192)){member[12]=member[14];member[13]=member[15];}}
    else for(j=48;j<64;j+=2)member[j]=member[j+1];
   }

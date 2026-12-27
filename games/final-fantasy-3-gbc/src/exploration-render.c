@@ -267,7 +267,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
 #ifdef FF3_WORLD
   /* Slots 0..3 are the room's NPCs, 12 is the player. Restore the
    * shared overlap patterns with the field after combat as well. */
-  if((!field.world&&field.map==149)||(field.world==3&&(field.map==74||field.map==75||field.map==231))){
+  if((!field.world&&(field.map==149||field.map==115))||(field.world==3&&(field.map==74||field.map==75||field.map==231))){
    for(i=0;i<sizeof(warp_tiles)/256;i++){
     VBK_REG=1;memcpy((void*)(0x8400u+((uint16_t)i<<8)),warp_tiles+((uint16_t)i<<8),256);VBK_REG=0;
     ff3_native_service();

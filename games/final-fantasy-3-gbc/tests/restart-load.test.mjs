@@ -65,3 +65,31 @@ test('E890 resolves the start tile and FA changes the terrain before B70F',()=>{
  assert.deepEqual([r.x,r.y,r.npc,r.event,r.map,r.index,r.formation,r.background],[15,7,23,48,181,44,0,8]);
  assert.deepEqual([...data.subarray(r.resumeOffset-2,r.resumeOffset+4)],[247,0,252,16,241,8]);
 });
+
+import {altarSteps} from '../tools/story-field-source.mjs';
+import {altarRoute,springSource} from '../tools/altar-cave.mjs';
+import {pairedCatalog} from '../tools/encounter-catalog.mjs';
+test('Altar layouts keep distinct groups, both hints, seven boxes and two spring contacts',()=>{
+ const catalog=pairedCatalog(data),route=altarRoute(data);
+ assert.deepEqual([181,115].map(id=>catalog.maps.find(m=>!m.world&&m.map===id).group),[0,1]);
+ assert.deepEqual(altarSteps(data),[[181,3,6,22,13],[115,25,8,76,10]]);
+ assert.deepEqual(route.filter(r=>r.kind==='stairs').map(r=>r.map),[181,115,148,115]);
+ assert.equal(route.filter(r=>r.kind==='box').length,7);
+ assert.deepEqual(route.filter(r=>r.kind==='spring').map(r=>[r.x,r.y]),[[28,8],[29,7],[28,8]]);
+});
+test('Spring E9 00 preserves status. B881 skips KO and stone, B862 refills even their MP',()=>{
+ const state=sourceInitialState(data),statuses=[128,64,2,40];
+ for(let i=0;i<4;i++){
+  const p=256+i*64;state[p+2]=statuses[i];state.writeUInt16LE(i?7:0,p+12);state.writeUInt16LE(300+i,p+14);
+  for(let j=0;j<8;j++){state[p+48+2*j]=0;state[p+49+2*j]=j+1;}
+ }
+ const actual=springSource(data,state),expected=Buffer.from(state);
+ assert.deepEqual(actual.texts,[513,614]);assert.deepEqual(actual.sounds,[80,9]);
+ assert.deepEqual(actual.ops,[240,248,239,226,226,248,233,212,213,240,255]);
+ for(let i=0;i<4;i++){
+  const p=256+64*i;
+  if(i>=2)expected.writeUInt16LE(300+i,p+12);
+  for(let j=0;j<8;j++)expected[p+48+2*j]=j+1;
+ }
+ assert.deepEqual(actual.state,expected);
+});

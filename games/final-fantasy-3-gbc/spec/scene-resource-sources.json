@@ -1002,7 +1002,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "daaf942bdf055fe73efa0319c057c5b41e6f2c0f0af8b323a94952881810bceb",
+      "sha256": "ff6900b639a84a2cb08bc5fe1e27e8283d377b26eb1f20bfb95308f4096ca3b7",
       "sites": []
     },
     {
@@ -1031,7 +1031,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "90a0c6fcf7613f97544e348877b96e2e249965b592bfd13fcde51dd0381ce2de",
+      "sha256": "ace82c67aca351bffba8bf948e945dac2dbdab7289cf77e6750c6afb476c4a9c",
       "sites": [
         {
           "line": 11,
@@ -1264,7 +1264,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "edebead416b9f720bcbbf4e93d844680a8096d3e27907ab9e26f45f25003183a",
+      "sha256": "b6ed78bd468b0d6bce2c45b1ddb07de8447c5a08dd6ce0067d54ab44cd31c7ae",
       "sites": []
     },
     {
@@ -1367,10 +1367,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "2c25760e97ca899dcead90185db48463cce49fe3c59c068dd0a3baa9f6fa87e4",
+      "sha256": "3f49d551fdd421231ebaf0f7b973c3e2a31444b788c1d187662a5a593ba7d567",
       "sites": [
         {
-          "line": 427,
+          "line": 432,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

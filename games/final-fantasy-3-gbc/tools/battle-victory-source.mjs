@@ -83,6 +83,13 @@ export async function eventTextHeader(config,world=false,rom){
   [170,line(6)+'\\n'+line(7)],[171,line(8)],[172,line(9)+'\\n'+line(10)],[162,forest(11,12,13,14,15)],[163,forest(16,17)],[232,story.get('E0259_00_320_a_03')]];
  // The third local slot covers a failed battery readback on GBC.
  if(world){
+  // 2C events 0D/0A use direct F1 IDs. For event 70 the first
+  // two F0 operands index NPC 01's local dialogue bytes 01 and 66.
+  // $0266 spells HP and MP with the three resident NES letter tiles.
+  font.set('H',0x77);font.set('M',0x78);font.set('P',0x79);
+  rows.push([174,lines('E0002_00_153_a_',4)],[211,lines('E0005_00_154_a_',4)],
+   [513,story.get('E0006_00_154_a_01')],
+   [614,[2,3].map(i=>story.get('E0006_00_154_a_0'+i)).join('\\n')]);
   // 2C/A842 and the Fire crystal use F1. NPC 180's repeat branch
   // instead uses F0 with dialogue 49 on the 18/8400 page, not 8600.
   // Only the two title lines belong to 001F before the NES fanfare.

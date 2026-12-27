@@ -9,6 +9,7 @@ import {stateCpu} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {openingRoom} from './story-field-source.mjs';
 import {newGameSource} from './battle-restart-source.mjs';
+import {altarRoute,auditAltar,altarLayout} from './altar-cave.mjs';
 const {local,data}=await input();
 const {bytes,symbols:all,region,file}=await campaign(data,{write:true});
 const dir=ROOT+'/build/scene-paired',runner=ROOT+'/build/campaign-runner';
@@ -17,7 +18,7 @@ const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
- try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:300000});console.log(x.stdout);}
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:process.argv.includes('--altar')?1800000:300000});console.log(x.stdout);}
  catch(e){console.error(e.stdout,e.stderr);throw e;}
 };
 if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
@@ -27,9 +28,10 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const opening=Number(process.argv.includes('--empty'));
-const out=dir+'/campaign-'+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+const altar=process.argv.includes('--altar')?altarRoute(data):undefined;
+const out=dir+(altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-const spec={opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -48,12 +50,23 @@ const start=newGameSource(data,opening?0:3,6);
 check(buf(scene('spawn').state).equals(start),'8E76 plus selected message speed');
 const lines=q.storyShots.filter(s=>s.label.startsWith('line-'));
 check([...new Set(lines.map(s=>s.text))].join()==='6,7,8','F1 dialogue order');
-check(q.entries.length===1&&q.entries[0].formation===0&&q.entries[0].terrain===8&&
+check((altar||q.entries.length===1)&&q.entries[0].formation===0&&q.entries[0].terrain===8&&
  q.shots.find(s=>s.label==='return').result===64,'B70F battle and victory');
 const entry=openingRoom(data);
 const battle=(await read(dir+'/encounter-resources.json')).events.find(e=>e.event===entry.event);
 const songs=sound.requests.filter(r=>r.op===2).map(r=>r.arg),caveSong=data[0x401a+entry.map*16];
-check(songs.join()===[1,data[0x401a],caveSong,battle.song,7,caveSong].join(),'Menu, fall, cave, encounter, victory and return');
+check((altar?songs.slice(0,6):songs).join()===[1,data[0x401a],caveSong,battle.song,7,caveSong].join(),'Menu, fall, cave, encounter, victory and return');
+if(altar){
+ // Each entry must restore the song of its own map after victory.
+ // Interleave the four stair songs in the order of the actual walk.
+ const arrivals=q.storyShots.filter(s=>s.label.endsWith('-landing'));
+ const changes=[...q.shots.filter(s=>s.label==='random'),...arrivals].sort((a,b)=>a.frames-b.frames);
+ const score=changes.flatMap(s=>{
+  const music=data[0x401a+buf(s.field)[24]*16];
+  return s.label==='random'?[battle.song,7,music]:[music];
+ });
+ check(songs.slice(3).join()===score.join(),'Cave battle, victory, map and stair music');
+}
 const {commands}=decodeEvent(data,data.readUInt16LE(0x58610+entry.event*2));
 const c=stateCpu(data),m=c.m;c.banks[1]=59;m.set(start,0x6000);
 const pos=s=>[buf(s.field)[24],...Array.from(buf(s.field).subarray(0,2),v=>(v+7)&63)];
@@ -91,7 +104,8 @@ check(effects.join(',').includes(queue.join(',')),'Fall, stair and B58F sounds '
 const final=buf(scene('free').state);
 check([32,37,47].every(i=>final[i]===m[0x6000+i]),'B983 switches');
 check(pos(scene('free')).join()===[map,x,y].join()&&pos(scene('moved')).join()===[map,x,y-1].join(),'Released map and first step');
-const pixels=await auditLandings(data,region,{home,storyShots:[scene('spawn'),scene('free'),scene('moved')]});
-const report={romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
+const shots=q.storyShots.filter(s=>['spawn','free','moved'].includes(s.label)||/^altar-\d+-(before|after|landing)$/.test(s.label));
+const pixels=await auditLandings(data,region,{home,storyShots:shots},altar?altarLayout(data,q,altar):undefined);
+const report={...(altar?{cave:auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
  counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));
