@@ -18,6 +18,12 @@
 #include "platform.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-entry.h"
+#include "battle-entry-tail.h"
+#include "battle-status-oam.h"
+extern Ff3EntryTail status_tail;
+extern Ff3StatusOam status_state;
+extern volatile uint8_t party_error;
+void ff3_party_refresh_present(void) BANKED;
 #include "battle-live-command.h"
 #include "battle-death-video.h"
 #include "battle-live-party.h"
@@ -229,6 +235,31 @@ static uint8_t salvo(void){
 }
 #endif
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+#include "battle-jump-video.inc"
+uint8_t ff3_job_video(void) BANKED;
+#endif
+/* 2F/B42A,B443 -> B45C -> 33/BE9A, then B58F. The active actor owns
+ * only its destination. Reuse the entry motion clock for each published
+ * walk/hop, preserving the other actors, enemy residuals and status CHR. */
+static uint8_t row_motion(void){
+ uint8_t a=animation_state.actor,back=animation_video_owner==3,done;
+ if(a>=4)return 3;
+ if(!animation_video_frames){
+  party_motion.destination[a]+=back?16:240;party_motion.rows[a]=back;party_motion.frame=0;
+ }
+ done=party_motion.x[a]==party_motion.destination[a];
+ if(!done)ff3_entry_motion_direction(&party_motion,back);
+ else{
+  memcpy(&status_tail.motion,&party_motion,sizeof(party_motion));
+  ff3_entry_tail_pose(&status_tail,a);party_motion.pose[a]=status_tail.motion.pose[a];
+ }
+ status_state.x[a]=party_motion.x[a];status_state.y[a]=party_motion.y[a];
+ ff3_party_refresh_present();
+ if(party_error)return 3;
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ return done;
+}
 /* 34/84D7 -> 2F/AF24 -> 33/BC89. The turnaround borrows the numeral
  * scanline scratch, never the canonical party records. In particular the
  * temporary confusion flag used by BD45 must not follow us to the field.
@@ -319,6 +350,18 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
  if(animation_state.done){active=0;return 1;}
  animation_video_owner=animation_state.request;
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+ if(animation_video_owner==24||animation_video_owner==25){
+  uint8_t r=jump_motion();if(!r)return 0;if(r!=1){animation_video_error=12;return 3;}
+  if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}
+  capture();resources=0;return 0;
+ }
+#endif
+ if(animation_video_owner==3||animation_video_owner==4){
+  uint8_t r=row_motion();if(!r)return 0;if(r!=1){animation_video_error=11;return 3;}
+  if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}
+  capture();resources=0;return 0;
+ }
  if(animation_video_owner==33){uint8_t r=flee();if(r!=1)return r;
   if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}return 0;}
  if(animation_video_owner==7){if(!ff3_live_party_refresh(animation_state.status)){animation_video_error=8;return 3;}
@@ -332,6 +375,13 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
  }
 #endif
  if(animation_video_owner==18){uint8_t r=ff3_strike_video();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
+#ifdef FF3_PAIRED
+ if(animation_video_owner==22||animation_video_owner==23||animation_video_owner==26||animation_video_owner==27){
+  uint8_t r=ff3_job_video();if(!r)return 0;if(r!=1){animation_video_error=13;return 3;}
+  if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}
+  capture();resources=0;return 0;
+ }
+#endif
  if(animation_video_owner==21){uint8_t r=ff3_guard_video();if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
  if(animation_video_owner==20||animation_video_owner==31){uint8_t r=ff3_hit_video(animation_video_owner);if(r==1){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=6;return 3;}capture();resources=0;return 0;}return r;}
 #ifdef FF3_SCENE_LAYOUT

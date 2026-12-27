@@ -1,5 +1,6 @@
 // Offline maker report. Read only the supported local input and both verified
 // regional links. No generated scene payload or translation is embedded.
+import {jobProof} from './battle-job-proof.mjs';
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,check,input,hash} from './source.mjs';
@@ -93,6 +94,11 @@ function browser(){
   line(m,'공유 결과',fmt(pool.sharedBytes)+' B · 중복 '+fmt(pool.savedBytes)+' B 제거 · 비어 있는 뱅크 '+paired.emptyBanks+'개');
   line(m,'에뮬레이터 표시 검사',fmt(paired.sweep.profiles)+'개 배치 · '+fmt(paired.sweep.frames)+'프레임 · 메뉴 효과음 '+fmt(paired.sweep.effects)+'회');
   if(paired.replacements?.length)line(m,'340번 증원 교체 별도 시험',paired.replacements.map(q=>(q.slot?'아래':'위')+' '+fmt(q.dots)+'도트').join(' · ')+' (적 HP와 소환 확률 조정)');
+  if(paired.jobs){
+   const q=paired.jobs;
+   line(m,'진열과 직업 명령',q.cases+'회 · '+fmt(q.frames)+'프레임 · 효과음 '+fmt(q.effects)+'회 · 직업과 장비를 설정한 사본 '+q.edited+'회 포함');
+   line(m,'명령 검증 중 자원 사용','캡처 최대 OBJ '+q.sampledObjects+'/40 · 한 줄 '+q.sampledLine+'/10 · 최소 스택 여유 '+q.minStack+' B');
+  }
   line(m,'복원 대조',fmt(pool.targets)+'개 표적 · '+fmt(pool.flashSlots)+'개 피격 위치 · '+fmt(pool.deathCells)+'개 사망 셀');
   line(m,'잔여 공간','고정 ROM '+fmt(paired.stats.fixedRomFree)+' B · 전투 WRAM 끝 '+paired.stats.fixedWramFree+' B · 필드 복귀 '+paired.stats.suspensionFree+' B');
   table(m,['시작 위치','던전','조우 편성','프레임','APU 쓰기'],paired.runs.map(r=>[
@@ -271,7 +277,11 @@ export async function auditCartridge(rom,{paired=false}={}){
    const checked=JSON.parse(await fs.readFile(dir+'/crossing-'+q.world+'/verified.json','utf8'));
    check(q.verified&&q.romSha256===proof.romSha256&&JSON.stringify(checked)===JSON.stringify(q),'Stale flight evidence');
   }
-  report.paired={stats,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
+  if(proof.jobs){
+   const jobs=jobProof(JSON.parse(await fs.readFile(dir+'/jobs-matrix.json','utf8')),proof.romSha256);
+   check(JSON.stringify(jobs)===JSON.stringify(proof.jobs),'Stale job battle report');
+  }
+  report.paired={stats,jobs:proof.jobs,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});

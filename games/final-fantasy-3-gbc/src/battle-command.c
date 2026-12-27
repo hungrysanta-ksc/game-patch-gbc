@@ -1,5 +1,9 @@
 #ifndef STATE_HOST
+#ifdef FF3_PAIRED
+#pragma bank 56
+#else
 #pragma bank 119
+#endif
 #endif
 #include "battle-command.h"
 #include "battle-context.h"
@@ -34,20 +38,30 @@ static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Ba
  return ff3_ailment_recover(rng,r,s->actor_status+slot(a)*2,&c->name);
 }
 uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,const uint8_t*jobs,uint8_t*cover,uint8_t*loadout) FF3_STATE_BANKED {
- uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits,old,blocked,seen=0,knight=255,row=0,eligible=0;
+ uint8_t a=s->actor,t,i,mask,cmd,*r,*target,v,hits,old,blocked=0,seen=0,knight=255,row=0,eligible=0;
  uint16_t hp,best=0;
  cover[0]=cover[1]=0;
  if(a>=12||s->result)return 0;r=s->records[a];cmd=r[46];mask=r[47];
  if((r[44]&135)!=name(a))return 0;
  if((r[1]&192)||(r[2]&192)||(!cmd&&!(r[44]&24)))return status_action(s,rng,f,c);
+#ifdef FF3_PAIRED
+ /* AA11 and ACD5 share 801E with fight. Keep the original record ID
+  * through arithmetic (e.g. drain checks it) and through graphics. */
+ if(a<4&&(cmd==9||cmd==16)){
+  if(!mask||(cmd==9&&r[48]!=128))return 0;
+  cmd=4;
+ }
+ if((r[44]&24)||((r[2]&1)&&r[46]!=9))return 0;
+#else
  if(r[44]&24||r[2]&1)return 0;
- if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=7)return 0;
+#endif
+ if(cmd<2||cmd>7||(cmd<4&&a>=4))return 0;
  if(cmd==7&&a>=4)return 0;
  if(cmd==5&&a>=4)return 0;
  if(cmd==6&&a<4){for(i=0;i<8&&s->types[i]==255;i++);if(i==8)return 0;}
  /* 9E9F -> 9F87 resolves A877/A8AB/A8B5 targetless defend/run reservations after
   * execution-time status gates, including a stale target-side byte. */
- if((cmd==5||((cmd==6||cmd==7)&&a<4))&&!mask){r[47]=mask=128>>a;r[48]=0;}
+ if(a<4&&cmd!=4&&!mask){r[47]=mask=128>>a;r[48]=0;}
  /* The supported physical reservation is one target. A300 reselects
   * only at execution, after A104's original-target cover boundary. */
  if(!mask||(mask&(mask-1))||(r[48]&127))return 0;
@@ -91,7 +105,15 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  memset(s->actor_status,0,32);s->escape=0;s->target=r[48];
  memset(f->messages,255,20);f->message_count=0;f->critical=0;f->actual_hits[0]=f->actual_hits[1]=f->animation_hits[0]=f->animation_hits[1]=0;
  memset(f->target_number,255,4);f->split_id=f->status_message=255;
+#ifdef FF3_PAIRED
+ c->effect=r[46];
+ if(c->effect==9){r[2]&=254;r[39]=2;}
+ else
+#endif
  s->script=1;
+ /* 35/A7DF..A822. The action, not its reservation, toggles both
+  * independently owned row bits. Status cancellation already returned. */
+ if(cmd<4){c->target=255;c->name=cmd+0x39;r[51]^=1;if(loadout)loadout[79]^=1;return 1;}
  if(cmd==5){c->target=255;c->name=62;v=r[35];f->defending[a]=v;r[35]=v>=128?255:v*2;return 1;}
  if(cmd>=6){if(!ff3_result_run(s,rng,cmd==7))return 0;c->name=s->name;c->target=s->target_name;f->messages[0]=s->message;return 1;}
  if(knight!=255){
@@ -129,6 +151,16 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  memcpy(f->actor,r,64);memcpy(f->target,target,64);
  if(!ff3_fight_selected(rng,f))return 0;
  memcpy(r,f->actor,64);memcpy(target,f->target,64);
+#ifdef FF3_PAIRED
+ /* AA1F jumps directly to 801E. No A104/A215 hit name, ammunition
+  * debit, forced fight script or post-hit wakeup on landing. */
+ if(c->effect==9){
+  c->hit=f->target_mask;c->sub_name=f->status_message;
+  memcpy(s->actor_status+slot(a)*2,f->actor_status,2);
+  memcpy(s->target_status+slot(t)*2,f->target_status,2);
+  return 1;
+ }
+#endif
  /* A215 does not increment the queue index. A29E's death message can
   * overwrite 52. Restore through the FINAL calculation pointer. */
  if(cover[0]){f->messages[f->message_count]=82;target[51]=row;}
@@ -167,7 +199,7 @@ void ff3_command_animation(const Ff3BattleResult*s,const Ff3Fight*f,const Ff3Bat
  memset(out,0,sizeof(*out));out->effect=c->effect;out->flags=c->flags;out->escape=s->escape;out->split=f->split_id;out->layout=layout;
  out->attacker=128>>slot(s->actor);out->targets=c->mask;out->hit=c->hit;memcpy(out->hits,f->animation_hits,2);
  display(s,out->previous);memcpy(out->status,out->previous,8);memcpy(out->dead,s->dead,8);memcpy(out->types,s->types,8);memset(out->numbers,255,32);
- if(c->target!=255)memcpy(out->numbers+(c->effect==4?f->target_slot:(c->target&7))*2,f->target_number,2);
+ if(c->target!=255)memcpy(out->numbers+((c->effect==4||c->effect==9||c->effect==16)?f->target_slot:(c->target&7))*2,f->target_number,2);
  memcpy(out->numbers+16+slot(s->actor)*2,f->actor_number,2);
 }
 uint8_t ff3_command_commit(Ff3BattleResult*s,Ff3Animation*out,uint8_t cannon) FF3_STATE_BANKED {

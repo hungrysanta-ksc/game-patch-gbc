@@ -202,7 +202,7 @@ static uint8_t menu_motion_oam(uint8_t*target){
  if(!ff3_status_video_move_objects(target,mask))return 0;
  /* The first complete projection also removes a hand in a hidden actor's
   * slots. The remaining eight slots are retained enemy/stone residuals. */
- for(i=32;i<40;i++)if(((target[i*4+2]>=89&&target[i*4+2]<=92)||(target[i*4+2]>=58&&target[i*4+2]<=61))&&(target[i*4+3]&~32)==3)target[i*4]=0;
+ for(i=32;i<40;i++)if(((target[i*4+2]>=89&&target[i*4+2]<=93)||(target[i*4+2]>=58&&target[i*4+2]<=61))&&(target[i*4+3]&~32)==3)target[i*4]=0;
  ff3_live_stone_objects(target,1);return !stone_error;
 }
 #endif
@@ -241,7 +241,7 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
      !ff3_status_video_move_objects(target,1<<i)){party_error=35;return;}
   goto oam_ready;
  }
- if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6||menu_enabled==9)){
+ if(dense_state==2&&(menu_enabled==1||menu_enabled==2||menu_enabled==5||menu_enabled==6||menu_enabled==9||menu_enabled==10)){
   memcpy(target,party_page?party_oam1:party_oam0,160);
   memset(target+32,0,64+FF3_MENU_DIGITS*4);
   if(!ff3_status_video_move_objects(target,0)){party_error=35;return;}

@@ -168,7 +168,10 @@ class Program {
  }
  // Confirmed numerals rotate even when no key is held. Pair the
  // just-scanned screen with its own OAM before DMA also in plain menus.
- void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)){Step(8);frames+=7;}
+ // Keep all eight two-pixel B45C steps visible to the observer. The
+ // regular journey batches eight frames between command samples.
+ bool TraceRow()=>c.TryGetProperty("jobRoute",out _)&&Core.GetMemoryValue(39,0x5000+1008) is 2 or 3;
+ void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)&&!TraceRow()){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<(journeyMode?(towerRoute?400000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
@@ -293,6 +296,66 @@ class Program {
       if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
+   // 34/9951, 9975, 9996 and 99C6 are exercised with joypad input only.
+   // Observe both row copies and the command queue at the same frame.
+   byte JobByte(int k)=>Core.GetMemoryValue(39,(uint)(0x5000+k));
+   void JobShot(string label){
+    Note(label);
+    menuShots.Add(new{label,frames,serial=Num("command_serial",2),request=Num("native_external_serial",2),
+     mode=Num("menu_enabled"),turn=Num("turn_phase"),phase=Num("command_phase"),owner=Num("animation_video_owner"),
+     canonical=Bytes("ff3_game_state",1024),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),
+     records=Mem(39,0x5000,828),messages=Mem(39,0x5000+832+139,20),call=Mem(39,0x5000+1008,11),order=Mem(39,0x5000+1408,18),
+     motion=Bytes("party_motion",39),hidden=Mem(7,Addr("party_state")+20,4),picture=Num("animation_video_frames",2),animation=Bytes("animation_state",109),screen=ItemScreen()});
+   }
+   void JobButton(char key){
+    if(key=='A'||key=='B')Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(key=='A'?1:0),B=(byte)(key=='B'?1:0)});
+    else Keys(key.ToString());
+    int held=key switch{'A'=>1,'B'=>2,'U'=>16,'D'=>32,'L'=>64,'R'=>128,_=>throw new ArgumentException("Battle button")};
+    for(int n=0;JobByte(1516)!=held&&Num("menu_enabled")!=3;n++){
+     if(n>=500)throw new Exception($"No input {key} mode={Num("menu_enabled")} held={JobByte(1516)} actor={JobByte(1440)}");
+     JourneyFrame();
+    }
+    Keys("");
+    for(int n=0;Num("menu_enabled")!=3&&(JobByte(1516)!=0||Num("party_pending")+Num("party_work")+Num("text_transfer_busy")!=0);n++){
+     if(n>=500)throw new Exception($"No release {key} mode={Num("menu_enabled")}");
+     JourneyFrame();
+    }
+    for(int j=0;j<3&&Num("menu_enabled")!=3;j++)JourneyFrame();
+   }
+   void JobRound(JsonElement plan){
+    for(int n=0;Num("turn_phase")!=1||Num("menu_enabled")!=1||Num("party_work")+Num("party_pending")+Num("text_transfer_busy")!=0;n++){
+     Assert(n<800,"Command menu ready");JourneyFrame();
+    }
+    JourneyFrame();JourneyFrame();JobShot("job-open");
+    for(int i=0;i<4;i++){
+     var spec=plan[i];int command=spec.GetProperty("command").GetInt32();
+     Assert(JobByte(1440)==i&&Num("menu_enabled")==1,"Selectable member "+i);
+     if(command==2||command==3){
+      char yes=(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(527+64*i))&1)==0?'R':'L',no=yes=='R'?'L':'R';
+      JobButton(no);JobButton(no);JobShot("job-denied-"+i);
+      foreach(char key in new[]{'B',no,'A'}){
+       JobButton(yes);JobShot("job-latch-"+i+"-"+key);
+       JobButton(yes);JobShot("job-arrow-"+i+"-"+key);
+       Assert(Num("menu_enabled")==10,"35/A7AA pending arrow");
+       JobButton(key);
+       if(key!='A')JobShot("job-cancel-"+i+"-"+key);
+      }
+     }else{
+      int slot=spec.GetProperty("slot").GetInt32();
+      for(int n=0;JobByte(1515)!=slot;n++){Assert(n<4,"Find command slot");JobButton('D');}
+      JobShot("job-command-"+i);JobButton('A');
+      if(Num("menu_enabled")==2){
+       JobShot("job-target-"+i);
+       JobButton('B');JobShot("job-back-"+i);
+       Assert(Num("menu_enabled")==1&&JobByte(1440)==i,"Cancel target");
+       for(int n=0;JobByte(1515)!=slot;n++){Assert(n<4,"Find command again");JobButton('D');}
+       JobButton('A');JobButton('A');
+      }
+     }
+     JobShot("job-queued-"+i);
+    }
+    Assert(Num("menu_enabled")==3,"Complete ordered party input");
+   }
    void Battle(bool boss){
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
@@ -313,11 +376,11 @@ class Program {
      Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
      Note("salvo-menu-"+cycle);
     }
-    if(boss||c.TryGetProperty("eurekaWalk",out _)){
+    if(boss||c.TryGetProperty("eurekaWalk",out _)||c.TryGetProperty("jobRoute",out _)){
      // Wait for hardware publication, since input ownership precedes the
      // command window and the four hand tiles by multiple VBlanks.
      for(int i=0;!Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89);i++){
-      Assert(i<360,"Battle command hand "+Status());JourneyFrame();
+      Assert(i<(c.TryGetProperty("jobRoute",out _)?15000:360),"Battle command hand "+Status());JourneyFrame();
      }
      JourneyFrame();JourneyFrame();
     }
@@ -328,6 +391,11 @@ class Program {
      ?new{record=Mem(39,0x5040,64),tiles=Mem(43,0xf0,224)}:null;
     entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
+    bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
+    if(jobProbe)JobRound(jobPlan);
+    uint jobSerial=jobProbe?Num("command_serial",2):0,lastX=255;
+    uint poseSerial=uint.MaxValue;
+   bool jobNext=false,rise=false,fall=false,airborne=false,awaitLanding=jobProbe&&jobPlan.EnumerateArray().Any(t=>t.GetProperty("command").GetInt32()==8);
     uint lastTurn=0;
     bool appearing=false;int reveals=0,scanout=0;
     uint towerSerial=uint.MaxValue;
@@ -350,6 +418,44 @@ class Program {
      awaitCall=false;
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
+     if(jobProbe&&Num("scene_phase")==3){
+      uint serial=Num("command_serial",2);
+      if(serial!=jobSerial){
+       jobSerial=serial;lastX=255;
+       // A9D8 already writes 9 into the reservation during takeoff.
+       // Only the next physical command can finish the jump.
+       if(JobByte(820)<4&&JobByte(1008)==9)awaitLanding=false;
+       if(!jobNext)JobShot("job-execute-"+serial);
+      }
+      if(!jobNext&&Num("command_phase")==1){
+       uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
+       if(owner is 22 or 23 or 26 or 27&&picture>=20&&poseSerial!=serial){poseSerial=serial;JobShot("job-pose-"+serial);}
+       if(owner==24&&!rise&&picture>=11){rise=true;JobShot("job-takeoff");}
+       if(owner==25&&!fall&&picture>=7){fall=true;JobShot("job-landing");}
+      }
+      if(!jobNext&&Num("command_phase")==1&&JobByte(1008) is 2 or 3){
+       int member=JobByte(820);
+       if(member<4){
+        uint x=Core.GetMemoryValue(7,Addr("party_motion")+(uint)(13+member));
+        if(x!=lastX){
+         lastX=x;roundShots.Add(new{serial,member,x,frames});
+        }
+       }
+      }
+      // The menu is armed before the next party pose and cursor DMA.
+      // Require actual hand publication before acknowledging a round.
+      if(!jobNext&&serial>0&&(!awaitLanding||rise&&!airborne)&&Num("menu_enabled")==1&&Num("turn_phase")==1&&Num("party_work")+Num("party_pending")==0&&
+         Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
+       if(awaitLanding){airborne=true;JobShot("job-airborne");}
+       else{
+        jobNext=true;JobShot("job-next");
+        if(c.GetProperty("roundOnly").GetBoolean()){
+         Keys("");for(int j=0;j<24;j++)JourneyFrame();
+         done=true;return;
+        }
+       }
+      }
+     }
      if(c.TryGetProperty("worldBoot",out _)&&(Num("scene_formation",2) is 327 or 340)&&Num("scene_phase")==3){
       // The last HBlank table spans 84 lines. The lower four lines of
       // the shifted GBC plane are visible after the next full scanout.
@@ -490,6 +596,9 @@ class Program {
        else if(Core.GetMemoryValue(39,0x5000+1506)<element)keys=new Audit.Buttons{Right=push};
       }
      }
+     if(jobProbe&&Num("menu_enabled")==1&&JobByte(1440)<4&&
+        Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(256+64*JobByte(1440)))==16&&JobByte(1515)<2)
+      keys=new Audit.Buttons{Down=push}; // Bard has no Fight. Use Cheer on later turns.
      Audit.SetInputOverrides(0,keys);JourneyFrame();
     }
     Keys("");JourneyFrame();Note("return");
@@ -514,7 +623,7 @@ class Program {
      Keys("");
      var after=Bytes("field",size);
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
-     if(F(10)==32||Num("scene_phase")!=1){Battle(false);recover?.Invoke();}
+     if(F(10)==32||Num("scene_phase")!=1){Battle(false);if(done)return;recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){if(t>=600)throw new Exception("Stair "+Status());JourneyFrame();}
      }
@@ -557,7 +666,7 @@ class Program {
     }
     Idle(24);
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
-    Assert(Num("world_loaded")== (replacementSave||crossing?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
+    Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
     if(crossing){
      if(pass==0&&passage.GetProperty("world").GetInt32()==2){
@@ -1029,6 +1138,7 @@ class Program {
     Assert(F(24)==dungeonId&&Num("story_world")==0,"Physical gate "+Status());
     Snapshot("dungeon");Menu(0);
     if(pass==0&&c.TryGetProperty("inside",out var inside))Walk(dungeonId,inside.GetString()!);
+    if(done)return;
     void Passage(){
      Keys("U");IdleDirection();
      Assert(F(4)==8,"Facing passage switch "+Status());

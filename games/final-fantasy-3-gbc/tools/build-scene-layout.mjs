@@ -76,6 +76,14 @@ generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
 if(paired)await fs.writeFile(gen+'/paired-world.h',pairHeader());
+if(paired){
+ await fs.writeFile(gen+'/battle-job-video-assets.h',(await import('./battle-job-video-assets.mjs')).jobVideoHeader(data));
+ await fs.writeFile(gen+'/battle-landslide.h',(await import('./battle-landslide.mjs')).landslideHeader(data));
+ await fs.writeFile(gen+'/jump-assets.h',(await import('./battle-jump-assets.mjs')).jumpAssets(data));
+ await fs.writeFile(gen+'/battle-job-assets.h',(await import('./battle-job-source.mjs')).jobHeader(data));
+ await fs.writeFile(gen+'/battle-terrain-job-assets.h',(await import('./battle-terrain-job-source.mjs')).terrainJobHeader(data));
+ await fs.writeFile(gen+'/battle-job-text.h',await (await import('./battle-job-assets.mjs')).jobText(data,local.text));
+}
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
 if(world)await fs.writeFile(gen+'/cannon-assets.h',cannonHeader(data));
@@ -115,8 +123,9 @@ await fs.writeFile(gen+'/battle-select-tables.h',selectionTables(data).header);
 const menuProfile=JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles;
 if(journey)await fs.writeFile(gen+'/journey-offsets.h',journeyOffsets(menuProfile));
 const hands=[];let menuHand;
-for(const p of menuProfile){const v=originalSelectionView(data,{reserve:p.reserve,formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
-await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\n'+learnedSpellAssets(data));
+for(const p of menuProfile){const v=originalSelectionView(data,{reserve:p.reserve,formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92,93].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
+const {rowPositions}=await import('./battle-row-source.mjs');
+await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\nstatic const uint8_t row_positions[]={'+[...rowPositions(data).bytes]+'};\n'+learnedSpellAssets(data));
 if(paired)await fs.appendFile(gen+'/live-menu-anchors.c','const uint8_t live_menu_anchors[]={'+hands+'};\n');
 const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,...(paired?{}:{anchors:Buffer.from(hands)}),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];
@@ -127,7 +136,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...(paired?[['battle-profile',null]]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...(paired?[['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];

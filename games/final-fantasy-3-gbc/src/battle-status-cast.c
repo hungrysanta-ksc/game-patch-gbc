@@ -74,7 +74,8 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   * roll, numeral or status cure. Read maximum MP from the canonical party,
   * write current HP/MP to the battle owner; field commit belongs to the end. */
  /* 31/BA9C routes the summon-specific effect numbers. */
- if(e>=25&&e<=48){
+ /* 31/B679. Terrain $52 uses effect $33, another B17C entry. */
+ if((e>=25&&e<=48)||e==51){
   if(e==26)return hits; /* B657: failed kick */
   if(e==28||e==31||e==43)e=4;
   else if(e==34)e=1;
@@ -184,7 +185,8 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
  c->effect=20;c->message_kind=0;c->status_message=255;memset(c->numbers,255,32);memset(c->messages,255,20);s->script=1;
  /* AF83 item caller bypasses silence/toad and starts with its ROM multiplier. */
  raw=(a[44]&16)?c->spell:(uint8_t)(c->spell+200);
- if(!c->item){
+ /* AF94..AF98 bypasses silence and toad for AA5D terrain. */
+ if(!c->item&&!(raw>=80&&raw<88&&(a[44]&144)==16)){
   if((a[1]&48)&&!((a[1]&32)&&raw==246)){
    c->messages[0]=(a[1]&32)?83:80;c->effect=24;return;
   }

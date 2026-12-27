@@ -25,6 +25,9 @@ extern Ff3EntryDisplay party_motion;
 extern Ff3PartyOam party_state;
 extern Ff3EntryTail status_tail;
 extern Ff3StatusOam status_state;
+#ifdef FF3_PAIRED
+extern volatile uint8_t action_enabled;
+#endif
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
 uint8_t live_party_error,live_party_ready;
@@ -75,6 +78,9 @@ uint8_t ff3_live_party_prepare(void) BANKED {
   memcpy(view.raw,record+1,2);ff3_status_view(&view);
   party_motion.status[i]=view.normalized[0];status_tail.status2[i]=view.normalized[1];
   status_state.status[i]=view.icon;status_state.targets[i]=0;
+#ifdef FF3_PAIRED
+  party_state.hidden[i]=0;
+#endif
   party_motion.rows[i]=(e[15]&1)^(scene_mode==3&&encounter_type==0x88);status_tail.jobs[i]=job;
   ff3_party_copy(78,live_party_palettes+(job?4+job:i),party_state.palette+i,1);
   /* 34/88A4 toggles the battle's equipment copy, not the field save owner. */
@@ -94,7 +100,16 @@ void ff3_live_party_command(void) BANKED {
   /* Selection/restoration boundary: derive icons from canonical records,
    * not stale entry icons or the lossy normalized rendering bytes. */
   if(!ff3_wram_copy(5,(uint16_t)i*64+1,raw,2,0)){live_party_error=4;return;}
+  #ifdef FF3_PAIRED
+  /* A landing reservation is still in the air at command selection.
+   * Normalization discards bit zero, so use the actual combat record. */
+  /* AAB8 precedes opcode 13's status commit. Its CHR restoration
+   * must not undo the newly hidden actor using the pre-commit bytes. */
+  if(!action_enabled)party_state.hidden[i]=raw[1]&1;
+  status_state.status[i]=party_state.hidden[i]?255:ff3_status_icon(raw[0],raw[1]);
+#else
   status_state.status[i]=ff3_status_icon(raw[0],raw[1]);
+#endif
   status_state.x[i]=party_motion.x[i];status_state.y[i]=party_motion.y[i];
   if(status_state.status[i]<8){ff3_text_rom_copy(0,0x8490+(uint16_t)i*64,78,live_party_icons+(uint16_t)status_state.status[i]*64,64);ff3_native_service();}
  }

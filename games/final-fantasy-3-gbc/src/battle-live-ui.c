@@ -28,8 +28,14 @@ uint16_t live_ui_updates,live_ui_pattern_bytes;
 #define rowdata battle_workspace.map
 #define line (battle_workspace.map+352)
 #define glyph (battle_workspace.map+480)
+#ifdef FF3_PAIRED
+extern const uint8_t job_glyphs[];
+#endif
 static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t compact,uint8_t row){uint8_t i,id,advance,yy,top=row*8,bits,v,shift;uint16_t at;
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+ uint8_t job=compact==4;
+#endif
  uint8_t tight=compact==2,named=compact>=2;
  if(named)compact=0;
 #else
@@ -41,6 +47,9 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
   if(compact){if(id>11){live_ui_error=5;return;}ff3_party_copy(43,live_ui_hp_glyphs+(uint16_t)id*16,glyph,16);advance=6;}
   else{
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+   if(job&&id>=12)ff3_party_copy(44,job_glyphs+(uint16_t)(id-12)*16,glyph,16);else
+#endif
    if(named&&id>=128)ff3_party_copy(43,live_ui_glyphs+(uint16_t)(LIVE_UI_GLYPHS+id-128)*16,glyph,16);else
 #endif
    ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
@@ -75,6 +84,9 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+   else if((l==5||l==2)&&lengths[l-1]<14&&words[l-1][13])text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,4,row);
+#endif
    else if((l==5&&(mask&64))||(l==2&&(mask&32)))text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,3,row);
 #endif
    else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,FF3_NAME_STYLE(l-1,lengths[l-1]),row);
@@ -256,8 +268,13 @@ void ff3_live_ui_update(void) BANKED {uint8_t row,i,kind,index,count,top,bottom,
 #ifdef FF3_WORLD
   /* 9205 summon outcomes share the regional glyph page. Latch its
    * identity on open, not on redraw of an overlapping HP/name row. */
-  if(index==1)mask=(mask&223)|(message_source==0x627?32:0);
+  if(index==1)mask=(mask&223)|((message_source==0x627||message_source==0x628||(message_source>=0x62b&&message_source<=0x632))?32:0);
   if(index==4)mask=(mask&191)|((message_source>=0x698&&message_source<0x6b0)?64:0);
+#endif
+#ifdef FF3_PAIRED
+  /* The job page is immutable. Latch it across HP redraws in unused
+   * label space. A 14-glyph regular line owns the full buffer. */
+  if(count<14)words[index][13]=live_ui_input[17];
 #endif
   memcpy(words[index],live_ui_input+3,count);lengths[index]=count;mask|=1<<index;}
  else if(kind==2){mask&=~(1<<index);if(index==1)mask&=95;if(index==4)mask&=191;}

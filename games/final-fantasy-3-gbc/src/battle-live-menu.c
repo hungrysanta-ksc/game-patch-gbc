@@ -22,6 +22,8 @@ extern uint8_t __at(0xd6a0) animation_base[160];
 #include "memory.h"
 #include "text-vblank.h"
 #include "live-menu-assets.h"
+#include "battle-row.h"
+#include "battle-row-select.inc"
 #include "strike-assets.h"
 #ifdef FF3_ROUTE
 #include "journey-offsets.h"
@@ -96,6 +98,9 @@ static void hand(uint8_t*out,uint8_t x,uint8_t y){uint8_t i;
  /* 32/92CB mirrors the whole hand in a back attack. The command
   * and inventory hands still point right into the fixed text. */
  uint8_t flip=menu_enabled!=1&&menu_enabled!=9&&encounter_type==0x88;
+ /* A7CD replaces, rather than overlays, the hand in its four slots.
+  * The arrow has no separate OAM or scanline reservation. */
+ if(menu_enabled==10){out[0]=y&127;out[1]=x;out[2]=93;out[3]=(y&128)?35:3;memset(out+4,0,12);return;}
  for(i=0;i<4;i++,out+=4){out[0]=y+16+(i>>1)*8;out[1]=x+8+((i^flip)&1)*8;out[2]=89+i;out[3]=flip?35:3;}
 }
 extern uint8_t status_source[64];
@@ -166,7 +171,7 @@ static uint8_t single_page(uint8_t*out,uint8_t n,uint8_t digits){
  for(i=0;i<8;i++)if(!out[i*4+2]&&!(out[i*4+3]&24))j++;
  if(j<need)return 0;
  if(digits&&!numerals(animation_base,0)){menu_error=14;return 1;}
- if(menu_enabled==1)hand(animation_base+digits*4,hand_x,hand_y);
+ if(menu_enabled==1||menu_enabled==10)hand(animation_base+digits*4,hand_x,hand_y);
  else if(!stepping){
   while(!(hand_x&(128>>id)))id++;
   ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
@@ -182,7 +187,7 @@ static uint8_t single_page(uint8_t*out,uint8_t n,uint8_t digits){
 #endif
 void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,first=0,limit=8,count=0,digits=0,moving=menu_enabled==4;
  if(menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
- if(!menu_enabled||menu_enabled>9)return;
+ if(!menu_enabled||menu_enabled>10)return;
  if(menu_enabled==8){if(!numerals(out,24))menu_error=14;return;}
  for(i=0;i<40;i++)if(out[i*4])n=i+1;
  for(i=0;i<8;i++)if(status_source[32+i*4]!=240)digits++;
@@ -191,7 +196,7 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
   for(i=0;i<8;i++)if(hand_x&(128>>i))count++;
  }
 #ifdef FF3_ROUTE
- if(!dense_state&&n+digits>36&&(menu_enabled==1||(menu_enabled==2&&count==1&&!(hand_y&8)))&&single_page(out,n,digits))return;
+ if(!dense_state&&n+digits>36&&(menu_enabled==1||menu_enabled==10||(menu_enabled==2&&count==1&&!(hand_y&8)))&&single_page(out,n,digits))return;
 #endif
  if(moving||menu_enabled==7){
 #ifdef FF3_ROUTE
@@ -222,7 +227,7 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
  }else if(digits){n=numerals(out,n);if(!n){menu_error=14;return;}}
  if(moving||menu_enabled==7)return;
  if(menu_enabled==5){ff3_live_items_objects(out,n);return;}
- if(menu_enabled==1||menu_enabled==9){hand(out+n*4,hand_x,hand_y);return;}
+ if(menu_enabled==1||menu_enabled==9||menu_enabled==10){hand(out+n*4,hand_x,hand_y);return;}
  if(!dense_state&&n<32)n=32;
  /* 32/9A93 alternates physical nibbles, not groups of four live
   * targets. A single bit always selects its own half. */
@@ -299,6 +304,38 @@ static void spell_key(Menu*m,uint8_t actor,uint8_t key){
  p[4]=34+36*p[2];
  if((old!=p[3]||col!=p[2])&&!spell_page(actor,p[0]-p[3],p[2]))menu_error=15;
 }
+/* 34/9951..99C6: first horizontal input arms that side. The second
+ * enters A71C/A750 with a hidden list slot (4/5). Reuse target scratch
+ * for the direction latch, then the pending command and exact cancel key.
+ * While choosing a row the targeting hand has no other owner. */
+static void choose_row(Menu*m,uint8_t actor,uint8_t key){
+ Ff3Row s;
+ if(menu_enabled==1){
+  if(m->target.ad!=key){m->target.ad=key;return;}
+  s.actor=actor;s.formation=encounter_type;
+  s.command=2+((key==128)^(encounter_type==0x88));
+  /* 88A4 applies back-attack reversal to the in-battle equipment copy. */
+  s.equipment_row=ff3_game_state[527+(uint16_t)actor*64]^(encounter_type==0x88);
+  if(!collect(3,s.command+2,s.command,0))return;
+  if(!row_begin(&s)){menu_error=7;return;}
+  native_argument=s.phase==FF3_ROW_REJECTED?6:5;native_request=7;
+  if(s.phase==FF3_ROW_PENDING){
+   m->target.ad=s.command;m->target.ae=s.cancel;m->repeat=8;
+   hand_x=s.arrow_x-(encounter_type==0x88?8:72);
+   hand_y=(s.arrow_y-17-actor*4)|((s.arrow_attr&64)?128:0);
+   /* The packed menu bank has no CHR alignment contract. */
+   ff3_party_copy(43,live_menu_hand+64,text_staging,16);ff3_text_copy(0,0x85d0,text_staging,16);
+   menu_enabled=10;return;
+  }
+ }else{
+  s.phase=FF3_ROW_PENDING;s.actor=actor;s.command=m->target.ad;s.cancel=m->target.ae;
+  row_key(&s,key);
+  if(s.phase==FF3_ROW_PENDING)return;
+  if(s.phase==FF3_ROW_RESERVED){native_argument=s.sound;native_request=7;}
+ }
+ if(!collect(s.phase==FF3_ROW_RESERVED?4:1,s.command,0,0))return;
+ memset(&m->target,0,sizeof(m->target));m->row=0;menu_enabled=1;step(actor,1);show();
+}
 static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,actor,event,i,raw,waits=1,commands[4],now=(uint8_t)sys_time;
  if(menu_request==1||menu_request==2){menu_request=menu_request==2?3:0;if(turn_phase){menu_error=6;return;}party_work=2;turn_request=1;ff3_live_turn_update();if(turn_error){menu_error=2;return;}
   memset(&m,0,sizeof(m));m.repeat=8;if(!collect(6,0,0,0))return;menu_enabled=1;
@@ -318,11 +355,18 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
  menu_clock=now;
  if(!move(1504,&m,sizeof(m),0))return;gb=joypad();held=(gb&J_A?1:0)|(gb&J_B?2:0)|(gb&J_UP?16:0)|(gb&J_DOWN?32:0)|(gb&J_LEFT?64:0)|(gb&J_RIGHT?128:0);
  key=ff3_input_repeat(m.held,held,&m.repeat);m.held=held;if(!key){move(1504,&m,sizeof(m),1);if(((menu_enabled==2||menu_enabled==6)&&(hand_y&16))||dense_state||status_state.targets[0]||status_state.targets[1]||status_state.targets[2]||status_state.targets[3])ff3_party_refresh_present();if(menu_enabled==5){party_work=2;if(!ff3_live_items_idle())menu_error=12;party_work=0;}return;}
- native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
+ if(menu_enabled!=10&&!(menu_enabled==1&&(key==64||key==128)&&m.target.ad==key)){
+  native_argument=(key&1)&&menu_enabled!=5?5:24;native_request=7;
+ }
  party_work=2;if(!move(1440,ui,55,0))return;actor=ui->actor;
  if(menu_enabled==1){key&=(uint8_t)(~key)+1;ff3_party_copy(43,live_menu_jobs+(uint16_t)ff3_game_state[256+(uint16_t)actor*64]*4,commands,4);m.row=ff3_command_cursor(m.row,commands[2]==255,key);
+  if(key==1||key==2)m.target.ad=0;
   if(key==2){if(!collect(2,0,0,0))return;m.row=0;step(actor,1);show();}
-  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=7&&cmd!=20&&cmd!=21){
+  else if(key==1){cmd=commands[m.row];if(cmd!=4&&cmd!=5&&cmd!=6&&cmd!=7&&cmd!=20&&cmd!=21
+#ifdef FF3_PAIRED
+      &&cmd!=8&&(cmd<11||cmd>18)
+#endif
+   ){
 #ifdef FF3_WORLD
     /* A field job change can expose commands without an action body.
      * Reject with the error sound before reserving a turn or target. */
@@ -331,7 +375,11 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
     menu_error=32+cmd;
 #endif
     goto done;}if(!collect(3,m.row,cmd,0))return;
-   if(cmd==4){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
+   if(cmd==4
+#ifdef FF3_PAIRED
+      ||cmd==8||cmd==12||cmd==13||cmd==14||cmd==16
+#endif
+   ){environment();if(!ff3_target_valid(env)){menu_error=4;goto done;}memset(&m.target,0,11);ff3_target_begin(&m.target,env,0);menu_enabled=2;}
    else if(cmd==21){
     if(!move(819,&raw,1,0))return;
     for(i=8;i&&!ff3_game_state[303+(uint16_t)actor*64+i*2];i--);
@@ -343,7 +391,8 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
    }
    else if(cmd==20){menu_enabled=7;ff3_party_refresh_present();if(!ff3_live_items_open(actor)){menu_error=12;goto done;}menu_enabled=5;}
    else {if(!collect(4,cmd,0,0))return;m.row=0;step(actor,1);show();}
-  }else if(key&192){menu_error=7;goto done;} /* row caller is not silently treated as a cursor move */
+  }else if(key&192)choose_row(&m,actor,key);
+ }else if(menu_enabled==10){choose_row(&m,actor,key);
  }else if(menu_enabled==9){spell_key(&m,actor,key);
  }else if(menu_enabled==5){
   if(!ff3_live_items_read(&item)){menu_error=12;goto done;}
@@ -371,7 +420,16 @@ static void input_poll(void){Menu m;Ff3LiveItems item;uint8_t key,held,gb,cmd,ac
     if(!collect(m.target.b4?9:1,m.row,m.target.b4,m.target.b5))return;
     ff3_live_ui_restore();menu_enabled=1;m.row=0;step(actor,1);show();
    }else if(menu_enabled==6){if(!item_finish(&m,actor,!!m.target.b4))goto done;}
-   else{menu_enabled=1;if(m.target.b4){if(!collect(4,4,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}}
+   else{
+    cmd=ui->command[actor];
+#ifdef FF3_PAIRED
+    /* A9BE asks for a new target on a friendly jump. A848 accepts
+     * allies for Peep, Scan, Steal and Sing, just as for Fight. */
+    if(cmd==8&&m.target.b4&&!(m.target.b5&128)){
+     memset(&m.target,0,sizeof(m.target));ff3_target_begin(&m.target,env,0);goto done;
+    }
+#endif
+    menu_enabled=1;if(m.target.b4){if(!collect(4,cmd,m.target.b4,m.target.b5))return;m.row=0;}else if(!collect(1,0,0,0))return;step(actor,1);show();}}
  }
  done:move(1504,&m,sizeof(m),1);do{cursor(&m);}while(--waits);party_work=0;
 }

@@ -2,6 +2,10 @@
 #include <string.h>
 #include "battle-live-command.h"
 #include "battle-command.h"
+#ifdef FF3_PAIRED
+#include "battle-job.h"
+#include "battle-terrain-job.h"
+#endif
 #include "battle-victory.h"
 #include "battle-turn.h"
 #include "battle-collection.h"
@@ -161,6 +165,9 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
   e=ff3_game_state+512+(uint16_t)a*64;
   if((!(party_motion.status[a]&5)&&!ff3_strike_party_ready(e[3],e[5]))||(party_motion.status[a]&~0x1f)){command_error=8;goto done;}
  }
+#ifdef FF3_PAIRED
+ if(!casting&&!status_action&&a<4&&battle_result->records[a][46]==11)casting=2;
+#endif
  if(casting||status_action)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
@@ -177,12 +184,26 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
    * $7AC7 from the confirmed ID only AFTER the 9E5F status gate. */
   uint8_t level=0;
   if(a<4&&!(battle_result->records[a][44]&24))level=7-(battle_result->records[a][46]-200)/7;
+#ifdef FF3_PAIRED
+  if(casting==2){
+   if(!ff3_terrain_execute(battle_result,rng,fight,call,cast,ff3_game_state+256)){command_error=5;goto done;}
+  }else
+#endif
   if(!ff3_command_cast(battle_result,rng,fight,call,cast,ff3_game_state+192,level,ff3_game_state+256)){command_error=5;goto done;}
   if(!transfer(1280,cast,sizeof(*cast),1))goto done;
   if(a>=4&&cast->spell==77&&call->effect==20){
    enemy_plan->clock=255;if(!transfer(PLAN_OFFSET,enemy_plan,1,1))goto done;
   }
- }else if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover,a<4?loadout:0)){command_error=5;goto done;}
+ }else{
+#ifdef FF3_PAIRED
+  uint8_t job=2,cmd=battle_result->records[a][46];
+  if(!status_action&&a<4&&(cmd==8||cmd==9||(cmd>=12&&cmd<=18)))
+   job=ff3_job_execute(battle_result,rng,fight,call,ff3_game_state+192);
+  if(!job){command_error=5;goto done;}
+  if(job==2)
+#endif
+  if(!ff3_command_execute(battle_result,rng,fight,call,status_tail.jobs,hit_cover,a<4?loadout:0)){command_error=5;goto done;}
+ }
  /* A300 may replace a dead/stone/jumping party reservation. Validate the
   * resulting visible target while records and RNG are still local scratch,
   * before committing either to their persistent owners. */
@@ -193,7 +214,10 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  if(hit_cover[0]&&(hit_cover[0]!=(128>>fight->target_slot)||
     (party_motion.status[fight->target_slot]&~0x1f))){command_error=8;goto done;}
  if(a<4&&!casting){
+  /* 88A4 reverses row orientation at entry and exit. The field keeps
+   * its own orientation throughout, including on a cancelled action. */
   loadout[79]=(loadout[79]&254)|(ff3_game_state[527+(uint16_t)a*64]&1);
+  if(call->effect==2||call->effect==3)loadout[79]^=1;
   memcpy(ff3_game_state+256+(uint16_t)a*64,loadout,64);memcpy(ff3_game_state+512+(uint16_t)a*64,loadout+64,64);
  }
  memcpy(battle_rng_cursor.counter,rng->counter,3);memcpy(strike_weapons,call->weapons,2);strike_critical=fight->critical;
@@ -203,8 +227,15 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  if(!call->effect){command_request=0;command_phase=2;command_serial++;goto done;}
  ff3_command_script(battle_result,fight,call,&action_script,ff3_game_state[16]&7);
  ff3_command_animation(battle_result,fight,call,&animation_state,status_tail.layout);
+#ifdef FF3_PAIRED
+ animation_state.overload=call->effect==15&&fight->critical;
+#endif
  magic_reflect_mask=0;
  if(casting){action_script.item=cast->item;animation_state.spell=cast->spell;animation_state.magic=cast->properties[6];animation_state.item=cast->item;
+#ifdef FF3_PAIRED
+  /* AA70 uses the item preparation pose, not the item name table. */
+  if(casting==2)animation_state.item=1;
+#endif
   if(cast->spell>=91&&cast->spell<=114&&call->effect==20){
    uint8_t n=cast->spell-91;
    animation_state.summon=1;animation_state.summon_attack=(n/3)*16+n%3;
@@ -267,6 +298,18 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
  if(op==4){
   if(!transfer(1440,collection,55,0)||!transfer(1496,args,4,0)||!transfer(832,fight,sizeof(*fight),0))goto memory_error;
   /* A66C returns through 986F. Keep RNG local until the collector commits. */
+#ifdef FF3_PAIRED
+  /* AA22 consumes its random target at selection, even if cancelled
+   * by the next actor. The map belongs to the suspended field. */
+  if(args[0]==4&&args[1]==11){
+   for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
+   memcpy(rng->counter,battle_rng_cursor.counter,3);
+   if(!ff3_terrain_select(battle_result,rng,args+2)){
+    /* A347 exhausted. Keep the actor selectable, without a stale target. */
+    memcpy(battle_rng_cursor.counter,rng->counter,3);args[0]=1;
+   }
+  }
+#endif
   if(args[0]==7){
    if(collection->phase!=FF3_PARTY_AUTO){turn_error=8;goto done;}
    for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
@@ -277,7 +320,11 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
   if(args[0]==8){if(!ff3_collection_item(battle_result,fight,ff3_game_state+192,ff3_game_state+512+(uint16_t)collection->actor*64,collection,args[1],args[2],args[3])){turn_error=8;goto done;}}
   else if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0]==7?1:args[0],args+1)){turn_error=8;goto done;}
   if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1440,collection,55,1))goto memory_error;
-  if(args[0]==7)memcpy(battle_rng_cursor.counter,rng->counter,3);
+  if(args[0]==7
+#ifdef FF3_PAIRED
+     ||(args[0]==4&&args[1]==11)
+#endif
+  )memcpy(battle_rng_cursor.counter,rng->counter,3);
   turn_request=0;goto done;
  }
  if(op==3){
