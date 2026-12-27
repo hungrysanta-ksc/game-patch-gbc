@@ -87,13 +87,36 @@ function* cases(){
  }
 }
 
+function* splitCases(){
+ for(const full of [false,true])for(const status of [0,8,32,4])for(const dark of [0,1,2,3]){
+  const q=row(4,0);
+  q.s[312]=79;q.s[257]=status;q.s.writeUInt16LE(12000,259);
+  q.s[24]=q.s[29]=100;q.s[22]=(dark&1)*2;q.s[27]=dark&2;
+  q.s.fill(0,R.types,R.types+6);q.s[R.types]=2;
+  if(!full){q.s[R.types+1]=255;q.s[R.dead+1]=128;}
+  q.split=true;yield q;
+ }
+}
+test('BF53 tests both dark blades, the staged ailment and six occupied slots',()=>{
+ let copies=0;
+ for(const q of splitCases()){
+  const x=sourceCommand(data,q,table);
+  assert.equal(x.ok,1);
+  if(x.f[173]!==255){
+   copies++;assert.equal(x.f[173],2);assert.equal(x.s[R.dead+1],0);
+   assert.equal(x.s.readUInt16LE(323),x.s.readUInt16LE(259));
+   assert.equal(x.s.readUInt16LE(321),0);assert.equal(x.f[139+x.f[159]],111);
+  }
+ }
+ assert.equal(copies,6);
+});
 if(process.env.FF3_HOST_CC)test('9DE4 and 9369 vs C job/status dispatch, target, numbers, inventory, counters and committed records',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-job-status-'));
  try{
   const input=[],answers=[];
-  for(const q of cases()){
+  for(const q of [...cases(),...splitCases()]){
    const b=q.s[R.actor]*64,blocked=(q.s[b+1]&192)||(q.s[b+2]&192)||q.s[b+46]<=1;
-   const x=blocked?sourceCommand(data,q,table):sourceJob(data,q,table);
+   const x=blocked||q.split?sourceCommand(data,q,table):sourceJob(data,q,table);
    if(blocked){
     assert.equal(x.ok,1);assert.equal(x.call[0],+(!!(q.s[b+2]&192||q.s[b+46]===1)&&!(q.s[b+1]&192)));
     assert.equal(x.s[b+44]&24,0);
@@ -102,7 +125,7 @@ if(process.env.FF3_HOST_CC)test('9DE4 and 9369 vs C job/status dispatch, target,
    input.push(q.prior?.s??q.s,q.f,q.bag,q.loadout,Buffer.from(q.counters),
     Buffer.from(q.prior?[q.prior.op,q.prior.param]:[0,0]));
    answers.push(Buffer.concat([x.s,x.call,x.bag??q.bag,x.loadout??q.loadout,x.counters,
-    x.messages??x.f.subarray(139,160),x.numbers??x.f.subarray(169,173),committed]));
+    x.messages??x.f.subarray(139,160),x.numbers??x.f.subarray(169,173),committed,Buffer.from([q.split?x.f[173]:255])]));
   }
   await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(input));
   await fs.writeFile(path.join(dir,'battle-job-assets.h'),jobHeader(data));
@@ -139,7 +162,7 @@ int main(void){
   fwrite(f.messages,1,20,out);fputc(f.message_count,out);
   fwrite(f.target_number,1,2,out);fwrite(f.actor_number,1,2,out);
   if(!ff3_result_status(&s,0,0))return 4;
-  fwrite(&s,1,sizeof s,out);
+  fwrite(&s,1,sizeof s,out);fputc(f.split_id,out);
  }
  return fclose(out);
 }`);

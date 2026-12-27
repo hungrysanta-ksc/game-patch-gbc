@@ -153,4 +153,85 @@ uint8_t ff3_ordinary_video(uint8_t owner,uint8_t *phase) BANKED {
  done:*phase=0;party_work=0;return 1;
  fault:party_work=0;return 3;
 }
+/* $33/AED2 and $10/8BD5. Reuse the landslide lease and its retained
+ * scanline census. No OAM snapshot, additional globals or RNG draws. */
+#include "battle-magic-video.h"
+#include "battle-strike-video.h"
+uint8_t ff3_landslide_lease(uint16_t bytes) BANKED;
+#define wave_saved (battle_workspace.map+144)
+#define wave_count battle_workspace.map[152]
+#define wave_lines (battle_workspace.map+320)
+void ff3_enemy_ink(uint8_t *out) BANKED {
+ memcpy(out,form_flash+2*(animation_state.spell-56),2);
+}
+static void cycle_color(uint8_t t){
+ uint8_t i,ok;
+ if(!t){
+  for(i=0;i<8;i++){
+   ok=0;
+   while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){BCPS_REG=i;wave_saved[i]=BCPD_REG;ok=1;}}}
+  }
+ }else if(t&1){
+  memcpy(text_staging,form_cycle+8*((t>>1)%3),8);
+  ff3_text_palette_range(1,0,1,text_staging);
+ }
+}
+static uint8_t wave_start(uint8_t beam,uint8_t variant){
+ uint16_t pos,len=beam?sizeof(form_beam_tiles):864,n;
+ const uint8_t *tiles=beam?form_beam_tiles:form_sea_tiles+(variant?864:0);
+ uint8_t r=ff3_landslide_lease(len);
+ if(!r)return 0;
+ wave_count=r-1;
+ for(pos=0;pos<len;pos+=256){
+  n=len-pos;if(n>256)n=256;
+  memcpy(text_staging,tiles+pos,n);ff3_text_copy(1,0x8000+pos,text_staging,n);ff3_native_service();
+ }
+ memcpy(text_staging,beam?form_beam_ink:form_sea_ink,8);ff3_text_palette_range(0,3,1,text_staging);
+ return 1;
+}
+/* Project the NES battle lane [80,240) at native dot pitch. Reflect
+ * the entire cell about x=80 after the original AF52 wrap test. */
+static uint8_t wave_cell(uint8_t *out,uint8_t n,uint8_t x,uint8_t y,uint8_t tile){
+ uint8_t back=party_state.battle_type==0x88;
+ if(x<80||x>=240||tile==255)return n;
+ out+=4*n;out[0]=y-42+16;out[1]=back?240-x:x-72;out[2]=tile;out[3]=back?43:11;
+ return n+1;
+}
+uint8_t ff3_enemy_wave(uint8_t t,uint8_t beam) BANKED {
+ uint8_t i,j,n=0,x,y,page=party_page^1,*out=page?party_oam1:party_oam0;
+ uint8_t variant=battle_rng_cursor.variant;
+ if(beam){
+  if(t<104){cycle_color(t);return 3;}
+  t-=104;
+  if(!t){memcpy(text_staging,wave_saved,8);ff3_text_palette_range(1,0,1,text_staging);}
+ }
+ if(t==(beam?14:89))return ff3_landslide_lease(0)?2:0;
+ if(!t){
+  if(!wave_start(beam,variant))return 0;
+ }else if(beam&&t<=12){
+  const uint8_t *shape=form_beam_index+20*(t>8?7:t-1);
+  x=120+8*t;y=form_beam_y[t-1];
+  for(i=0;i<20;i++)n=wave_cell(out,n,x+8*(i&3),y+16*(i>>2),shape[i]);
+ }else if(!beam&&t<=87){
+  const uint8_t *jitter=form_sea_x+(variant?7:0);
+  t--;y=45+(t&1);
+  for(i=0;i<7;i++){
+   x=176+t+(t&3)+jitter[i];
+   for(j=0;j<(i==6?3:4);j++)n=wave_cell(out,n,x+8*j,y+16*i,i*8+j*2);
+   ff3_native_service();
+  }
+ }
+ if(n+wave_count>40)return 0;
+ memcpy(wave_lines,battle_workspace.map,144);
+ for(i=0;i<n;i++){
+  y=out[4*i]-16;
+  for(j=0;j<16;j++)if(++wave_lines[y+j]>10)return 0;
+ }
+ memcpy(out+4*n,battle_workspace.map+576,4*wave_count);
+ memset(out+4*(n+wave_count),0,4*(40-n-wave_count));
+ magic_tall=1;next_page=page;party_pending=1;
+ while(party_pending){ff3_native_service();__asm halt __endasm;}
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ return 1;
+}
 #endif

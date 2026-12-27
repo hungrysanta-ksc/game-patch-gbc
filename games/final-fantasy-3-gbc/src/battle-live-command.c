@@ -71,7 +71,8 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
  /* A91B reserves BOTH hostile and same-side spells. 9DE4 dispatches
   * by the action, never by formation. B385 uses a party-only caster.
   * B994 uses $95 as a party index when the target side is monsters. */
- if(live_status_magic[id]||id==61){
+ if(id==78)return !!r[47];
+ if(live_status_magic[id]||id==56||id==57||id==58||id==59||id==61||id==62||(id>=65&&id<=71)||id==74){
   if(id==22||((id==7||id==61)&&(r[48]&128)&&a>=8))return 0;
   return !!r[47];
  }

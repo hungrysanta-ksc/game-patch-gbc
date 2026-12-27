@@ -13,7 +13,7 @@ import {stateAssets} from '../tools/state-source.mjs';
 import {R,RESULT_BYTES,sourceResult} from '../tools/battle-result-source.mjs';
 import {PLAN,turnSeed,sourceTurn} from '../tools/battle-turn-source.mjs';
 
-const {data}=await input(),table=physicalRng(data),spells=new Map(),{properties}=commandCastAssets(data).t;
+const {data}=await input(),table=physicalRng(data),spells=new Map(),specialUsers=new Map(),reactions=[],{properties}=commandCastAssets(data).t;
 // A4F6 fills a real monster slot including the odds byte at +37 and script.
 // Multi-spell tables use the boss cursor policy in these branch probes.
 // For single-spell tables leave A732's random slot selection intact.
@@ -22,19 +22,32 @@ for(let id=0;id<256;id++){
  const c=battleCpu(data,0x18);
  c.m[0x7d6b]=id;c.m.set(table,0x7be3);c.a=c.y=0;c.call(0xa4f6);
  const record=Buffer.from(c.m.subarray(0x7675,0x76b5));
+ if(record[56]===79)reactions.push(id);
  if(record[55])for(const code of record.subarray(56)){
   const spell=code&127;
-  if(spell<56||spell===61)spells.set(spell,{id,code,record});
+  if(spell>=56){
+   if(!specialUsers.has(spell))specialUsers.set(spell,new Set());
+   specialUsers.get(spell).add(id);
+  }
+  if(spell!==72)spells.set(spell,{id,code,record});
  }
 }
+test('A4F6 distinguishes scripted attacks, zero-chance reaction records and item effects',()=>{
+ const {itemSpells}=commandCastAssets(data).t;
+ assert.deepEqual([...specialUsers].map(([id,users])=>[id,users.size]).sort(([a],[b])=>a-b),
+  [[56,1],[57,7],[58,3],[59,6],[61,1],[62,1],[65,1],[66,2],[67,3],[68,6],[69,6],[70,5],[71,1],[72,2],[74,1],[78,3]]);
+ assert.deepEqual(reactions,[137,138,143,145,146,147,148]);
+ assert.deepEqual([...itemSpells.subarray(14,17)],[63,63,64]);
+});
 function* scenarios(){
- for(const [spell,{id,code,record}] of spells)for(const state of ['normal','confused','scratch','reflect']){
+ for(const [spell,{id,code,record}] of spells)for(const state of ['normal','confused','scratch','reflect',...(spell===78?['full']:[])]){
   const b=turnSeed(),confused=state==='confused'||state==='scratch';
   b.set(record,256);b[R.flags]=record.subarray(56).every(n=>n===code)?0:129;b[PLAN+1]=record.subarray(56).indexOf(code)+1;b[PLAN+2]=id;
   b[258]=confused?32:0;b[R.actor]=4;
   // Keep a second monster for confused attacks and supportive spells.
   b[322]=128;b[R.remaining]=2;
   for(let i=2;i<8;i++){b[257+i*64]=128;b[R.types+i]=255;}
+  if(state==='full'){b.fill(0,R.types,R.types+6);b[R.remaining]=6;for(let i=2;i<6;i++)b[257+i*64]=0;}
   if(state==='reflect')for(let i=0;i<4;i++)b[38+i*64]=1;
   const all=!!(properties[spell*8+5]&64);
   if(state==='scratch'&&all)continue;
@@ -45,14 +58,15 @@ function* scenarios(){
    // A9CE can choose slot 12. FD20 then reads $3D at X=8.
    if(state==='scratch'?mask!==0x3d:mask===0x3d)continue;
    assert.equal(turn.state[302],spell);
-   assert.equal(!!(turn.state[304]&128),confused||[12,19,26,38].includes(spell));
+   assert.equal(!!(turn.state[304]&128),confused||[12,19,26,38,78].includes(spell));
    const inCast=Buffer.alloc(COMMAND_CAST_BYTES);
    inCast.set(turn.state.subarray(0,RESULT_BYTES));inCast[Q.level]=255;
    const cast=sourceCommandCast(data,inCast,turn.counters,table),tag=[spell,id,state,h].join('/');
    assert.equal(cast.ok,1,tag);
-   assert.equal(cast.state[Q.command+6],spell|128,tag);
+   if(state==='full'||(spell===67&&cast.state[Q.cast+48]===68))assert.equal(cast.state[Q.command+6],255,tag);
+   else assert.equal(cast.state[Q.command+6],spell|128,tag);
    assert.equal(cast.state[Q.command+3],128|((turn.state[304]&128)>>1),tag);
-   if(state==='scratch')assert.equal(cast.state[Q.command+4],0,tag);
+   if(state==='scratch'&&spell!==78)assert.equal(cast.state[Q.command+4],0,tag);
    const finish=sourceResult(data,cast.state.subarray(0,RESULT_BYTES),0,cast.counters,table);
    yield {tag,input:Buffer.concat([b.subarray(0,RESULT_BYTES),b.subarray(PLAN),Buffer.from(rng)]),
     expected:Buffer.concat([turn.state.subarray(0,RESULT_BYTES),turn.state.subarray(PLAN),turn.counters,
@@ -64,8 +78,8 @@ function* scenarios(){
 }
 const cases=[...scenarios()];
 test('A4F6 monster scripts feed A732 and 9DE4 even when confusion redirects ordinary spells',()=>{
- assert.deepEqual([...spells.keys()].sort((a,b)=>a-b),[0,1,2,3,7,8,9,12,14,19,21,26,28,29,30,31,33,35,36,37,38,42,43,44,46,49,50,51,61]);
- assert.equal(cases.length,113);
+ assert.deepEqual([...spells.keys()].sort((a,b)=>a-b),[0,1,2,3,7,8,9,12,14,19,21,26,28,29,30,31,33,35,36,37,38,42,43,44,46,49,50,51,56,57,58,59,61,62,65,66,67,68,69,70,71,74,78]);
+ assert.equal(cases.length,162);
 });
 
 if(process.env.FF3_HOST_CC)test('C agrees at enemy reservation, command, and 9369 status commit',async t=>{

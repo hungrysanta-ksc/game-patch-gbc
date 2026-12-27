@@ -1,6 +1,7 @@
 #ifndef STATE_HOST
 #pragma bank 16
 #endif
+#define FF3_SPLIT_OWNER
 #include "battle-context.h"
 #include <stddef.h>
 #include "exploration.h"
@@ -85,11 +86,8 @@ uint8_t ff3_split_prepare(Ff3Split *s) FF3_STATE_BANKED {
  uint8_t *t,*a=s->actor,n,i,old;uint16_t at;
  if(s->target>7||s->message_count>=20)return 0;t=s->monsters+(uint16_t)s->target*64;
  if((t[44]&7)!=s->target)return 0;
- if(!(t[44]&128)||(s->status[s->target*2]&0xe8)||(s->status[s->target*2+1]&0xe0)||t[56]!=79||!(s->hits[0]|s->hits[1]))return 1;
- if(a[49]&&!(a[49]&128)){
-  if(a[22]&2){if(!a[50]||(a[50]&128)||(a[27]&2))return 1;}
- }else if(a[50]&&!(a[50]&128)&&(a[27]&2))return 1;
- for(n=0;n<6;n++)if(s->types[n]==255)break;if(n==6)return 1;
+ if(!(t[44]&128)||t[56]!=79)return 1;
+ n=split_slot(a,s->status+s->target*2,s->hits,s->types);if(n==255)return 1;
  old=t[44]&7;if(old!=s->target)return 0;
  s->dead[n]=0;s->status[n*2]=0;s->remove_mask&=(uint8_t)~(128u>>s->target);s->split_id=s->types[old];
  at=(uint16_t)n*64;for(i=0;i<64;i++)s->monsters[at+i]=t[i];

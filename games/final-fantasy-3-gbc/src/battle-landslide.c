@@ -14,7 +14,7 @@ extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
 extern volatile uint8_t party_page,party_pending,native_request,native_argument;
 extern uint8_t next_page;
-uint8_t ff3_landslide_lease(uint8_t bytes) BANKED;
+uint8_t ff3_landslide_lease(uint16_t bytes) BANKED;
 void ff3_native_service(void) NONBANKED;
 #else
 #include <stdint.h>

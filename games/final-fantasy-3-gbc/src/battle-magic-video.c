@@ -74,7 +74,7 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
  /* BB61 is drawn above the stationary party. Keep the head, footer
   * and conflicting foot rows in OBJ, but leave the other feet in the
   * same BG cells as their bodies. The cache key includes this mode. */
- if(patterns==ice_tiles&&bank==65)effect_keep_head=FF3_FREEZE_BLIZZARD;
+ if((patterns==ice_tiles&&bank==65)||animation_state.spell==65||animation_state.spell==66)effect_keep_head=FF3_FREEZE_BLIZZARD;
 #endif
 #ifdef FF3_SCENE_LAYOUT
  /* The outer column in 32/9C1A slot order reaches the front-row
@@ -164,9 +164,9 @@ static uint8_t release(void){if(pool_bytes&&!ff3_resident_effect_copy(0x8000,poo
 #ifdef FF3_PAIRED
 /* B9E6 shares the ordinary magic OBJ pairing lease. The particle owner
  * stages its own unaligned patterns after borrow has protected the BG. */
-uint8_t ff3_landslide_lease(uint8_t bytes) BANKED {
+uint8_t ff3_landslide_lease(uint16_t bytes) BANKED {
  if(!bytes)return release();
- picture.enemy=1;magic_reflect_mask=0;patterns=0;bank=49;pool_bytes=0;
+ picture.enemy=animation_state.spell!=65&&animation_state.spell!=66;magic_reflect_mask=0;patterns=0;bank=49;pool_bytes=0;
  if(!borrow())return 0;
  pool_bytes=bytes;return retained+1;
 }
@@ -295,12 +295,22 @@ static uint8_t backdrop(void){
    ok=0;
    while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){BCPS_REG=i;packed[i]=BCPD_REG;ok=1;}}}
   }
-  frame_count=0;phase=11;sound(animation_state.sound);
+  frame_count=0;phase=11;
+#ifdef FF3_PAIRED
+  ff3_enemy_ink(palette);
+  if(animation_state.spell!=66)
+#endif
+  sound(animation_state.sound);
  }
  party_work=2;
  if((frame_count&3)==1||(frame_count&3)==2){
   memcpy(text_staging,packed,24);
-  if((frame_count&3)==1)for(j=0;j<24;j+=8)memcpy(text_staging+j,boss_ink+(animation_state.spell==67?8:animation_state.spell==68?4:animation_state.spell==69?2:0),2);
+  if((frame_count&3)==1)for(j=0;j<24;j+=8)
+#ifdef FF3_PAIRED
+   memcpy(text_staging+j,palette,2);
+#else
+   memcpy(text_staging+j,boss_ink+(animation_state.spell==67?8:animation_state.spell==68?4:animation_state.spell==69?2:0),2);
+#endif
   ff3_text_palette_range(1,0,3,text_staging);
  }
  ff3_native_service();publish(party_page);party_work=0;
@@ -459,9 +469,26 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
   /* BB38 tests $7E99, not the hit byte, before queuing the flash. */
   if(animation_state.magic==12&&animation_state.spell==67)return animation_state.targets?backdrop():1;
   /* 33/BB18 requests sound on success. The image belongs to B93A. */
-  if(animation_state.magic==6&&animation_state.spell==72){
+  if(animation_state.magic==6&&(animation_state.spell==72||animation_state.spell==78)){
    if(animation_state.targets!=255)sound(animation_state.sound);
    return 1;
+  }
+#endif
+  #ifdef FF3_PAIRED
+  if(animation_state.magic==11&&(animation_state.spell==62||animation_state.spell==71||animation_state.spell==74))return backdrop();
+  if(animation_state.spell==65||animation_state.spell==66){
+   uint8_t beam=animation_state.spell==66,r;
+   if(!animation_state.hit)return 1;
+   if(phase==11)return backdrop();
+   if(!phase){
+    phase=16;frame_count=0;
+    if(beam){sound(255);publish(party_page);return 0;}
+   }
+   if(!frame_count)sound(animation_state.sound);
+   party_work=2;r=ff3_enemy_wave(frame_count++,beam);party_work=0;
+   if(r==3){publish(party_page);return 0;}
+   if(r==2){phase=0;return beam?backdrop():1;}
+   if(!r){magic_error=12;return 3;}return 0;
   }
 #endif
   if(animation_state.magic==11&&(animation_state.spell==77||animation_state.spell==68||animation_state.spell==69))return backdrop();

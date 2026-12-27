@@ -132,9 +132,9 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
   if(slot!=255){bag[slot]=cmd;bag[slot+32]++;}
   return 0;
  }
- if(id==77&&v->effect==20)c->target=255;
+ if((id==77||id==78)&&v->effect==20)c->target=255;
 #ifdef FF3_WORLD
- if(id==67&&v->messages[0]==68)c->target=c->name=255;
+ if((id==67||id==78)&&v->messages[0]==68)c->target=c->name=255;
 #endif
  c->effect=v->effect;c->mask=v->mask;c->hit=v->hit;c->sub_name=v->status_message;
  memcpy(f->messages,v->messages,20);f->split_id=255;f->critical=0;return 1;

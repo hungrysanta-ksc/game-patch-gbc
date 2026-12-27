@@ -77,3 +77,59 @@ test('B9E6 runs the enemy Meteor body only on a hit, and B922 trims only success
   }
  }
 });
+
+import {enemyWaveAssets} from '../tools/battle-magic-assets.mjs';
+import {motionRngTable} from '../tools/battle-motion-sprites.mjs';
+import {nativePartyTiles} from '../tools/battle-party-oam-source.mjs';
+import {cgbPalette} from '../tools/field-source.mjs';
+
+// Compare every projected pixel plane against NES OAM, independently
+// of the 8D30 decoder and 8x16 packing used in the build.
+test('AED2 / 8BD5 retain all visible ink and palette indices for both RNG tables',()=>{
+ const a=enemyWaveAssets(data);
+ for(const [spell,seed] of [[65,0],[65,2],[66,0]]){
+  const {m}=initializedBattle(data,{formation:377,rows:[0,0,0,0],terrain:0}),{c}=m;
+  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
+  const step=c.step.bind(c),beam=spell===66;
+  c.m.set(motionRngTable(data,seed),0x7be3);
+  let t=0,green=0;
+  function draw(dst,tiles,n,x,y,flags,height){
+   for(let i=0;i<height;i++)for(let j=0;j<8;j++){
+    const dx=x+j,dy=y+i;if(dx<80||dx>=240)continue;
+    const pos=n*16+(flags&128?height-1-i:i)*2,k=flags&64?j:7-j;
+    const ink=((tiles[pos]>>k)&1)|(((tiles[pos+1]>>k)&1)<<1);
+    if(ink)dst[dy*160+dx-80]=ink;
+   }
+  }
+  c.step=function(){
+   if(c.pc===0x8a1b&&c.banks[0]===16)green++;
+   if(c.pc===(beam?0x8be6:0xaef9)){
+    const expected=Buffer.alloc(160*192),actual=Buffer.alloc(expected.length);
+    const tiles=nativePartyTiles(m.ppu.bytes.subarray(0x1490,0x1530));
+    assert.deepEqual(beam?a.beam_ink:a.sea_ink,cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)));
+    for(let i=512;i<672;i+=4){
+     if(c.m[i]>=192||c.m[i+1]<73)continue;
+     draw(expected,tiles,c.m[i+1]-73,c.m[i+3],c.m[i],c.m[i+2],8);
+    }
+    if(t&&beam){
+     for(let j=0;j<20;j++){
+      const n=a.beam_index[Math.min(t-1,7)*20+j];
+      if(n!==255)draw(actual,a.beam_tiles,n,120+t*8+(j&3)*8,a.beam_y[t-1]+16*(j>>2),0,16);
+     }
+    }else if(t){
+     const f=t-1;
+     for(let j=0;j<27;j++){
+      const i=j>>2,x=(176+f+(f&3)+a.sea_x[i+seed/2*7]+8*(j&3))&255;
+      draw(actual,a.sea_tiles,seed*27+j*2,x,45+(f&1)+16*i,0,16);
+     }
+    }
+    const diff=expected.findIndex((v,i)=>v!==actual[i]);
+    assert.equal(diff,-1,[spell,seed,t,diff%160,Math.floor(diff/160),expected[diff],actual[diff]].join('/'));t++;
+   }
+   step();
+  };
+  c.m[0x7e88]=spell;c.m[0x7e9d]=beam?9:10;c.m[0x7e9a]=128;
+  c.m[0x7e99]=c.m[0x7e9b]=240;c.m[0xcc]=1;c.m[0x52]=0;m.call(0xb15e);
+  assert.equal(t,beam?13:88);assert.equal(green,beam?104:0);
+ }
+});

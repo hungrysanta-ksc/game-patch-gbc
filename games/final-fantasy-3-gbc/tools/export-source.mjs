@@ -265,6 +265,7 @@ files.push(
 );
 files.push(
  'docs/mixed-magic.md',
+ 'docs/enemy-specials.ko.md',
  'tests/mixed-magic-ai.test.mjs',
  'tests/mixed-magic-effects.test.mjs',
  'tests/mixed-magic-proof.test.mjs',

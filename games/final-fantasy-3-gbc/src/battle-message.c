@@ -118,12 +118,12 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
     memcpy(packet+3+n,digits+i,5-i);n+=5-i;
    }
   }
- }else if(op==6&&id==0x505){
-  n=job_text[JOB_QUAKE][0];memcpy(packet+3,job_text[JOB_QUAKE]+1,n);packet[17]=1;
+ }else if(op==6&&id>=0x500&&id<0x518&&job_special[id-0x500]!=255){
+  i=job_special[id-0x500];n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
  }else if(op==8&&v<20&&job_status[v]!=255){
   i=job_status[v];n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
- }else if((op==6&&id>=0x518&&id<=0x51f)||(op==9&&v<80&&job_keys[v]!=255)){
-  i=job_keys[op==6?id-0x518+80:v];if(i==255)goto invalid;
+ }else if((op==6&&id>=0x518&&id<=0x51f)||(op==9&&(v==111||(v<80&&job_keys[v]!=255)))){
+  i=job_keys[op==6?id-0x518+80:v==111?88:v];if(i==255)goto invalid;
   n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
 #endif
  }else if(id!=65535){

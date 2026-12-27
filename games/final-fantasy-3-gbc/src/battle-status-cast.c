@@ -96,7 +96,8 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   * write current HP/MP to the battle owner; field commit belongs to the end. */
  /* 31/BA9C routes the summon-specific effect numbers. */
  /* 31/B679. Terrain $52 uses effect $33, another B17C entry. */
- if((e>=25&&e<=48)||e==51){
+ /* B654 also jumps straight to B17C for particle beam. */
+ if((e>=25&&e<=48)||e==51||e==23){
   if(e==26)return hits; /* B657: failed kick */
   if(e==28||e==31||e==43)e=4;
   else if(e==34)e=1;
@@ -182,7 +183,7 @@ uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,cons
  const uint8_t*a;uint8_t base,limit,i;
  if(s->actor>=12||s->result||c->item>1||c->spell>=115||(
 #ifdef FF3_WORLD
-    !(s->actor>=4&&!c->item&&(((c->spell==58||c->spell==61)&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
+    !(s->actor>=4&&!c->item&&(((c->spell==56||c->spell==58||c->spell==61||c->spell==65||c->spell==74)&&!c->properties[4])||(c->spell==78&&c->properties[4]==14)||(c->spell==66&&c->properties[4]==23)||(c->spell==67&&c->properties[4]==18)))&&
 #endif
     (c->properties[4]<4||c->properties[4]>7)&&!(!c->item&&ordinary_spell(c->spell,c->properties[4]))&&
     !(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
@@ -235,6 +236,22 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
   }
  }
  a[44]&=231;memset(f,0,sizeof(*f));memset(f->messages,255,20);f->status_message=255;f->boss=s->flags;f->target_mask=c->mask;
+#ifdef FF3_WORLD
+ /* B04A selects the first record even for an empty target mask.
+  * B936 and B9A0 clone the live actor, never the fresh A4FE template. */
+ if(c->spell==78){
+  s->actor_status[ai+1]=a[2];s->target_status[1]=s->records[base][2];
+  stat=a[16];chance=(stat>>1)+c->properties[1];if(a[1]&4)chance>>=1;
+  ff3_physical_hits(rng,1+(stat>>4)+(a[15]>>5)+(a[0]>>4),chance);
+  for(i=0;i<4;i++)s->actor_status[2*i]=s->target_status[2*i]=s->records[4+i][1];
+  for(i=0;i<6&&s->types[i]!=255;i++);
+  if(i==6){c->mask=255;c->messages[0]=68;return;}
+  c->mask=s->types[s->actor-4];c->hit=1;s->dead[i]=0;
+  t=s->records[4+i];memcpy(t,a,64);t[44]=128+i;t[46]=0;
+  s->actor_status[2*i]=s->target_status[2*i]=0;
+  return;
+ }
+#endif
  if(c->spell>=91&&c->spell<=114){
   /* A027..A063 reuses $1A for doubled job level before writing
    * both +00 and +0F. The temporary 13th actor never occupies a slot. */

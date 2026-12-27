@@ -161,6 +161,9 @@ static uint8_t pre_begin(uint8_t white){
   * source order, leaving only the tail for HBlank replacement. */
  memset(fixed,0,24);
  for(i=0;i<40;i++)if(animation_base[i*4]&&(i<8+actor*6||i>=14+actor*6)){
+  /* Stone has already moved to the map at 9369. Its six transparent
+   * party placeholders are not drawable rows in the HBlank tail. */
+  if(i>=8&&i<32&&!animation_base[4*i+2]&&!(animation_base[4*i+3]&8))continue;
   if(n==32)return 0;
   memcpy(fixed+4*n++,animation_base+4*i,4);
  }

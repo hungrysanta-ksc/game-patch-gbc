@@ -5,6 +5,9 @@
 #pragma bank 119
 #endif
 #endif
+#ifdef FF3_PAIRED
+#define FF3_SPLIT_OWNER
+#endif
 #include "battle-command.h"
 #include "battle-context.h"
 #include "battle-ailment.h"
@@ -13,6 +16,13 @@
 #ifdef FF3_ROUTE
 void ff3_native_service(void) NONBANKED;
 #endif
+static uint8_t unsupported_split(const uint8_t*r){
+#ifdef FF3_PAIRED
+ (void)r;return 0;
+#else
+ return r[56]==79;
+#endif
+}
 static uint8_t slot(uint8_t id){return id<4?id:id-4;}
 static uint8_t name(uint8_t id){return id<4?id:128+id-4;}
 static void display(const Ff3BattleResult*s,uint8_t*out){uint8_t i;for(i=0;i<4;i++)ff3_status_normalize(s->records[i][1],s->records[i][2],out+i*2);}
@@ -74,8 +84,8 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
   blocked=(target[1]&192)||(target[2]&1);
   if(blocked){
    /* Preflight every possible A300 pointer before consuming any RNG. */
-   for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&s->records[i][56]==79))return 0;
-  }else if(!(target[3]|target[4])||(t>=4&&target[56]==79))return 0;
+   for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&unsupported_split(s->records[i])))return 0;
+  }else if(!(target[3]|target[4])||(t>=4&&unsupported_split(target)))return 0;
   /* A104..A179: original target flags select the near-fatal bit. Scan
    * resident jobs/records once; no RNG and no derived-state cache.
    * Equal HP retains the earliest slot. Jump is NOT an eligibility gate;
@@ -93,7 +103,7 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
    else{
     if((s->records[knight][44]&135)!=name(knight))return 0;
     if((s->records[knight][1]&192)||(s->records[knight][2]&1))
-     for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&s->records[i][56]==79))return 0;
+     for(i=(t<4?0:4);i<(t<4?4:12);i++)if((s->records[i][44]&135)!=name(i)||(i>=4&&unsupported_split(s->records[i])))return 0;
    }
   }
   if(a<4&&((r[49]|r[50])&4||f->equipment[0]==65||f->equipment[1]==65)&&!loadout)return 0;
@@ -185,6 +195,19 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
    target[44]&=231;target[46]=0;
   }
  }
+#ifdef FF3_PAIRED
+ /* A28D follows the wake-up test. BFBD copies the post-damage record
+  * but clears both ailments, unlike the active B9A0 multiply command. */
+ if(t>=4&&target[56]==79){
+  uint8_t n=split_slot(r,f->target_status,f->animation_hits,s->types);
+  if(n!=255){
+   uint8_t *copy=s->records[4+n];memcpy(copy,target,64);
+   copy[44]=128+n;copy[46]=copy[1]=copy[2]=0;
+   s->dead[n]=s->target_status[n*2]=0;
+   f->split_id=s->types[t-4];f->messages[f->message_count]=111;
+  }
+ }
+#endif
  if(f->target_status[0]&128)f->messages[f->message_count]=t<4?26:27;
  s->script=0;memcpy(s->actor_status+slot(a)*2,f->actor_status,2);memcpy(s->target_status+slot(t)*2,f->target_status,2);
  /* A2BC..A30E consumes once per executed fight, not once per hit or
