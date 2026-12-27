@@ -16,12 +16,26 @@ static void price(uint8_t x,uint8_t y,uint32_t v){
   if(d||seen||i==6){cells(y)[x+i]=tile(128+d);seen=1;}
  }
 }
+uint8_t ff3_shop_eligible(uint8_t index) BANKED;
+/* Reuse the leader's 16 tiles until close_menu reloads them. The last
+ * twelve tiles follow the hand. Keep all four jump frames resident. */
+static const uint8_t shop_jump[]={192,198,236,242};
 static void point_shop(void){
  uint8_t page=_shadow_OAM_base==0xc0?0xdc:0xc0,*o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
  uint8_t x=phase==STORE?action:anchor,y=7;
  ff3_field_flush();memset(o,0,160);
  if(phase>=WARES){x=0;y=10+(pick&3)*2;}
  obj(o,x*48,y*8-1,232,3,4);
+ if(phase==WARES&&!action&&focus==11){
+  uint8_t i,mask=ff3_shop_eligible(pick);
+  actor=sys_time&16;
+  for(i=0;i<4;i++){
+   uint8_t *p=o+16+24*i,j;
+   portrait(p,i,24+i*32,24);
+   if(!actor&&(mask&(1<<i))&&!(member(i)[2]&232))
+    for(j=0;j<6;j++)p[4*j+2]=shop_jump[i]+j;
+  }
+ }
  ff3_field_publish(page,SCX_REG,SCY_REG);ff3_field_flush();
 }
 static void shop_page(void){
@@ -33,7 +47,7 @@ static void shop_page(void){
  box(0,3,20,3);box(0,6,20,3);box(0,9,20,9);
  if(phase==SALE){
   price(1,4,ff3_quote(state[192+pick],anchor?state[224+pick]:1,1));label(9,4,346);
- }else label(2,4,332+focus);
+ }else if(phase!=WARES||action||focus!=11)label(2,4,332+focus);
  if(phase==STORE){
   for(i=0;i<3;i++)label(2+i*6,7,336+i);
  }else{
@@ -51,13 +65,24 @@ static void shop_page(void){
  ff3_text_service();upload();point_shop();sync_menu();SHOW_SPRITES;text_transfer_busy=0;
 }
 uint8_t ff3_shop_open(uint8_t id) BANKED {
+ uint8_t i;
  if(!ff3_merchant(id))return 0;
  ff3_field_flush();ff3_event_audio(0x97);
+ HIDE_SPRITES;
+ for(i=0;i<4;i++){
+  pose(i);
+  art(field_menu_characters+(uint16_t)(47+member(i)[0])*96,text_staging,96);
+  ff3_text_copy(1,0x8000u+16u*shop_jump[i],text_staging,96);
+ }
  art(field_menu_hand,text_staging,64);ff3_text_copy(1,0x8e80,text_staging,64);
  phase=STORE;focus=10;pick=action=anchor=field_menu_message=0;shop_page();return 1;
 }
 static void shop_input(uint8_t key){
  uint8_t old=pick,id;
+ if(!key){
+  if(phase==WARES&&!action&&focus==11&&actor!=(sys_time&16))point_shop();
+  return;
+ }
  if(key&(J_A|J_B)){
   ff3_event_audio(0x85);
   if(key&J_B){
@@ -80,7 +105,8 @@ static void shop_input(uint8_t key){
   if(phase==QUANTITY)anchor=move(key,anchor,action?2:3,1);
   if(phase==WARES){
    pick=move(key,pick,action?32:shop_count,1);
-   if((old>>2)==(pick>>2)){point_shop();return;}
+   if(!action&&focus!=11)focus=11;
+   else if((old>>2)==(pick>>2)){point_shop();return;}
   }
   if(phase==SALE)return;
  }else return;

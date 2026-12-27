@@ -1,10 +1,11 @@
 // Diagnostic itineraries only. Resolve the active landing through 918A/E2AF
 // and walk using E3B4, including the same tile on the return trip.
 import fs from 'node:fs/promises';
-import {fieldPixels} from './exploration-pixels.mjs';
+import {fieldOam,fieldPixels} from './exploration-pixels.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
 import {makeMapAssets} from './map-assets.mjs';
+import {vehicleGraphics} from './world-source.mjs';
 import {worldDoors} from './story-field-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
@@ -170,7 +171,10 @@ export async function auditLandings(data,r,q,projectLayout){
   }
   const map=s.world?0:(unpack(s.field)[23]?256:0)+unpack(s.field)[24],paletteBytes=Buffer.concat([r.player,r.vehiclePalette]);
   if(projectLayout)projectLayout(groups,map,s);
-  const render=page=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map,paletteBytes}},{...s,...s.screen,...page});
+  // BDE0 selects CHR from the live party. New Game changes $6020
+  // after the build-time regional tables have already been bound.
+  const world=s.world?{...r,...vehicleGraphics(data,party)}:null;
+  const render=page=>fieldPixels(data,{groups,world},{exploration:{map,paletteBytes}},{...s,...s.screen,...page});
   const actual=screenshotRgb(await fs.readFile(dir+files[s.shot]));
   // Validate the live hardware state unconditionally. A previous pose
   // is admissible only with its measured OAM, clock and object records.
@@ -179,15 +183,34 @@ export async function auditLandings(data,r,q,projectLayout){
    // The physical OAM still belongs to the last completed DMA, while
    // the CPU may already be alternating the next NPC order. Use the
    // clock from that measured submission. Keep the full OAM/pixel check.
-   const page=s.flight.submitted.findLast(p=>p.oam===s.screen.oam);
+   // While an NPC takes its next step the old DMA buffer may still be
+   // selected. Pair it only with a sampled pose that reproduces all 160
+   // bytes of that buffer, including the measured ordering phase.
+   const submitted=s.flight.submitted.filter(p=>{
+    if(!p.field)return true;
+    const f=unpack(p.field);f[73]=p.clock;
+    const pose=s.world?{...s,oamClock:p.clock}:null;
+    return fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),pose).oam.equals(unpack(p.oam));
+   });
+   const page=submitted.findLast(p=>p.oam===s.screen.oam);
    check(page,'Missing submitted OAM '+s.label);
    const field=unpack(page.field??s.field);field[73]=page.clock;
-   sample={...page,field:field.toString('hex')};
-   for(const oam of s.flight.visible??[]){
-    const prior=s.flight.submitted.findLast(p=>p.oam===oam);
+   sample={...page,oamClock:page.clock,field:field.toString('hex')};
+   const physical=s.flight.visible??[];
+   // A debugger stop can fall inside a 160-byte DMA. Only accept
+   // the immediately preceding submitted page if the sampled bytes
+   // are exactly its prefix followed by the previous hardware suffix.
+   if(s.world&&physical.length===3&&s.flight.submitted.length>=3){
+    const [old,mixed,now]=physical,[a,b,c]=s.flight.submitted.slice(-3);
+    if(a.oam===old&&c.oam===now&&mixed!==old&&mixed!==b.oam&&
+       Array.from({length:159},(_,i)=>2*(i+1)).some(n=>mixed===b.oam.slice(0,n)+old.slice(n)))
+     visible.push({...b,oamClock:b.clock});
+   }
+   for(const oam of physical){
+    const prior=submitted.findLast(p=>p.oam===oam);
     if(!prior?.field||oam===page.oam)continue;
     const pose=unpack(prior.field);pose[73]=prior.clock;
-    visible.push({...prior,field:pose.toString('hex')});
+    visible.push({...prior,oamClock:prior.clock,field:pose.toString('hex')});
    }
   }
   const current=render(sample);

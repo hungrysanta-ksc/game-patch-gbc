@@ -178,7 +178,7 @@ BANKED
     #ifdef FF3_PAIRED
     /* The cutscene owns its own VBlanks. Resume at the next field
      * deadline even when its duration exceeded one clock wrap. */
-    if(npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
+    if((npc_event==40&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif

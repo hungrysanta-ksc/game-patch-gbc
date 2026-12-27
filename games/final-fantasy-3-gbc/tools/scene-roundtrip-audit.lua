@@ -12,7 +12,18 @@ local escapes={}
 local rise,fall,fallPrefix={},{},0
 -- An LCD-frame debugger stop can straddle two different OAM DMAs.
 -- Capture the actual 160 source bytes at FF46, including held pages.
-local stars={}
+local stars,desert={},{}
+-- 3B/A8A9: observe actual DMA, including repeated pages during a slow tick.
+-- C9 hides the leader first. The first ten entries belong to the sand.
+if worldAudit and sym.npc_event then
+ emu.addMemoryCallback(function(_,page)
+  if read(sym.scene_phase)~=1 or read(sym.npc_event)~=40 or read(sym.field+24)~=255 then return end
+  if read(page*256)~=80 or read(page*256+2)>3 then return end
+  local h=0
+  for i=0,159 do h=(h*33+read(page*256+i))&0xffffffff end
+  desert[#desert+1]=h
+ end,emu.callbackType.write,0xff46,0xff46,emu.cpuType.gameboy)
+end
 if worldAudit and sym.world_oam_clock then
  emu.addMemoryCallback(function(_,page)
   if read(sym.scene_phase)~=1 or read(sym.npc_event)~=188 or read(sym.npc_execution+1)~=239 then return end
@@ -190,6 +201,7 @@ emu.addEventCallback(function()
     local header='world-fall:'..fallPrefix..':'..#fall..':'
     for i=1,#fall,20 do emu.log(header..table.concat(fall,',',i,math.min(i+19,#fall))) end
    end
+   for i=1,#desert,16 do emu.log('cid-dma:'..#desert..':'..i..':'..table.concat(desert,',',i,math.min(i+15,#desert))) end
    for i=1,#stars,20 do emu.log('world-stars:'..#stars..':'..table.concat(stars,',',i,math.min(i+19,#stars))) end
    if #wipes>0 then emu.log('world-wipes:'..table.concat(wipes,',')) end
    if #reveals>0 then emu.log('world-reveals:'..table.concat(reveals,',')) end

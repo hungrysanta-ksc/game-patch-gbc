@@ -30,6 +30,12 @@ static uint8_t raw_word(uint16_t *value){uint16_t remaining;
   if(text_offset>message.length||message.length-text_offset<2)return fail(TEXT_FORMAT);
   remaining=message.length-text_offset;read_count=remaining>32?32:(uint8_t)remaining;
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+  if(!message.bank&&message.offset>=EVENT_SPLIT){
+   extern void ff3_party_copy(uint8_t bank,const void *src,void *dst,uint16_t n) NONBANKED;
+   ff3_party_copy(32,event_return_tail+(message.offset-EVENT_SPLIT)+text_offset,read_buffer,read_count);
+  }else
+#endif
   if(!message.bank)memcpy(read_buffer,event_return_text+message.offset+text_offset,read_count);
   else
 #endif

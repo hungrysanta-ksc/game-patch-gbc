@@ -151,7 +151,7 @@ export function travelTables(rom,world){
 
 // Let BDE0/BE7C apply the active airship replacement in PPU address
 // space. The Invincible is at PPU $1C00, not in a consecutive PRG page.
-function vehicleGraphics(rom,state){
+export function vehicleGraphics(rom,state){
  const c=stateCpu(rom),chr=Buffer.alloc(8192),write=c.write.bind(c);
  c.banks=[58,61,62,63];c.m.set(state,0x6000);c.m[0x78]=state[8];
  let address=0;
@@ -161,7 +161,7 @@ function vehicleGraphics(rom,state){
   else write(k,v);
  };
  c.call(0xbde0);
- return {vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
+ return {sand:convertTiles(chr.subarray(0x1940,0x1980)),vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
   continent:convertTiles(chr.subarray(0x1a00,0x1b00))};
 }
 export function worldRegion(rom,state){

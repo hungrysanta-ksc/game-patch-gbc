@@ -847,21 +847,26 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      if(opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
-        (c.TryGetProperty("ur",out _)&&label.StartsWith("ur-")&&F(24)!=255))){
+        (c.TryGetProperty("ur",out _)&&((label.StartsWith("ur-")||label.StartsWith("kazus-"))&&F(24)!=255||F(79)==5)))){
       // During idle the two spring objects still alternate their OAM order.
       // Capture submitted buffers and their clocks ahead of the LCD DMA.
       var pages=new List<object>();
       var published=new HashSet<string>();var visible=new List<string>();
       for(int t=0;;t++){
-       Assert(t<90,"Physical field OAM did not catch up "+label);
+       if(t>=90)throw new Exception("Physical field OAM did not catch up "+label+" "+Status()+" pages="+string.Join(",",published.Select(x=>x[..32]))+" last="+string.Join(",",visible.TakeLast(6).Select(x=>x[..32])));
        Idle(1);
-       if(F(64)==0&&F(46) is 192 or 220){
+       // In flight the renderer can already be building the OTHER page
+       // on every debugger stop. Record the last published page even then.
+       // The audit checks the clock, the full OAM and the LCD independently.
+       if((F(64)==0||F(79)==5)&&F(46) is 192 or 220){
         string oam=Mem(7,(uint)F(46)<<8,160);
         pages.Add(new{clock=Num("world_oam_clock"),oam,field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)});published.Add(oam);
        }
        // While rendering, the clock may already describe the next page.
        visible.Add(Mem(44,0,160));
-       if(t>=9&&published.Contains(visible[^1]))break;
+       // The airship shadow blinks on alternating frames. Require both
+       // sides of the LCD boundary to be observed, even when they differ.
+       if(t>=9&&published.Contains(visible[^1])&&(F(79)!=5||published.Contains(visible[^2])))break;
       }
       before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
      }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
@@ -1004,7 +1009,17 @@ class Program {
        Walk(4,"UU");Counter("armor");Shop("armor","A","list");Shop("armor","BB","exit");Walk(4,"DDDD");
        Walk(114,"DRRRRUU");Snapshot("ur-weapon");
        Walk(5,"UU");Counter("weapon");Shop("weapon","A","list");Shop("weapon","R","four");
-       Shop("weapon","AA","bought");int bought=Array.IndexOf(Convert.FromHexString(Bytes("ff3_game_state",256)),(byte)30,192,32);
+       if(c.TryGetProperty("springProbe",out _)){
+        // Observe both halves of the original $F0 bit-4 gesture.
+        MenuKey('A');
+        for(int i=0;i<2;i++){
+         uint tile=i==0?192u:208u;
+         Until(()=>Core.GetMemoryValue(44,18)==tile,"Weapon eligibility "+Status(),80);
+         StoryShot("shop-eligible-"+i);
+        }
+        Shop("weapon","DDD","rod");Shop("weapon","UUU","dagger");
+        Shop("weapon","A","bought");
+       }else Shop("weapon","AA","bought");int bought=Array.IndexOf(Convert.FromHexString(Bytes("ff3_game_state",256)),(byte)30,192,32);
        Assert(bought>=192,"Dagger in inventory");
        Shop("weapon","BBRAA"+new string('D',bought-192)+"A","confirm");Shop("weapon","B","cancel");
        Shop("weapon","AA","sold");Shop("weapon","BBB","exit");Walk(5,"DDDD");
@@ -1014,12 +1029,43 @@ class Program {
        WindPad("U");AltarEvent("ur-sleep");Snapshot("ur-rested");
        Walk(8,"LLLLLLDDDDDDRRRRDDDDDD");Snapshot("ur-outside");
        Walk(114,"DLLLLLLLLLLLLU");Snapshot("ur-house");
-       Walk(6,"UUULLLLUUULULLLLU");TalkWind("ur-heal");
+       Walk(6,"UUULLLLUUULULLLLU");
+       // Separate facility probe. The continuous campaign never sets this.
+       if(c.TryGetProperty("springProbe",out _)){
+        uint party=Addr("ff3_game_state")+256;
+        Core.SetMemoryValue(7,party+12,2);
+        Core.SetMemoryValue(7,party+48,0);Core.SetMemoryValue(7,party+49,3);
+        Core.SetMemoryValue(7,party+66,130);
+        Core.SetMemoryValue(7,party+76,0);Core.SetMemoryValue(7,party+77,0);
+        Core.SetMemoryValue(7,party+130,64);
+        StoryShot("spring-before");
+       }
+       TalkWind("ur-heal");
        Walk(6,"DRRRRDRDDDRRRRRRRRUUURURRRRU");TalkWind("ur-revive");
+       if(c.TryGetProperty("springProbe",out _)){done=true;return;}
        Walk(6,"DLLLLDLDDDLLLLUU");Snapshot("ur-elder");
        Walk(7,"UUUUU");TalkWind("ur-topapa");
        Walk(7,"DDDDD");Walk(6,"DDDDD");Snapshot("ur-square");
        Walk(114,"DRRRRRRRDDDD");Snapshot("ur-return");
+       if(c.TryGetProperty("kazus",out _)){
+        Walk(255,new string('D',13)+"LLDDLDDLLD");Snapshot("desert-locked");
+        Walk(255,"RRR");Snapshot("kazus-entry");
+        Walk(10,"ULLLL");MenuKey('U');TalkWind("curse");
+        Walk(10,"RRRRURRUURRUUUURRRRRRU");Snapshot("kazus-inn");
+        Walk(12,"UUULLLLLLLUUULU");MenuKey('U');TalkWind("cid");
+        TalkWind("cid-repeat");
+        Walk(12,"DRDDDRRRRRRRDDD");Snapshot("kazus-square");
+        Walk(10,"DLLLLLLDDLLU");Snapshot("kazus-spring");
+        Walk(11,"UUUUU");TalkWind("well");Walk(11,"DDDDD");
+        Walk(10,"DDDDDLLDDD");Snapshot("kazus-return");
+        Walk(255,"LLL");Snapshot("kazus-deck");
+        Walk(95,"DDDDDDDDDDRRRRRRRRRRR");Snapshot("kazus-helm");
+        MenuKey('R');TalkWind("launch");Snapshot("flying");
+        Assert(F(79)==5&&F(24)==255,"Cid's airship "+Status());
+        Walk(255,"LU");Snapshot("flown");
+        MenuKey('A');Snapshot("landed");Assert(F(79)==0,"Landing");
+        MenuKey('A');Snapshot("reboarded");Assert(F(79)==5,"Board again");
+       }
       }
      }
      done=true;return;
