@@ -16,7 +16,7 @@ export function ordinaryProof(proof,sha,rom){
  check(proof.verified&&proof.romSha256===sha&&expected.size===29&&rows?.length===29,'Stale ordinary spell evidence');
  for(const r of rows){
   const group=[2,7,22].includes(r.id),form=r.id===46||r.id===47;
-  check(expected.delete(r.id)&&sourceSpellEligibility(rom,r.id,r.job)&&r.level===8-Math.floor(r.id/7)&&
+  check(!r.mixture&&expected.delete(r.id)&&sourceSpellEligibility(rom,r.id,r.job)&&r.level===8-Math.floor(r.id/7)&&
    r.mode===(group?9:6)&&r.formation===327&&r.owner===29&&r.mp.join()==='4,4,4,3,3'&&r.mask>0&&
    (!group||r.flags===192)&&(!form||r.hit&&r.post===35)&&(r.id!==8||r.post===34)&&
    (r.exit==='choice'||r.exit==='field')&&r.window.selectable===1&&r.window.pixels===6080&&
@@ -26,7 +26,9 @@ export function ordinaryProof(proof,sha,rom){
  const jobs=[...new Set(rows.map(r=>r.job))].sort((a,b)=>a-b);
  check(jobs.join()==='3,4,5,6,14,17,18,20','Missing casting job');
  const total=k=>rows.reduce((s,r)=>s+r[k],0);
- return {count:rows.length,jobs,frames:total('frames'),apuWrites:total('writes'),effects:total('sfx'),
+ const opponents=rows.flatMap(r=>r.opponents??[]);
+ check(opponents.every(x=>x.serial>0&&x.spell>=0&&x.spell<56&&x.spell%7!==6),'Invalid AI spell record');
+ return {count:rows.length,jobs,...(opponents.length?{opponents:opponents.length}:{}),frames:total('frames'),apuWrites:total('writes'),effects:total('sfx'),
   groups:rows.filter(r=>r.mode===9).length,returns:rows.filter(r=>r.exit==='field').length,
   pixels:rows.reduce((s,r)=>s+r.queued.pixels+r.window.pixels,0),
   maxSpreadMs:Math.max(...rows.map(r=>r.timerSpreadMs)),stackMargin:Math.min(...rows.map(r=>r.stack)),

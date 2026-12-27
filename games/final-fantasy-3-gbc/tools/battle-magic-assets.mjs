@@ -18,7 +18,12 @@ export function ordinaryVideoHeader(rom){
  const at=offset(0x33,0xbde9),dy=rom.subarray(at,at+8),steps=rom.subarray(at+16,at+24);
  check(toad.some(Boolean)&&mini.some(Boolean)&&!toad.equals(mini)&&palette.length===8&&
        steps.every(n=>n===73||n===74)&&dy.reduce((a,b)=>a+b,0)%256===0,'BE01 form sprite requests and displacement');
- return Object.entries({toad,mini,palette,dy,steps}).map(([k,v])=>'static const uint8_t form_'+k+'[]={'+[...v]+'};\n').join('');
+ // 33/B954 branches by target side. A confused monster can reach
+ // B994 with attack 61, which has its own B589 tiles and A440 palette.
+ c.m[0x7e88]=61;m.call(0xaf6f);m.call(0xb589);c.a=c.m[0x7e8d];m.call(0xa440);
+ const quake_tiles=nativePartyTiles(m.ppu.bytes.subarray(0x1490,0x1550));
+ const quake_palette=cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20));
+ return Object.entries({toad,mini,palette,dy,steps,quake_tiles,quake_palette}).map(([k,v])=>'static const uint8_t form_'+k+'[]={'+[...v]+'};\n').join('');
 }
 // Immutable graphics requests 07/08 and palette, not composed animation frames.
 export function magicAssets(rom){

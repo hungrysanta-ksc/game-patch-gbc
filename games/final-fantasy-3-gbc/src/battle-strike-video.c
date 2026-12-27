@@ -369,8 +369,12 @@ static uint8_t quake_begin(void){
  if(project(out,6,6,18,back?-16:-80,dy)!=18)return 0;
  for(i=6;i<18;i++)out[i*4+2]-=16;
  if(!ff3_action_oam_finish(out,0,18,1))return 0;
- memcpy(text_staging,quake_tiles,192);ff3_text_copy(0,0x8390,text_staging,192);
- item_palette(quake_palette);
+#ifdef FF3_PAIRED
+ if(animation_state.spell==61){ff3_ordinary_quake(battle_workspace.map+72);item_palette(battle_workspace.map+72);}
+ else
+#endif
+ {memcpy(text_staging,quake_tiles,192);ff3_text_copy(0,0x8390,text_staging,192);
+ item_palette(quake_palette);}
  next_page=page;return 1;
 }
 #endif
@@ -380,6 +384,18 @@ static uint8_t quake_begin(void){
 uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  uint8_t i;
+#endif
+#ifdef FF3_PAIRED
+ /* B994 selects the party pose by $95 even on a confused enemy turn.
+  * B163 skips B38E/B25B, so retain the actor's actual home position. */
+ if(!phase&&(animation_state.flags&128)){
+  actor=animation_state.actor;
+  if(actor>=4||animation_state.magic!=2||!(animation_state.flags&64))return 2;
+  party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;goto fault;}
+  memcpy(saved,party_state.pose,4);sound(255);
+  if(!publish(255,255))goto fault; /* B911 -> AC40 initial hold */
+  phase=animation_state.hit?14:18;goto pending;
+ }
 #endif
  if(!phase){actor=animation_state.actor;if(actor>=4||status_tail.jobs[actor]>=22||party_motion.status[actor]&~0x17)return 2;
   party_work=2;if(!ff3_action_oam_begin(animation_base,8+actor*6,6)){strike_error=5;goto fault;}
@@ -460,6 +476,9 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    * more after AC40, including the no-hit path, before stepping back. */
   memset(animation_source,240,160);
   if(!publish(255,255))goto fault;
+#ifdef FF3_PAIRED
+  if(animation_state.flags&128){phase=0;party_work=0;return 1;}
+#endif
   phase=12;goto pending;
  }
  if(phase==17){
@@ -501,7 +520,7 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
   if(!publish(255,255))goto fault;
   memcpy(animation_base,party_page?party_oam1:party_oam0,160);
   memcpy(text_staging,battle_workspace.map+64,8);ff3_text_palette_range(0,3,1,text_staging);
-  phase=animation_state.magic==1?18:12;goto pending;
+  phase=(animation_state.magic==1||(animation_state.flags&128))?18:12;goto pending;
  }
 #endif
  party_work=0;return 1;

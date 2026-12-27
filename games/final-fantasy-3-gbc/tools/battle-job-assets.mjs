@@ -34,6 +34,9 @@ export async function jobText(rom,config){
   check(text.analysis.entries[0x10c+i].raw.length>1&&line.length<=6,'Status subwindow '+i);
   add(status,i,line);
  }
+ const quake=[];
+ check(text.analysis.entries[0x505].sha256==='4f26c3bac92c3810c07bf6662a11a33a024b3574c817f04fc94d0c57c523462f','Enemy quake 30/98C0 + 61*8');
+ add(quake,0,labels.get('MSG_MON_ATK_07'));
  const bindings=JSON.parse(await fs.readFile(config.itemNames));
  for(let row=0;row<32;row++)for(let slot=0;slot<4;slot++){
   const id=rom[offset(0x10,0x9b80)+8*row+slot];
@@ -47,7 +50,8 @@ export async function jobText(rom,config){
  const menu=originalActionFlow(rom,{enemy:false}).menuTiles;
  const tiles=Buffer.concat(ids.slice(12).map(id=>(id>=256?text.glyphs:menu).subarray(id*16,id*16+16)));
  check(tiles.length===(ids.length-12)*16,'Missing job glyph');
- return 'const uint8_t job_glyphs[]={'+[...tiles]+'};\n'+
+ return '#define JOB_QUAKE '+quake[0]+'\n'+
+  'const uint8_t job_glyphs[]={'+[...tiles]+'};\n'+
   'static const uint8_t job_status[]={'+status+'};\n'+
   'static const uint8_t job_keys[]={'+keys+'},job_items[]={'+items+'};\n'+
   'static const uint8_t job_text[][14]={'+rows.map(r=>'{'+r+'}').join(',')+'};\n';

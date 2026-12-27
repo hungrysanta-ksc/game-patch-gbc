@@ -93,10 +93,13 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  if(s->actor<4&&!(a[44]&24)&&(a[44]&135)==s->actor&&cmd>=206&&(cmd-206)%7==0&&!(a[1]&192)&&!(a[2]&225))
   return summon(s,rng,f,c,v,party,level);
  /* 9E9F reserves the actor itself only at execution. A7E4 has no target. */
- if(s->actor>=4&&cmd==77&&(a[44]&159)==s->actor+140&&!(a[1]&192)&&!(a[2]&225)&&!mask&&!flags){
+ if(s->actor>=4&&cmd==77&&(a[44]&159)==s->actor+140&&!(a[1]&192)&&!(a[2]&193)&&!mask&&!flags){
   mask=a[47]=128>>(s->actor-4);flags=a[48]=128;
  }
- if((a[1]&192)||(a[2]&225)||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
+ /* A943 already redirected a confused monster's spell. $9E84 only
+  * cancels sleep/paralysis. Keep rejecting impossible jump requests
+  * and raw party confusion before the BF17 owner has resolved it. */
+ if((a[1]&192)||(a[2]&(s->actor>=4?193:225))||!mask||(flags&63)||(!(flags&128)&&(mask&15))||(a[44]&135)!=(s->actor<4?s->actor:s->actor+124))return 0;
 #ifdef FF3_WORLD
  if(s->actor>=4&&cmd==72&&(a[44]&16)&&flags==128)return reinforce(s,rng,f,c,v);
 #endif

@@ -25,7 +25,10 @@ void ff3_drain_spell(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,uint8_t power
  /* BCFF reaches BCF5 with Y=2 only for exact lethal damage. */
  if(n&&word(victim+3)==n)victim[2]=0;
  subtract(f,victim,n);restore(a,n);
- put(f->target_number,n|(inverse?0x8000:0));put(numbers+16+2*(a[44]&7),n|(inverse?0:0x8000));
+ /* BD70 increments $42. B2EB keeps its sign on *later* numerals
+  * even when damage is no longer inverted. AF77 owns actor[0..11]. */
+ if(inverse)f->actor[11]++;
+ put(f->target_number,n|(f->actor[11]?0x8000:0));put(numbers+16+2*(a[44]&7),n|(f->actor[11]?0:0x8000));
 }
 #endif
 static uint8_t ranged(const Ff3Fight *s,uint8_t dual,uint8_t hand){uint8_t id;

@@ -157,6 +157,12 @@ test('ordinary evidence rejects duplicates, stale builds, wrong jobs, missing ef
   exit:'choice',window:{selectable:1,pixels:6080},queued:{id,pixels:592},frames:1,stack:1,sampledLine:10,
   writes:1,sfx:1,timerSpreadMs:0.4}))};
  assert.equal(ordinaryProof(report,'same',data).count,29);
+ const ai=structuredClone(report);ai.results[0].opponents=[{spell:3,serial:1}];
+ assert.equal(ordinaryProof(ai,'same',data).opponents,1);
+ ai.results[0].opponents[0].spell=72;
+ assert.throws(()=>ordinaryProof(ai,'same',data),/AI spell/);
+ ai.results[0].mixture={};
+ assert.throws(()=>ordinaryProof(ai,'same',data),/Invalid ordinary/);
  assert.throws(()=>ordinaryProof(report,'other',data));
  for(const [id,key,v] of [[8,'post',0],[46,'hit',0],[22,'flags',128],[7,'job',0],[12,'mp',[4,4,4,3,2]],
    [25,'timerSpreadMs',0.5],[23,'sampledLine',11],[24,'writes',0],[53,'sfx',0],[54,'id',53]]){

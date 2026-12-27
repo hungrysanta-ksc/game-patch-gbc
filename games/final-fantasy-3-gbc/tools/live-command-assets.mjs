@@ -28,7 +28,7 @@ export function learnedSpellAssets(rom,paired=true){
  return 'static const uint8_t live_learned_spells[]={'+rows+'};\n';
 }
 import {liveItemMacro} from './rpg-catalog.mjs';
-// 1 retains the existing shared command path. 2 is learned magic only.
+// 1 is also available in the legacy diagnostic builds. 2 requires the paired engine.
 // The caller still checks the current job, learned set and MP separately.
 export function liveStatusMagic(rom,paired=true){
  const {properties}=statusCastTables(rom),rows=Buffer.alloc(88);

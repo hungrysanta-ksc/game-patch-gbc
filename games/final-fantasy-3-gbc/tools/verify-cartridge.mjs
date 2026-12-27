@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import {input,ROOT,hash,check} from './source.mjs';
 import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof,jobEntryProof,ordinaryProof} from './battle-job-proof.mjs';
+import {mixedProof} from './mixed-magic.mjs';
 import {bindPair,pairedPages} from './world-source.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyProfilePool,checkSweep} from './verify-profile-pool.mjs';
@@ -81,7 +82,8 @@ const jobChange=process.argv.includes('--job-change')?jobChangeProof(await json(
 }):undefined;
 const jobEntry=process.argv.includes('--job-entry')?jobEntryProof(await json('jobs-entry'),romSha256,data):undefined;
 const ordinary=process.argv.includes('--ordinary')?ordinaryProof(await json('ordinary-spells'),romSha256,data):undefined;
-const report={romSha256,stats,pool,sweep,ordinary,replacements,crossings,jobs,jobStatus,jobGrowth,jobChange,jobEntry,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+const mixed=process.argv.includes('--mixed')?mixedProof(await json('mixed-magic'),romSha256):undefined;
+const report={romSha256,stats,pool,sweep,ordinary,mixed,replacements,crossings,jobs,jobStatus,jobGrowth,jobChange,jobEntry,remaining,freeBanks,hostPagesUsed:[...pages],runs,
  scope:'Two regional routes. Separate flight saves and recovery boots are counted independently. Coverage excludes full-game fit.'};
 await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

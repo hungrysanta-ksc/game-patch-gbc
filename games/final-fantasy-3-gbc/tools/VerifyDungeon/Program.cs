@@ -304,7 +304,7 @@ class Program {
     menuShots.Add(new{label,frames,serial=Num("command_serial",2),request=Num("native_external_serial",2),
      mode=Num("menu_enabled"),turn=Num("turn_phase"),phase=Num("command_phase"),owner=Num("animation_video_owner"),
      rng=Bytes("battle_rng_cursor",4),canonical=Bytes("ff3_game_state",1024),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),
-     records=Mem(39,0x5000,828),messages=Mem(39,0x5000+832+139,20),call=Mem(39,0x5000+1008,11),order=Mem(39,0x5000+1408,18),
+     records=Mem(39,0x5000,828),reflect=Mem(39,0x5000+832,9),messages=Mem(39,0x5000+832+139,20),call=Mem(39,0x5000+1008,11),order=Mem(39,0x5000+1408,18),
      motion=Bytes("party_motion",39),hidden=Mem(7,Addr("party_state")+20,4),picture=Num("animation_video_frames",2),animation=Bytes("animation_state",109),screen=ItemScreen()});
    }
    void JobButton(char key){
@@ -440,6 +440,20 @@ class Program {
     bool growthCheck=jobProbe&&c.TryGetProperty("jobGrowth",out _);
     if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
     if(jobProbe)JobRound(jobPlan);
+    // Separate controlled mixtures from joypad-only AI observations. Alter
+    // only the declared input records before 8F57, never dice or results.
+    bool mixed=c.TryGetProperty("mixedMagic",out var mix);
+    if(mixed){
+     Assert(jobProbe&&probeSpell&&Num("scene_formation",2)==327&&Num("turn_phase")==1&&Num("command_phase")==0,"Mixed magic boundary");
+     foreach(var op in mix.EnumerateArray()){
+      int member=op[0].GetInt32(),offset=op[1].GetInt32();
+      Assert(member>=0&&member<12&&(member<4||JobByte(808+member-4)!=255)&&
+       (offset is 16 or 17 or 18 or 19 or 32 or 36 or 38||(member>=4&&offset is 2 or 44 or 46 or 47 or 48)),"Mixed input");
+      Core.SetMemoryValue(39,(uint)(0x5000+member*64+offset),op[2].GetByte());
+     }
+     JobShot("mixed-ready");
+    }
+    uint hostileShot=0,hostileImpact=0,hostileName=0;
     // Isolated hit-result fixtures. Use the last enemy's existing attack
     // before slot 0. Do not edit initiative, RNG or the selected target.
     bool inject=c.TryGetProperty("jobStatus",out var inj),staged=false,committed=false,secondRound=false;
@@ -493,6 +507,15 @@ class Program {
       }
       // A physical action consumes motion RNG after its executor returns.
       // Sample the committed result before advancing to the next actor.
+      if(mixed&&serial>0&&Num("command_phase")==1&&JobByte(820)>=4&&JobByte(1008)==20&&hostileName!=serial&&
+         Num("message_source",2)==0x4c8+JobByte(1014)-128&&Num("text_transfer_busy")==0){
+       hostileName=serial;JobShot("mixed-name-"+serial);
+      }
+      if(mixed&&serial>0&&Num("command_phase")==1&&JobByte(820)>=4&&JobByte(1008)==20&&Num("animation_video_owner")==29){
+       uint picture=Num("animation_video_frames",2);
+       if(picture>=6&&hostileShot!=serial){hostileShot=serial;JobShot("mixed-body-"+serial);}
+       if(picture>=38&&hostileImpact!=serial){hostileImpact=serial;JobShot("mixed-impact-"+serial);}
+      }
       if(probeSpell&&serial>0&&Num("command_phase")==1&&JobByte(820)==0){
        uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
        if(nameShot!=serial&&Num("message_source",2)==0x4c8+ordinary.GetInt32()&&Num("text_transfer_busy")==0){
