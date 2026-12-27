@@ -1,4 +1,7 @@
+import {sourceSpellEligibility} from './battle-item-use-source.mjs';
+import {selectionTables} from './battle-select-source.mjs';
 import fs from 'node:fs/promises';
+import {jobLabelKey,verifyJobNames} from './field-menu-source.mjs';
 import {check} from './source.mjs';
 import {sourceInitialState} from './state-source.mjs';
 import {fieldJobAssets,sourceJobChange} from './field-jobs-source.mjs';
@@ -82,7 +85,7 @@ export function jobPlanner({unlocked,minimum,prices}){
 
 function renderPlanner(){
  const el=id=>document.getElementById(id);
- const {rules,names}=JSON.parse(el('data').textContent);
+ const {rules,names,spells}=JSON.parse(el('data').textContent);
  const api=jobPlanner(rules),party=['루네스','아르크','레피아','잉구스'];
  const reasons={crystal:'크리스털이 필요합니다',status:'사망·석화 상태입니다',locked:'미해금',same:'현재 직업',
   level:'레벨 부족',gear:'장비 해제 필요',cp:'CP 부족',ok:'변경 가능'};
@@ -140,6 +143,17 @@ function renderPlanner(){
    const all=names.map((_,j)=>api.plan(p,j));
    const {out,back}=all[target];
    line('out',out);line('back',back);
+   const list=el('spells');list.replaceChildren();
+   const before=spells[p.job],after=spells[target];
+   el('magic-title').textContent='일반 마법 허용 범위 · '+names[p.job]+' → '+names[target];
+   for(let level=1;level<=8;level++){
+    const row=list.insertRow();
+    row.insertCell().textContent=level;
+    for(const side of [before,after]){
+     const cell=row.insertCell(),labels=side[level-1];
+     cell.textContent=labels.length?labels.join(' · '):'—';
+    }
+   }
    el('note').textContent=out.reason==='ok'?'변경 후 숙련도 '+out.rank+' · 누적점 '+out.progress+
     (back.reason==='ok'?' / 복귀 후 숙련도 '+back.rank+' · 누적점 '+back.progress+' / 총 '+(out.cost+back.cost)+' CP':''):
     '조건을 충족하면 확인 후 CP가 차감됩니다.';
@@ -181,8 +195,22 @@ export async function jobPlannerPage(rom,translationDir){
  const rules=jobChangeRules(rom);
  const table=translationDir?new Map((await fs.readFile(translationDir+'/system_ko.txt','utf8'))
   .replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split('\t'))):null;
- const names=rules.minimum.map((_,i)=>table?.get('MSG_JOB_NAME_'+String(i+1).padStart(2,'0'))?.replaceAll(' ','')||'직업 '+i);
- const payload=JSON.stringify({rules,names}).replaceAll('<','\\u003c');
+ if(translationDir)await verifyJobNames(rom,translationDir);
+ const names=rules.minimum.map((_,i)=>table?.get(jobLabelKey(i))?.replaceAll(' ','')||'직업 '+i);
+ // 9A69 and B8FD describe permission, independent of the currently
+ // learned bits, MP cap, status or battle restrictions. No save is embedded.
+ const commands=selectionTables(rom).tables.ff3_job_commands;
+ const spells=names.map((_,job)=>Array.from({length:8},(_,level)=>{
+  if(!commands.subarray(4*job,4*job+4).includes(21))return [];
+  const list=[];
+  for(let col=0;col<6;col++){
+   const id=7*(7-level)+col,key=1+level*3+(col<3?24:0)+col%3;
+   if(!sourceSpellEligibility(rom,id,job))continue;
+   list.push(table?.get('MSG_MAGIC_NAME_'+String(key).padStart(2,'0'))?.replace(/^<[^>]+>/,'')||'주문 '+id);
+  }
+  return list;
+ }));
+ const payload=JSON.stringify({rules,names,spells}).replaceAll('<','\\u003c');
  return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
@@ -240,6 +268,9 @@ tr.selected{box-shadow:inset 3px 0 #05856c;background:#e7f6f3}
 <div id="back" class="box"><h3></h3><b></b><span></span><strong></strong></div>
 </div><p id="note" role="status"></p>
 <div class="scroll"><table aria-label="직업별 변경 조건"><thead><tr><th>직업 선택</th><th>최소 레벨</th><th>숙련도</th><th>누적점</th><th>필요 CP</th><th>판정</th></tr></thead><tbody id="rows"></tbody></table></div>
+<h2 id="magic-title"></h2>
+<p>직업에 따라 허용되는 주문입니다. 실제 시전에는 주문 습득과 해당 레벨의 MP가 필요하며 전투 조건과 상태이상의 영향도 받습니다.</p>
+<div class="scroll"><table aria-labelledby="magic-title"><thead><tr><th>레벨</th><th>현재 직업</th><th>변경 직업</th></tr></thead><tbody id="spells"></tbody></table></div>
 </div></div></div></main>
 <script id="data" type="application/json">${payload}</script>
 <script>${jobPlanner.toString()}

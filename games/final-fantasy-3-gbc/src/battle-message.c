@@ -88,6 +88,15 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  message_source=id;
  if(party!=255){memcpy(packet+3,message_names+party*6,6);n=6;
   if(op==15){decimal(message_input[5]|((uint16_t)message_input[6]<<8),digits);memcpy(packet+9,digits+1,4);packet[13]=LIVE_MESSAGE_SLASH;decimal(message_input[7]|((uint16_t)message_input[8]<<8),digits);memcpy(packet+14,digits+1,4);n=15;}
+#ifdef FF3_SCENE_LAYOUT
+ }else if(op==6&&id>=0x4c8&&id<0x500){
+  /* A367 sends the spell name. Use B74A's existing five-byte row
+   * instead of appending a second set of names to the 8-bit directory. */
+  ff3_party_copy(43,live_ui_book+(id-0x4c8)*5,packet+3,5);
+  for(n=0;n<5&&packet[3+n];n++);
+  if(n<2)goto invalid;
+  packet[17]=2;
+#endif
 #ifdef FF3_WORLD
  }else if(op==6&&(id==0x627||id==0x628||(id>=0x62b&&id<=0x632))){
   /* $0629 is Miss, not the automatic landing action. */
@@ -109,6 +118,8 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
     memcpy(packet+3+n,digits+i,5-i);n+=5-i;
    }
   }
+ }else if(op==8&&v<20&&job_status[v]!=255){
+  i=job_status[v];n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
  }else if((op==6&&id>=0x518&&id<=0x51f)||(op==9&&v<80&&job_keys[v]!=255)){
   i=job_keys[op==6?id-0x518+80:v];if(i==255)goto invalid;
   n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;

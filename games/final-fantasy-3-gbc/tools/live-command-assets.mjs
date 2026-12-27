@@ -5,29 +5,41 @@ import {sourceInitialState} from './state-source.mjs';
 import {ordinaryDamageIds,statusCastTables} from './battle-status-cast-source.mjs';
 import {itemUseTables,sourceSpellEligibility} from './battle-item-use-source.mjs';
 const liveStatusIds=[33,40,44];
-export const liveSpellIds=Object.freeze([...ordinaryDamageIds,...liveStatusIds].sort((a,b)=>a-b));
+// Learned, enemy and summon calls have separate dispatchers. An enabled
+// player command must never silently expand a monster's action repertoire.
+export const liveSpellIds=Object.freeze(Array.from({length:56},(_,i)=>i).filter(i=>i%7!==6));
 // B953 reads the same class mask as B8FD. Only expose casts
 // with both an action renderer and a resident Korean selection label.
-export function learnedSpellAssets(rom){
+export function learnedSpellAssets(rom,paired=true){
  const {tables:{spells,equipment}}=itemUseTables(rom),rows=[];
  const ready=liveStatusMagic(rom);
  for(let id=0;id<56;id++){
-  const enabled=id%7===6||liveSpellIds.includes(id);
   const p=spells.subarray(id*8,id*8+8),at=3*(p[7]&127);
-  check((!enabled||((id%7===6?!(p[5]&24):ready[id]&&(p[5]&24))&&!(p[5]&64)))&&at+3<=equipment.length,'Ordinary manual spell '+id);
+  check((id%7===6?!(p[5]&24):ready[id]&&(p[5]&24))&&
+   !!(p[5]&64)===[2,7,22].includes(id)&&at+3<=equipment.length,'B953 spell target '+id);
   for(let job=0;job<22;job++){
    const usable=!!(equipment[at+2-(job>>3)]&(1<<(job&7)));
    check(usable===!!sourceSpellEligibility(rom,id,job),'B8FD spell class '+id+'/'+job);
   }
-  rows.push(enabled?id:id|64,p[5],...equipment.subarray(at,at+3));
+  // Diagnostic builds without bank 197 retain their previous subset.
+  const mask=!paired&&ready[id]===2?[0,0,0]:equipment.subarray(at,at+3);
+  rows.push(p[4]===1?id|64:id,p[5],...mask);
  }
  return 'static const uint8_t live_learned_spells[]={'+rows+'};\n';
 }
 import {liveItemMacro} from './rpg-catalog.mjs';
-// Integration capability, not source spell eligibility: these paths
-// have complete ordinary-body rendering and privately bound Korean messages.
-// Keep other callers explicit errors until their presentation is implemented.
-export function liveStatusMagic(rom){const {properties}=statusCastTables(rom);return Buffer.from(Array.from({length:88},(_,i)=>+(((liveStatusIds.includes(i)&&properties[i*8+4]>=4&&properties[i*8+4]<=7)||(ordinaryDamageIds.includes(i)&&properties[i*8+4]===0))&&properties[i*8+6]===0)));}
+// 1 retains the existing shared command path. 2 is learned magic only.
+// The caller still checks the current job, learned set and MP separately.
+export function liveStatusMagic(rom,paired=true){
+ const {properties}=statusCastTables(rom),rows=Buffer.alloc(88);
+ for(const i of liveSpellIds){
+  const effect=properties[i*8+4],body=properties[i*8+6];
+  check(effect<=13&&[0,1,2,3,4,5,7,8,13].includes(body),'Unsupported learned action '+i);
+  const shared=ordinaryDamageIds.includes(i)||liveStatusIds.includes(i);
+  rows[i]=shared?1:paired?2:0;
+ }
+ return rows;
+}
 // A400's enemy records are immutable initial properties (no chosen actions,
 // RNG outcomes or presentation frames). The native battle owns every later
 // HP/status/action write. Canonical party data is never taken from this probe.
@@ -246,6 +258,6 @@ export async function liveCommandAssets(rom,gen,profiles,paired=false){
  const arrays={spiral_sine:sine,spiral_angles:angles,spiral_tiles:spiral.subarray(0,32),spiral_palette:spiral.subarray(512,520)};
  await fs.writeFile(gen+'/spiral-assets.h',Object.entries(arrays).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  await fs.writeFile(gen+'/quake-assets.h','static const uint8_t quake_tiles[]={'+[...quake.subarray(0,192)]+'};\nstatic const uint8_t quake_palette[]={'+[...quake.subarray(512,520)]+'};\n');
- await fs.appendFile(gen+'/live-command-assets.h',liveItemMacro(rom)+'static const uint8_t live_status_magic[]={'+[...liveStatusMagic(rom)]+'};\n');
- await fs.writeFile(gen+'/../live-command-resources.json',JSON.stringify({scope:'Original initial enemy properties; live party and all action results are runtime state',profiles:proof,statusMagic:{source:'30/98C0+id*8 effect/animation; renderer enemy-to-party ordinary body',ids:[...liveStatusMagic(rom)].flatMap((v,i)=>v?[i]:[])}},null,2));return files;
+ await fs.appendFile(gen+'/live-command-assets.h',liveItemMacro(rom)+'static const uint8_t live_status_magic[]={'+[...liveStatusMagic(rom,paired)]+'};\n');
+ await fs.writeFile(gen+'/../live-command-resources.json',JSON.stringify({scope:'Original initial enemy properties; live party and all action results are runtime state',profiles:proof,statusMagic:{source:'30/98C0+id*8 effect/animation; B953 learned actions, separate monster gate',ids:[...liveStatusMagic(rom,paired)].flatMap((v,i)=>v?[i]:[])}},null,2));return files;
 }

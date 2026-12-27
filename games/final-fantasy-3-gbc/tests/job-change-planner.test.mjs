@@ -1,5 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {fieldMenuHeader} from '../tools/field-menu-source.mjs';
+import {parseTsv,fontMap,glyphFor} from '../tools/korean-text.mjs';
 import {input} from '../tools/source.mjs';
 import {sourceInitialState,sourceSeal} from '../tools/state-source.mjs';
 import {sourceJobChange} from '../tools/field-jobs-source.mjs';
@@ -95,7 +98,30 @@ test('maker opens NES slots and paired GBC primary or backup without modifying b
 test('offline page includes rules without local saves or translation dependency',async()=>{
  const html=await jobPlannerPage(data);
  const model=JSON.parse(html.split('id="data" type="application/json">')[1].split('</script>')[0]);
- assert.deepEqual(Object.keys(model),['rules','names']);
+ assert.deepEqual(Object.keys(model),['rules','names','spells']);
  assert.deepEqual(model.rules,rules);assert.equal(model.names.length,22);
+ assert.equal(model.spells.length,22);assert.equal(model.spells[20].flat().length,48);
+ assert.equal(model.spells[0].flat().length,0);
+ assert.ok(model.spells[17][7].includes('주문 2'));
+ assert.ok(!model.spells[18][7].includes('주문 2'));
+ assert.ok(model.spells[18][7].includes('주문 4'));
+ assert.ok(model.spells[14][0].includes('주문 54'));
+ assert.deepEqual(model.spells.flatMap((s,i)=>s.flat().length?[i]:[]),[3,4,5,6,14,17,18,20]);
  assert.match(html,/connect-src 'none'/);
+});
+
+test('F30B job order binds all 22 field and planner labels including Karateka, Bard, Magus and Devout',async()=>{
+ const {local}=await input(),dir=local.text.translationDir;
+ const table=parseTsv(await fs.readFile(dir+'/system_ko.txt','utf8'));
+ const font=fontMap(await fs.readFile(local.text.font));
+ const h=await fieldMenuHeader(data,local.text),html=await jobPlannerPage(data,dir);
+ const model=JSON.parse(html.split('id="data" type="application/json">')[1].split('</script>')[0]);
+ const seq=[1,2,3,4,5,6,7,8,9,10,11,12,13,17,14,15,16,19,18,20,21,22];
+ const read=key=>h.split('field_menu_'+key+'[]={')[1].split('}')[0].split(',').map(Number);
+ const words=read('words'),index=read('index');
+ for(const [i,n] of seq.entries()){
+  const name=table.get('MSG_JOB_NAME_'+String(n).padStart(2,'0')).replaceAll(' ','');
+  assert.equal(model.names[i],name);
+  assert.deepEqual(words.slice(index[i],index[i+1]),[...[...name].map(ch=>glyphFor(ch,font)),0]);
+ }
 });

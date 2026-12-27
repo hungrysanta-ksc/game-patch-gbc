@@ -1,6 +1,6 @@
 // Offline maker report. Read only the supported local input and both verified
 // regional links. No generated scene payload or translation is embedded.
-import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof,jobEntryProof} from './battle-job-proof.mjs';
+import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof,jobEntryProof,ordinaryProof} from './battle-job-proof.mjs';
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,check,input,hash} from './source.mjs';
@@ -112,6 +112,13 @@ function browser(){
     ['루네스','아르크','레피아','잉구스'][d.actor],[d.old,d.target,d.old].join(' → '),
     d.skills.map(([lv,x])=>lv+' ('+x+')').join(' → '),d.cp.join(' → ')
    ]));
+  }
+  if(paired.ordinary){
+   const q=paired.ordinary;
+   line(m,'일반 마법 실전 검증',q.count+'종 · '+q.jobs.length+'개 직업 · 자동 전체 대상 '+q.groups+'종 · '+fmt(q.frames)+'프레임');
+   line(m,'마법 목록과 예약 표시',fmt(q.pixels)+'픽셀 대조 · 다음 명령 '+(q.count-q.returns)+'회 · 필드 복귀 '+q.returns+'회');
+   line(m,'시전 중 음악과 효과음','APU 쓰기 '+fmt(q.apuWrites)+'회 · 효과음 요청 '+fmt(q.effects)+'회 · 타이머 편차 폭 최대 '+q.maxSpreadMs.toFixed(3)+'ms');
+   line(m,'마법 처리 뱅크 여유',[43,44,55,65,119,120,197].map(i=>i+'번 '+fmt(paired.remaining[i])+' B').join(' · '));
   }
   if(paired.jobEntry){
    const q=paired.jobEntry,names=['루네스','아르크','레피아','잉구스'];
@@ -323,6 +330,11 @@ export async function auditCartridge(rom,{paired=false}={}){
    for(const i of jobBanks)check(proof.remaining[i]>=0&&proof.remaining[i]<16384&&
     proof.remaining[i]===16384-linked.symbols['l__CODE_'+i],'Recheck job bank '+i);
   }
+  if(proof.ordinary){
+   const current=ordinaryProof(JSON.parse(await fs.readFile(dir+'/ordinary-spells.json','utf8')),proof.romSha256,rom);
+   check(JSON.stringify(current)===JSON.stringify(proof.ordinary),'Stale spell report');
+   for(const i of [43,44,55,65,119,120,197])check(proof.remaining[i]>=0&&proof.remaining[i]===16384-linked.symbols['l__CODE_'+i],'Spell bank '+i);
+  }
   if(proof.jobEntry){
    const entry=jobEntryProof(JSON.parse(await fs.readFile(dir+'/jobs-entry.json','utf8')),proof.romSha256,rom);
    check(JSON.stringify(entry)===JSON.stringify(proof.jobEntry),'Stale first encounter report');
@@ -343,7 +355,7 @@ export async function auditCartridge(rom,{paired=false}={}){
    const statuses=jobStatusProof(JSON.parse(await fs.readFile(dir+'/jobs-status.json','utf8')),proof.romSha256);
    check(JSON.stringify(statuses)===JSON.stringify(proof.jobStatus),'Stale job status report');
   }
-  report.paired={stats,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,jobGrowth:proof.jobGrowth,jobChange:proof.jobChange,jobEntry:proof.jobEntry,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
+  report.paired={stats,ordinary:proof.ordinary,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,jobGrowth:proof.jobGrowth,jobChange:proof.jobChange,jobEntry:proof.jobEntry,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});

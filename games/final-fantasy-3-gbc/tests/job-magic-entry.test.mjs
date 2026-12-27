@@ -10,14 +10,13 @@ import {segment,sourceInitialState,stateAssets} from '../tools/state-source.mjs'
 import {fieldJobAssets,sourceJobChange,sourceMenuClear} from '../tools/field-jobs-source.mjs';
 import {equipmentProperties} from '../tools/battle-equipment-source.mjs';
 import {livePartyOriginal} from '../tools/live-party-source.mjs';
-import {selectionTables,targetEnvironment} from '../tools/battle-select-source.mjs';
-import {learnedSpellAssets,liveSpellIds} from '../tools/live-command-assets.mjs';
+import {selectionTables,targetEnvironment,sourceAutoTargets,sourceTarget} from '../tools/battle-select-source.mjs';
+import {learnedSpellAssets} from '../tools/live-command-assets.mjs';
 import {originalSpellMenu} from '../tools/job-magic-entry-source.mjs';
 import {Q,commandCastAssets,commandCastSeed,sourceCommandCast} from '../tools/battle-command-cast-source.mjs';
 import {physicalRng} from '../tools/battle-physical-source.mjs';
 
 const {data}=await input();
-const active=id=>liveSpellIds.includes(id)||id%7===6;
 function change(state,actor,to){
  const next=sourceJobChange(data,state,actor,to);
  assert.equal(next.check,0x70);
@@ -43,7 +42,7 @@ test('B646, B74A and B877 separate sealed magic, wrong job, no MP and unlearned 
  assert.equal(page.rows.at(-1).slots[1],null);
  assert.equal(reference(mage,1,64).blocked,'battle');
  // B88D is a distinct Mini-specific ban in the original; it is not a
- // class denial. The NES oracle covers it even while its effect is pending.
+ // class denial and must not replace the spell-school icon.
  const mini=prepare(0,3,32,0,false);
  assert.deepEqual([0,16].map(flags=>{
   const slot=reference(mini,0,flags).rows.at(-2).slots[0];
@@ -77,10 +76,31 @@ test('B8DF and 9C88 distinguish spell 55 from an empty selection until cancellat
  for(let actor=0;actor<4;actor++)alias(actor);
 });
 
+// B9F0 checks only stone/death, including an otherwise active jumper.
+function automatic(mask){
+ const records=Buffer.alloc(768);
+ for(let i=0;i<8;i++){
+  records[257+64*i]=(mask&(128>>i))?0:i%2?128:64;
+  records[258+64*i]=1;
+ }
+ return sourceAutoTargets(data,records);
+}
+// Drive left and right past the edge, then confirm. Single-only commands
+// must reject the group cursor. Exercise both directions of back attack.
+function directions(flags,back){
+ const e=targetEnvironment(data,0,255,back),start=sourceTarget(data,e,Buffer.alloc(11),flags,{begin:true});
+ return Buffer.concat([start,...[64,128].map(key=>{
+  let s=start;
+  for(let i=0;i<6;i++)s=sourceTarget(data,e,s,key);
+  return sourceTarget(data,e,s,1);
+ })]);
+}
+
 // Each learned mask covers at most three slots. Combined they visit all
 // seven spell bits on each level and the empty positions beside summons.
 function menus(){
- const runs=[];
+ const runs=[],valid=new Set(),denied=new Set(),auto=automatic(0x9f);
+ const paths=Array.from({length:8},(_,i)=>directions(i&3,i>=4));
  for(let job=0;job<22;job++)for(const [k,mask] of [7,56,64,7].entries()){
   const actor=(job+k)%4,old=job===20?18:20;
   const start=prepare(actor,old,mask,[16,32,8,0][k],k===3);
@@ -92,15 +112,21 @@ function menus(){
    output.push(...q.commands,...s.subarray(p+48,p+64),...s.subarray(p+263,p+271),q.rows.length);
    for(const {level,mp,max,slots} of q.rows){
     output.push(level,mp,max);
-    for(const x of slots)output.push(!x?255:x.id|(!x.allowed?128:active(x.id)?0:64));
+    for(const x of slots)output.push(!x?255:x.id|(x.allowed?0:128));
     for(const x of slots){
-     const mode=x&&active(x.id)?x.mode:0;
+     const mode=x?.mode??0;
+     if(mode)valid.add(x.id);
+     if(x&&!x.allowed)denied.add(x.id);
      output.push(mode,mode?x.id:255,mode===6?x.target:0);
+     if(mode===9)output.push(...auto);
+     if(mode===6)output.push(...paths[x.target+(actor%2)*4]);
     }
    }
   }
   runs.push({actor,job,start,expected:Buffer.from(output)});
  }
+ assert.equal(valid.size,56,'every spell must reach its target or reserve path');
+ assert.equal(denied.size,56,'every spell must encounter a wrong-job case');
  return runs;
 }
 
@@ -152,7 +178,7 @@ static Ff3Fight fight;
 static const uint8_t fixture[]={${[...targetEnvironment(data,0)]}};
 static Ff3TargetEnv targets;
 #define env (&targets)
-static void environment(void){memcpy(env,fixture,sizeof(*env));}
+static void environment(void){memcpy(env,fixture,sizeof(*env));targets.back=ui.actor&1;}
 static uint8_t move(uint16_t at,void*dest,uint8_t n,uint8_t write){
  if(write||at+n>sizeof(battle))return 0;
  memcpy(dest,(uint8_t*)&battle+at,n);return 1;
@@ -165,7 +191,8 @@ static uint8_t collect(uint8_t op,uint8_t a,uint8_t b,uint8_t c){
 static void step(uint8_t actor,uint8_t back){}
 static void show(void){}
 static void ff3_party_refresh_present(void){}
-static void ff3_live_ui_restore(void){}
+static uint8_t closed;
+static void ff3_live_ui_restore(void){closed++;}
 static uint8_t ff3_live_item_open(void){return 1;}
 static uint8_t ff3_live_ui_spells(const uint8_t*rows,uint8_t focus){return 1;}
 ${section('static uint8_t spell_row(', '/* 34/9951')}
@@ -175,6 +202,12 @@ static void open_book(Menu*menu,uint8_t actor){
  ${section('else if(cmd==21){','else if(cmd==20)')}
 done:*menu=m;
 }
+static void monsters(uint8_t mask){
+ for(uint8_t i=0;i<8;i++){
+  battle.records[4+i][1]=(mask&(128>>i))?0:i%2?128:64;
+  battle.records[4+i][2]=1;
+ }
+}
 static int probe(FILE*out,uint8_t actor,uint8_t job){
  uint8_t *c=ff3_game_state+256+64*actor,*cmd=(uint8_t*)ff3_job_commands+4*job;
  uint8_t i,y,x,row[6],*r=battle.records[actor],mp[8],slot;
@@ -182,7 +215,7 @@ static int probe(FILE*out,uint8_t actor,uint8_t job){
  if(!ff3_jobs_open(ff3_game_state,actor)||!ff3_jobs_apply(ff3_game_state,actor,job))return 2;
  c[2]&=254; /* A654 on main-menu exit */
  memset(&battle,0,sizeof(battle));memset(&ui,0,sizeof(ui));
- ff3_ailment_enter(r,c);memcpy(mp,r+7,8);
+ monsters(0x9f);ff3_ailment_enter(r,c);memcpy(mp,r+7,8);
  fwrite(cmd,1,4,out);fwrite(c+48,1,16,out);fwrite(c+263,1,8,out);
  for(slot=0;slot<4&&cmd[slot]!=21;slot++);
  if(slot==4){fputc(0,out);return 0;}
@@ -201,18 +234,35 @@ static int probe(FILE*out,uint8_t actor,uint8_t job){
    current=m;menu_enabled=9;native_argument=native_request=0;
    for(i=0;i<x;i++)spell_key(&current,actor,128);
    if(((uint8_t*)&current.target)[4]!=33+36*x)return 16;
+   if(row[3+x]==47&&row[1]){
+    Menu trial=current;
+    battle.flags=16;spell_key(&trial,actor,1);battle.flags=0;
+    if(menu_error||menu_enabled!=9||native_argument!=6||native_request!=7||
+       memcmp(&trial,&current,sizeof(trial))||memcmp(&ui,&previous,sizeof(ui)))return 17;
+   }
+   closed=native_argument=native_request=0;
    spell_key(&current,actor,1);
    if(menu_error||memcmp(mp,r+7,8))return 6;
+   if(menu_enabled!=9&&(native_argument!=5||native_request!=7))return 18;
    if(menu_enabled==9){
     if(native_argument!=6||native_request!=7||memcmp(&ui,&previous,sizeof(ui)))return 7;
     fputc(0,out);fputc(255,out);fputc(0,out);
    }else if(menu_enabled==6){
-    fputc(6,out);fputc(current.row,out);fputc(current.target.b3|(current.target.ae?2:0),out);
+    uint8_t id=current.row;
+    if(closed!=(id==10||id==24||id==38||id==52))return 19;
+    fputc(6,out);fputc(id,out);fputc(current.target.b3|(current.target.ae?2:0),out);
+    fwrite(&current.target,1,11,out);
+    for(i=0;i<2;i++){
+     Ff3Target state=current.target;
+     for(uint8_t k=0;k<6;k++)ff3_target_input(&state,env,i?128:64);
+     ff3_target_input(&state,env,1);fwrite(&state,1,11,out);
+    }
    }else{
-    if(menu_enabled!=1||ui.actor!=actor+1||r[47]||r[48])return 8;
-    fputc(1,out);fputc(r[46]-200,out);fputc(0,out);
+    if(menu_enabled!=1||ui.actor!=actor+1||ui.selected[actor]||closed!=1)return 8;
+    fputc(r[48]?9:1,out);fputc(r[46]-200,out);fputc(0,out);
+    if(r[48])fwrite(r+47,1,2,out);else if(r[47])return 20;
     if(ui.magic!=(r[46]==255?(128>>actor):0))return 13;
-    ui=previous;r[46]=0;
+    ui=previous;memset(r+46,0,3);
    }
   }
  }
@@ -237,6 +287,12 @@ int main(void){
    if(!collect(2,0,0,0)||ui.actor!=actor||battle.records[actor][46]||battle.records[actor][7]!=1)return 15;
    fputc(ui.magic,out);
   }
+ }
+ for(int mask=0;mask<256;mask++){
+  Ff3Target state={0};
+  monsters(mask);
+  if(!auto_enemies(&state))return 21;
+  fwrite(&state.b4,1,2,out);
  }
  while((actor=fgetc(in))!=255){
   jobs[0]=fgetc(in);
@@ -278,6 +334,8 @@ if(process.env.FF3_HOST_CC)test('field job change → first spell list, confirma
   const queued=Buffer.concat([0,1,2,3].map(alias));
   assert.deepEqual(result.subarray(0,queued.length),queued,'op 9 / spell 55 and cancellation');
   let at=queued.length;
+  for(let mask=0;mask<256;mask++,at+=2)
+   assert.deepEqual(result.subarray(at,at+2),automatic(mask),'B9F0 available enemy mask '+mask);
   for(const {expected,job,status} of [...plans,...attacks]){
    const i=expected.findIndex((v,i)=>result[at+i]!==v);
    assert.equal(i,-1,'job '+job+' '+(status===undefined?'spell book':'cast status '+status)+' byte '+i+' got '+result[at+i]+' expected '+expected[i]);

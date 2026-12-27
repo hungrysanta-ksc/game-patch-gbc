@@ -17,12 +17,14 @@ static void restore(uint8_t *p,uint16_t n){uint16_t hp=word(p+3)+n,max=word(p+5)
  * overkill. Only a physical weapon quarters it. Publish both AD2B pages
  * before applying the live HP caps. */
 void ff3_drain_spell(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,uint8_t power,uint8_t hits,uint8_t count,uint8_t*numbers) FF3_STATE_BANKED {
- Ff3Physical d;uint8_t inverse=t[18]&128;uint16_t n;
+ Ff3Physical d;uint8_t inverse=t[18]&128,*victim=inverse?a:t;uint16_t n;
  memset(&d,0,sizeof(d));d.attack=power;d.defense=t[21];d.multiplier=2;d.hits=hits;d.targets=count;
  d.attacker_flags=a[44];d.target_flags=t[44];ff3_physical_damage(r,&d,&n);
  /* BD72 sets $24 to the attacker. BD89 does not reload the target
   * pointer on the undead branch, so the original restores that same actor. */
- subtract(f,inverse?a:t,n);restore(a,n);
+ /* BCFF reaches BCF5 with Y=2 only for exact lethal damage. */
+ if(n&&word(victim+3)==n)victim[2]=0;
+ subtract(f,victim,n);restore(a,n);
  put(f->target_number,n|(inverse?0x8000:0));put(numbers+16+2*(a[44]&7),n|(inverse?0:0x8000));
 }
 #endif

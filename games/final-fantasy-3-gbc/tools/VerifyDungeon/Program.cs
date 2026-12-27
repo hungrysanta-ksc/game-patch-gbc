@@ -329,6 +329,10 @@ class Program {
     JourneyFrame();JourneyFrame();JobShot("job-open");
     for(int i=0;i<4;i++){
      var spec=plan[i];int command=spec.GetProperty("command").GetInt32();
+     if(command==0){
+      Assert(c.TryGetProperty("ordinary",out _)&&i==3&&(JobByte(64*i+1)&128)!=0&&Num("menu_enabled")==3,"Dead revive target");
+      JobShot("job-queued-"+i);continue;
+     }
      Assert(JobByte(1440)==i&&Num("menu_enabled")==1,"Selectable member "+i);
      if(command==2||command==3){
       char yes=(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(527+64*i))&1)==0?'R':'L',no=yes=='R'?'L':'R';
@@ -355,7 +359,14 @@ class Program {
          JobButton('B');
         }else{
          JobButton('A');JobShot("job-spell-"+i);
+         if(spec.TryGetProperty("auto",out var automatic)&&automatic.GetBoolean()){
+          Assert(cast&&Num("menu_enabled") is 1 or 3,"B9F0 automatic group "+i);
+          break;
+         }
          Assert(Num("menu_enabled")== (cast?6:9),"Spell eligibility "+i);
+         if(cast&&spec.TryGetProperty("target",out var targetKeys)){
+          foreach(char key in targetKeys.GetString()!)JobButton(key);
+         }
          if(cast){JobButton('A');break;}
          JobButton('B');
         }
@@ -398,7 +409,9 @@ class Program {
      Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
      Note("salvo-menu-"+cycle);
     }
-    bool firstEncounter=c.TryGetProperty("afterChange",out _);
+    bool probeSpell=c.TryGetProperty("ordinary",out var ordinary);
+    bool firstEncounter=probeSpell||c.TryGetProperty("afterChange",out _);
+    uint spellShot=0,postShot=0,nameShot=0,impactShot=0,formShot=0;
     bool surprised=firstEncounter&&(Num("encounter_type")&128)!=0;
     uint surpriseSerial=0;
     if(surprised){
@@ -480,6 +493,16 @@ class Program {
       }
       // A physical action consumes motion RNG after its executor returns.
       // Sample the committed result before advancing to the next actor.
+      if(probeSpell&&serial>0&&Num("command_phase")==1&&JobByte(820)==0){
+       uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
+       if(nameShot!=serial&&Num("message_source",2)==0x4c8+ordinary.GetInt32()&&Num("text_transfer_busy")==0){
+        nameShot=serial;JobShot("spell-label");
+       }
+       if(owner==29&&picture>=6&&spellShot!=serial){spellShot=serial;JobShot("spell-body");}
+       if(owner==29&&picture>=38&&impactShot!=serial){impactShot=serial;JobShot("spell-impact");}
+       if(owner==35&&picture>=7&&formShot!=serial){formShot=serial;JobShot("spell-form");}
+       if(owner is 34 or 35&&postShot!=serial){postShot=serial;JobShot("spell-post");}
+      }
       if(firstEncounter&&serial>0&&Num("command_phase")==2&&impactSerial!=serial){
        impactSerial=serial;JobShot("job-commit-"+serial);
       }

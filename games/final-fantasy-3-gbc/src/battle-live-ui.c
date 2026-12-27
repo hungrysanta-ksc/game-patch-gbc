@@ -105,9 +105,12 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
     if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:(menu_queued&(16<<i))?96:94;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,(menu_queued&(16<<i))?3:5,row);}else
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
+#ifdef FF3_SCENE_LAYOUT
+   else if(l==2&&lengths[1]<=5&&words[1][13]==2)text(words[1],lengths[1],r[0]+4,r[1]+3,5,row);
+#endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-   else if((l==5||l==2)&&lengths[l-1]<14&&words[l-1][13])text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,4,row);
+   else if((l==5||l==4||l==2)&&lengths[l-1]<14&&words[l-1][13])text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,4,row);
 #endif
    else if((l==5&&(mask&64))||(l==2&&(mask&32)))text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,3,row);
 #endif
@@ -188,7 +191,7 @@ uint8_t ff3_live_ui_spells(const uint8_t*rows,uint8_t focus) BANKED {
     /* B751 puts the cross before the name. The 36px GBC column
      * reuses the school cell. Zero MP alone keeps the school icon. */
     ff3_party_copy(43,live_ui_book+(uint16_t)(id&63)*5,label,5);
-    if(id&192)label[0]=(id&128)?1:2;
+    if(id&128)label[0]=1;
     for(k=0;k<5&&label[k];k++)text(label+k,1,x+(k?1+k*7:0),y,5,row);
     ff3_native_service();
    }
@@ -288,8 +291,8 @@ void ff3_live_ui_update(void) BANKED {uint8_t row,i,kind,index,count,top,bottom,
   if(index==1)mask=(mask&223)|((message_source==0x627||message_source==0x628||(message_source>=0x62b&&message_source<=0x632))?32:0);
   if(index==4)mask=(mask&191)|((message_source>=0x698&&message_source<0x6b0)?64:0);
 #endif
-#ifdef FF3_PAIRED
-  /* The job page is immutable. Latch it across HP redraws in unused
+#ifdef FF3_SCENE_LAYOUT
+  /* The job and learned spell pages are immutable. Latch it across HP redraws in unused
    * label space. A 14-glyph regular line owns the full buffer. */
   if(count<14)words[index][13]=live_ui_input[17];
 #endif

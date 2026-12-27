@@ -2,6 +2,9 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-magic-video.h"
+#ifdef FF3_PAIRED
+#include "battle-ordinary-video.h"
+#endif
 #include "battle-magic-frames.h"
 #include "battle-strike-video.h"
 #include "battle-animation-video.h"
@@ -306,7 +309,7 @@ static uint8_t backdrop(void){
  * branch, needs the earthquake wave and the 64 RNG advances. */
 static uint8_t party_quake(void){
  uint8_t i,page=party_page^1,*out=page?party_oam1:party_oam0;
- if(!phase){phase=13;frame_count=0;sound(255);publish(party_page);return 0;}
+ if(!phase){phase=13;frame_count=0;if(animation_state.flags&128){sound(255);publish(party_page);return 0;}}
  if(!animation_state.hit||frame_count==64){phase=0;return 1;}
  if(!frame_count)sound(animation_state.sound);
  if(frame_count&1)publish(party_page);
@@ -323,13 +326,18 @@ static int8_t drain_component(uint8_t a,uint8_t d){
  uint8_t v=drain_sine[a];return v&128?-(int8_t)(((uint16_t)(255-v)*d)>>7):(int8_t)(((uint16_t)v*d)>>7);
 }
 static uint8_t drain_cast(void){
- uint8_t i,t,n=0,angle,dist,ok,back=party_state.battle_type==0x88,page=party_page^1,*out=page?party_oam1:party_oam0;
+ uint8_t i,t,n=0,angle,dist,ok,back=party_state.battle_type==0x88,page=party_page^1,*out=page?party_oam1:party_oam0,xy[4];
  int16_t x,y;
- if(!phase){phase=14;frame_count=0;sound(255);publish(party_page);return 0;}
+ if(!phase){
+  /* B490 gates on hits, but B498 iterates the original $7E89. */
+  phase=14;frame_count=target=0;mask=animation_state.magic_targets;
+  if(animation_state.flags&128){sound(255);publish(party_page);return 0;}
+ }
  if(!animation_state.hit){phase=0;return 1;}
  if(!frame_count){
-  for(target=0;target<4&&!(animation_state.hit&(128>>target));target++);
-  if(target>=4||!ff3_action_oam_begin(animation_base,0,0))return 3;
+  while(target<8&&!(mask&(128>>target)))target++;
+  if(target>=((animation_state.flags&64)?8:4)||!ff3_action_oam_begin(animation_base,0,0))return 3;
+  mask&=~(128>>target);
   for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
   read_vram(0,0x84a0,packed+400,32);
   memcpy(text_staging,drain_tiles,32);ff3_text_copy(0,0x84a0,text_staging,32);
@@ -341,17 +349,28 @@ static uint8_t drain_cast(void){
   memcpy(out,animation_base,160);publish(page);
   memcpy(text_staging,packed+400,32);ff3_text_copy(0,0x84a0,text_staging,32);
   memcpy(text_staging,old_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  if(mask){frame_count=0;target++;return 0;}
   phase=0;return 1;
  }
+ if(animation_state.flags&64)enemy_center(target,xy);
+ else{xy[0]=party_state.x[target]+4;xy[1]=party_state.y[target]+8;}
  t=frame_count-2;dist=128-t*4;angle=0-t*4;
  for(i=0;i<8;i++,angle+=32){
   ff3_native_service();
-  x=(int16_t)party_state.x[target]+4+drain_component(angle+64,dist);
-  y=(int16_t)party_state.y[target]+8+drain_component(angle,dist);
+  x=(int16_t)xy[0]+drain_component(angle+64,dist);
+  y=(int16_t)xy[1]+drain_component(angle,dist);
   if(x<0||x>255||y<0||y>=144)continue;
-  x=x<160?x>>1:x>232?152:x-80;
-  y=y<44?y>>2:11+(((y-44)*7)>>3);
-  out[4*n]=16+y;out[4*n+1]=8+(back?152-x:x);out[4*n+2]=74+((t>>1)&1);out[4*n+3]=back?35:3;n++;
+  if(animation_state.flags&64){
+   /* B4EC still clips in NES space. Project travel about the same V6
+    * centre as the impact grid, retaining both full 8x8 patterns. */
+   x=((x-xy[0])*5)>>3;x=xy[2]+(back?-8-x:x);
+   y=xy[3]+(((y-xy[1])*3)>>2);
+   x=x<0?0:x>152?152:x;y=y<0?0:y>96?96:y;
+  }else{
+   x=x<160?x>>1:x>232?152:x-80;if(back)x=152-x;
+   y=y<44?y>>2:11+(((y-44)*7)>>3);
+  }
+  out[4*n]=16+y;out[4*n+1]=8+x;out[4*n+2]=74+((t>>1)&1);out[4*n+3]=back?35:3;n++;
  }
  if(!ff3_action_oam_finish(out,0,n,1))return 3;
  publish(page);frame_count++;return 0;
@@ -428,6 +447,9 @@ static uint8_t flame(void){
 #endif
 void ff3_magic_reset(void) BANKED {phase=magic_error=magic_tall=magic_prepare_stage=magic_prepare_ahead=effect_keep_head=0;}
 uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
+#ifdef FF3_PAIRED
+ if(animation_video_owner==34||animation_video_owner==35)return ff3_ordinary_video(animation_video_owner,&phase);
+#endif
 #ifdef FF3_SCENE_LAYOUT
  if(animation_state.flags&128){
 #ifdef FF3_WORLD
@@ -449,6 +471,24 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
  }
 #endif
  if(phase==6){uint8_t result=ff3_item_pose_video(1);if(result==1)phase=0;return result;}
+#if defined(FF3_SCENE_LAYOUT) && defined(FF3_PAIRED)
+ if(!(animation_state.flags&128)){
+  /* B385 retains the acting character. B9E6 and the monster-facing
+   * B994 also own the entire return sequence in the pose player. */
+  if((animation_state.magic==1&&animation_state.spell==22)||
+     (animation_state.magic==3&&animation_state.spell==2)||
+     (animation_state.magic==2&&animation_state.spell==7&&(animation_state.flags&64)))
+   return ff3_item_pose_video(1);
+#ifdef FF3_BLIZZARD
+  if((animation_state.magic==4&&animation_state.spell==9)||(animation_state.magic==2&&animation_state.spell==7)){
+   uint8_t r;
+   if(!phase){r=ff3_item_pose_video(0);if(r!=1)return r;}
+   r=animation_state.magic==4?drain_cast():party_quake();
+   if(r==1){phase=6;return 0;}return r;
+  }
+#endif
+ }
+#endif
  if(!phase){
   /* Item and enemy ordinary bodies share B68D, not the precast. */
 #ifdef FF3_SCENE_LAYOUT
@@ -464,20 +504,26 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #else
   picture.enemy=0;if((animation_state.flags&64)||(!(animation_state.flags&128)&&!animation_state.item))return 2;
 #endif
-  /* BC2B entries 7 and 8 share B91A -> B937 -> B68D. The special
-   * sprite replacement after impact targets monsters only. */
-  if((animation_state.magic&&!(((animation_state.magic==8&&animation_state.spell==46)||(animation_state.magic==7&&animation_state.spell==8))&&(animation_state.flags&192)==128))||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
+  /* BC2B entries 7, 8 and 13 share B91A -> B937 -> B68D. 34/85A1
+   * separately requests monster palette or form changes after impact. */
+  if(animation_state.magic&&!(animation_state.magic==8&&animation_state.spell==46)&&
+     !(animation_state.magic==13&&animation_state.spell==47)&&!(animation_state.magic==7&&animation_state.spell==8)&&
+     !(animation_state.magic==5&&(animation_state.spell==4||animation_state.spell==25)))return 2;
+  if(animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
   if(!(animation_state.flags&128)){uint8_t result=ff3_item_pose_video(0);if(result!=1)return result;}
   mask=animation_state.hit;party_work=2;
+  /* B922 plays the full Life sequence on a miss and omits the final
+   * 16 bytes on success. Do not overwrite the result's combat mask. */
+  if(animation_state.magic==5&&!mask)mask=animation_state.targets;
   /* An empty hit mask still has the original two waits and FF stop, but no
    * picture can reference the pool, so do not borrow display resources. */
   if(!mask){sound(255);memset(animation_source,240,160);publish(party_page);phase=4;goto pending;}
   asset=magic_assets+animation_state.spell;bank=asset->bank;assets=asset->data;patterns=asset->patterns;pool_bytes=asset->bytes;
   ff3_party_copy(bank,assets,palette,8);ff3_party_copy(bank,assets+8,&props,1);ff3_party_copy(bank,assets+9,&frame_count,1);last_code=255;
   /* B696..B6D1 loads/validates once; B6F5 only resets the target cursor. */
-  if(!ff3_magic_begin(&sequence,animation_state.spell,0)){magic_error=4;goto fault;}
+  if(!ff3_magic_begin(&sequence,animation_state.spell,animation_state.magic==5&&animation_state.hit?16:0)){magic_error=4;goto fault;}
   party_work=2;if(!borrow()){magic_error=1;goto fault;}
-  picture.back=party_state.battle_type==0x88;picture.properties=props;picture.magic=0;target=0;held=0;
+  picture.back=party_state.battle_type==0x88;picture.properties=props;picture.magic=animation_state.magic;target=0;held=0;
   sound(255);memcpy(text_staging,palette,8);ff3_text_palette_range(0,3,1,text_staging);if(!clear()){magic_error=2;goto fault;}phase=1;goto pending;
  }
  party_work=2;ff3_native_service();

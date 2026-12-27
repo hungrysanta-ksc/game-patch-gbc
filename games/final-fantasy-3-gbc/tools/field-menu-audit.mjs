@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 import {fontMap,glyphFor} from './korean-text.mjs';
 import {stateCpu} from './state-source.mjs';
-import {menuArt} from './field-menu-source.mjs';
+import {jobLabelKey,menuArt} from './field-menu-source.mjs';
 import {sourceJobChange} from './field-jobs-source.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
 
@@ -97,7 +97,7 @@ export async function auditFieldChart(rom,region,actual,shot){
 export async function auditFieldMenu(rom,local,actual,change=null){
  const art=menuArt(rom),font=await fs.readFile(local.text.font),map=fontMap(font);
  const table=new Map((await fs.readFile(local.text.translationDir+'/system_ko.txt','utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(s=>s.split('\t')));
- const jobs=Array.from({length:22},(_,j)=>table.get('MSG_JOB_NAME_'+String(j+1).padStart(2,'0')).replaceAll(' ',''));
+ const jobs=Array.from({length:22},(_,j)=>table.get(jobLabelKey(j)).replaceAll(' ',''));
  const gear=JSON.parse(await fs.readFile(local.text.itemNames,'utf8')).entries;
  function glyph(id){
   const b=Buffer.alloc(16);

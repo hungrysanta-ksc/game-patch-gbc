@@ -59,7 +59,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "442c2e0e774b88ac4bef41fb2f260235e8008c453d5297198ccd85b8e21e078b",
+      "sha256": "f745cd36dc3d852475ab63764f33757012e5038c23e0ede0012130c6501ba89b",
       "sites": [
         {
           "line": 41,
@@ -358,7 +358,7 @@
     },
     {
       "path": "src/battle-landslide.c",
-      "sha256": "3af9c50d60ded3e7887bc72e8fdb48f81861f78ce8a6c2e80008a587ed44dd9a",
+      "sha256": "04d19f12f2a86c6da4441444de256733492818c95008546e16565d6f9d85d969",
       "sites": [
         {
           "line": 12,
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "80d362c82e72ff88916f5b02b9ac75429aa7e38387fc5d1b52eba4375fcb0b73",
+      "sha256": "902ee8e48db0dbea52dc9eaff5cc07d34b657d87b45fbd526010ac036d9e02a2",
       "sites": [
         {
           "line": 84,
@@ -424,7 +424,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "5b80a73678220ff1dcf6b72112f83937d9dcc8746683fa26f1d1aceb740feefe",
+      "sha256": "b95822a47834f37913b2cdba78f9419934f55e66ee94cfbe390cd969e83cb4bb",
       "sites": [
         {
           "line": 17,
@@ -474,41 +474,41 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "5b3369f677d277c7208c77d8ab44ea70abc928a16ddd1db968ac33527f45346e",
+      "sha256": "eea2e53ece573aff8e9eaa7a297dcd42a2c221cf203d9bfabb8d9a6fb67609b9",
       "sites": []
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "6be1b77428b694348033aa4edb8901beb16462423753b4c9eef4a6738fb640ff",
+      "sha256": "1f57cc83025bcbcfb50b54d84a7898de25f0d3325fa5d76324530a8b4888a37e",
       "sites": [
         {
-          "line": 37,
+          "line": 40,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 38,
+          "line": 41,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 39,
+          "line": 42,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 40,
+          "line": 43,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 87,
+          "line": 90,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
     },
     {
       "path": "src/battle-message.c",
-      "sha256": "1d255ff181da39bceb86bea536a73a3bb0b054f7c99021ab3cb7855d93edaeee",
+      "sha256": "406765112aeb9da316e95faf5c916dcd5ff4b6f6cb202aebda6bd9c95d38d02c",
       "sites": [
         {
-          "line": 100,
+          "line": 109,
           "text": "if(!ff3_wram_copy(5,832+offsetof(Ff3Fight,messages)+10,record,4,0))goto invalid;"
         }
       ]
@@ -520,6 +520,36 @@
         {
           "line": 4,
           "text": "Ff3Opening __at(0xd000) opening_state;"
+        }
+      ]
+    },
+    {
+      "path": "src/battle-ordinary-video.c",
+      "sha256": "9ecbc10039bd70dd7437f53d473702f0334157439f0723e5b0d8ca0760d83e15",
+      "sites": [
+        {
+          "line": 20,
+          "text": "extern uint8_t __at(0xd600) animation_source[160];"
+        },
+        {
+          "line": 21,
+          "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
+        },
+        {
+          "line": 22,
+          "text": "extern uint8_t __at(0xd740) animation_lines[144];"
+        },
+        {
+          "line": 23,
+          "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
+        },
+        {
+          "line": 24,
+          "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
+        },
+        {
+          "line": 25,
+          "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]
     },
@@ -604,30 +634,30 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "508c4d749cf3828b54aa1ecdb92694bd3a7c2a93e36a113cedb7f5c16028bf03",
+      "sha256": "74c0b78091ec97a425a1d647a5127b9e1db835614750dfc687ff7dcdad02a30f",
       "sites": [
         {
-          "line": 62,
+          "line": 65,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 63,
+          "line": 66,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 64,
+          "line": 67,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 65,
+          "line": 68,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 66,
+          "line": 69,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 154,
+          "line": 157,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]

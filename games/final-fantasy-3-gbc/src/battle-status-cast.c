@@ -38,13 +38,28 @@ static void death(uint8_t*r,uint8_t*status){
  /* BDF4 follows INY (Z clear), so the zero-HP check still executes. */
  if(!(r[3]|r[4]))status[0]|=128;
 }
+/* 31/B6DD is shared by healing, absorption, Protect and Haste. The
+ * latter two consume the damage roll even when saturated. */
+static uint16_t restorative(FF3BattleRng*r,const uint8_t*a,const uint8_t*t,const uint8_t*p,uint8_t hits,uint8_t count){
+ Ff3Physical d;uint16_t n;
+ memset(&d,0,sizeof(d));d.attack=p[2];d.defense=t[21];d.multiplier=2;d.hits=hits;d.targets=count;d.attacker_flags=a[44];d.target_flags=t[44];
+ ff3_physical_damage(r,&d,&n);return n;
+}
+/* 31/B704 and B752 reuse the high byte from the first addition when
+ * increasing the second stat. Neither effect publishes a numeral. */
+static void enhance(Ff3Fight*f,uint8_t*t,uint16_t n,uint8_t hits,uint8_t haste){
+ uint8_t first=haste?25:35,second=haste?30:21;uint16_t sum;
+ if(haste?(t[25]==255||t[30]==255||t[23]>=16||t[28]>=16):(t[35]==255&&t[21]==255)){ineffective(f);return;}
+ sum=t[first]+n;t[first]=sum>255?255:sum;
+ sum=t[second]+(uint8_t)n+(sum&0xff00);t[second]=sum>255?255:sum;
+ if(haste){t[23]+=hits;if(t[23]>16)t[23]=16;t[28]+=hits;if(t[28]>16)t[28]=16;}
+}
 /* Death against undead jumps directly to B23F (not normal damage/reflect).
  * BB44 and BD24 preserve original wrapping and effective-heal numerals. */
-static void undead_heal(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,const uint8_t*p,uint8_t hits,uint8_t count){Ff3Physical d;uint16_t n,hp,max,old;
+static void undead_heal(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,const uint8_t*p,uint8_t hits,uint8_t count){uint16_t n,hp,max,old;
  if(!hits){ineffective(f);return;}
  if((p[5]&7)==6&&count==1){t[3]=t[5];t[4]=t[6];return;}
- memset(&d,0,sizeof(d));d.attack=p[2];d.defense=t[21];d.multiplier=2;d.hits=hits;d.targets=count;d.attacker_flags=a[44];d.target_flags=t[44];
- ff3_physical_damage(r,&d,&n);old=word(t+3);hp=old+n;max=word(t+5);if(hp>max){hp=max;n=hp-old;}put(t+3,hp);put(f->target_number,n|0x8000);
+ n=restorative(r,a,t,p,hits,count);old=word(t+3);hp=old+n;max=word(t+5);if(hp>max){hp=max;n=hp-old;}put(t+3,hp);put(f->target_number,n|0x8000);
 }
 /* 31/B17C, B88F. Absorption jumps to B23F before evasion. B6DD resets
  * its multiplier to two. The source's B8C0 ASL3 clears the boost bits. */
@@ -60,6 +75,9 @@ static uint8_t elemental(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3Status
  d.attack=(uint8_t)power;d.attack_high=power>>8;d.hits=hits;d.targets=(p[5]&64)?1:count;
  d.attacker_flags=a[44];d.target_flags=t[44];ff3_physical_damage(r,&d,&n);
  if(!n)n=1;put(f->target_number,n);hp=word(t+3);put(t+3,hp>n?hp-n:0);
+ /* BCFF branches with Y=3 on an exact KO. BCF5 clears record +2
+  * in that case, leaving the staged status page unchanged. */
+ if(hp==n)t[2]=0;
  /* BE43 runs only on carry from BCD2. AF83 items skip B0A6;
   * the zero divisor at this command boundary yields zero at FC92,
   * but BB28 still consumes its rolls. */
@@ -79,16 +97,9 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   if(e==26)return hits; /* B657: failed kick */
   if(e==28||e==31||e==43)e=4;
   else if(e==34)e=1;
-  else if(e==40){if(hits)t[38]++;else ineffective(f);return hits;}
-  else if(e==46){
-   uint16_t sum;
-   if(!hits){ineffective(f);return hits;}
-   if(t[25]==255||t[30]==255||t[23]>=16||t[28]>=16){ineffective(f);return hits;}
-   sum=t[25]+(uint16_t)mask;t[25]=sum>255?255:sum;
-   sum=t[30]+(uint16_t)mask+(sum&0xff00);t[30]=sum>255?255:sum;
-   t[23]+=hits;if(t[23]>16)t[23]=16;t[28]+=hits;if(t[28]>16)t[28]=16;
-   return hits;
-  }else e=0;
+  else if(e==40)e=10;
+  else if(e==46)e=9;
+  else e=0;
  }
 #ifdef FF3_WORLD
  /* 31/B51F compares the high byte after the low-byte borrow. Full
@@ -105,6 +116,7 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   if(!hits||((t[44]&128)&&(f->boss&128))||!((a[44]^t[44])&135)){ineffective(f);return hits;}
   ff3_drain_spell(r,f,a,t,c->properties[2],hits,count,c->numbers);return hits;
  }
+#endif
  /* Une's Clone. B276 keeps the carry from 2*power's ADC clear
   * for Tornado, so HP must strictly exceed the rolled value. */
  if(e==2){
@@ -114,9 +126,23 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   if(word(t+3)>threshold)put(t+3,threshold);else ineffective(f);
   return hits;
  }
- /* B48C uses a wrapping counter on the selected monster. */
+ /* 31/B474..B48B. Summon B682 jumps to the same Haste handler. */
+ if(e==8||e==9){
+  if(!hits)ineffective(f);
+  else enhance(f,t,restorative(r,a,t,c->properties,hits,count),hits,e==9);
+  return hits;
+ }
+ /* B48C uses a wrapping counter on the selected actor. */
  if(e==10){if(hits)t[38]++;else ineffective(f);return hits;}
-#endif
+ /* 31/B49B..B4C8. Erase preserves the two low bits. The HP query
+  * writes a message payload and effect 12 is an explicit return. */
+ if(e==11){
+  hits=evade(r,f,a,t,hits);if(!hits)return 0;
+  if((t[44]&128)&&(f->boss&128))ineffective(f);else t[32]&=3;
+  return hits;
+ }
+ if(e==12)return hits;
+ if(e==13){memcpy(f->messages+10,t+3,4);return hits;}
  if(!e)return elemental(r,f,a,t,c,hits,count);
  if(e==20){t[3]=t[5];t[4]=t[6];party+=(uint16_t)(t[44]&7)*64+49;for(threshold=0;threshold<8;threshold++)t[7+threshold]=party[threshold*2];return hits;}
  /* 31/B233 branches to the same B23F restorative routine on living targets. */
@@ -138,13 +164,25 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
  else if(f->target_status[0]&128){ff3_ailment_revive(r,f,a,t,c->properties[2]);if(t[44]&128)dead[t[44]&7]=0;}
  else{hits=0;ineffective(f);}return hits;
 }
+/* Player spells with dedicated AF77 bodies or nonzero animation IDs.
+ * Keep the equipped/item and enemy entry points separately validated. */
+static uint8_t ordinary_spell(uint8_t id,uint8_t e){
+ if(!e)return id==2||id==7;
+ if(e==1)return id==10||id==24||id==38||id==52;
+ if(e==2)return id==3;
+#ifdef FF3_WORLD
+ if(e==3)return id==9;
+#endif
+ return (e==8&&id==26)||(e==9&&id==19)||(e==10&&id==12)||(e==11&&id==23)||(e==12&&id==54)||(e==13&&id==31);
+}
 uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,const uint8_t*party) FF3_STATE_BANKED {
  const uint8_t*a;uint8_t base,limit,i;
  if(s->actor>=12||s->result||c->item>1||c->spell>=115||(
 #ifdef FF3_WORLD
     !(s->actor>=4&&!c->item&&((c->spell==7&&!c->properties[4])||(c->spell==9&&c->properties[4]==3)||(c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
 #endif
-    (c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
+    (c->properties[4]<4||c->properties[4]>7)&&!(s->actor<4&&!c->item&&ordinary_spell(c->spell,c->properties[4]))&&
+    !(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */

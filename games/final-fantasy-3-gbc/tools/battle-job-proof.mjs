@@ -1,3 +1,5 @@
+import {liveStatusMagic} from './live-command-assets.mjs';
+import {sourceSpellEligibility} from './battle-item-use-source.mjs';
 import {offset} from './render-budget-source.mjs';
 import {jobChangeRules,jobPlanner} from './job-change-planner.mjs';
 import {check} from './source.mjs';
@@ -5,6 +7,31 @@ import {check} from './source.mjs';
 // Ailments, scripts, job poses, jump, dispatch, hits, reservation, live commands, exit and growth.
 // Count each local code area independently of unoccupied ROM banks.
 export const jobBanks=[13,16,42,43,45,46,49,56,63,74,76,117,118,120,125,182];
+
+
+// Assertions apply to an actual controller capture. Synthetic status
+// fixtures and ROM-only checks do not count as completed live actions.
+export function ordinaryProof(proof,sha,rom){
+ const expected=new Set([...liveStatusMagic(rom)].flatMap((v,i)=>v===2?[i]:[])),rows=proof.results;
+ check(proof.verified&&proof.romSha256===sha&&expected.size===29&&rows?.length===29,'Stale ordinary spell evidence');
+ for(const r of rows){
+  const group=[2,7,22].includes(r.id),form=r.id===46||r.id===47;
+  check(expected.delete(r.id)&&sourceSpellEligibility(rom,r.id,r.job)&&r.level===8-Math.floor(r.id/7)&&
+   r.mode===(group?9:6)&&r.formation===327&&r.owner===29&&r.mp.join()==='4,4,4,3,3'&&r.mask>0&&
+   (!group||r.flags===192)&&(!form||r.hit&&r.post===35)&&(r.id!==8||r.post===34)&&
+   (r.exit==='choice'||r.exit==='field')&&r.window.selectable===1&&r.window.pixels===6080&&
+   r.queued.id===r.id&&r.queued.pixels===592&&r.frames>0&&r.stack>0&&r.sampledLine>0&&r.sampledLine<=10&&
+   r.writes>0&&r.sfx>0&&r.timerSpreadMs>=0&&r.timerSpreadMs<0.5,'Invalid ordinary spell evidence '+r.id);
+ }
+ const jobs=[...new Set(rows.map(r=>r.job))].sort((a,b)=>a-b);
+ check(jobs.join()==='3,4,5,6,14,17,18,20','Missing casting job');
+ const total=k=>rows.reduce((s,r)=>s+r[k],0);
+ return {count:rows.length,jobs,frames:total('frames'),apuWrites:total('writes'),effects:total('sfx'),
+  groups:rows.filter(r=>r.mode===9).length,returns:rows.filter(r=>r.exit==='field').length,
+  pixels:rows.reduce((s,r)=>s+r.queued.pixels+r.window.pixels,0),
+  maxSpreadMs:Math.max(...rows.map(r=>r.timerSpreadMs)),stackMargin:Math.min(...rows.map(r=>r.stack)),
+  sampledLine:Math.max(...rows.map(r=>r.sampledLine))};
+}
 
 function validRun(q,sha,formationOK=[36,327].includes(q.formation)){
  return q.verified&&q.romSha256===sha&&formationOK&&
