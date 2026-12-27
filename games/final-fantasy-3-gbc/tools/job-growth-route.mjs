@@ -23,6 +23,9 @@ export function prepareGrowth(s,trial){
   for(let i=1;i<4;i++)if(s[256+64*i]===8){
    s[272+64*i]=97;s[275+64*i]=73;
   }
+  // Separate the two thieves' turns. Start the trained thief with 1 HP
+  // so the enemy can KO them after stealing. No scripted combat results.
+  s[467]=18;s[403]=31;s.writeUInt16LE(1,396);
  }
  if(trial.id==='terrain')s[272+3*64]=98; // already at displayed level 99
 }

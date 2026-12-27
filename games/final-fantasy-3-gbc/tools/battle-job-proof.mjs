@@ -1,9 +1,10 @@
 import {offset} from './render-budget-source.mjs';
+import {jobChangeRules,jobPlanner} from './job-change-planner.mjs';
 import {check} from './source.mjs';
 
 // Ailments, scripts, job poses, jump, dispatch, hits, reservation, live commands, exit and growth.
 // Count each local code area independently of unoccupied ROM banks.
-export const jobBanks=[16,45,46,49,56,63,118,120,125,182];
+export const jobBanks=[13,16,45,46,49,56,63,74,76,118,120,125,182];
 
 function validRun(q,sha){
  return q.verified&&q.romSha256===sha&&[36,327].includes(q.formation)&&
@@ -109,6 +110,39 @@ export function jobGrowthProof(proof,sha,rom,flight){
    timerSpreadMs:Math.max(q.timerSpreadMs,g.resumeSpreadMs),stackMargin:Math.min(q.stackMargin,g.resumeStack)};
  });
  return {...metrics(runs),details,escapes:flight[0].escapes.length};
+}
+
+// A verified victory is the only input to these visits. Re-evaluate
+// both prices in the maker using the pre-switch job's *active* rank.
+export function jobChangeProof(proof,sha,rom,growth){
+ const keys=new Set(['terrain/2','row-charge/2','row-charge/3']);
+ check(proof.verified&&proof.romSha256===sha&&proof.results?.length===keys.size,'Stale job switch report');
+ const rules=jobChangeRules(rom),planner=jobPlanner(rules),visits=[];
+ for(const q of proof.results){
+  const {actor,old,target,weapon,skills,cp}=q,run=growth[q.id],g=run?.growth;
+  check(keys.delete(q.id+'/'+actor)&&validRun(run,sha)&&g?.id===q.id&&g.fullState&&g.resumed&&g.eligible[actor]&&
+   run.actions[actor].job===old&&g.after[actor].join()===skills[0].join()&&skills[2].join()===skills[0].join(),
+   'Missing actual victory or restored job');
+  check(old!==target&&weapon>0&&q.visits?.length===3&&cp.length===3&&skills.length===3,'Missing weapon or save cycle');
+  const ranks=Array(22);ranks[old]=skills[0];ranks[target]=skills[1];
+  // Full level and unlock eligibility isolate the price from other gates.
+  const {out,back}=planner.plan({job:old,level:99,bits:31,cp:cp[0],gear:[],status:0,skills:ranks},target);
+  check(out.reason==='ok'&&back?.reason==='ok'&&out.remaining===cp[1]&&back.remaining===cp[2]&&
+   q.visits[0].cost===out.cost&&q.visits[1].cost===back.cost,'Incorrect switch or return cost');
+  for(const [i,v] of q.visits.entries()){
+   check(v.pass===i&&v.frames>0&&v.stack>0&&v.apuWrites>0&&v.effects>0&&v.spread>=0&&v.spread<0.5&&
+    v.fields===(i<2?2:1)&&v.screens===[15,11,0][i]&&v.pixels===v.screens*160*144,'Incomplete job change boot or menu');
+   check(v.periods?.length===(i<2?2:0)&&v.periods.every(n=>Math.abs(n-16)<=1)&&
+    (i===2||Math.abs(v.periods[0]+v.periods[1]-32)<=1),'Missing change pose cycle');
+   visits.push(v);
+  }
+ }
+ check(proof.results.some(q=>q.skills[0][1]>0)&&[true,false].every(free=>proof.results.some(q=>(q.visits[1].cost===0)===free)),
+  'Need partial progress and both free and paid returns');
+ const sum=k=>visits.reduce((n,v)=>n+v[k],0);
+ return {cases:proof.results.length,boots:visits.length,frames:sum('frames'),apuWrites:sum('apuWrites'),effects:sum('effects'),
+  screens:sum('screens'),fields:sum('fields'),minStack:Math.min(...visits.map(v=>v.stack)),maxSpread:Math.max(...visits.map(v=>v.spread)),
+  details:proof.results.map(({id,actor,old,target,skills,cp})=>({id,actor,old,target,skills,cp}))};
 }
 function metrics(all){
  const sum=key=>all.reduce((n,q)=>n+q[key],0),max=key=>Math.max(...all.map(q=>q[key]));

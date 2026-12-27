@@ -58,6 +58,23 @@ static void pose(uint8_t i){
  art(field_menu_characters+(uint16_t)variant*96,text_staging,96);
  ff3_text_copy(1,0x8d00u+(uint16_t)i*96,text_staging,96);
 }
+static void update_pose(uint8_t i){
+ pose(i);
+#ifdef FF3_PAIRED
+ /* During a live job or status update, refresh only the affected
+  * leader. The menu itself uses OBJ 4..7. Entry (phase 0) and a
+  * simple save/cancel do not need an extra field palette transfer. */
+ uint8_t index=state[14],*c=member(i),job=FF3_LEADER_COLOR(c);
+ if(index==i*64){
+  if(job>22){text_error=TEXT_ASSET;return;}
+  FF3_LOAD_LEADER_COLOR(job,index,text_staging);
+  ff3_text_palette_range(0,2,2,text_staging);
+ }
+#endif
+}
+/* A5C9 / A64E call A654 before entering a submenu or returning to
+ * exploration. ABEB bit 0 is a menu animation, not a lasting ailment. */
+static void clear_pose(void){uint8_t i;for(i=0;i<4;i++)member(i)[2]&=254;}
 static void obj(uint8_t *o,uint8_t x,uint8_t y,uint8_t base,uint8_t pal,uint8_t n){
  uint8_t i;
  for(i=0;i<n;i++,o+=4){o[0]=16+y+(i>>1)*8;o[1]=8+x+(i&1)*8;o[2]=base+i;o[3]=12+pal;}
@@ -67,7 +84,7 @@ static void portrait(uint8_t *o,uint8_t i,uint8_t x,uint8_t y){
  if(c[2]&192)color=3;
  else if(c[2]&32)color=2;
  else{if(!p&&i)p=21+i;art(field_menu_jobColors+p,&color,1);}
- obj(o,x,y,208+i*6,color,6);
+ obj(o,x,y,phase==MAIN&&anchor==254&&actor==i&&!focus?236:208+i*6,color,6);
 }
 static void cursors(uint8_t show){
  uint8_t page=(_shadow_OAM_base==0xc0)?0xdc:0xc0,i,*o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
@@ -367,7 +384,7 @@ static void magic_input(uint8_t key){
   phase=MAGIC;
  }else if(phase==CAST){
   if(!cast(id,focus))ff3_event_audio(0x86);
-  else for(i=0;i<4;i++)if(focus==4||focus==i)pose(i);
+  else for(i=0;i<4;i++)if(focus==4||focus==i)update_pose(i);
   phase=MAGIC;
  }else if(anchor==2){
   field_menu_message=ff3_field_unlearn(state,actor,id);phase=MAGIC;
@@ -419,7 +436,7 @@ static void bag_input(uint8_t key){
   if(!ff3_field_medicine(state,actor,pick,(FF3FieldRng*)&field.rng_index)){
    ff3_event_audio(0x86);return;
   }
-  pose(actor);phase=BAG;
+  update_pose(actor);phase=BAG;
  }else{
   ff3_event_audio(0x85);
   if(phase==EQUIP_BAG){
@@ -462,13 +479,39 @@ void ff3_field_menu(uint8_t pressed) BANKED {
   ff3_field_flush();ff3_event_audio(0x97);
   for(i=0;i<4;i++)pose(i);
   art(field_menu_hand,text_staging,64);ff3_text_copy(1,0x8e80,text_staging,64);
-  actor=pick=field_menu_message=0;
+  actor=pick=field_menu_message=anchor=0;
   action=(pressed&J_START)?0:PRESENT;phase=action?BAG:MAIN;draw();return;
  }
  if(phase==CHART){
   if(pressed&J_B){phase=0;story_transition=32;}
   else ff3_world_blink(joypad());
   return;
+ }
+ if(phase==MAIN){
+  if(pressed&(J_A|J_B)){clear_pose();anchor=0;}
+  else if(anchor==254&&focus!=((uint8_t)sys_time&16)){
+   focus=(uint8_t)sys_time&16;
+   if(!pressed)cursors(1);
+  }
+ }
+ /* JOB owns neither the bag nor a target. Reuse anchor / focus as
+  * $A1 / $47 (9175), with FF for the A305 all-buttons-up barrier. */
+ if(phase==JOB){
+  uint8_t dir=field.polled&(J_DOWN|J_UP|J_RIGHT|J_LEFT);
+  if(field_menu_message){
+   if(anchor==255){if(!field.polled)anchor=0;return;}
+   if(!pressed)return;
+   anchor=dir;focus=0;
+  }else{
+   if(!dir){anchor=focus=0;}
+   else if(dir!=anchor){
+    anchor=dir;
+    pick=move(dir,pick,ff3_jobs_count(state),2);
+    ff3_event_audio(0x98);
+    if(!(pressed&(J_A|J_B)))cursors(1);
+   }else if(++focus>=16)anchor=0;
+   if(!(pressed&(J_A|J_B)))return;
+  }
  }
  if(field_menu_message==0x67&&!pressed&&(uint8_t)(sys_time-anchor)>=4)
   pressed=field.polled&(J_RIGHT|J_LEFT|J_UP|J_DOWN);
@@ -481,7 +524,7 @@ void ff3_field_menu(uint8_t pressed) BANKED {
    memcpy(text_staging,cells(9),16);
    ff3_text_copy(0,0x9d20,text_staging,16);return;
   }
-  if(!(pressed&(J_A|J_B)))return;
+  if(phase!=JOB&&!(pressed&(J_A|J_B)))return;
   msg=field_menu_message;field_menu_message=0;
   if(msg==0x67)anchor=0;
   if((msg==0x65||msg==0x68||msg==0x67)&&(pressed&J_A)&&!(pressed&J_B)&&(msg!=0x67||focus)){
@@ -490,7 +533,15 @@ void ff3_field_menu(uint8_t pressed) BANKED {
   }
   if(msg==0x70&&(pressed&J_A)){
    if(!ff3_jobs_apply(state,actor,pick)){text_error=TEXT_CONTEXT;return;}
-   pose(actor);phase=MAIN;ff3_event_audio(0x85);
+   update_pose(actor);phase=MAIN;ff3_event_audio(0x85);
+   /* 8136/8156. Only one member can be marked between calls to A654.
+    * Keep their six alternate tiles after the hand (232..235). */
+   anchor=0;
+   if(!(member(actor)[2]&0xe8)){
+    art(field_menu_characters+(uint16_t)(47+pick)*96,text_staging,96);
+    ff3_text_copy(1,0x8ec0,text_staging,96);
+    anchor=254;focus=(uint8_t)sys_time&16;
+   }
   }
   draw();return;
  }
@@ -506,7 +557,7 @@ void ff3_field_menu(uint8_t pressed) BANKED {
  if(!(pressed&J_A)){
   if(phase==MAIN)action=move(pressed,action,6+story_world,1);
   else if(phase==SELECT_MEMBER)actor=move(pressed,actor,4,1);
-  else pick=move(pressed,pick,phase==JOB?ff3_jobs_count(state):6,2);
+  else pick=move(pressed,pick,6,2);
   cursors(1);return;
  }
  ff3_event_audio(0x85);
@@ -522,12 +573,13 @@ void ff3_field_menu(uint8_t pressed) BANKED {
    anchor=pick=0;phase=MAGIC;draw();return;
   }
   if(action==JOBS&&!ff3_jobs_open(state,actor)){phase=MAIN;ff3_event_audio(0x86);cursors(1);return;}
-  pick=0;phase=action==JOBS?JOB:EQUIP;draw();return;
+  anchor=focus=pick=0;phase=action==JOBS?JOB:EQUIP;draw();return;
  }
  msg=phase==JOB?ff3_jobs_check(state,actor,pick):ff3_jobs_unequip(state,actor,slot[pick]);
  if(!msg&&phase==EQUIP&&slot[pick]!=255&&!member(actor)[256+slot[pick]]){
   anchor=pick;pick=0;phase=EQUIP_BAG;draw();return;
  }
  if(!msg){ff3_event_audio(0x86);return;}
+ if(phase==JOB)anchor=255; /* 96DA -> A305 waits for release, then any key. */
  field_menu_message=msg;draw();
 }

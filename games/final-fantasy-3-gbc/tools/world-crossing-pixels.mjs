@@ -10,13 +10,14 @@ import {screenshotRgb} from './map-pixels.mjs';
 
 const buf=hex=>Buffer.from(hex,'hex');
 
-export async function verifyCrossingPixels(data,out,results){
+export async function verifyCrossingPixels(data,out,results,only=null){
  const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false});
  const directory=results[0].home+'/Screenshots/';
  const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  let photo=0,verified=0;
  for(const [pass,actual] of results.entries()){
   for(const s of actual.storyShots){
+   if(only&&!only.has(s.label))continue;
    if(s.label==='saved')continue; // acknowledgement window still over the map
    const label='boot-'+pass+'-'+s.label,party=buf(s.state),f=buf(s.field);
    check(s.world===1&&f[24]===255,'World capture '+label);

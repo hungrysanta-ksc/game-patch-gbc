@@ -274,12 +274,10 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
    }
   }
 #ifdef FF3_PAIRED
-  /* 9050 uses the live leader, including the four onion palettes. */
   {uint8_t index=ff3_game_state[14],*member=ff3_game_state+256+index;
-   uint8_t job=member[2]&32?22:member[0]&63;
+   uint8_t job=FF3_LEADER_COLOR(member);
    if(job>22){field.error=7;return 0;}
-   if(!job&&index)job=22+(index>>6);
-   ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)(0x6c00u+16u*job),text_staging,16);}
+   FF3_LOAD_LEADER_COLOR(job,index,text_staging);}
 #else
   ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5400,text_staging,16);
 #endif

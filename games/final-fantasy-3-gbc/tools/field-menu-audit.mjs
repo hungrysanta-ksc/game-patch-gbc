@@ -94,7 +94,7 @@ export async function auditFieldChart(rom,region,actual,shot){
  return {towns:markers.length,peak:Math.max(...lines)};
 }
 
-export async function auditFieldMenu(rom,local,actual){
+export async function auditFieldMenu(rom,local,actual,change=null){
  const art=menuArt(rom),font=await fs.readFile(local.text.font),map=fontMap(font);
  const table=new Map((await fs.readFile(local.text.translationDir+'/system_ko.txt','utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(s=>s.split('\t')));
  const jobs=Array.from({length:22},(_,j)=>table.get('MSG_JOB_NAME_'+String(j+1).padStart(2,'0')).replaceAll(' ',''));
@@ -114,12 +114,13 @@ export async function auditFieldMenu(rom,local,actual){
  const kit=shots.some(s=>s.label==='job-resume'),reload=shots.some(s=>s.label==='job-worn');
  const loaded=shots.some(s=>s.label==='job-loaded'),magic=loaded||shots.some(s=>s.label==='job-sight');
  const first=second||reload||loaded?files.length-shots.length:0;
- const limits=shots.some(s=>s.label==='job-capacity'),actor=limits?3:0;
+ const limits=shots.some(s=>s.label==='job-capacity'),actor=change?.actor??(limits?3:0);
  const single=shots.some(s=>s.label==='job-singleton');
- const pages=magic?(loaded?['loaded']:shots.some(s=>s.label==='job-all')?['book','all','back','heal','swap','undo']:['rooms','maximum','zero','cancel','one']):kit?(reload?['worn','restored']:['stock','refused','book','wear','items','exchange','undo','potion','selected','patient','cancelled','used']):single?['main','party','list','singleton']:limits?['dead','stone','last','capacity','wrap']:['main','party','list',...(second?['same']:['equipped','exit','equipment','remove','empty','warrior','ask','cancel','changed'])];
+ const pages=change?[...change.expected.keys()].filter(label=>change.expected.get(label).page):magic?(loaded?['loaded']:shots.some(s=>s.label==='job-all')?['book','all','back','heal','swap','undo']:['rooms','maximum','zero','cancel','one']):kit?(reload?['worn','restored']:['stock','refused','book','wear','items','exchange','undo','potion','selected','patient','cancelled','used']):single?['main','party','list','singleton']:limits?['dead','stone','last','capacity','wrap']:['main','party','list',...(second?['same']:['equipped','exit','equipment','remove','empty','warrior','ask','cancel','changed'])];
  let objects=0,choices=0;
- for(const page of pages){
-  const shot=shots.find(s=>s.label==='job-'+page);
+ for(const label of pages){
+  const detail=change?.expected.get(label),page=detail?.page??label;
+  const shot=shots.find(s=>s.label===(change?label:'job-'+page));
   check(shot,'Missing job menu '+page);
   const {lcdc,vram,oam,bgPalette,objPalette}=shot.screen,s=fromHex(shot.state),v=fromHex(vram),o=fromHex(oam);
   const assert=(ok,msg)=>check(ok,'Job menu '+page+' '+msg);
@@ -151,7 +152,11 @@ export async function auditFieldMenu(rom,local,actual){
    const at=256+i*64,job=s[at],status=s[at+2];
    const pose=status&128?44:status&32?45:status&8?46:job*2+Number(!!(status&64));
    const color=status&192?3:status&32?2:art.jobColors[job||i&&21+i];
-   object(slot,x,y,208+i*6,color,art.characters.subarray(pose*96,pose*96+96));
+   // 8156 selects the alternate six tiles while bit 0 is set.
+   // The change route separately checks the 16-frame OAM period.
+   if(page==='changed'&&(status&0xe9)===1&&o[4*slot+2]===236)
+    object(slot,x,y,236,color,art.characters.subarray((47+job)*96,(48+job)*96));
+   else object(slot,x,y,208+i*6,color,art.characters.subarray(pose*96,pose*96+96));
   }
   if(magic&&page!=='all'){
    box(0,0,20,5);box(0,5,20,13);
@@ -180,13 +185,13 @@ export async function auditFieldMenu(rom,local,actual){
     for(let j=0;j<8;j++)packed(10+j,y+1,decimal(s[c+48+j*2],2));
     portrait(i,(page==='all'?16:4)+i*6,22,38+i*24);
    }
-  }else if(kit&&!['wear','worn'].includes(page)){
+  }else if((kit&&!['wear','worn'].includes(page))||page==='refused'){
    const equip=['stock','book','refused'].includes(page);
-   const pick=page==='book'?16:equip||['items','undo'].includes(page)?0:page==='exchange'?1:11;
+   const pick=detail?.pick??(page==='book'?16:equip||['items','undo'].includes(page)?0:page==='exchange'?1:11);
    const start=pick&~7;
    box(0,0,20,4);box(0,4,20,14);
    if(equip){
-    put(1,1,names[0]);put(6,1,'오른손');portrait(0,8,96,4);
+    put(1,1,names[actor]);put(6,1,'오른손');portrait(actor,8,96,4);
    }else put(1,1,'아이템');
    if(page==='selected')put(5,1,'하이포션');
    put(15,1,(1+start/8)+'/4');
@@ -217,16 +222,20 @@ export async function auditFieldMenu(rom,local,actual){
    put(1,1,names[actor]);put(6,1,jobs[s[256+actor*64]]);put(15,1,decimal(s[27],3));plane[1][18]=0x5c;
    portrait(actor,4,96,4);
    if(['equipment','empty','remove','wear','worn'].includes(page)){
-    if(page!=='remove')hand(0,0,page==='empty'?103:55);
+    if(page!=='remove')hand(0,0,(detail?detail.pick===4:page==='empty')?103:55);
+    const e=512+actor*64;
     for(const [i,k] of [3,0,5,1,null,2].entries()){
      const x=i%2?12:2,y=7+Math.floor(i/2)*3;
      if(k===null){put(x,y,'장비해제');continue;}
      put(x,y-1,['오른손','머리','왼손','몸','','팔'][i]);
-     if(s[512+k])put(x,y,gear[s[512+k]].ko.replaceAll(' ',''));
-     if(k>=3&&s[513+k])put(x+5,y-1,decimal(s[513+k],2));
+     if(s[e+k])put(x,y,gear[s[e+k]].ko.replaceAll(' ',''));
+     if(k>=3&&s[e+1+k])put(x+5,y-1,decimal(s[e+1+k],2));
     }
    }else{
-    if(!['ask','equipped','capacity'].includes(page))hand(0,['list','wrap','singleton'].includes(page)?0:80,page==='last'?127:47);
+    if(!['ask','equipped','capacity'].includes(page)){
+     const pick=detail?.pick??(page==='last'?21:['list','wrap','singleton'].includes(page)?0:1);
+     hand(0,(pick&1)*80,47+(pick>>1)*8);
+    }
     const ref=sourceJobChange(rom,s,actor,single?0:1,false);
     choices=ref.count;
     for(const [i,cost] of ref.costs.entries()){

@@ -50,10 +50,11 @@ const plan=Array.from({length:4},(_,i)=>{
  }
  return {job,command,slot:jobs[job].indexOf(command)};
 });
-// Set private base agility before sealing each two-round save. 9777
-// still sorts live RNG draws. Either the sleeper leads or two enemies do.
+// Set private base agility for a hit before acting and the two poison
+// orders. 9777 still sorts the live draws for both turns.
 if(status==='poison-sleep'){s[275]=31;s[339]=19;s[467]=20;}
 if(status==='poison-hit'){s[275]=18;s[403]=11;}
+if(['dead-row','stone-steal','sleep-charge'].includes(status))s[275]=10;
 if(trial)prepareGrowth(s,trial);
 const seed=sourceSeal(data,s,[s[8],s[15],s[9],s[10]]);
 check(sourceValid(data,seed,slot),'Invalid probe save');
@@ -123,7 +124,11 @@ if(!reuse){
 }
 check((await fs.readFile(rom)).equals(bytes),'Mismatched cartridge');
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
-const spec={...(trial?{jobGrowth:growth}:{}),...(probe?{jobStatus:probe}:{}),worldBoot:0,paired:true,jobRoute:plan,roundOnly,inside:onSurface?'UD'.repeat(8):'DU'.repeat(31),reinforce:false,wait,journey:onSurface?'amon':'hein',dll,home,rom,symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
+// Only the input recording depends on the field timing of this build.
+// Wait before stepping into the encounter. Never write a seed or edit turn order.
+const statusWait={'dead-row':12,'stone-steal':10,'sleep-charge':12};
+const jobStepWait=probe?statusWait[status]??5:0;
+const spec={...(jobStepWait?{jobStepWait}:{}),...(trial?{jobGrowth:growth}:{}),...(probe?{jobStatus:probe}:{}),worldBoot:0,paired:true,jobRoute:plan,roundOnly,inside:onSurface?'UD'.repeat(8):'DU'.repeat(31),reinforce:false,wait,journey:onSurface?'amon':'hein',dll,home,rom,symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.writeFile(config,JSON.stringify(spec));await run([runner+'/VerifyDungeon.dll',config]);
  await fs.copyFile(save,output+'.srm');

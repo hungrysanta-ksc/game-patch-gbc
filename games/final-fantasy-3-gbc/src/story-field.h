@@ -21,6 +21,16 @@ uint8_t ff3_world_restore(void) BANKED;
 uint8_t ff3_world_step(void) BANKED;
 extern volatile uint8_t field_menu_phase,field_menu_choice,field_menu_actor,field_menu_pick;
 void ff3_field_menu(uint8_t pressed) BANKED;
+#ifdef FF3_PAIRED
+/* 3A/9050, shared by map entry and a change of job or form.
+ * Use the live leader and all four onion palettes. Mini changes
+ * the pattern only. The caller validates the primary index. */
+#define FF3_LEADER_COLOR(c) ((c)[2]&32?22:(c)[0]&63)
+#define FF3_LOAD_LEADER_COLOR(job,index,dest) do { \
+ if(!(job)&&(index))(job)=22+((index)>>6); \
+ ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)(0x6c00u+16u*(job)),dest,16); \
+} while(0)
+#endif
 void ff3_world_menu(uint8_t pressed) BANKED;
 #endif
 uint8_t ff3_story_resume(void) BANKED;
