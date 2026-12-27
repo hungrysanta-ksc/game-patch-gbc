@@ -6,6 +6,7 @@
 #include "command-cast-assets.h"
 #include "inventory.h"
 #ifdef FF3_WORLD
+extern volatile uint16_t scene_formation;
 #define RESERVE_COMMAND
 #include "world-extra.h"
 /* AF77/B065 consumes an accuracy roll before B936. A4FE owns a
@@ -27,7 +28,7 @@ static uint8_t reinforce(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  }
  first=rng->counter[1];
  do{ff3_battle_random(rng,1,0,3,&n);if(!n&&first==rng->counter[1])return 0;}while(!n);
- s->dead[i]=0;memcpy(s->records[4+i],reserve_record,64);s->records[4+i][44]=128+i;
+ s->dead[i]=0;memcpy(s->records[4+i],reserve_record+(scene_formation==340?64:0),64);s->records[4+i][44]=128+i;
  c->mask=v->mask=n;c->name=200;c->hit=v->hit=1;
  return 1;
 }

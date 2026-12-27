@@ -69,7 +69,8 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
   if(id==3||id==58)return !(r[48]&128)&&r[47];
  }
  if(id==67)return !(r[48]&128)&&r[47];
- if(id==72)return scene_formation==327&&r[48]==128&&r[47];
+ if((id==1&&scene_formation==343)||id==8||((id==7||id==9)&&(scene_formation==340||scene_formation==339)))return !(r[48]&128)&&r[47];
+ if(id==72)return (scene_formation==327||scene_formation==340)&&r[48]==128&&r[47];
 #endif
  if(id==77)return !r[47]&&!r[48];
  if((r[48]&128)||(!live_status_magic[id]&&id!=46&&id!=57&&id!=59&&id!=68&&id!=69))return 0;
@@ -93,7 +94,10 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommand
  for(i=0;i<8;i++){ff3_party_copy(a->bank,a->records+(uint16_t)i*64,battle_result->records[i+4],64);ff3_native_service();}
  ff3_party_copy(a->bank,a->records+512,battle_result->dead,8);
 #ifdef FF3_WORLD
- if(scene_formation==327){extern uint8_t resident_dead;resident_dead=124;}
+ if(scene_formation==327||scene_formation==340){
+  extern uint8_t resident_dead;
+  for(i=0;i<6;i++)if(status_tail.types[i]==255)resident_dead|=128>>i;
+ }
 #endif
  memcpy(battle_result->types,status_tail.types,8);for(i=0;i<8;i++)battle_result->remaining+=battle_result->types[i]!=255;
  for(i=0;i<4;i++)if(battle_result->records[i][1]&1)battle_result->near|=128>>i;
@@ -334,7 +338,7 @@ uint8_t ff3_live_command_commit(uint8_t cannon) BANKED {
  * reserve type numbers have the same monster ID, but distinct tallies. */
 uint8_t ff3_live_reinforce(void) BANKED {
  uint8_t i,n=0,slot=255,t=animation_state.mask;
- if(scene_formation!=327||t<1||t>3||!command_phase)return 0;
+ if((scene_formation!=327&&scene_formation!=340)||t<1||t>3||!command_phase)return 0;
  for(i=0;i<6;i++)if(status_tail.types[i]==255){if(slot==255)slot=i;}else n++;
  if(slot==255||animation_state.dead[slot])return 0;
  n++;

@@ -226,7 +226,7 @@ export async function liveCommandAssets(rom,gen,profiles){
  const shield=records[37].subarray(384,448);
  check(records.every(b=>shield.equals(b.subarray(384,448))),'B589 shared reflect patterns');
  const start=offset(0x32,0x9453);
- const reflect={...(profiles.some(p=>p.reserve)?blizzardAssets(rom,records[58]):{}),...lightningAssets(rom,records[59]),...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
+ const reflect={...(profiles.some(p=>p.reserve)?{...blizzardAssets(rom,records[58]),drain_tiles:records[9].subarray(0,32),drain_palette:records[9].subarray(512,520),drain_sine:sine}:{}),...lightningAssets(rom,records[59]),...enemySpellAssets(rom,records[57]),reflect_oam:rom.subarray(start,start+64),reflect_palette:cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20)),
   reflect_tiles:Buffer.concat([0,2,1,3].map(i=>shield.subarray(i*16,i*16+16)))};
  await fs.writeFile(gen+'/reflect-assets.h',(reflect.ice_a?'#define FF3_BLIZZARD 1\n':'')+Object.entries(reflect).map(([name,b])=>'static const uint8_t '+name+'[]={'+[...b]+'};\n').join(''));
  const arrays={spiral_sine:sine,spiral_angles:angles,spiral_tiles:spiral.subarray(0,32),spiral_palette:spiral.subarray(512,520)};

@@ -60,7 +60,8 @@ void ff3_resident_load(uint8_t profile) FF3_RESIDENT_BANKED {uint8_t saved=CURRE
  ff3_party_palette(1,0,4,text_staging);ff3_party_palette(0,4,4,text_staging);
 #ifdef FF3_ROUTE
  {extern uint8_t encounter_counts[4];extern volatile uint16_t scene_formation;
-  if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270){
+  if(scene_formation==340){ff3_party_copy(a->bank,a->palette+32,text_staging,32);ff3_party_palette(1,4,4,text_staging);}
+  else if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270){
    ff3_party_copy(a->bank,a->palette+32,text_staging,24);ff3_party_palette(1,4,3,text_staging);
   }
  }
@@ -207,7 +208,9 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
 #endif
 #ifdef RESERVE_PLANES
  {extern volatile uint16_t scene_formation;
-  if(!resident_fixed&&scene_formation==327)a=reserve_entry+(s->battle_type==0x88);
+  extern uint8_t encounter_counts[4];
+  if(!resident_fixed&&(scene_formation==327||scene_formation==340))
+   a=reserve_entry+(scene_formation==340?2*encounter_counts[0]:0)+(s->battle_type==0x88);
  }
 #endif
  if((s->enemy_scroll&15)||page>1){resident_error=3;return;}

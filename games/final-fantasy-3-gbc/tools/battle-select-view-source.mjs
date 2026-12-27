@@ -15,7 +15,7 @@ export function originalSelectionView(rom,{reserve=false,back=false,actor=0,queu
  const layout=formationPixels(rom,f,{retreat:8}).layout,frame={...scenePixels(c,m.ppu,{back,layout,formation:f,partyY:[7,31,55,79],enemyY:14,terrainHeight:8,statusOwners:true}),cursorLayout:true,phase:'command-selection',numberObjects:[],numberFrame:null,sourceBoundary:0};
  const menuTiles=convertTiles(m.ppu.bytes.subarray(0x1000,0x2000)),sourceUi=Buffer.from(m.ppu.bytes.subarray(0x2260,0x23a0)),{tables}=selectionTables(rom),env=Buffer.from([...tables.ff3_target_layouts.subarray(f.layout*8,f.layout*8+8),...c.m.subarray(0x7da7,0x7daf),...c.m.subarray(0x7d8b,0x7d8f),...c.m.subarray(0x7e22,0x7e26),+back]);
  check(hp.length===4&&commands.equals(tables.ff3_job_commands.subarray(0,4)),'Original selection UI boundary');
- if(reserve){env.fill(1,9,14);c.m.set(env.subarray(8,16),0x7da7);}
+ if(reserve){env.fill(1,8+counts[0],14);c.m.set(env.subarray(8,16),0x7da7);}
  // Obtain the actual four-tile hand and its orientation from the renderer.
  // Convert its anchor only; every opaque cursor pixel retains its source size.
  const cursors=[],sourceHands=[];select(c,0x19);

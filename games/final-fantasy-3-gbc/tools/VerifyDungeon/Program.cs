@@ -48,6 +48,7 @@ class Program {
  var victories=new List<object>();
  int frames=0;
  bool journeyMode=c.TryGetProperty("journey",out _);
+ bool towerRoute=c.TryGetProperty("towerBattles",out var towerRun)&&towerRun.GetBoolean();
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
  bool castle=story&&eventId.GetByte()==142;
  var storyShots=new List<object>();
@@ -165,7 +166,7 @@ class Program {
  void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
-  Assert(frames<(journeyMode?180000:24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
+  Assert(frames<(journeyMode?(towerRoute?400000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime "+(story?Status():""));
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
@@ -203,7 +204,9 @@ class Program {
    void Note(string label){
     Console.WriteLine($"{label} frame={frames} map={F(24)} xy={(F(0)+7)&63},{(F(1)+7)&63} formation={Num("scene_formation",2)} cycles={Num("scene_cycles")}");
     File.AppendAllText(Text("output")+".progress",label+" "+frames+" "+Num("scene_formation",2)+"\n");
-    shots.Add(new{label,frames,shot=shotIndex++,salvo=label.StartsWith("projectile-")?new{
+    shots.Add(new{label,frames,shot=shotIndex++,towerCast=label.StartsWith("tower-spell-")||label.StartsWith("calling-")||label.StartsWith("reveal-")?new{
+     animation=Bytes("animation_state",109),types=Mem(39,0x5000+808,8),remaining=Core.GetMemoryValue(39,0x5000+822),records=Mem(39,0x5100,384)
+    }:null,salvo=label.StartsWith("projectile-")?new{
      state=Bytes("animation_state",109),records=Mem(39,0x5100,512),rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,384)
     }:null,numerals=label.StartsWith("salvo-damage-")?new{
      rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,528)
@@ -218,7 +221,7 @@ class Program {
     if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")} enemyHp={Core.GetMemoryValue(39,0x5103)+256*Core.GetMemoryValue(39,0x5104)}\n");
     if(Num("scene_phase")==3&&Num("party_ready")==165){
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      Assert(Num(key)==0,$"{key}={Num(key)} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile")} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile")} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    void Battle(bool boss){
@@ -258,8 +261,11 @@ class Program {
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     uint lastTurn=0;
     bool appearing=false;int reveals=0,scanout=0;
+    uint towerSerial=uint.MaxValue;
+    bool awaitBreak=c.TryGetProperty("towerGuard",out var guard)&&guard.GetBoolean()&&Num("scene_formation",2)==342;
+    bool awaitCall=c.TryGetProperty("towerCalls",out var defense)&&defense.GetBoolean();
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     if(c.TryGetProperty("worldBoot",out _)&&Num("scene_formation",2)==327&&Num("scene_phase")==3){
+     if(c.TryGetProperty("worldBoot",out _)&&(Num("scene_formation",2) is 327 or 340)&&Num("scene_phase")==3){
       // The last HBlank table spans 84 lines. The lower four lines of
       // the shifted GBC plane are visible after the next full scanout.
       if(scanout>0&&--scanout==0)Note("resident-"+(reveals-1));
@@ -269,6 +275,12 @@ class Program {
        Note("reveal-"+reveals++);appearing=false;scanout=2;
        journeyTurns.Add(Mem(39,0x5000+808,15));
       }
+     }
+     if(c.TryGetProperty("towerBattles",out var fights)&&fights.GetBoolean()&&Num("scene_phase")==3&&
+        Num("animation_video_owner")==29&&Num("command_phase")==1&&
+        Num("command_serial",2)!=towerSerial&&Core.GetMemoryValue(7,Addr("animation_state")+3) is 1 or 7 or 8 or 9){
+      towerSerial=Num("command_serial",2);
+      Note("tower-spell-"+cycle+"-"+towerSerial);
      }
      if(boss&&Num("scene_phase")==3){
       uint turn=Num("turn_phase");
@@ -293,7 +305,7 @@ class Program {
      // a menu row only. A8BC/A954 still own the roll and the outcome.
      bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
      bool escaping=runProbe&&hein&&!boss&&Num("scene_formation",2)==35;
-     if(c.TryGetProperty("ascent",out _)&&!boss&&Num("menu_enabled")==1){
+     if(c.TryGetProperty("ascent",out _)&&!c.GetProperty("towerBattles").GetBoolean()&&!boss&&Num("menu_enabled")==1){
       uint member=Core.GetMemoryValue(39,0x5000+1440);
       // Look up Run/ Escape on each live job, including after a change.
       if(member<4){
@@ -305,6 +317,11 @@ class Program {
      bool run=escaping&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
      byte push=(byte)(i%10<5?1:0);
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+     // The two equipped fighters have Guard as their second command.
+     // Wait for a natural B936 or Breakga roll, then let the party attack normally.
+     if((awaitCall&&reveals==0||awaitBreak&&towerSerial==uint.MaxValue)&&Num("menu_enabled")==1&&
+        Core.GetMemoryValue(39,0x5000+1440) is 0 or 2&&Core.GetMemoryValue(39,0x5000+1515)==0)
+      keys=new Audit.Buttons{Down=push};
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
@@ -343,7 +360,11 @@ class Program {
        }
       }
      }
-     if(boss&&!hein&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
+     // The save's summoner can use the same command against the tower's
+     // Death/Breakga caster. Leave MP consumption and targeting to the game.
+     bool summon=c.TryGetProperty("towerSummon",out var magic)&&magic.GetBoolean()&&
+      Num("scene_formation",2)==343&&Core.GetMemoryValue(39,0x5047)>0;
+     if((boss&&!hein||summon)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
       keys=new Audit.Buttons{Down=push}; // Summoner, highest learned level
      if(boss&&hein){
       // Pick from the party's learned level-three spells and held attack
@@ -381,7 +402,7 @@ class Program {
      byte speed=0;
      Keys(direction.ToString());
      for(int t=0;;t++){
-      Assert(t<180,"Step "+direction+" "+Status());JourneyFrame();
+      if(t>=180)throw new Exception("Step "+direction+" "+Status());JourneyFrame();
       if(F(5)>speed)speed=(byte)F(5);
       if(F(5)!=0||F(10)!=0)Keys("");
       if((F(28)|(F(29)<<8))!=steps&&F(5)==0)break;
@@ -391,7 +412,7 @@ class Program {
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
      if(F(10)==32||Num("scene_phase")!=1){Battle(false);recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
-      for(int t=0;Num("story_revision")==revision;t++){Assert(t<600,"Stair "+Status());JourneyFrame();}
+      for(int t=0;Num("story_revision")==revision;t++){if(t>=600)throw new Exception("Stair "+Status());JourneyFrame();}
      }
      JourneyFrame();JourneyFrame();
     }
@@ -420,7 +441,7 @@ class Program {
       'D'=>new Audit.Buttons{Down=1},'U'=>new Audit.Buttons{Up=1},'L'=>new Audit.Buttons{Left=1},
       'R'=>new Audit.Buttons{Right=1},_=>throw new ArgumentException("Menu input")
      });
-     for(int i=0;Num("text_transfer_busy")!=0;i++){Assert(i<240,"Window transfer "+Status());Idle(1);}
+     for(int i=0;Num("text_transfer_busy")!=0;i++){if(i>=240)throw new Exception("Window transfer "+Status());Idle(1);}
      Idle(3);
     }
     void Menu(uint target){
@@ -515,7 +536,7 @@ class Program {
      if(c.TryGetProperty("ascent",out _)){
       // Use real party commands. Unequip and switch the first two members
       // to Thief at the entrance. The command still runs in initiative order.
-      foreach(string member in new[]{"","D"}){
+      if(!c.GetProperty("towerBattles").GetBoolean())foreach(string member in new[]{"","D"}){
        Input("SDDA"+member+"ADDAABDDDA"+member+"ADDDDAAB");
        Assert(Num("field_menu_phase")==0,"Close Jobs");
       }
@@ -528,23 +549,35 @@ class Program {
        for(int member=0;member<4;member++){
         int actor=256+64*member;
         bool fallen=(Read(actor+2)&128)!=0;
-        if(!fallen&&Word(actor+12)>Word(actor+14)/2)continue;
+        bool stone=(Read(actor+2)&64)!=0;
+        if(!fallen&&!stone&&Word(actor+12)>Word(actor+14)/2)continue;
         Idle(12);
         File.AppendAllText(Text("output")+".progress",$"heal {frames} {member} {Word(actor+12)}\n");
-        Input("SADDDDR");
+        Input("SADDDD"+(stone?"":"R"));
         void Use(int slot,int item){
          int left=Read(224+slot);
          Assert(Num("field_menu_pick")==slot&&Read(192+slot)==item&&left>0,"Medicine "+slot);
          Input("AA"+new string('D',member)+"A");
          Assert(Read(224+slot)==left-1,"Consumed medicine");
         }
+        if(stone){Use(8,170);MenuKey('R');}
         if(fallen)Use(9,169);
-        MenuKey('D');
-        while(Word(actor+14)-Word(actor+12)>=350)Use(11,167);
+        // Reviving at one HP otherwise costs six to eight Hi-Potions.
+        // Use the save's three Elixirs first on the long fighting route.
+        if(towerRoute&&fallen&&Read(202)==168&&Read(234)>0){
+         MenuKey('L');MenuKey('D');Use(10,168);
+        }else{
+         MenuKey('D');
+         while(Word(actor+14)-Word(actor+12)>=350)Use(11,167);
+        }
         Input("BB");
         Assert(Num("field_menu_phase")==0,"Close items");
        }
       };
+     }
+     if(c.GetProperty("towerCalls").GetBoolean()){
+      foreach(char step in path){Walk(187,step.ToString());if(entries.Count>0)break;}
+      Idle(45);done=true;return;
      }
      Walk(187,path[..^1]);Snapshot("tower-lock");
      Press(new Audit.Buttons{Up=1});Assert(F(24)==187&&F(5)==0,"Closed gate collision");
@@ -567,6 +600,15 @@ class Program {
      Assert(Core.GetMemoryValue(7,Addr("object_part1"))==0,"Object 09");
      Walk(187,"U");Snapshot("tower-second");
      if(c.TryGetProperty("ascent",out var climb)){
+      if(c.GetProperty("towerGuard").GetBoolean()){
+       // Exercise the first natural 342 fight and its field cure on 188.
+       int before=entries.Count;
+       foreach(char step in climb[0].GetProperty("path").GetString()!){
+        Walk(188,step.ToString());if(entries.Count>before)break;
+       }
+       Assert(entries.Count>before&&Num("scene_formation",2)==342,"Expected first 188 encounter");
+       Snapshot("guard-end");Idle(45);done=true;return;
+      }
       foreach(var floor in climb.EnumerateArray()){
        var map=floor.GetProperty("map").GetByte();
        Walk(map,floor.GetProperty("path").GetString()!);Snapshot("above-"+map);
