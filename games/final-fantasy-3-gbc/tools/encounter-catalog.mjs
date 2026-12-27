@@ -16,7 +16,10 @@ const at=(b,c)=>16+b*8192+(c&8191);
 // 149 has random encounters. Crystal rooms use F7 separately.
 // 186/185 enter opposite ends of one plane. Its south door restores
 // plane 184 via property 151, which has a distinct encounter group.
-export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151].map(id=>256+id)];
+// Distinct spawns on shared layouts (189/192 and 190/193) retain
+// separate group lookups and parent frames. 194 is not a tower stair.
+export const towerMaps=[187,188,189,190,191,192,193,195,196];
+export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151,...towerMaps].map(id=>256+id)];
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export function journeyCatalog(rom,worldRoute=false,region){

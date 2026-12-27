@@ -2,6 +2,7 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-terrain.h"
+#define FF3_TERRAIN_LOOKUP
 #include "terrain-assets.h"
 #ifdef FF3_WORLD
 #include "world-extra.h"
@@ -16,7 +17,11 @@ void ff3_party_copy(uint8_t,const void*,void*,uint16_t) NONBANKED;
 /* Cold source/table preparation is not an IRQ consumer. Keep its code in
  * bank 204 so fixed ROM remains available for the bounded raster path. */
 void ff3_terrain_load(uint8_t profile) BANKED {uint8_t page,bank,i,row,offset;const TerrainAsset*a;
- if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}terrain_active_profile=profile;a=terrain_assets+profile;terrain_base_tile=a->base;
+ if(profile>=TERRAIN_PROFILES){terrain_fault=1;return;}
+#ifdef FF3_WORLD
+ profile=terrain_index[profile];
+#endif
+ terrain_active_profile=profile;a=terrain_assets+profile;terrain_base_tile=a->base;
  if(terrain_base_tile>256-2*TERRAIN_TILES){terrain_fault=2;return;}
 #ifdef FF3_WORLD
  if(scene_background<=5||scene_background==7){

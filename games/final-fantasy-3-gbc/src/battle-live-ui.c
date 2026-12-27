@@ -2,6 +2,9 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-live-ui.h"
+#ifdef FF3_WORLD
+#include "battle-message.h"
+#endif
 #include "live-ui-assets.h"
 #include "battle-workspace.h"
 #include "text-vblank.h"
@@ -55,9 +58,12 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
   for(l=0;l<6;l++)if(!l||(mask&(1<<(l-1)))){
    i=l;
 #ifdef FF3_SCENE_LAYOUT
-   if(l==2&&(mask&128))i=6;
+   if((l==2&&(mask&128))||(l&&FF3_WIDE_NAME(l-1,lengths[l-1])))i=6;
 #endif
-   ff3_party_copy(43,live_ui_rect+(uint16_t)i*6,r,6);top=row*8;if(top<r[1])top=r[1];bottom=row*8+8;if(bottom>r[1]+r[3])bottom=r[1]+r[3];
+   ff3_party_copy(43,live_ui_rect+(uint16_t)i*6,r,6);
+   /* Reuse the 72px action frame for a long actor or target. */
+   if(i==6&&l!=2){r[0]=0;if(l==3)r[1]=14;}
+   top=row*8;if(top<r[1])top=r[1];bottom=row*8+8;if(bottom>r[1]+r[3])bottom=r[1]+r[3];
    for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);dest=(uint16_t)(r[0]/8)*16+(yy-row*8)*2;for(x=0;x<r[2]/4;x+=2){rowdata[dest]=line[x];rowdata[dest+1]=line[x+1];dest+=16;}ff3_native_service();}
    if(!l){for(i=0;i<4;i++){if(first<12&&last>7)text(hp+i*15,6,
 #ifdef FF3_SCENE_LAYOUT
@@ -68,6 +74,9 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
     if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:96;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,0,row);}else
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
+#ifdef FF3_WORLD
+   else if(l==5&&(mask&64))text(words[4],lengths[4],r[0]+4,r[1]+3,3,row);
+#endif
    else text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,FF3_NAME_STYLE(l-1,lengths[l-1]),row);
    ff3_native_service();
   }
@@ -232,14 +241,19 @@ void ff3_live_ui_update(void) BANKED {uint8_t row,i,kind,index,count,top,bottom,
  if(kind==1){uint8_t width=0,advance;for(i=0;i<count;i++){ff3_party_copy(43,live_ui_advances+live_ui_input[3+i],&advance,1);width+=advance;}ff3_party_copy(43,live_ui_rect+(uint16_t)(index+1)*6+2,&advance,1);
 #ifdef FF3_SCENE_LAYOUT
   if(FF3_TIGHT_NAME(index,count))width-=count;
-  if(index==1&&width>advance-7)ff3_party_copy(43,live_ui_rect+38,&advance,1);
+  if(FF3_WIDE_NAME(index,count)||(index==1&&width>advance-7))ff3_party_copy(43,live_ui_rect+38,&advance,1);
 #endif
   if(width>advance-7){live_ui_error=3;return;}
 #ifdef FF3_SCENE_LAYOUT
   if(index==1)mask=(mask&127)|(width>49?128:0);
 #endif
+#ifdef FF3_WORLD
+  /* 9205 summon outcomes share the regional glyph page. Latch its
+   * identity on open, not on redraw of an overlapping HP/name row. */
+  if(index==4)mask=(mask&191)|((message_source>=0x698&&message_source<0x6b0)?64:0);
+#endif
   memcpy(words[index],live_ui_input+3,count);lengths[index]=count;mask|=1<<index;}
- else if(kind==2){mask&=~(1<<index);if(index==1)mask&=127;}
+ else if(kind==2){mask&=~(1<<index);if(index==1)mask&=127;if(index==4)mask&=191;}
  else memcpy(hp+index*15,live_ui_input+3,15);
  if(kind==3){top=5+index*8;bottom=top+8;}else {ff3_party_copy(43,live_ui_rect+(uint16_t)(index+1)*6+1,&top,1);bottom=top+14;}
  for(row=top/8;row<=(bottom-1)/8;row++)dirty|=1<<row;

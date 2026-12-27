@@ -7,9 +7,11 @@
  * Six Korean syllables plus one gap fit in 44px by using the seven
  * ink columns already present in each glyph. No resampling. */
 #ifdef FF3_WORLD
+#define FF3_WIDE_NAME(i,n) (((i)==0||(i)==2)&&(n)>7)
 #define FF3_NAME_STYLE(i,n) (((i)==0||(i)==2)?((n)>=7?2:3):0)
 #define FF3_TIGHT_NAME(i,n) (((i)==0||(i)==2)&&(n)>=7)
 #else
+#define FF3_WIDE_NAME(i,n) 0
 #define FF3_NAME_STYLE(i,n) 0
 #define FF3_TIGHT_NAME(i,n) 0
 #endif

@@ -19,6 +19,21 @@ import {strikeAssets} from './battle-strike-assets.mjs';
 import {effectsAssets} from './battle-effects-assets.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 const at=(b,c)=>16+b*8192+(c&8191);
+// Only bank 204 needs the profile-to-terrain lookup. ROM0 keeps a
+// compact set of unique rows, still directly indexed by the raster code.
+// Stone and death compositors are both in 124 and can share one directory.
+export function shareWorldDescriptors(s,type){
+ if(type==='TerrainAsset'){
+  const re=/static const TerrainAsset terrain_assets\[\]=\{(.*)\};/;
+  const rows=s.match(re)[1].match(/\{[^{}]+\}/g);
+  const unique=[...new Set(rows)],index=rows.map(r=>unique.indexOf(r));
+  check(rows.length===Number(s.match(/TERRAIN_PROFILES (\d+)/)[1])&&rows.length<=255,'Terrain directory');
+  return s.replace(re,'static const TerrainAsset terrain_assets[]={'+unique.join(',')+'};\n#ifdef FF3_TERRAIN_LOOKUP\nstatic const uint8_t terrain_index[]={'+index+'};\n#endif');
+ }
+ if(type==='ResidentBgAsset')return s.replace(/static const ResidentBgAsset resident_bg_assets\[\]=.*?;/,def=>
+  '#ifdef FF3_RESIDENT_IMPORT\nextern const ResidentBgAsset resident_bg_assets[];\n#else\n#ifndef FF3_RESIDENT_EXPORT\nstatic\n#endif\n'+def.slice(7)+'\n#endif');
+ return s;
+}
 export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
@@ -35,7 +50,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268),'Registered source placement');
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268||[339,342,385,386,387].includes(formation)),'Registered source placement');
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
@@ -106,7 +121,9 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   let page=worldRoute?packed.findIndex(n=>n+bytes+pad<=16384):-1;
   if(page<0){page=packed.length;packed.push(0);}
   packed[page]+=bytes+pad;
-  const bank=page<44?128+page:234+page-44;
+  // Keep ROM0, world save bindings (190..194) and effects (230..233)
+  // separate. Only use the spare switchable pages after 255.
+  const bank=page<44?128+page:page<66?234+page-44:[71,70,69,68,31][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=16384,'Bank-local encounter page '+bank);
@@ -147,7 +164,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
   await fs.writeFile(gen+'/world-extra.h',extra.map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
- for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+profiles.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,s);}
+ for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+profiles.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,worldRoute?shareWorldDescriptors(s,type):s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);
  for(const [j,p]of profiles.entries())if(p.enemyYOffsets)for(let slot=0;slot<8;slot++){
   const dy=p.enemyYOffsets[slot&1],dx=columnShift(p.formation,p.counts,p.back,slot);
@@ -165,6 +182,13 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    s=s.replace(tileArray,'const uint8_t effect_tiles[]={'+[...values.tiles]+'};');
   }
   for(const n of names)s=s.replace(new RegExp('(const uint8_t '+prefix+'_'+n+'\\[\\]=\\{)([0-9,]*)(\\};)'),(_,a,b,c)=>a+b+','+[...values[n]]+c);
+  if(worldRoute&&file==='effects'){
+   // Keep the 96-byte records, DMA tiles and palette at 50. The
+   // regional bank has room for the separately fetched number anchors.
+   const line=s.match(/const uint8_t effect_anchors\[\]=\{[0-9,]+\};/)?.[0];
+   check(line&&extra.reduce((n,[,b])=>n+b.length,0)+16*(profiles.length+4)<=16384,'World number anchor page');
+   await fs.appendFile(gen+'/world-extra.c',line+'\n');s=s.replace(line,'');
+  }
   if(journey&&file==='strike54'){
    const parts=s.match(worldRoute?/const uint8_t strike_(angles|arrow_centers|impact_centers)\[\]=\{[0-9,]*\};/g:/const uint8_t strike_angles\[\]=\{[0-9,]*\};/g);
    check(parts.length===(worldRoute?3:1),'Banked strike lookup tables');

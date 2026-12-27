@@ -87,6 +87,8 @@ export async function eventTextHeader(config,world=false,rom){
   // instead uses F0 with dialogue 49 on the 18/8400 page, not 8600.
   // Only the two title lines belong to 001F before the NES fanfare.
   rows.push([27,lines('E0052_00_192_a_',3)],[31,lines('E0053_00_192_a_',2)],[0x249,lines('E0309_00_192_a_',2)]);
+  // 2C/8408, object 04 -> event 01 -> F0 00, surface text $0306.
+  rows.push([774,lines('E0090_00_305_a_',2)]);
   const crystal=(...ids)=>ids.map(i=>story.get('E0319_00_300_a_0'+i)).join('\\n');
   // The NES title award closes 0043 before the fanfare. 004F ends
   // with the tower request. The remake's extra class list has no caller.

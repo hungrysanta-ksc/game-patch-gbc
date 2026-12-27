@@ -22,6 +22,7 @@ export function deathMachine(rom,options={}){
  return {m,f,p};
 }
 export function sourceCoordinate(p,x,y){
+ if(p.formation===348&&y>=42)x+=p.back?4:-4;
  if(p.columns){
   const [edge,width,gap]=p.columns,z=p.back?159-x:x;
   for(let i=0;i<2;i++){
@@ -103,7 +104,7 @@ export function deathCells(a){
 export function deathBounds(a){
  const b=Buffer.alloc(208);for(let i=0;i<104;i++)b[i*2]=255;
  for(let y=0;y<88;y++)for(let x=0;x<160;x++){const at=y*160+x,owner=a.owner[at];if(!owner)continue;
-  const slot=7-Math.log2(owner),row=(a.sourceY[at]-48)>>3,col=sourceCoordinate(a.p,x,0)[0]>>3,k=(slot*13+row)*2;
+  const slot=7-Math.log2(owner),row=(a.sourceY[at]-48)>>3,col=sourceCoordinate(a.p,x,slot===1?42:0)[0]>>3,k=(slot*13+row)*2;
   b[k]=Math.min(b[k],col);b[k+1]=Math.max(b[k+1],col);
  }return b;
 }
@@ -123,6 +124,7 @@ export function deathStamps(back,glyphs,enemyXOffset=0,gap=0,columns){
 }
 export function deathCapacity(a,frames){
  const cells=deathCells(a),stamps=deathStamps(a.p.back,a.glyphs,a.p.enemyXOffset,a.p.gap,a.p.columns),slots=[...a.types.keys()].filter(i=>a.types[i]!==255);
+ const lower=a.p.formation===348?deathStamps(a.p.back,a.glyphs,a.p.back?-12:12):stamps;
  const combinations=Array.from({length:3**slots.length},(_,n)=>{const b=Array(8).fill(0);for(const slot of slots){b[slot]=n%3;n=n/3|0;}return b;});
  let peak=0,witness;
  for(const frame of frames){
@@ -132,7 +134,7 @@ export function deathCapacity(a,frames){
    for(let code=0;code<3**cell.parts.length;code++){
     let n=code;const clear=Buffer.alloc(8);
     for(const p of cell.parts){const state=n%3;n=n/3|0;for(let y=0;y<8;y++)if(p.bits[y]){
-     clear[y]|=p.bits[y]&(state===1?255:state===2?~stamps[(frame[65+((p.sy[y]-48)>>3)]*8+(p.sy[y]&7))*20+cell.x]:0);
+     clear[y]|=p.bits[y]&(state===1?255:state===2?~(p.owner===64?lower:stamps)[(frame[65+((p.sy[y]-48)>>3)]*8+(p.sy[y]&7))*20+cell.x]:0);
     }}
     let count=0;for(const id of ids){const b=a.base.patterns.subarray(id*16,id*16+16);let changed=0,nonzero=0;
      for(let y=0;y<8;y++){const bits=b[y*2]|b[y*2+1];changed|=bits&clear[y];nonzero|=bits&~clear[y];}if(changed&&nonzero)count++;

@@ -15,6 +15,8 @@ export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
+ const tower={339:[12,4],340:[10,1],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4]}[formation];
+ if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
  const outdoor={82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
   60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6]}[formation];
@@ -34,6 +36,7 @@ export function storyPlacement(formation,counts=[],back){
  return {dx:back?-dx:dx,dy:pair||mixed||[331,332,333].includes(formation)?4:0,gap:pair||formation===332||formation===333?6:mixed?4:0};
 }
 export function columnShift(formation,counts,back,slot){
+ if(formation===348&&slot===1)return back?-4:4;
  const {gap,columns}=storyPlacement(formation,counts,back);
  if(columns)return (back?-1:1)*columns[2]*(slot>>1);
  const split=[332,333].includes(formation)?2:formation===335?1:4;
@@ -42,6 +45,7 @@ export function columnShift(formation,counts,back,slot){
 export function journeyOffsets(profiles){
  const rows=profiles.map(p=>{
   const [id,...a]=p.key,{gap,dy,bottom=dy,columns}=storyPlacement(id,a,false);
+  if(id===348)return '{8,2,4,1,2}';
   return '{'+[Math.abs(p.enemyXOffset),dy,columns?columns[2]:gap,columns?0:id===335?1:[332,333].includes(id)?2:4,bottom]+'}';
  });
  return 'static const uint8_t journey_offsets[][5]={'+rows+'};\n';
@@ -84,6 +88,14 @@ export function residentEnemy(p){
  }else if(gap)for(let y=0;y<84;y++)for(let x=128;x>=edge;x--){
   const k=y*448+(p.back?159-x:x),d=p.back?-gap:gap;
   check(!words[k+d],'Two-lane enemy collision');words[k+d]=words[k];words[k]=0;
+ }
+ // 348: separate the lower body's mixed colour edge from the upper
+ // one by four pixels. Otherwise the A738 flash needs four objects on
+ // a line where Odin already occupies seven. No rows or colours removed.
+ if(p.formation===348){
+  const d=columnShift(348,p.counts,p.back,1),copy=words.slice(42*448);
+  words.fill(0,42*448);
+  for(let i=0;i<copy.length;i++)if(copy[i])words[42*448+i+d]=copy[i];
  }
  if(p.enemyYOffsets){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+p.enemyYOffsets[y<42?0:1];check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
  function id(tile){const key=tile.toString('hex');if(!ids.has(key)){check(patterns.length<256,'Resident bank-1 tile capacity');ids.set(key,patterns.length);patterns.push(tile);}return ids.get(key);}

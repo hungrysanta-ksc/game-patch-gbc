@@ -115,7 +115,8 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   // Cross-checked 0520+monster with the Japanese paired dictionary.
   if(worldRoute)for(const [id,label] of [[31,31],[32,32],[33,33],[34,34],[35,35],[62,62],
    [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[209,202],[217,212],
-   [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167]]){
+   [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167],
+   [181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190]]){
    if(region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+label);
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
@@ -185,9 +186,19 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   messages.set(0x400+episode.slot,episode.words);
  }
  // Name windows have their own index range. Keep the 8-bit transfer ABI.
- const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages.values()].flat()])].filter((v,i,a)=>a.indexOf(v)===i);
+ // The 24 summon outcomes are exclusive to the system window.
+ // Share the name page while it is rendered, keeping the transfer byte-sized.
+ const extended=id=>worldRoute&&id>=0x698&&id<0x6b0;
+ const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages].filter(([id])=>!extended(id)).flatMap(([,w])=>w)])].filter((v,i,a)=>a.indexOf(v)===i);
  check(ids.length<256,'Live UI glyph dictionary '+ids.length);const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
- const nameGlyphs=[...new Set([...regionNames.values()].flat())].filter(x=>x!==255);
+ const nameGlyphs=[];
+ function regional(g){
+  const n=ids.indexOf(g);if(n>=0&&n<128)return n;
+  if(!nameGlyphs.includes(g))nameGlyphs.push(g);
+  return 128+nameGlyphs.indexOf(g);
+ }
+ for(const w of regionNames.values())w.forEach(regional);
+ for(const [id,w] of messages)if(extended(id))w.forEach(regional);
  // 34/99E3 uses the job's four command numbers, even when a body is
  // unavailable. Resolve 0620+command in the regional text namespace.
  // Preserve action and queued-label indices. No 8-bit dictionary wrap.
@@ -200,15 +211,10 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    16:labels.get('MSG_SYSTEM_198'),17:'위협하기',18:'응원하기'};
   for(const [cmd,term] of Object.entries(terms)){
    check(term.length>0&&term.length<=4,'Command label '+cmd);
-   special.set(+cmd,[...term].map(ch=>{
-    const g=glyphFor(ch,font),common=ids.indexOf(g);
-    if(common>=0&&common<128)return common;
-    if(!nameGlyphs.includes(g))nameGlyphs.push(g);
-    return 128+nameGlyphs.indexOf(g);
-   }));
+   special.set(+cmd,[...term].map(ch=>regional(glyphFor(ch,font))));
   }
  }
- check(nameGlyphs.length<=96&&(!worldRoute||ids.length>128+nameGlyphs.length),'Regional type names fit window codes');
+ check(nameGlyphs.length<=128&&(!worldRoute||ids.length>128+nameGlyphs.length),'Regional type names fit window codes '+nameGlyphs.length+'/'+ids.length);
  const glyphs=Buffer.concat([...ids,...nameGlyphs].map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
  const advances=Buffer.from(ids.map(id=>id===255?3:8));
  const seed=Buffer.from(profiles[0].ui.hp.flatMap(r=>[...r.name,...Array(6-r.name.length).fill(255),...r.value].map(index)));
@@ -246,7 +252,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    if(!error&&(words.length>14||words.reduce((n,w)=>n+(w===255?3:8),0)>rectangles[items&&s.window===1?6:s.window+1].w-7))error=4;
   }
   const draw=!error&&['open','close','hp'].includes(s.kind);let request=[],patternBytes=0;
-  if(draw){if(s.kind==='open'){state.windows[s.window]=words;live|=1<<s.window;request=[1,s.window,words.length,...words.map(index)];}
+  if(draw){if(s.kind==='open'){state.windows[s.window]=words;live|=1<<s.window;request=[1,s.window,words.length,...words.map(extended(s.sourceId)?regional:index)];}
    else if(s.kind==='close'){live&=~(1<<s.window);request=[2,s.window,0];}
    else {state.hp[s.window].value=[...s.raw];const row=state.hp[s.window];request=[3,s.window,15,...[...row.name,...Array(6-row.name.length).fill(255),...row.value].map(index)];}
    const top=s.kind==='hp'?5+s.window*8:rectangles[s.window+1].y,h=s.kind==='hp'?8:14;patternBytes=(Math.floor((top+h-1)/8)-Math.floor(top/8)+1)*320;
@@ -275,11 +281,11 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const terminal=Buffer.from(trace.at(-1).state);if(!blocked){terminal[23]=0;terminal[25]=1;}
   scripts.cases.push({tag,seed:[...seed],autonomous,blocked,observations,terminal:terminal.toString('hex'),hidden,pixels:expected(state,live).toString('hex'),waitFrames:trace.filter(e=>e.state[23]===2).length});
  }
- const messageIndex=[],messageWords=[];for(const [id,words]of messages){const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);messageWords.push(...words.map(index));}
+ const messageIndex=[],messageWords=[];for(const [id,words]of messages){const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);messageWords.push(...words.map(extended(id)?regional:index));}
  for(const [id,words] of regionNames){
   check(!messages.has(id),'Distinct region name');
   const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);
-  messageWords.push(...words.map(v=>v===255?0:128+nameGlyphs.indexOf(v)));
+  messageWords.push(...words.map(regional));
  }
  // World 9205 lookups share the original text ID. Sort just the five-byte
  // pointers, leaving both glyph namespaces and the word stream unchanged.

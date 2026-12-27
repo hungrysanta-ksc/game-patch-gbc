@@ -7,6 +7,7 @@
 #include "text-window.h"
 #include "text-vblank.h"
 #include "field-jobs.h"
+#include "npc-dialogue.h"
 
 /* 3D/A597, A6B4 -> 3C/962F, 9BB5. No field or battle activity while
  * the menu owns the dialogue workspace. Keep both scene layers resident.
@@ -21,7 +22,7 @@ volatile uint8_t field_menu_phase,field_menu_choice,field_menu_actor,field_menu_
 enum { MAIN=1,SELECT_MEMBER,JOB,EQUIP,EQUIP_BAG,BAG,SECOND,TARGET,MAGIC,GRID,CAST,EXCHANGE,CHART };
 static uint8_t focus; /* target or room count */
 static uint8_t anchor; /* equipment slot or first item, never a copied bag */
-enum { EQUIPMENT=2,JOBS=5,SAVE=6 };
+enum { EQUIPMENT=2,JOBS=5,SAVE=6,PRESENT=7 };
 extern const uint8_t field_menu_units[],field_menu_characters[],field_menu_palettes[],field_menu_hand[],field_menu_jobColors[];
 extern const uint16_t field_menu_index[],field_menu_words[];
 extern uint8_t __at(0xda60) text_lookup[256];
@@ -389,6 +390,7 @@ static void bag_input(uint8_t key){
  uint8_t *b=state+192,id=b[pick],i;
  if(key&J_B){
   ff3_event_audio(0x85);
+  if(action==PRESENT){close_menu();return;}
   if(phase==EQUIP_BAG){pick=anchor;phase=EQUIP;}
   else if(phase==BAG)phase=MAIN;
   else if(phase==TARGET)phase=SECOND;
@@ -400,6 +402,11 @@ static void bag_input(uint8_t key){
   if(phase==TARGET)actor=move(key,actor,4,1);
   else pick=move(key,pick,32,2);
   if((i>>3)!=(pick>>3))draw();else cursors(1);
+  return;
+ }
+ if(action==PRESENT){
+  ff3_event_audio(0x85);close_menu();
+  if(id&&b[pick+32]&&ff3_npc_present(focus,id,state)&&npc_active)field.mode=3;
   return;
  }
  if(phase==TARGET){
@@ -445,10 +452,18 @@ void ff3_field_menu(uint8_t pressed) BANKED {
  uint8_t i,msg;
  if(world_save){ff3_world_menu(pressed);return;}
  if(!phase){
+  /* EA9C checks the facing object before opening the B item selector.
+   * The picker never reorders, equips or consumes an item itself. */
+  if(!(pressed&J_START)){
+   ff3_field_front();
+   if(!ff3_field_talk()||object_part1[field.slot]!=4)return;
+   focus=object_part1[field.slot];
+  }
   ff3_field_flush();ff3_event_audio(0x97);
   for(i=0;i<4;i++)pose(i);
   art(field_menu_hand,text_staging,64);ff3_text_copy(1,0x8e80,text_staging,64);
-  actor=pick=action=field_menu_message=0;phase=MAIN;draw();return;
+  actor=pick=field_menu_message=0;
+  action=(pressed&J_START)?0:PRESENT;phase=action?BAG:MAIN;draw();return;
  }
  if(phase==CHART){
   if(pressed&J_B){phase=0;story_transition=32;}
