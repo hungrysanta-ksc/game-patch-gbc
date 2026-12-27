@@ -239,7 +239,12 @@ export async function liveCommandAssets(rom,gen,profiles,paired=false){
   descriptors.push({name,bank,flags});proof.push({profile:p.profile,bank,name,source:'31/A400,A4F6..A65D',sha256:hash(records)});
  }
  const files=[];for(const [bank,rows]of groups){const file=gen+'/live-command'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+rows.map(({name,records})=>'const uint8_t '+name+'[]={'+[...records]+'};').join('\n'));files.push(file);}
- await fs.writeFile(gen+'/live-command-assets.h','#include <stdint.h>\ntypedef struct {const uint8_t *records;uint8_t bank,flags;} LiveCommandAsset;\n#define LIVE_COMMAND_PROFILES '+profiles.length+'\n'+[...owners.values()].map(d=>'extern const uint8_t '+d.name+'[];').join('\n')+'\nstatic const LiveCommandAsset live_command_assets[]={'+descriptors.map(d=>'{'+[d.name,d.bank,d.flags]+'}').join(',')+'};\n');
+ await fs.writeFile(gen+'/live-command-assets.h','#include <stdint.h>\ntypedef struct {const uint8_t *records;uint8_t bank,flags;} LiveCommandAsset;\n#define LIVE_COMMAND_PROFILES '+profiles.length+'\n'+[...owners.values()].map(d=>'extern const uint8_t '+d.name+'[];').join('\n')+'\n#if !defined(FF3_PAIRED) || defined(FF3_COMMAND_DIRECTORY)\n'+(paired?'':'static ')+'const LiveCommandAsset live_command_assets[]={'+descriptors.map(d=>'{'+[d.name,d.bank,d.flags]+'}').join(',')+'};\n#else\nextern const LiveCommandAsset live_command_assets[];\n#endif\n');
+ if(paired){
+  const file=gen+'/live-command204.c';
+  await fs.writeFile(file,'#pragma bank 204\n#define FF3_COMMAND_DIRECTORY\n#include "live-command-assets.h"\n');
+  files.push(file);
+ }
  // 33/B589, A440. Only patterns 49..54 and OBJ palette 3, no recorded frames.
  const {records}=magicAssets(rom),quake=records[7],spiral=records[22];
  // B385 uses the sine routine through the original RAM bank switch and

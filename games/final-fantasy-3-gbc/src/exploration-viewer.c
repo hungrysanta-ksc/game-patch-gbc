@@ -171,6 +171,11 @@ BANKED
     if(npc_error||field.error)break;
 #ifdef FF3_SCENE_LAYOUT
     if(story_transition)break;
+    #ifdef FF3_PAIRED
+    /* The cutscene owns its own VBlanks. Resume at the next field
+     * deadline even when its duration exceeded one clock wrap. */
+    if(npc_execution[1]==0xdb)deadline();
+#endif
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif
     event_pixels();if(!npc_active){field.mode=0;field.face=0xff;field.pressed=0;field.previous=neskeys(k);

@@ -102,11 +102,19 @@ static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t
 void ff3_cannon_init(FF3BattleRng*,Ff3BattleResult*) BANKED;
 #endif
 uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommandAsset*a;
+#ifdef FF3_PAIRED
+ LiveCommandAsset row;
+#endif
  command_ready=command_request=command_error=command_phase=0;command_serial=0;
  hit_cover[0]=hit_cover[1]=0;
  turn_request=turn_phase=turn_error=0;
  if(scene_mode!=3)return 1;
- if(party_profile<4||party_profile>=LIVE_COMMAND_PROFILES+4){command_error=2;return 0;}a=live_command_assets+party_profile-4;
+ if(party_profile<4||party_profile>=LIVE_COMMAND_PROFILES+4){command_error=2;return 0;}a=live_command_assets+(party_profile-4);
+#ifdef FF3_PAIRED
+ /* A400 selects the immutable enemy prototypes once. No banked
+  * pointer in the directory is dereferenced after its page is gone. */
+ ff3_party_copy(204,a,&row,sizeof(row));a=&row;
+#endif
  /* AA00's party records are already resident. Extend that owner to all
   * twelve records; the enemy prototypes contain only original properties. */
  memset(battle_result,0,sizeof(*battle_result));if(!transfer(0,battle_result->records,256,0))return 0;

@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "2555cf2cb89e9843588da8931966fc057620849d1cc5af9824ff3ca355552f80",
+      "sha256": "83971ebe8b73ef287872f1cabdc227ae8324652574298a4677371ed848ede4b2",
       "sites": [
         {
           "line": 48,
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "f135f8cf3ec75d143b5a9c48540b66043e8378e576384f1cde80e3f5d23713e2",
+      "sha256": "c08049c9215f397fd13066136d65655eddfdddc9a00a029bf4de97db1741fb0f",
       "sites": [
         {
           "line": 99,
@@ -591,7 +591,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "e652c56e23266e25ae1142eceeccbe9543c966b2a0a5db4ddd603c96cdc9469f",
+      "sha256": "a44b45d63ed57a505ccad26e7dcc58ac2e034d15edbf09453bd4c9fbe3c29ddf",
       "sites": [
         {
           "line": 46,
@@ -619,7 +619,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "037b1d90adab94e9d14835c5ce7bd70cdb9b656e8f4efd69590743687bfb0ae7",
+      "sha256": "2a888c5a0ad5f0100fd8883be55d6e3d7f33b953f9753ac850509a9c3646b29b",
       "sites": []
     },
     {
@@ -1002,7 +1002,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "ff6900b639a84a2cb08bc5fe1e27e8283d377b26eb1f20bfb95308f4096ca3b7",
+      "sha256": "ad1d8457d695ff840e78b097a823a16ae79b82169207608cf6aa3d7c3f384fea",
       "sites": []
     },
     {
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "a4bda8f5a7159aecad86b9865eb62c7f03764e21fd1b348bf1689c89ae5c6dba",
+      "sha256": "d269e0d72d103d54ea3fd4de36f5670fe031b2b5504e278881c4753c33ad7b11",
       "sites": [
         {
           "line": 67,
@@ -1031,7 +1031,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "ace82c67aca351bffba8bf948e945dac2dbdab7289cf77e6750c6afb476c4a9c",
+      "sha256": "89e7b43d7f7335c6502a3055fac50e05df0d960d49c45ccc998ed386779c082c",
       "sites": [
         {
           "line": 11,
@@ -1264,7 +1264,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "b6ed78bd468b0d6bce2c45b1ddb07de8447c5a08dd6ce0067d54ab44cd31c7ae",
+      "sha256": "3a76eeb32b7f511e7b5f61b65c14bcd37acad64f5efd09e704abe036b988c0dc",
       "sites": []
     },
     {
@@ -1367,7 +1367,7 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "3f49d551fdd421231ebaf0f7b973c3e2a31444b788c1d187662a5a593ba7d567",
+      "sha256": "49e78e55dcf604ea6c2887a153e82205b51ec55bb22b5026fe1018e1ba1b5f9b",
       "sites": [
         {
           "line": 432,
@@ -1468,6 +1468,11 @@
           "text": "extern uint16_t __at(0xd800) text_cells[160];"
         }
       ]
+    },
+    {
+      "path": "src/wind-prologue.c",
+      "sha256": "37f7c3c29fef98f1954220b243e6280ee8b96028fbb475943a8f662a67e82b85",
+      "sites": []
     }
   ]
 }

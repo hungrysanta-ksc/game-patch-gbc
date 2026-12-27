@@ -1,6 +1,7 @@
 -- Read-only bus observer. Symbols are supplied by the exact linked ROM.
 local mem=emu.memType.gameboyDebug
 local writes,bad,dma,badDma,off,badOff,apu,apuHash,foreignApu=0,0,0,0,0,0,0,0,0
+local prologueOff,prologueBlank=0,0
 local started=auditStartHash~=nil
 apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
@@ -214,7 +215,17 @@ emu.addMemoryCallback(function(_,v)
 end,emu.callbackType.write,0xff55,0xff55,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)
  if (v&128)==0 then off=off+1;local phase=read(sym.scene_phase);local transition=phase==1 and sym.story_transition and read(sym.story_transition)~=0 and read(sym.scene_video_owner)==0
-  if phase~=2 and phase~=4 and not transition then badOff=badOff+1 end end
+  -- DB borrows the field VBlank owner only at the wind crystal.
+  -- Count both actual blank edges separately from LCDC writes while off.
+  if phase==1 and sym.npc_execution and sym.npc_event and read(sym.npc_event)==75
+   and read(sym.npc_execution+1)==219 and read(sym.npc_active)==1
+   and read(sym.field+24)==148 and read(sym.scene_video_owner)==1 then
+   prologueOff=prologueOff+1
+   if (read(0xff40)&128)~=0 then
+    prologueBlank=prologueBlank+1
+    if (read(0xff41)&3)~=1 or prologueBlank>2 then badOff=badOff+1 end
+   end
+  elseif phase~=2 and phase~=4 and not transition then badOff=badOff+1 end end
 end,emu.callbackType.write,0xff40,0xff40,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(a,v)
  if started then
@@ -222,6 +233,7 @@ emu.addMemoryCallback(function(a,v)
   elseif read(sym.native_request)~=255 then foreignApu=foreignApu+1 end
  end
 end,emu.callbackType.write,0xff10,0xff23,emu.cpuType.gameboy)
+emu.addEventCallback(function()emu.log('wind-lcd:'..prologueOff..','..prologueBlank)end,emu.eventType.codeBreak)
 emu.addEventCallback(function()emu.log(string.format('roundtrip-bus:%d,%d,%d,%d,%d,%d,%d,%d,%d',writes,bad,dma,badDma,off,badOff,apu,apuHash,foreignApu))end,emu.eventType.codeBreak)
 
 -- IME/DI does not stop hardware from setting IF. Read the actual IRQ state:

@@ -94,6 +94,8 @@ export async function eventTextHeader(config,world=false,rom){
   // instead uses F0 with dialogue 49 on the 18/8400 page, not 8600.
   // Only the two title lines belong to 001F before the NES fanfare.
   rows.push([27,lines('E0052_00_192_a_',3)],[31,lines('E0053_00_192_a_',2)],[0x249,lines('E0309_00_192_a_',2)]);
+  const wind=(...ids)=>ids.map(i=>story.get('E0008_00_155_a_'+String(i).padStart(2,'0'))).join('\\n');
+  rows.push([220,story.get('s0012_999_a_02')],[9,lines('E0007_00_155_a_',2)],[29,wind(1,2,3,4,5,6,7)],[30,wind(11,12)]);
   // 2C/8408, object 04 -> event 01 -> F0 00, surface text $0306.
   rows.push([774,lines('E0090_00_305_a_',2)]);
   // F0/C8 at the reflecting wall, F1/EB when switch 0B is clear.

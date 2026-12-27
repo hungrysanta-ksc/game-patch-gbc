@@ -181,6 +181,30 @@ static uint8_t objects(uint8_t *o){
  if(!field.mode&&npc_draw_valid)swap_npc_draw();
  return n;
 }
+#ifdef FF3_PAIRED
+/* During the second convergence, slots 1/2 have the same X and
+ * adjacent Y. Pack their union into two columns in spare slots 9..11.
+ * OAM order, phase and the other moving objects remain unchanged. */
+static uint8_t stone_pair(uint8_t *o,uint8_t n){
+ uint8_t i,y,t,first,*p=o;
+ while(n>=8){
+  if(((p[2]>>4)==1||(p[2]>>4)==2)&&(p[2]^p[18])==48)break;
+  p+=16;n-=4;
+ }
+ if(n<8||p[1]!=p[17]||p[3]!=p[19])return object_oam_count;
+ if(p[0]==p[16]){
+  memmove(p+16,p+32,(n-8)*4);return object_oam_count-4;
+ }
+ first=p[0]>p[16];y=first?p[16]:p[0];
+ if((first?p[0]:p[16])!=y+1)return object_oam_count;
+ t=144+((p[2]&15)>>2)*12+first*6;
+ for(i=0;i<6;i++){
+  p[4*i]=y+(i>>1)*8;p[4*i+1]=p[1]+(i&1)*8;
+  p[4*i+2]=t+i;p[4*i+3]=p[3];
+ }
+ memmove(p+24,p+32,(n-8)*4);return object_oam_count-2;
+}
+#endif
 /* Mark the two ends of each eight-line interval, then prefix-sum it.
  * OAM Y is biased by 16; only lines 16..159 contribute to the LCD limit. */
 static uint8_t line_peak(const uint8_t *o,uint8_t n){
@@ -202,7 +226,7 @@ void ff3_fire_warp(void) BANKED {
  ff3_field_flush();
  /* The mirror has twelve NPC slots. Wait until the last dragon has
   * disappeared before borrowing slots 4..10 for the overlapping stars. */
- if(field.world==3&&field.map==203){
+ if((field.world==3&&field.map==203)||(!field.world&&field.map==148)){
   for(i=0;i<sizeof(warp_tiles)/256;i++){
    memcpy(text_staging,warp_tiles+((uint16_t)i<<8),256);
    ff3_text_copy(1,0x8400u+((uint16_t)i<<8),text_staging,256);
@@ -265,6 +289,12 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
   if(!ff3_asset_open(FF3_NPC_GRAPHICS,FIELD_GRAPHIC,&a)||!ff3_asset_read(&a,0,text_staging,256)){field.error=7;return 0;}
   VBK_REG=1;memcpy((void*)0x8c00,text_staging,256);VBK_REG=0;
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+  if(!field.world&&field.map==148){
+   extern void ff3_stone_tiles(void) BANKED;
+   ff3_stone_tiles();
+  }
+#endif
   /* Slots 0..3 are the room's NPCs, 12 is the player. Restore the
    * shared overlap patterns with the field after combat as well. */
   if((!field.world&&(field.map==149||field.map==115))||(field.world==3&&(field.map==74||field.map==75||field.map==231))){
@@ -292,6 +322,11 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  stage=ff3_clock_now();elapsed=stage-begin;if(elapsed>field.max_bg_ticks)field.max_bg_ticks=elapsed;
  page=(_shadow_OAM_base==0xc0)?0xdc:0xc0;o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;memset(o,0,160);
  object_oam_count=objects(o);object_line_peak=line_peak(o,object_oam_count);
+#ifdef FF3_PAIRED
+ if(object_line_peak>10&&!field.world&&field.map==148&&field.mode==3){
+  object_oam_count=stone_pair(o,object_oam_count);object_line_peak=line_peak(o,object_oam_count);
+ }
+#endif
  if(object_line_peak>10){field.error=9;return 0;}
  elapsed=ff3_clock_now()-stage;if(elapsed>field.max_oam_ticks)field.max_oam_ticks=elapsed;stage=ff3_clock_now();
  if(boot){_shadow_OAM_base=page;SCX_REG=(uint8_t)field.camera_x;SCY_REG=(uint8_t)field.camera_y;LCDC_REG=boot==2?0x81:0x83;}

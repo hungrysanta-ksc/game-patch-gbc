@@ -251,7 +251,7 @@ static uint8_t disappear(void){
   if(effect_signed||!command_phase||!ff3_live_command_remove(animation_state.mask,1))goto fault;
   active=1;effect_freeze_cache_valid=0;death_video_picture=254;
   page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
- }else if(death_video_picture==159){
+ }else if(death_video_picture==((status_tail.graphic&31)==20?71:159)){
   resident_dead|=animation_state.mask;active=0;
   ff3_resident_retain();party_work=0;return 1;
  }else{
@@ -274,7 +274,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==82&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+  if((scene_formation==82||scene_formation==77)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
 #endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the

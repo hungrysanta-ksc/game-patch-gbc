@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import {profilePool} from './profile-pool.mjs';
 import {encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
-import {earthRoom,fireRoom,openingRoom,storySites} from './story-field-source.mjs';
+import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
 import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
@@ -83,7 +83,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
@@ -93,13 +93,13 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268||[312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
-   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82,partyStatus:[0,0,0,0]}));}
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===77||formation===82||formation===44||formation===328||formation===268||[312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
+   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82||formation===77,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
  const singles=[],swaps=[],pool=paired?profilePool():null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
- const rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
+ const wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
  const add=(file,type,row)=>{if(!descriptors.has(file))descriptors.set(file,{type,rows:[]});descriptors.get(file).rows.push(row);};
@@ -125,7 +125,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   // The first CHR page for B909 is deliberately empty. Only after the
   // last shift can hit, spell and death readers own the immutable plane.
-  if(p.formation===82){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
+  if(p.formation===82||p.formation===77){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
   // B93A may refill a dead caller while the other still lives. The
   // lower replacement is already the one-caller plane. Give both an
   // identical CHR prefix so even a mid-scan page switch needs no upload.
@@ -136,11 +136,14 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    p.reserve=true;
    divisionAssets(rom,p,bg,hit);
   }
-  if(p.formation===82){
+  if(p.formation===82||p.formation===77){
    check(bg.patterns.length<=2048&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
-   const b=risingBoss(rom,p,bg);rising.push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
-   if(!p.back)extra.push(['rise_raw',b.raw]);
-   extra.push(['rise_code'+Number(p.back),b.code],['fall_code'+Number(p.back),b.fall]);
+   const turtle=p.formation===77,side=Number(p.back),prefix=turtle?'wind_':'',page=turtle?entryPage:extra;
+   const shared=turtle?rising[side].luts:undefined,b=risingBoss(rom,p,bg,shared);
+   check(!shared||b.luts.equals(shared),'Shared boss shift tables');
+   (turtle?wind:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
+   if(!p.back)page.push([prefix+'rise_raw',b.raw]);
+   page.push([prefix+'rise_code'+side,b.code],[prefix+'fall_code'+side,b.fall]);
   }
   if(p.formation===37||p.formation===329)check(bg.palette.length===32&&bg.objects.length<=(p.formation===37?1:8),'Keep BG 4..7 free for spell casts');
   if(entry){
@@ -254,6 +257,14 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
     lines.push('static const uint16_t rise_index'+i+'[]={'+b.index+'};');
     for(const k of ['updates','luts'])lines.push('static const uint8_t rise_'+k+i+'[]={'+[...b[k]]+'};');
    }
+   if(paired){
+    check(wind.length===2,'Both Land Turtle directions');
+    for(const [i,b]of wind.entries()){
+     lines.push('static const uint16_t wind_index'+i+'[]={'+b.index+'};');
+     lines.push('static const uint8_t wind_updates'+i+'[]={'+[...b.updates]+'};');
+    }
+    lines.push('static const uint8_t wind_pal[]={'+[...wind[0].palette]+'};');
+   }
    lines.push('static const uint8_t rise_pal[]={'+[...rising[0].palette]+'};','#endif');
   }
   await fs.writeFile(gen+'/rising-plane.h',lines.join('\n')+'\n');
@@ -262,7 +273,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // descriptors already carry a bank, so no runtime special case is needed.
   if(paired){
    const file=gen+'/reserve-entry.c';
-   check(entryPage.length===6&&entryPage.reduce((n,[,v])=>n+v.length,0)<=16384,'Complete reinforcement entry bank');
+   check(entryPage.length===11&&entryPage.reduce((n,[,v])=>n+v.length,0)<=16384,'Complete reinforcement entry bank');
    await fs.writeFile(file,'#pragma bank 218\n#include <stdint.h>\n'+entryPage.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));
    generated.push(file);
   }
