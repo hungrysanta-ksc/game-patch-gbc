@@ -1,7 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mixtures,mixedProof} from '../tools/mixed-magic.mjs';
+import {mixtures,mixedProof,specials,specialProof} from '../tools/mixed-magic.mjs';
 
+test('special evidence requires both waves, a natural reserve, split, copy and self destruction',()=>{
+ const mixed=fixture(),seed=mixed.results[0];
+ const proof={...mixed,results:Object.entries(specials).map(([k,{id:spell}])=>{
+  const id=Number(k);
+  return {...seed,id,queued:{id},mixture:{spell,player:{serial:1},monster:{serial:2,hit:64},
+   others:id===12?[{spell:78}]:id===26?[{spell:67}]:[],reserve:id===4?2:0,extended:[65,66].includes(spell)}};
+ })};
+ const split={...mixed,results:[{...seed,mixture:{split:true}}]};
+ assert.equal(specialProof(proof,'fixture',mixed,split).attacks.length,16);
+ for(const change of [
+  p=>p.results[0].mixture.reserve=0,p=>p.results[1]=p.results[0],
+  p=>p.results.find(r=>r.id===11).mixture.extended=false,
+  p=>p.results.find(r=>r.id===12).mixture.others=[],
+  p=>p.results.find(r=>r.id===26).mixture.others=[],
+  p=>p.results[0].timerSpreadMs=0.5,p=>p.results[0].stack=0
+ ]){
+  const bad=structuredClone(proof);change(bad);
+  assert.throws(()=>specialProof(bad,'fixture',mixed,split));
+ }
+ assert.throws(()=>specialProof(proof,'fixture',mixed,{...split,romSha256:'other'}));
+});
 // Synthetic report shapes only. No ROM or emulator claims in these tests.
 function fixture(){
  const results=Object.entries(mixtures).map(([key,{id:spell}])=>{

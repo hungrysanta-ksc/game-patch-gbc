@@ -25,8 +25,8 @@ export function validCommand(s,f,loadout){const a=s[R.actor],r=s.subarray(a*64,a
  if(cmd!==4)return true;
  if((p[44]&135)!==sid(t)||!r.readUInt16LE(3)||(a<4&&!loadout&&(((r[49]|r[50])&4)||f[128]===65||f[129]===65)))return false;
  if(a<4&&loadout&&(loadout.length!==128||loadout[0]>=22||loadout.subarray(64,67).some(x=>x>=152)||loadout[67]>=98||loadout[69]>=98||loadout[67]!==f[128]||loadout[69]!==f[129]))return false;
- if((p[1]&192)||(p[2]&1)){for(let j=t<4?0:4;j<(t<4?4:12);j++)if((s[j*64+44]&135)!==sid(j)||(j>=4&&s[j*64+56]===79))return false;return true;}
- return p.readUInt16LE(3)>0&&!(t>=4&&p[56]===79);
+ if((p[1]&192)||(p[2]&1)){for(let j=t<4?0:4;j<(t<4?4:12);j++)if((s[j*64+44]&135)!==sid(j))return false;return true;}
+ return p.readUInt16LE(3)>0;
 }
 // Execute 9DE4's actual dispatch, A104/A881/A8BF/A93B and every called
 // physical arithmetic routine. No action/calculation instruction intercepted.
@@ -45,7 +45,7 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
  c.m[0x7ceb]=0;c.m[0x7ac2]=0;c.m[0x7acb]=sid(a);c.m.set(table,0x7be3);c.m.set(row.counters,0x15);c.call(0x9de4);const cmd=c.m[0x7ec2];
  // A300 changes the calculation pointer. Keep 7E99 and 7E9B independent.
  if(cmd===4){t=((c.m[0x70]|c.m[0x71]<<8)-0x7575)/64;check(Number.isInteger(t)&&t>=0&&t<12,'Final physical target pointer');ti=t<4?t:t-4;}
- s.set(c.m.subarray(0x7575,0x7875));s.set(c.m.subarray(0xf0,0x100),R.actorStatus);s.set(c.m.subarray(0xe0,0xf0),R.targetStatus);s[R.result]=c.m[0x78d3];s[R.escape]=c.m[0x78d4];s[R.script]=c.m[0x78d5];s[R.target]=s[a*64+48];
+ s.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);s.set(c.m.subarray(0x7575,0x7875));s.set(c.m.subarray(0xf0,0x100),R.actorStatus);s.set(c.m.subarray(0xe0,0xf0),R.targetStatus);s[R.result]=c.m[0x78d3];s[R.escape]=c.m[0x78d4];s[R.script]=c.m[0x78d5];s[R.target]=s[a*64+48];
  if(cmd>=6){s[R.name]=c.m[0x78d7];s[R.message]=c.m[0x78da];s[R.targetName]=c.m[0x78d8];}
  call.set([c.m[0x7ec2],c.m[0x78d6],c.m[0x78d8],c.m[0x7e9a],c.m[0x7e99],c.m[0x7e9b],c.m[0x78d7],c.m[0x78d9],c.m[0x7e1f],c.m[0x7e20],c.m[0x7ceb]]);
  f.set(c.m.subarray(0x78da,0x78ee),139);f[159]=c.m[0x78ee];f[136]=c.m[0xcb];f.set(c.m.subarray(0xbb,0xbd),167);f.set(c.m.subarray(0x7e4f+ti*2,0x7e51+ti*2),169);f.set(c.m.subarray(0x7e5f+(sid(a)&7)*2,0x7e61+(sid(a)&7)*2),171);f[173]=c.m[0x7ee1];f[174]=255;

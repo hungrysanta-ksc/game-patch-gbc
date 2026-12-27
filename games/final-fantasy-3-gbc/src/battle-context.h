@@ -23,5 +23,18 @@ void ff3_cannon_prepare(FF3BattleRng *rng,Ff3Cannon *s) FF3_STATE_BANKED;
 /* A300's exhausted marker is an output, not this function's return code.
  * Return 0 only for invalid limits or a nonterminating RNG cycle; rollback RNG. */
 uint8_t ff3_retarget(FF3BattleRng *rng,Ff3Retarget *s) FF3_STATE_BANKED;
+#ifdef FF3_SPLIT_OWNER
+/* 31/BF53 uses BOTH weapon slots and the staged post-hit status.
+ * A free visual type is still reserved until B93A publishes it. */
+static uint8_t split_slot(const uint8_t*a,const uint8_t*status,const uint8_t*hits,const uint8_t*types){
+ uint8_t n;
+ if((status[0]&0xe8)||(status[1]&0xe0)||!(hits[0]|hits[1]))return 255;
+ if(a[49]&&!(a[49]&128)){
+  if((a[22]&2)&&(!a[50]||(a[50]&128)||(a[27]&2)))return 255;
+ }else if(a[50]&&!(a[50]&128)&&(a[27]&2))return 255;
+ for(n=0;n<6;n++)if(types[n]==255)return n;
+ return 255;
+}
+#endif
 uint8_t ff3_split_prepare(Ff3Split *s) FF3_STATE_BANKED;
 #endif

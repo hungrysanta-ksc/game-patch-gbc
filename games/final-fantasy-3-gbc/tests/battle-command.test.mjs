@@ -54,7 +54,7 @@ test('death sweep executes 37 original pictures with two waits, opposite directi
  }
 });
 test('unsupported target and ammunition consumers fail before original arithmetic/RNG',async()=>{
- const {data}=await input();for(const change of [r=>r.s[47]=255,r=>{r.s[257]=128;r.s[5*64+56]=79;},r=>r.f[128]=65,r=>r.s[49]=4,r=>r.s[46]=20]){
+ const {data}=await input();for(const change of [r=>r.s[47]=255,r=>{r.s[257]=128;r.s[5*64+44]=135;},r=>r.f[128]=65,r=>r.s[49]=4,r=>r.s[46]=20]){
   const row=commandCase();change(row);const r=sourceCommand(data,row);assert.equal(r.ok,0);assert.deepEqual(r.s,row.s);assert.deepEqual(r.f,row.f);assert.deepEqual([...r.counters],row.counters);
  }
 });

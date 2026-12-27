@@ -43,7 +43,7 @@ static uint8_t calculate(FF3BattleRng *rng,Ff3Fight *s,uint8_t selected) {
  self=(a[44]&0x87)==(t[44]&0x87);if(self)t=a;
  if((a[44]&7)>=((a[44]&128)?8:4)||(t[44]&7)>=((t[44]&128)?8:4)||s->target_slot>7||
     (a[1]&0xc0)||(a[2]&1)||!word(a+3)||(!selected&&((t[1]&0xc0)||(t[2]&1)||!word(t+3)))||
-    ((t[44]&128)&&t[56]==0x4f)||s->message_count>(s->running?14:15))return 0;
+    ((t[44]&128)&&t[56]==0x4f&&!selected)||s->message_count>(s->running?14:15))return 0;
  s->split_id=255;s->actual_hits[0]=s->actual_hits[1]=0;
  s->actor_status[0]=a[1];s->actor_status[1]=a[2];s->target_status[0]=t[1];s->target_status[1]=t[2];
  old_a=word(a+3);old_t=word(t+3);

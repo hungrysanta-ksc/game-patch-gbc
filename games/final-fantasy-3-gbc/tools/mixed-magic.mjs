@@ -1,3 +1,4 @@
+import {enemyWaveAssets} from './battle-magic-assets.mjs';
 import {sourceCommand} from './battle-command-source.mjs';
 import {motionRngTable} from './battle-motion-sprites.mjs';
 import {check} from './source.mjs';
@@ -7,6 +8,15 @@ import {Q} from './battle-command-cast-source.mjs';
 // Controlled battle records for combinations that do not occur reliably
 // on one map. Only input fields are writable, before the 8F57 sort.
 const foe=(id,mask,flags,...inputs)=>({id,ops:[[4,44,0x90],[4,46,id],[4,47,mask],[4,48,flags],...inputs]});
+// The key is the ally's menu choice, not the opponent's attack ID.
+export const splitProbe={4:foe(56,64,0,[5,56,79],[5,3,224],[5,4,46])};
+export const specials={
+ 4:foe(56,64,0),9:foe(62,64,0,[4,16,99],[1,19,0]),10:foe(65,240,64),
+ 11:foe(66,240,64),12:foe(70,64,0,[4,16,99],[1,19,0],[5,44,145],[5,46,78],[5,47,64],[5,48,128]),
+ 24:foe(71,240,64,[4,16,99],[1,19,0]),25:foe(74,240,64),
+ 26:foe(58,240,64,[5,44,145],[5,46,67],[5,47,64],[5,48,0],[5,3,32],[5,4,0]),38:foe(57,240,64),49:foe(59,240,64),
+ 52:foe(68,64,0,[4,16,99],[1,19,0]),54:foe(69,64,0,[4,16,99],[1,19,0])
+};
 export const mixtures={
  4:foe(46,64,0,[4,16,99],[1,19,0]),                    // Raise + Toad
  9:foe(12,128,128,[5,18,128]),                          // Reflect on own side, Drain vs undead
@@ -35,8 +45,8 @@ export function checkCommit(data,q,step,{ref}){
  return {serial:step.serial,redirect:mask,hit:buf(step.call)[5],second:numbers.subarray(16).some(b=>b!==255)};
 }
 
-export function auditMixture(data,id,q,main,replay){
- const get=label=>q.menuShots.find(x=>x.label===label),battle=mixtures[id];
+export function auditMixture(data,id,q,main,replay,collection=mixtures){
+ const get=label=>q.menuShots.find(x=>x.label===label),battle=collection[id];
  const start=get('mixed-ready'),prior=get('job-queued-3'),expected=buf(prior.records);
  for(const [slot,k,v] of battle.ops)expected[slot*64+k]=v;
  check(expected.equals(buf(start.records))&&start.rng===prior.rng&&start.canonical===prior.canonical,'Mixture inputs');
@@ -61,6 +71,37 @@ export function auditMixture(data,id,q,main,replay){
  check(buf(enemy.call)[0]===20&&buf(enemy.call)[6]===(128|battle.id)&&get('mixed-name-'+enemy.serial),'Enemy spell name '+battle.id);
  const second=replay(enemy,battle.id),monster=checkCommit(data,q,enemy,second);
  const after=committed(enemy),body=get('mixed-body-'+enemy.serial);
+ if(collection===splitProbe){
+  const strike=actions.find(t=>actor(t)===1);
+  check(strike&&buf(strike.call)[0]===4&&buf(strike.call)[2]===129,'Fight target '+strike?.call);
+  check(buf(strike.messages).includes(111)&&get('mixed-appear-'+strike.serial),'BF53 split after impact '+strike.messages);
+  const now=buf(get('job-next').records);
+  check(now[R.types+2]===2&&!now[R.dead+2]&&now.readUInt16LE(387)>0,'Missing divided monster');
+  return {spell:battle.id,split:true,player,monster,others};
+ }
+ if(collection===specials){
+  check(body&&monster.hit,'Missing enemy picture '+battle.id);
+  const impact=get('mixed-impact-'+enemy.serial);
+  if([65,66].includes(battle.id)){
+   const wave=get('mixed-wave-'+enemy.serial),a=enemyWaveAssets(data),beam=battle.id===66;
+   check(impact&&wave&&(wave.screen.lcdc&4)&&buf(wave.screen.oam)[3]===11,'Missing tall wave '+battle.id);
+   const at=buf(wave.rng)[0]*864,tiles=beam?a.beam_tiles:a.sea_tiles.subarray(at,at+864);
+   check(buf(wave.screen.vram).subarray(8192,8192+tiles.length).equals(tiles)&&
+    buf(wave.screen.objPalette).subarray(24,32).equals(beam?a.beam_ink:a.sea_ink),'Wave VRAM or palette');
+  }
+  if(id===12){
+   const copy=others.find(x=>x.spell===78);
+   check(copy&&get('mixed-name-'+copy.serial)&&get('mixed-appear-'+copy.serial)&&
+    buf(get('job-next').records)[R.types+2]===2,'B9A0 clone and B93A publication');
+  }
+  if(id===26)check(others.some(x=>x.spell===67)&&buf(get('job-next').records)[R.types+1]===255,'B51F self destruction');
+  // No input editing has taken place at the surprise-round boundary.
+  const summon=q.menuShots.find(t=>t.label.startsWith('job-surprise-')&&buf(t.call)[6]===200&&buf(t.call)[0]===20);
+  const reserve=summon&&buf(summon.call)[4];
+  if(summon)check(reserve>=1&&reserve<=3&&buf(get('job-ambush').records)[R.types+1]===255&&
+   buf(prior.records)[R.types+1]===reserve,'B936 natural reserve');
+  return {spell:battle.id,player,monster,others,extended:!!impact,reserve};
+ }
  check(body||(!monster.hit&&id===11),'Missing enemy picture');
  if(id===4||id===25)check(!(committed(hero)[193]&128)&&committed(hero).readUInt16LE(195)>0,'Resurrection');
  if(id===4||id===54||id===24)check(after[65]&(id===24?8:32),'Ally form at 9369');
@@ -77,6 +118,35 @@ export function auditMixture(data,id,q,main,replay){
 
 /** Summary of controlled reservations. Never merge these counts into
  * controller-only route or ordinary spell coverage. */
+export function specialProof(proof,sha,mixed,split){
+ const reaction=split.results[0];
+ check(split.verified&&split.romSha256===sha&&split.results.length===1&&reaction.mixture.split&&
+  reaction.exit==='choice'&&reaction.sampledLine<=10&&reaction.stack>0&&reaction.timerSpreadMs<0.5&&
+  reaction.sfx>0&&reaction.writes>0,'Missing BF53 reaction');
+ const expected=new Set(Object.keys(specials).map(Number)),ids=new Set(),rows=proof.results;
+ check(proof.verified&&proof.romSha256===sha&&rows?.length===expected.size,'Stale special evidence');
+ for(const r of rows){
+  const m=r.mixture;
+  check(expected.delete(r.id)&&m?.spell===specials[r.id].id&&r.formation===327&&r.owner===29&&
+   r.exit==='choice'&&r.mp.join()==='4,4,4,3,3'&&r.window.selectable===1&&r.queued.id===r.id&&
+   r.frames>0&&r.stack>0&&r.sampledLine>0&&r.sampledLine<=10&&r.writes>0&&r.sfx>0&&
+   r.timerSpreadMs>=0&&r.timerSpreadMs<0.5,'Invalid special evidence '+r.id);
+  check(m.monster.hit>0&&m.monster.serial>0&&m.player.serial>0&&m.monster.serial!==m.player.serial,'Missing commands');
+  if(m.spell===65||m.spell===66)check(m.extended,'Missing wave');
+  ids.add(m.spell);
+  if(m.reserve)ids.add(72);
+  for(const other of m.others)if(other.spell===67||other.spell===78)ids.add(other.spell);
+ }
+ mixedProof(mixed,sha);
+ check(mixed.results.some(r=>r.mixture.spell===61&&r.mixture.monster.hit),'Missing Quake');
+ ids.add(61);
+ const attacks=[...ids].sort((a,b)=>a-b);
+ check(attacks.join()==='56,57,58,59,61,62,65,66,67,68,69,70,71,72,74,78','A4F6 coverage');
+ const total=k=>rows.reduce((sum,r)=>sum+r[k],0);
+ return {attacks,splitFrames:reaction.frames,cases:rows.length,frames:total('frames'),effects:total('sfx'),apuWrites:total('writes'),
+  stackMargin:Math.min(...rows.map(r=>r.stack)),sampledLine:Math.max(...rows.map(r=>r.sampledLine)),
+  maxSpreadMs:Math.max(...rows.map(r=>r.timerSpreadMs))};
+}
 export function mixedProof(proof,sha){
  const rows=proof.results,expected=new Set(Object.keys(mixtures).map(Number));
  check(proof.verified&&proof.romSha256===sha&&rows?.length===expected.size,'Stale mixed evidence');

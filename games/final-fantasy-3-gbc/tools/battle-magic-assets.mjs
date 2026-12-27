@@ -1,9 +1,81 @@
+import {motionRngTable} from './battle-motion-sprites.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {magicFrameAssets,magicFrameReference} from './battle-magic-frames.mjs';
 import {check} from './source.mjs';
 import {offset} from './render-budget-source.mjs';
+// Run the original loaders. Keep the tile dictionaries, per-row jitter
+// and vertical displacement only. Placement and timing belong to the GBC.
+export function enemyWaveAssets(rom){
+ const read=(bank,a,n)=>rom.subarray(offset(bank,a),offset(bank,a)+n);
+ const flash=Buffer.concat([...read(0x32,0x804b,24)].map(v=>cgbPalette([15,v&63,15,15]).subarray(2,4)));
+ const cycle=Buffer.concat([0,4,8].map(i=>cgbPalette(read(16,0x8bc9+i,4))));
+ const shape=read(16,0x8d30,80),beam_y=[];
+ function load(spell,body,pc,first,size){
+  const {m}=initializedBattle(rom,{formation:377,rows:[0,0,0,0],terrain:0}),{c}=m;
+  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
+  let tiles,ink,wait=0;
+  const step=c.step.bind(c);
+  c.step=function(){
+   if(c.pc===pc){
+    if(!wait){
+     tiles=nativePartyTiles(m.ppu.bytes.subarray(first,first+size));
+     ink=cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20));
+    }else if(body===9){
+     check(c.m[513]===76&&c.m[515]===120+wait*8,'8CE6 beam origin');
+     beam_y.push(c.m[512]);
+    }
+    wait++;
+   }
+   step();
+  };
+  c.m[0x7e88]=spell;c.m[0x7e9d]=body;c.m[0x7e9a]=128;
+  c.m[0x7e99]=c.m[0x7e9b]=240;c.m[0xcc]=1;c.m[0x52]=0;
+  m.call(0xb15e);
+  check(wait===(body===9?13:88)&&tiles.some(Boolean),'B15E wave waits');
+  return {tiles,ink};
+ }
+ const sea=load(65,10,0xaef9,0x1490,48),beam=load(66,9,0x8be6,0x14c0,112);
+ // 8D30 describes ten rows per stage. Pair adjacent rows exactly,
+ // including the absent fourth cell of the two outer edges.
+ const patterns=[],beam_index=[];
+ for(let stage=0;stage<8;stage++){
+  const rows=[...shape.subarray(stage*10,stage*10+10)].filter(v=>v!==255);
+  check(rows.length%2===0,'Unpaired 8D30');
+  for(let j=0;j<10;j+=2)for(let x=0;x<4;x++){
+   const pair=Buffer.alloc(32);
+   for(let h=0;h<2;h++){
+    const kind=rows[j+h];if(kind===undefined)continue;
+    const edge=kind===0||kind===3;if(edge&&x===3)continue;
+    for(let y=0;y<8;y++)for(let p=0;p<2;p++)
+     pair[h*16+y*2+p]=beam.tiles[((edge?0:3)+x)*16+(kind>=2?7-y:y)*2+p];
+   }
+   if(!pair.some(Boolean)){beam_index.push(255);continue;}
+   let id=patterns.findIndex(t=>t.equals(pair));if(id<0)id=patterns.push(pair)-1;
+   beam_index.push(id*2);
+  }
+ }
+ const sea_x=[],sea_tiles=[];
+ for(const seed of [0,2]){
+  const jitter=[...motionRngTable(rom,seed).subarray(0,13)].map(v=>v&7);
+  for(let r=0;r<13;r+=2){
+   const min=Math.min(jitter[r],jitter[r+1]??7),pair=Buffer.alloc((r===12?3:4)*32);
+   sea_x.push(min);
+   for(let h=0;h<2&&r+h<13;h++)for(let x=0;x<24;x++){
+    const dx=x+jitter[r+h]-min;
+    for(let p=0;p<16;p++){
+     const bit=(sea.tiles[(2-(x>>3))*16+p]>>(x&7))&1;
+     pair[(dx>>3)*32+h*16+p]|=bit<<(7-(dx&7));
+    }
+   }
+   sea_tiles.push(pair);
+  }
+ }
+ check(patterns.length<=32&&Buffer.concat(sea_tiles).length===1728,'Wave VRAM lease');
+ return {flash,cycle,beam_y,beam_index,beam_tiles:Buffer.concat(patterns),beam_ink:beam.ink,
+  sea_x,sea_tiles:Buffer.concat(sea_tiles),sea_ink:sea.ink};
+}
 // 2F/AFE7 selects a separate sprite request after removing the monster.
 // BE01 consumes just tiles 49/4A, two eight-byte tables and palette BB.
 export function ordinaryVideoHeader(rom){
@@ -23,7 +95,7 @@ export function ordinaryVideoHeader(rom){
  c.m[0x7e88]=61;m.call(0xaf6f);m.call(0xb589);c.a=c.m[0x7e8d];m.call(0xa440);
  const quake_tiles=nativePartyTiles(m.ppu.bytes.subarray(0x1490,0x1550));
  const quake_palette=cgbPalette(m.ppu.bytes.subarray(0x3f1c,0x3f20));
- return Object.entries({toad,mini,palette,dy,steps,quake_tiles,quake_palette}).map(([k,v])=>'static const uint8_t form_'+k+'[]={'+[...v]+'};\n').join('');
+ return Object.entries({toad,mini,palette,dy,steps,quake_tiles,quake_palette,...enemyWaveAssets(rom)}).map(([k,v])=>'static const uint8_t form_'+k+'[]={'+[...v]+'};\n').join('');
 }
 // Immutable graphics requests 07/08 and palette, not composed animation frames.
 export function magicAssets(rom){

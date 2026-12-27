@@ -358,7 +358,7 @@
     },
     {
       "path": "src/battle-landslide.c",
-      "sha256": "04d19f12f2a86c6da4441444de256733492818c95008546e16565d6f9d85d969",
+      "sha256": "ab8c4f66edc32de3cf2bea9b53d9e952d39c5eddaa09ff6df1e7735a8f12cb27",
       "sites": [
         {
           "line": 12,
@@ -376,10 +376,10 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "9cce38ea70186b472b1c5946a375d5b4847b33c4397968c2af4a7a1dfca698cc",
+      "sha256": "41f3de6dc7917ab93ebb7309418365255184774528385b8c712dcb7add1a0e55",
       "sites": [
         {
-          "line": 98,
+          "line": 99,
           "text": "while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;"
         }
       ]
@@ -479,7 +479,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "51a369260dc63cdf92b79f2c6edcecb7d81268e1019436f7d4f7a4f9c6d1f90a",
+      "sha256": "cda4eb19a9652fc2fbd43c6d23d58b1272d8e0ae118f1357fa92227069a27cd5",
       "sites": [
         {
           "line": 40,
@@ -505,7 +505,7 @@
     },
     {
       "path": "src/battle-message.c",
-      "sha256": "1e375c0b15bca982ac5fcfe2dbe13b4b76e569e67ed7a02b5a0a61f9da1df1a0",
+      "sha256": "203894f7741806ec574ae9e3c4a9d531e200fce24e7e4c25c7c058883e26145b",
       "sites": [
         {
           "line": 109,
@@ -525,7 +525,7 @@
     },
     {
       "path": "src/battle-ordinary-video.c",
-      "sha256": "d7bceeadabe1cd113cfb1b6b64ce15fec82d123e58621e6c2e171427b468d1ba",
+      "sha256": "a8d666046646454dfc5017339d07fba90885ebcf5086dfc99998e3f78d06ac57",
       "sites": [
         {
           "line": 20,
@@ -634,7 +634,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "92a081b52bea2c51a111b0e01c6fbeb1cde23dc04440e16da870c667944dcf93",
+      "sha256": "fe7691fd51909cfc6c532244d0d8cb2df9e261d962bad5924473c7a1cf075eda",
       "sites": [
         {
           "line": 65,

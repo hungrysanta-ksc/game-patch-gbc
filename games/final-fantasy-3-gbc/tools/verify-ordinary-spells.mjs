@@ -10,6 +10,7 @@ import {selectionTables} from './battle-select-source.mjs';
 import {verifySpellWindow,verifyQueuedSpell} from './job-spell-window.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {sourceTurn,turnSeed,TURN} from './battle-turn-source.mjs';
+import {animationAssets} from './battle-animation-source.mjs';
 import {motionRngTable} from './battle-motion-sprites.mjs';
 
 const [a,one,b,three]=process.argv.slice(2),{local,data}=await input();
@@ -34,10 +35,12 @@ import {liveStatusMagic} from './live-command-assets.mjs';
 import {statusCastTables} from './battle-status-cast-source.mjs';
 import {sourceCommandCast,Q,COMMAND_CAST_BYTES} from './battle-command-cast-source.mjs';
 const cave=worldSlot(data,await fs.readFile(a),+one),surface=worldSlot(data,await fs.readFile(b),+three);
-import {mixtures,auditMixture,checkCommit} from './mixed-magic.mjs';
-const mixed=process.argv.includes('--mixed');
+import {mixtures as combinations,specials,splitProbe,auditMixture,checkCommit} from './mixed-magic.mjs';
+const split=process.argv.includes('--split'),special=split||process.argv.includes('--special'),mixed=special||process.argv.includes('--mixed');
+const mixtures=split?splitProbe:special?specials:combinations;
 const table=selectionTables(data).tables.ff3_job_commands;
 const {properties}=statusCastTables(data);
+const enemySounds=special?animationAssets(data).tables.sounds:null;
 const ids=[...liveStatusMagic(data)].flatMap((f,i)=>f===2?[i]:[]);
 check(ids.length===29&&cave.slot===1&&surface.slot===3,'Expected 29 learned additions and both paired saves');
 const only=process.argv.find(x=>x.startsWith('--ids='))?.slice(6).split(',').map(Number);
@@ -94,6 +97,7 @@ async function verify(id){
   state[519+level]=1<<(id%7);
   return {job,command,slot,cast:true,down:0,auto:!!(properties[id*8+5]&64)};
  });
+ if(split)plan[1]={job:0,command:4,slot:table.subarray(0,4).indexOf(4),fightTarget:'D'};
  // Target 3 has fallen before the battle. Other cases expose real recovery
  // instead of capping it at full HP, or give the form spells a skilled caster.
  if(id===4||id===25){
@@ -106,7 +110,7 @@ async function verify(id){
  }
  const seed=sourceSeal(data,state,[state[8],state[15],state[9],state[10]]);
  check(sourceValid(data,seed,3),'Invalid battery');
- const out=dir+(mixed?'/mixed/':'/ordinary/')+romSha256.slice(0,16)+'/'+id,rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
+ const out=dir+(split?'/split/':special?'/special/':mixed?'/mixed/':'/ordinary/')+romSha256.slice(0,16)+'/'+id,rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
  const config=out+'/boot.json',output=out+'/result.json';
  const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-ordinary-');
  const spec={mixedMagic:mixed?mixtures[id].ops:undefined,worldBoot:0,paired:true,ordinary:id,jobRoute:plan,roundOnly:true,inside:'UD'.repeat(8),reinforce:false,wait:0,journey:'amon',
@@ -140,7 +144,16 @@ async function verify(id){
   if(c[0]!==20||!(c[1]&128)||spell<0||spell>=56||spell%7===6)continue;
   opponents.push({spell,...checkCommit(data,q,t,compareAction(q,t,spell,original.layout))});
  }
- const mixture=mixed?auditMixture(data,id,q,main,(t,spell)=>compareAction(q,t,spell,original.layout)):undefined;
+ const mixture=mixed?auditMixture(data,id,q,main,(t,spell)=>compareAction(q,t,spell,original.layout),mixtures):undefined;
+ if(special){
+  for(const t of exec){
+   const call=buf(t.call),spell=call[6]-128;
+   if(call[0]!==20||!(call[1]&128)||spell<56||spell>=80)continue;
+   const end=get('job-commit-'+t.serial);
+   const calls=sound.requests.slice(t.request,end.request);
+   check(calls.some(x=>x.op===7&&x.arg===(enemySounds[spell]&127)),'Missing enemy SFX '+spell);
+  }
+ }
  if(pick.mode===9){
   let alive=0;
   for(let i=0;i<8;i++)if(!(records[257+64*i]&192))alive|=128>>i;
@@ -186,4 +199,4 @@ await Promise.all(Array.from({length:4},async()=>{
  }
 }));
 check(!fail.length,'Failed spells '+fail);
-if(!only)await fs.writeFile(dir+(mixed?'/mixed-magic.json':'/ordinary-spells.json'),JSON.stringify({verified:true,romSha256,dllSha256,runnerSha256,results:results.sort((a,b)=>a.id-b.id)},null,2)+'\n');
+if(!only)await fs.writeFile(dir+(split?'/enemy-split.json':special?'/enemy-specials.json':mixed?'/mixed-magic.json':'/ordinary-spells.json'),JSON.stringify({verified:true,romSha256,dllSha256,runnerSha256,results:results.sort((a,b)=>a.id-b.id)},null,2)+'\n');

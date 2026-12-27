@@ -293,7 +293,7 @@ class Program {
       records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    // 34/9951, 9975, 9996 and 99C6 are exercised with joypad input only.
@@ -382,7 +382,9 @@ class Program {
        JobButton('B');JobShot("job-back-"+i);
        Assert(Num("menu_enabled")==1&&JobByte(1440)==i,"Cancel target");
        for(int n=0;JobByte(1515)!=slot;n++){Assert(n<4,"Find command again");JobButton('D');}
-       JobButton('A');JobButton('A');
+       JobButton('A');
+       if(command==4&&spec.TryGetProperty("fightTarget",out var fightKeys))foreach(char key in fightKeys.GetString()!)JobButton(key);
+       JobButton('A');
       }
      }
      JobShot("job-queued-"+i);
@@ -448,12 +450,12 @@ class Program {
      foreach(var op in mix.EnumerateArray()){
       int member=op[0].GetInt32(),offset=op[1].GetInt32();
       Assert(member>=0&&member<12&&(member<4||JobByte(808+member-4)!=255)&&
-       (offset is 16 or 17 or 18 or 19 or 32 or 36 or 38||(member>=4&&offset is 2 or 44 or 46 or 47 or 48)),"Mixed input");
+       (offset is 16 or 17 or 18 or 19 or 32 or 36 or 38||(member>=4&&(offset is 2 or 3 or 4 or 44 or 46 or 47 or 48||(offset==56&&op[2].GetByte()==79)))),"Mixed input");
       Core.SetMemoryValue(39,(uint)(0x5000+member*64+offset),op[2].GetByte());
      }
      JobShot("mixed-ready");
     }
-    uint hostileShot=0,hostileImpact=0,hostileName=0;
+    uint wave=0,appearance=0,hostileShot=0,hostileImpact=0,hostileName=0;
     // Isolated hit-result fixtures. Use the last enemy's existing attack
     // before slot 0. Do not edit initiative, RNG or the selected target.
     bool inject=c.TryGetProperty("jobStatus",out var inj),staged=false,committed=false,secondRound=false;
@@ -507,12 +509,19 @@ class Program {
       }
       // A physical action consumes motion RNG after its executor returns.
       // Sample the committed result before advancing to the next actor.
+      if(mixed&&serial>0&&Num("command_phase")==1&&Num("animation_video_owner")==12&&appearance!=serial&&Num("animation_video_frames",2)>=8&&JobByte(1008) is 4 or 20){
+       appearance=serial;JobShot("mixed-appear-"+serial);
+      }
       if(mixed&&serial>0&&Num("command_phase")==1&&JobByte(820)>=4&&JobByte(1008)==20&&hostileName!=serial&&
          Num("message_source",2)==0x4c8+JobByte(1014)-128&&Num("text_transfer_busy")==0){
        hostileName=serial;JobShot("mixed-name-"+serial);
       }
       if(mixed&&serial>0&&Num("command_phase")==1&&JobByte(820)>=4&&JobByte(1008)==20&&Num("animation_video_owner")==29){
        uint picture=Num("animation_video_frames",2);
+       if(JobByte(1014) is 193 or 194&&Num("magic_tall")==1&&wave!=serial&&
+          (JobByte(1014)==193?picture>=35:picture>=110)&&Core.GetMemoryValue(44,3)==11){
+        wave=serial;JobShot("mixed-wave-"+serial);
+       }
        if(picture>=6&&hostileShot!=serial){hostileShot=serial;JobShot("mixed-body-"+serial);}
        if(picture>=38&&hostileImpact!=serial){hostileImpact=serial;JobShot("mixed-impact-"+serial);}
       }
