@@ -10,6 +10,7 @@
 void ff3_native_service(void) NONBANKED;
 #endif
 #ifdef FF3_WORLD
+#include "story-field.h"
 extern uint8_t ff3_game_state[1024];
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 static uint8_t leader(void){
@@ -253,7 +254,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
     ff3_native_service();
    }
   }
-  ff3_party_copy(194,(const void*)0x5400,text_staging,16);set_sprite_palette(2,2,(const palette_color_t*)text_staging);
+  ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5400,text_staging,16);set_sprite_palette(2,2,(const palette_color_t*)text_staging);
 #else
   set_sprite_palette(2,2,field_player_palette);
 #endif

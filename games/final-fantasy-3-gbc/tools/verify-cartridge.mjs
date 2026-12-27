@@ -1,0 +1,49 @@
+// Join two independently replayed route audits only when they describe
+// the exact same cartridge, not merely two executables of equal size.
+import fs from 'node:fs/promises';
+import {input,ROOT,hash,check} from './source.mjs';
+import {bindPair,pairedPages} from './world-source.mjs';
+import {readRegion} from './cartridge-budget.mjs';
+import {cartridgeInventory} from './cartridge-inventory.mjs';
+import {cartridgeDirectory,localProfile} from './cartridge-directory.mjs';
+
+const {data}=await input(),[one,slot,two,other]=process.argv.slice(2);
+const args=[[await fs.readFile(one),Number(slot)],[await fs.readFile(two),Number(other)]];
+const base=ROOT+'/build/scene-paired',json=async file=>JSON.parse(await fs.readFile(base+'/'+file+'.json'));
+const trial=cartridgeDirectory(cartridgeInventory(data));
+const {stats,keys}=await readRegion(ROOT,'paired');
+check(!stats.staleSources.length,'Relink the paired engine after source edits');
+const [a,b]=await Promise.all([bindPair(data,...args.flat()),bindPair(data,...args.reverse().flat())]);
+check(a.bytes.equals(b.bytes),'Slot order affected the bound image');
+const romSha256=hash(a.bytes),runs=[],pages=new Set();
+for(const [id,c0,c1,c2,c3,back]of keys){
+ const address=localProfile(trial.packed,id,[c0,c1,c2,c3],back);
+ check(address,'Linked formation omitted from the PC directory');
+ pages.add(address[0]);
+}
+const image=await fs.readFile(base+'/ff3-scene-layout.gbc'),reserved=new Set();
+for(const {region:r,slot,file}of [a,b]){
+ const start=pairedPages[r.world],off=start*16384;
+ for(let i=start;i<start+5;i++)reserved.add(i);
+ check(a.bytes.subarray(off,off+65536).equals(r.cells),'CC47 rows changed in binding');
+ const path='route-'+r.world+'/',reports=await json(path+'verified');
+ check(hash(await fs.readFile(base+'/'+path+file.split('/').at(-1)))===romSha256,'Stale route image');
+ check(reports.length===2&&reports.every((q,i)=>q.pass===i&&q.world===r.world&&q.slot===slot&&q.romSha256===romSha256&&
+  q.id===(r.world?181:107)&&q.targets===410&&q.profiles===keys.length&&q.effects>0&&q.apuWrites>0&&q.timerSpreadMs<0.5)&&
+  reports[0].encounters.length&&reports[0].encounters.every(id=>(id>=256)===!!r.world),'Incomplete route '+r.world);
+ const recovery=await json(path+'result2');
+ check(recovery.done&&recovery.boots===1&&recovery.romSha256===romSha256,'Missing recovery boot');
+ const total=k=>reports.reduce((sum,q)=>sum+q[k],0);
+ runs.push({world:r.world,slot,dungeon:reports[0].id,encounters:reports[0].encounters,
+  frames:total('frames'),pixels:total('pixels'),effects:total('effects'),apuWrites:total('apuWrites'),
+  maxSpreadMs:Math.max(...reports.map(q=>q.timerSpreadMs)),recoveryFrames:recovery.frames});
+}
+check(reserved.size===10&&a.bytes.every((v,i)=>v===image[i]||i===334||i===335||reserved.has(i>>14)),'Unexpected edits outside rows, regional data or global checksum');
+const remaining={};
+for(const i of [29,43,195,218])remaining[i]=16384-a.symbols['l__CODE_'+i];
+const freeBanks=Array.from({length:255},(_,i)=>i+1).filter(i=>!reserved.has(i)&&!a.symbols['l__CODE_'+i]&&
+ a.bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255));
+const report={romSha256,stats,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+ scope:'Two saved starting regions. Counts omit the additional corruption recovery boots. No live inter-world passage or full-game fit claim.'};
+await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
+console.log(JSON.stringify(report,null,2));

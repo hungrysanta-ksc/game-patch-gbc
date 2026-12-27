@@ -1,0 +1,236 @@
+// Read-only comparison of already linked regional cartridges.  The source
+// counts cover placement, not all possible terrains, scripts or save states.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {hash,check,checkGbc} from './source.mjs';
+import {parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
+
+const PAGE=16384, PAGES=256, FIRST=4;
+const sum=xs=>xs.reduce((a,b)=>a+b,0);
+const distinct=xs=>new Set(xs).size;
+
+function areas(text,symbols){
+ const banks=new Map();
+ for(const [,id,addr,size] of text.matchAll(/^_CODE_(\d+)\s+([\da-f]+)\s+([\da-f]+)/gmi)){
+  const n=Number(id),bytes=parseInt(size,16);
+  check(n>0&&n<PAGES&&!banks.has(n)&&parseInt(addr,16)===n*65536+0x4000&&
+    symbols['l__CODE_'+id]===bytes&&bytes<=PAGE,'Regional linker map bank '+n);
+  banks.set(n,bytes);
+ }
+ for(const k of Object.keys(symbols))if(/^l__CODE_\d+$/.test(k)&&symbols[k])
+  check(banks.get(Number(k.slice(8)))===symbols[k],'Missing regional linker area '+k);
+ return banks;
+}
+
+// Validate the generated C, the actual linker address and the bytes there.
+// Keep names, private bytes and translations out of the returned summary.
+function arrays(source,bytes,s,banks){
+ const out=new Map();
+ for(const [,name,body] of source.matchAll(/const uint8_t (\w+)\[\]=\{([\d,]+)\}/g)){
+  const data=Buffer.from(body.split(',').map(Number)),address=s['_'+name],bank=address>>>16;
+  const local=(address&65535)-0x4000,offset=bank*PAGE+local;
+  check(!out.has(name)&&local>=0&&local+data.length<=banks.get(bank)&&
+    bytes.subarray(offset,offset+data.length).equals(data),'Regional linked array '+name);
+  out.set(name,{bank,local,data});
+ }
+ return out;
+}
+
+export function checkProfileKeys(header,profiles){
+ const rows=header.match(/encounter_keys\[\]\[8\]=\{(.+)\};/)?.[1];
+ const expected=profiles.map(({profile,key},i)=>{
+  check(profile===FIRST+i&&key.length===6,'Regional profile order');
+  return '{'+[key[0]&255,...key.slice(1),profile,key[0]>>8]+'}';
+ });
+ check(rows===expected.join(',')&&distinct(profiles.map(p=>p.key.join()))===profiles.length,'Regional encounter key list');
+}
+
+export async function readRegion(root,area){
+ check(['world','surface','paired'].includes(area),'Known cartridge area');
+ const base='build/scene-'+area+'/',file=n=>fs.readFile(path.join(root,base+n)),
+  json=async name=>JSON.parse(await file(name+'.json'));
+ const [r,manifest,bytes,noi,map]=await Promise.all([
+  json('report'),json('encounter-resources'),...['gbc','noi','map'].map(ext=>file('ff3-scene-layout.'+ext))
+ ]);
+ check(hash(bytes)===r.romSha256,'Stale cartridge '+area);
+ checkGbc(bytes,PAGES,0x1b,3);
+ const symbols=parseSymbols(noi.toString()),layout=checkSceneLayout(symbols),banks=areas(map.toString(),symbols);
+ check(Object.keys(layout).every(k=>layout[k]===r.layout[k]),'Stale memory report '+area);
+ const inputs=new Map(r.inputs.map(i=>[i.path,i.sha256])),sources=new Map(),staleSources=[];
+ for(const [p,sha] of inputs){
+  check(/^(src|build)\/[a-zA-Z0-9_.\/-]+$/.test(p)&&!p.includes('..'),'Unexpected regional input path');
+  const b=await fs.readFile(path.join(root,p));
+  if(hash(b)!==sha){
+   if(p.startsWith('src/'))staleSources.push(p);
+   else throw Error('Stale regional asset '+p);
+  }
+  if(p.startsWith(base+'generated/'))sources.set(path.basename(p),b.toString());
+ }
+ const profiles=manifest.profiles;
+ checkProfileKeys(sources.get('encounter-screen-assets.h'),profiles);
+ const keys=profiles.map(p=>p.key),ids=new Set(keys.map(k=>k[0]));
+ const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
+ check(ids.size===listed.size&&[...ids].every(id=>listed.has(id)&&(area==='paired'||(area==='world'?id<256:id>=256))),'Regional formation pages');
+ const parts=[],pages=new Map();
+ for(const p of profiles){
+  const {bank,profile}=p,fields={};
+  let n=0;
+  for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
+   const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
+   check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
+   fields[m[1]]=entry.data;
+   if(m[1]==='patterns')check(entry.local%16===0,'Regional DMA alignment');
+   n+=entry.data.length;
+  }
+  check(n===p.bytes&&n%16===0&&hash(fields.patterns)===p.patternsSha256&&hash(fields.maps)===p.mapsSha256,'Regional profile payload '+profile);
+  pages.set(bank,(pages.get(bank)??0)+n);
+  parts.push(fields);
+ }
+ // deathAssets() reuses holes after the DMA-aligned encounter bundles.
+ // Compare actual link occupancy, not the intermediate packer estimate.
+ let deathBytes=0,sharedPageDeathBytes=0;
+ for(const [name,text] of sources)if(/^death-bank\d+\.c$/.test(name)){
+  for(const {bank,data} of arrays(text,bytes,symbols,banks).values()){
+   deathBytes+=data.length;
+   if(pages.has(bank)){
+    pages.set(bank,pages.get(bank)+data.length);
+    sharedPageDeathBytes+=data.length;
+   }
+  }
+ }
+ const holes=[];
+ for(const [bank,used] of pages){
+  check(banks.get(bank)===used,'Unattributed encounter page bytes '+bank);
+  holes.push(PAGE-used);
+ }
+ const ui=arrays(sources.get('live-ui.c'),bytes,symbols,banks),glyphs=ui.get('live_ui_advances').data.length;
+ const msg=ui.get('live_ui_message_index').data,messages=msg.length/5;
+ const header=sources.get('live-ui-assets.h');
+ check(messages<256&&glyphs<256&&Number(header.match(/#define LIVE_UI_GLYPHS (\d+)/)[1])===glyphs&&
+  Number(header.match(/#define LIVE_MESSAGE_COUNT (\d+)/)[1])===messages,'Regional UI header mismatch');
+ const stats={romSha256:r.romSha256,romBytes:bytes.length,staleSources,
+  switchedCodeAndData:sum([...banks.values()]),fixedRomFree:layout.fixedRomFree,
+  fixedWramFree:layout.fixedFree,commonGap:layout.overlayBase-layout.commonEnd,
+  suspensionFree:4096-layout.suspensionBytes,glyphs,messages,glyphSlotsFree:255-glyphs,messageSlotsFree:255-messages,
+  uiBankFree:PAGE-banks.get(ui.get('live_ui_message_index').bank),
+  formations:ids.size,profiles:parts.length,replacements:parts.filter(p=>p.upper_maps).length,
+  profileBanks:pages.size,profileBytes:sum(profiles.map(p=>p.bytes)),
+  deathBytes,sharedPageDeathBytes,profilePageSlack:sum(holes),largestHole:Math.max(...holes),
+  minProfileBytes:Math.min(...profiles.map(p=>p.bytes)),maxProfileBytes:Math.max(...profiles.map(p=>p.bytes))};
+ return {stats,parts,keys};
+}
+
+// 2F/A738 changes only the selected enemy's attribute cells. Take the
+// same 32 of 56 columns as battle-hit-assets, in both GB map planes.
+export function flashTrial(maps,hits){
+ check(maps.length===1232&&hits.length>0&&hits.length%704===0&&hits.length<=8*704,'A738 dimensions');
+ const normal=Buffer.alloc(704);
+ for(let row=0;row<22;row++)maps.copy(normal,row*32,row*56,row*56+32);
+ const slots=hits.length/704;
+ const dir=Buffer.alloc((slots+1)*2),chunks=[dir];
+ let sparseBytes=dir.length,fullSlots=0,maxChanged=0;
+ for(let slot=0;slot<slots;slot++){
+  dir.writeUInt16LE(sparseBytes,slot*2);
+  const target=hits.subarray(slot*704,(slot+1)*704),patch=[];
+  for(let i=0;i<704;i++)if(normal[i]!==target[i])patch.push(i&255,i>>8,target[i]);
+  maxChanged=Math.max(maxChanged,patch.length/3);
+  if(patch.length>=704)fullSlots++;
+  const block=patch.length>=704?target:Buffer.from(patch);
+  chunks.push(block);sparseBytes+=block.length;
+ }
+ dir.writeUInt16LE(sparseBytes,slots*2);
+ const encoded=Buffer.concat(chunks);
+ for(let slot=0;slot<slots;slot++){
+  const delta=encoded.subarray(encoded.readUInt16LE(slot*2),encoded.readUInt16LE(slot*2+2));
+  const restored=Buffer.from(normal);
+  // Directory offsets delimit records. A 704-byte record means raw
+  // because no sequence of three-byte edits can have that length.
+  if(delta.length===704){
+   delta.copy(restored);
+  }else{
+   for(let j=0;j<delta.length;j+=3)restored[delta.readUInt16LE(j)]=delta[j+2];
+  }
+  check(restored.equals(hits.subarray(slot*704,(slot+1)*704)),'A738 byte reconstruction');
+ }
+ return {slots,sparseBytes,fullSlots,maxChanged};
+}
+
+// Two alternatives. Do not add whole-array and component savings together.
+export function sharingTrial(parts){
+ const tiles=[],tileIds=new Map(),arraysSeen=new Set();
+ let wholeRepeatBytes=0,tileIndexBytes=0,tileRawBytes=0,flashRawBytes=0,
+  sparseBytes=0,slots=0,fullSlots=0,maxChanged=0,alignedProfileBytes=0;
+ for(const fields of parts){
+  for(const [kind,data] of Object.entries(fields))if(kind!=='align'){
+   const key=kind+':'+hash(data);
+   if(arraysSeen.has(key))wholeRepeatBytes+=data.length;
+   else arraysSeen.add(key);
+  }
+  const chr=fields.patterns;
+  check(chr.length>0&&chr.length%16===0,'CHR extent');
+  const refs=Buffer.alloc(chr.length/8);
+  for(let i=0;i<chr.length;i+=16){
+   const tile=chr.subarray(i,i+16),key=tile.toString('hex');
+   if(!tileIds.has(key)){
+    check(tiles.length<65536,'CHR trial index overflow');
+    tileIds.set(key,tiles.length);tiles.push(tile);
+   }
+   refs.writeUInt16LE(tileIds.get(key),i/8);
+   check(tiles[refs.readUInt16LE(i/8)].equals(tile),'CHR tile reconstruction');
+  }
+  tileRawBytes+=chr.length;
+  tileIndexBytes+=refs.length;
+  let bytes=sum(Object.entries(fields).filter(([k])=>k!=='align').map(([,v])=>v.length))-chr.length+refs.length;
+  for(const prefix of fields.upper_maps?['','upper_']:['']){
+   const hits=fields[prefix+'hit_maps'],trial=flashTrial(fields[prefix+'maps'],hits);
+   flashRawBytes+=hits.length;sparseBytes+=trial.sparseBytes;
+   slots+=trial.slots;fullSlots+=trial.fullSlots;maxChanged=Math.max(maxChanged,trial.maxChanged);
+   bytes+=trial.sparseBytes-hits.length;
+  }
+  alignedProfileBytes+=Math.ceil(bytes/16)*16;
+ }
+ const tilePoolBytes=tiles.length*16;
+ return {wholeRepeatBytes,tileRawBytes,tileIndexBytes,tilePoolBytes,flashRawBytes,sparseBytes,
+  slots,fullSlots,maxChanged,alignedProfileBytes,trialBytes:alignedProfileBytes+tilePoolBytes};
+}
+
+export async function cartridgeBudget(root,inventory){
+ const regions={},parts=[],keys=[],warnings=[],blockers=[];
+ for(const name of ['world','surface']){
+  const r=await readRegion(root,name);
+  regions[name]=r.stats;parts.push(...r.parts);keys.push(...r.keys);
+  if(r.stats.staleSources.length)warnings.push(name+'-linked-source-drift');
+  if(r.stats.largestHole<r.stats.minProfileBytes)warnings.push(name+'-fragmented-profile-pages');
+  if(!r.stats.fixedWramFree)warnings.push(name+'-fixed-wram-end');
+ }
+ const {summary,formations}=inventory;
+ const legal=new Set(formations.flatMap(f=>f.combinations.filter(c=>!c.issue).map(c=>[f.id,...c.counts].join())));
+ check(distinct(keys.map(k=>k.join()))===keys.length&&keys.every(k=>legal.has(k.slice(0,5).join())),'Regional profiles must resolve to unique source layouts');
+ check(legal.size*2===summary.profiles&&summary.candidateProfiles>0&&summary.candidateProfiles<=summary.profiles,'NES placement counts');
+ const profileSlots=FIRST+keys.length,profileBytes=regions.world.profileBytes+regions.surface.profileBytes;
+ const residentSlots=profileSlots+regions.world.replacements+regions.surface.replacements;
+ const combined={profiles:keys.length,formations:distinct(keys.map(k=>k[0])),profileSlots,profileLimit:256,residentSlots,
+  profileBytes,deathBytes:regions.world.deathBytes+regions.surface.deathBytes,sharing:sharingTrial(parts)};
+ // Mean-rate scenarios include neither death cells nor non-encounter assets.
+ // They are NOT bounds or a whole-cartridge production size prediction.
+ const projection={basis:'Observed aligned profile bundles only. Excludes death pages, engine, text, terrain multiplicity and unplaced records. No reachability or fit claim.',
+  sampleProfiles:keys.length,sampleBytes:profileBytes,romBytes:PAGE*PAGES};
+ for(const [name,count] of [['candidate',summary.candidateProfiles],['allPlaced',summary.profiles]]){
+  projection[name]={profiles:count,meanRateBytes:Math.ceil(profileBytes*count/keys.length)};
+ }
+ // Stress scenario. Freeze the larger existing non-profile footprint
+ // (not the sum of two engines), one fixed bank and ten world banks.
+ // Keep the observed tile pool constant even for unseen monsters.
+ const fixedScenario=11*PAGE+Math.max(...Object.values(regions).map(
+  r=>r.switchedCodeAndData-r.profileBytes-r.deathBytes));
+ const scale=n=>Math.ceil(n*summary.candidateProfiles/keys.length);
+ const bodies=scale(combined.sharing.alignedProfileBytes)+combined.sharing.tilePoolBytes;
+ const deaths=scale(combined.deathBytes);
+ projection.stress={fixedScenario,bodies,deaths,total:fixedScenario+bodies+deaths,
+  budgetPerView:Math.floor((projection.romBytes-fixedScenario-combined.sharing.tilePoolBytes)/summary.candidateProfiles)};
+ if(profileSlots>256)blockers.push({code:'flat-profile-index',used:profileSlots,limit:256});
+ if(residentSlots>256)blockers.push({code:'flat-resident-index',used:residentSlots,limit:256});
+ if(summary.multiTerrainIds)warnings.push('formation-terrain-not-unique');
+ if(summary.unresolvedTuples)warnings.push('unresolved-original-layouts');
+ return {regions,combined,projection,blockers,warnings};
+}

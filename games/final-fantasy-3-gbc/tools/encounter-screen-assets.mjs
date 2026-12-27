@@ -4,7 +4,7 @@
 import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
-import {encounterCatalog,journeyCatalog} from './encounter-catalog.mjs';
+import {encounterCatalog,journeyCatalog,pairedCatalog} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -75,14 +75,14 @@ async function strikeLayouts(gen,parts,count){
   return s.slice(0,s.indexOf('{')+1)+packed.join()+'};';
  }).join('\n');
 }
-export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region}={}){
+export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region,paired=false}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
- const catalog=journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
+ const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
- if(events.length&&worldRoute)maps.push(events[0].map+events[0].world*256);
+ const events=paired?[fireRoom(rom),earthRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ if(worldRoute)for(const event of events)maps.push(event.map+event.world*256);
  for(const formation of [...new Set([...formations,...events.map(e=>e.formation)])]){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
    check(ids[0]===event.monster&&ranges.join()==='17,0,0,0','F7 monster and counts');
@@ -96,7 +96,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   };visit([]);
  }
  const singles=[],swaps=[];
- const rising=[],packed=[],extra=[],entries=[],terrainOwners=new Map();
+ const rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
  const add=(file,type,row)=>{if(!descriptors.has(file))descriptors.set(file,{type,rows:[]});descriptors.get(file).rows.push(row);};
@@ -138,9 +138,9 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   if(p.formation===37||p.formation===329)check(bg.palette.length===32&&bg.objects.length<=(p.formation===37?1:8),'Keep BG 4..7 free for spell casts');
   if(entry){
    const key='reserve_entry'+entries.length;
-   extra.push([key,shareEntry(entry,bg)]);
+   entryPage.push([key,shareEntry(entry,bg)]);
    if(p.formation===340&&!pair)singles[+p.back]={profile:i,patterns:bg.patterns,palette:bg.palette};
-   entries.push('{0,'+key+','+key+'+1232,0,0,'+entry.objects.length+',195}');
+   entries.push('{0,'+key+','+key+'+1232,0,0,'+entry.objects.length+','+(paired?218:195)+'}');
   }
   let upper;
   if(pair){
@@ -247,9 +247,17 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   await fs.writeFile(gen+'/rising-plane.h',lines.join('\n')+'\n');
   check(extra.reduce((n,[,v])=>n+v.length,0)<=16384,'Shared CHR bank 195');
+  // Keep the 82 reveal/fall beside outdoor CHR. Reinforcement entry
+  // descriptors already carry a bank, so no runtime special case is needed.
+  if(paired){
+   const file=gen+'/reserve-entry.c';
+   check(entryPage.length===6&&entryPage.reduce((n,[,v])=>n+v.length,0)<=16384,'Complete reinforcement entry bank');
+   await fs.writeFile(file,'#pragma bank 218\n#include <stdint.h>\n'+entryPage.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));
+   generated.push(file);
+  }
   const path=gen+'/world-extra.c';
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
-  await fs.writeFile(gen+'/world-extra.h',extra.map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
+  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
  for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+rows.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,worldRoute?shareWorldDescriptors(s,type):s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);

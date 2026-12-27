@@ -62,12 +62,13 @@ static uint8_t special(Ff3BattleResult*s,FF3BattleRng*rng,uint8_t*r,uint8_t code
   else{
    start=rng->counter[1];
    do{t=roll(rng,1,12);
-    /* A9CE can reach the cleared scratch record at $7875. For B936
-     * the FD20 lookup is observable until the reserve slot is chosen.
-     * Never index the twelve real records with that temporary ID. */
+    /* A9CE can select the cleared scratch record at $7875. A9F7
+     * accepts it. FD20 with X=8 produces a mask even for a clone's
+     * spell, before the executor filters absent targets. Never use
+     * the temporary ID to index the twelve real records. */
     if(t==12){
 #ifdef FF3_WORLD
-     if((code&127)==72){r[47]=FF3_SCRATCH_MASK;break;}
+     r[47]=FF3_SCRATCH_MASK;break;
 #endif
      return 0;
     }

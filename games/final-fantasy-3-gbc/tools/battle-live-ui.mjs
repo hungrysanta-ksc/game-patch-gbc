@@ -12,7 +12,7 @@ import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,region,worldRoute=false}={}){
+export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,region,worldRoute=false,pairedMonsters}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -117,12 +117,12 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[209,202],[217,212],
    [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167],
    [173,177],[175,170],[176,171],[177,172],[178,173],[218,213],[181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190]]){
-   if(region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
+   if(pairedMonsters?!pairedMonsters.has(id):region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+label);
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
   }
   if(worldRoute)for(const id of [0x5d4,0x5f2,0x515,0x521,0x522,0x523])messages.delete(id);
-  if(worldRoute&&!region){
+  if(worldRoute&&(!region||pairedMonsters)){
    messages.set(0x50b,glyphs(labels.get('MSG_MON_ATK_03')));
    messages.set(0x664,glyphs('상황을 살핀다'));
   }

@@ -192,11 +192,19 @@ class Program {
    // No debugger writes, including at boot. Walk each map with joypad
    // input and allow any naturally selected fights to interrupt the trip.
    bool hein=journey.GetString()=="hein";
+   bool paired=c.TryGetProperty("paired",out var pairFlag)&&pairFlag.GetBoolean();
+   // Same cartridge and button logic on fresh boots, resumes and
+   // recovery. The selected slot still has to pass AE97 in cartridge code.
+   if(paired)Audit.SetInputOverrides(0,new Audit.Buttons{Select=(byte)(hein?0:1)});
    File.WriteAllText(Text("output")+".progress","");
    // WRAM is undefined before the cartridge has initialized the scene.
    for(int i=0;Num("state_ready")!=165||Num("scene_phase")!=1||F(26)!=165;i++){
     if(i>=700)Assert(false,"Journey boot "+Status());
     Step();
+   }
+   if(paired){
+    Keys("");
+    Assert(F(23)==(hein?0:3),"Paired boot world");
    }
    audioBase=Bytes("native_consumed",12);
    script=Audit.LoadScript("journey",Text("auditPath"),"local auditStartHash="+BitConverter.ToUInt16(Convert.FromHexString(audioBase),10)+"\n"+Text("audit"),-1);
@@ -220,8 +228,11 @@ class Program {
     }
     if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")} enemyHp={Core.GetMemoryValue(39,0x5103)+256*Core.GetMemoryValue(39,0x5104)}\n");
     if(Num("scene_phase")==3&&Num("party_ready")==165){
+     if(Num("turn_error")==6)File.WriteAllText(Text("output")+".turn.json",JsonSerializer.Serialize(new {
+      records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
+     }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile")} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile")} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    void Battle(bool boss){

@@ -8,9 +8,10 @@
 #ifdef FF3_WORLD
 #define RESERVE_ENTRY
 #include "world-extra.h"
-#ifndef RESERVE_PLANES
+/* B909 reveal and B936 reinforcement can coexist on one cartridge. */
 #define RISING_DATA
 #include "rising-plane.h"
+#ifdef RISING_PLANE
 #include "battle-entry-tail.h"
 extern Ff3EntryTail status_tail;
 extern uint8_t status_stage;

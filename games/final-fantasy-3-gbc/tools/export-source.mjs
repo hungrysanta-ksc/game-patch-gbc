@@ -191,6 +191,9 @@ files.push('tools/battle-menu-motion.mjs','tools/menu-motion-audit.lua','docs/ba
 files.push('tools/guard-confused-source.mjs','tools/guard-confused-audit.lua','tests/guard-confused.test.mjs','docs/battle-guard-confused.md');
 files.push('tools/turn-cycle-source.mjs','tools/turn-cycle-audit.lua','docs/battle-automatic-turn.md');
 files.push('docs/battle-live-retarget.md','docs/battle-knight-cover.md');
+files.push('tools/cartridge-inventory.mjs','tools/cartridge-budget.mjs','tools/cartridge-directory.mjs','tools/audit-cartridge.mjs','tools/verify-cartridge.mjs');
+files.push('tests/inventory.test.mjs','tests/cartridge-budget.test.mjs','tests/cartridge-pair.test.mjs');
+files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartridge-integration.md');
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);

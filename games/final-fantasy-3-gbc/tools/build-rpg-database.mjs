@@ -14,7 +14,9 @@ const edits=arg<0?[]:maker.restore(JSON.parse(await fs.readFile(process.argv[arg
 const template=await fs.readFile(ROOT+'/tools/rpg-browser.html','utf8');
 // Embed plain JSON, never a supplied name or label as HTML/script source.
 const payload=JSON.stringify({db,edits}).replaceAll('<','\\u003c');
-const html=template.replace('/* PROJECT_API */',()=>makerProject.toString()).replace('<!-- DATA -->',()=>payload);
+const capacity=await fs.access(out+'/capacity.html').then(
+ ()=>'<a style="color:#fff" href="capacity.html" target="_blank" rel="noopener">카트리지 용량</a>',()=>'');
+const html=template.replace('<!-- CAPACITY -->',capacity).replace('/* PROJECT_API */',()=>makerProject.toString()).replace('<!-- DATA -->',()=>payload);
 await fs.mkdir(out,{recursive:true});
 await fs.writeFile(out+'/catalog.json',JSON.stringify(db,null,2)+'\n');
 await fs.writeFile(out+'/index.html',html);
