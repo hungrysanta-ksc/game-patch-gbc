@@ -12,6 +12,8 @@ enum {FF3_SCRIPT_MESSAGE=1,FF3_SCRIPT_WAIT,FF3_SCRIPT_BUTTON,
 /* start validates the supported queue envelope before mutation. ack must
  * come from the actual owner after completion; graphics 11..14 include their
  * original preparation/commit routines, not just the last animation call. */
+/* Before start or inside a 13/14 barrier: is another commit due? */
+uint8_t ff3_script_commits(const Ff3ActionScript*s) FF3_STATE_BANKED;
 uint8_t ff3_script_start(Ff3ActionScript*s) FF3_STATE_BANKED;
 uint8_t ff3_script_ack(Ff3ActionScript*s,uint16_t ticket,uint8_t buttons) FF3_STATE_BANKED;
 #endif

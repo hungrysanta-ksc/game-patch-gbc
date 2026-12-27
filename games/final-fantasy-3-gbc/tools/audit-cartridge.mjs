@@ -1,6 +1,6 @@
 // Offline maker report. Read only the supported local input and both verified
 // regional links. No generated scene payload or translation is embedded.
-import {jobProof} from './battle-job-proof.mjs';
+import {jobBanks,jobProof,jobStatusProof} from './battle-job-proof.mjs';
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,check,input,hash} from './source.mjs';
@@ -98,6 +98,12 @@ function browser(){
    const q=paired.jobs;
    line(m,'진열과 직업 명령',q.cases+'회 · '+fmt(q.frames)+'프레임 · 효과음 '+fmt(q.effects)+'회 · 직업과 장비를 설정한 사본 '+q.edited+'회 포함');
    line(m,'명령 검증 중 자원 사용','캡처 최대 OBJ '+q.sampledObjects+'/40 · 한 줄 '+q.sampledLine+'/10 · 최소 스택 여유 '+q.minStack+' B');
+  }
+  if(paired.jobStatus){
+   const q=paired.jobStatus;
+   line(m,'명령 확정 후 상태 변화',q.cases+'회 · 피격 결과를 지정한 실험 · '+fmt(q.frames)+'프레임 · 효과음 '+fmt(q.effects)+'회');
+   line(m,'명령 처리 뱅크 여유',paired.jobBanks.map(i=>i+'번 '+fmt(paired.remaining[i])+' B').join(' · '));
+   line(m,'상태 변화 중 자원 사용','캡처 최대 OBJ '+q.sampledObjects+'/40 · 한 줄 '+q.sampledLine+'/10 · 최소 스택 여유 '+q.minStack+' B');
   }
   line(m,'복원 대조',fmt(pool.targets)+'개 표적 · '+fmt(pool.flashSlots)+'개 피격 위치 · '+fmt(pool.deathCells)+'개 사망 셀');
   line(m,'잔여 공간','고정 ROM '+fmt(paired.stats.fixedRomFree)+' B · 전투 WRAM 끝 '+paired.stats.fixedWramFree+' B · 필드 복귀 '+paired.stats.suspensionFree+' B');
@@ -281,7 +287,13 @@ export async function auditCartridge(rom,{paired=false}={}){
    const jobs=jobProof(JSON.parse(await fs.readFile(dir+'/jobs-matrix.json','utf8')),proof.romSha256);
    check(JSON.stringify(jobs)===JSON.stringify(proof.jobs),'Stale job battle report');
   }
-  report.paired={stats,jobs:proof.jobs,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
+  if(proof.jobStatus){
+   for(const i of jobBanks)check(proof.remaining[i]>=0&&proof.remaining[i]<16384&&
+    proof.remaining[i]===16384-linked.symbols['l__CODE_'+i],'Recheck job bank '+i);
+   const statuses=jobStatusProof(JSON.parse(await fs.readFile(dir+'/jobs-status.json','utf8')),proof.romSha256);
+   check(JSON.stringify(statuses)===JSON.stringify(proof.jobStatus),'Stale job status report');
+  }
+  report.paired={stats,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});

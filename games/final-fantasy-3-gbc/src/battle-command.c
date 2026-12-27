@@ -21,8 +21,9 @@ static void display(const Ff3BattleResult*s,uint8_t*out){uint8_t i;for(i=0;i<4;i
  * Do not drop combined low status bits when recovery decrements its counter. */
 static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c){
  uint8_t a=s->actor,*r=s->records[a],dead=r[1]&192,sleep=r[2]&192,t,mask=r[47];
- if(!dead&&!sleep&&((r[48]&127)||(mask&(mask-1))))return 0;
- if(!dead&&!sleep&&mask&&!(r[48]&128)&&(mask&15))return 0;
+ /* BC66 clears the command, not the target. Groups keep all their
+  * bits through 9E93. A zero mask takes 9F87 even with a stale side. */
+ if(!dead&&!sleep&&mask&&((r[48]&63)||(!(r[48]&128)&&!(mask&240))))return 0;
  memset(c,0,sizeof(*c));c->attacker=name(a);c->target=c->name=c->sub_name=255;c->flags=a>=4?128:0;
  memset(s->actor_status,0,32);s->escape=0;
  memset(f->messages,255,20);f->message_count=f->critical=0;
@@ -33,7 +34,8 @@ static uint8_t status_action(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Ba
  if(sleep||!mask){r[47]=mask=128>>slot(a);r[48]=a>=4?128:0;}
  for(t=0;!(mask&(128>>t));t++);if(r[48]&128){c->flags|=64;c->target=128|t;}else c->target=t;
  s->target=r[48];c->mask=c->hit=mask;
- if(!sleep){c->no_effect=1;return 1;}
+ if(r[48]&64)c->target=136; /* 9EC8 overrides the first-slot label. */
+ if(!r[46]){c->no_effect=1;return 1;}
  c->effect=1;c->target=255;
  return ff3_ailment_recover(rng,r,s->actor_status+slot(a)*2,&c->name);
 }
@@ -43,7 +45,7 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  cover[0]=cover[1]=0;
  if(a>=12||s->result)return 0;r=s->records[a];cmd=r[46];mask=r[47];
  if((r[44]&135)!=name(a))return 0;
- if((r[1]&192)||(r[2]&192)||(!cmd&&!(r[44]&24)))return status_action(s,rng,f,c);
+ if((r[1]&192)||(r[2]&192)||(cmd<=1&&!(r[44]&24)))return status_action(s,rng,f,c);
 #ifdef FF3_PAIRED
  /* AA11 and ACD5 share 801E with fight. Keep the original record ID
   * through arithmetic (e.g. drain checks it) and through graphics. */

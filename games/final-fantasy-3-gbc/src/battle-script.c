@@ -16,6 +16,22 @@ static uint8_t variable_message(const Ff3ActionScript*s,uint8_t id){
 #endif
 }
 static void request(Ff3ActionScript*s,uint8_t kind){s->kind=kind;s->ticket++;}
+/* $78D5 survives $8213. A recovery or landing can inherit e.g. the
+ * poison script, which never calls $9369. Wait only for real barriers. */
+static uint8_t commits(uint8_t op,uint8_t result){
+ return op==14||(op==13&&!(result&2));
+}
+uint8_t ff3_script_commits(const Ff3ActionScript*s) FF3_STATE_BANKED {
+ uint8_t i,n;const uint8_t*p;
+ if(!s->effect||s->script>=6)return 0;
+ /* When called at $0D/$0E, predict the *next* barrier. The $03
+  * rewind in script 1 includes $0D, the one in script 0 does not. */
+ if(s->kind==FF3_SCRIPT_GRAPHICS)
+  return s->script==1&&s->op==13&&s->messages[s->queue]!=255;
+ p=ff3_script_data+ff3_script_offsets[s->script];n=ff3_script_lengths[s->script];
+ for(i=0;i<n;i++)if(commits(p[i],s->result))return 1;
+ return 0;
+}
 static void advance(Ff3ActionScript*s){uint8_t op;
  for(;;){
   if(s->pc>=ff3_script_lengths[s->script]){s->error=1;return;}
@@ -23,7 +39,7 @@ static void advance(Ff3ActionScript*s){uint8_t op;
   if(op==255){request(s,FF3_SCRIPT_CLEANUP);return;}
   if(op<10){if(op==9&&s->messages[s->queue]!=255&&type(s->messages[s->queue])>1&&!variable_message(s,s->messages[s->queue])){s->error=2;return;}request(s,FF3_SCRIPT_MESSAGE);return;}
   if(op==10){s->wait=(8-s->speed)*8;if(s->wait){request(s,FF3_SCRIPT_WAIT);return;}s->pc++;continue;}
-  if(op==13&&(s->result&2)){s->pc++;continue;}
+  if(op==13&&!commits(op,s->result)){s->pc++;continue;}
   if(op==12)s->effect=23;
   request(s,FF3_SCRIPT_GRAPHICS);return;
  }

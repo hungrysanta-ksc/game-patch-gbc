@@ -42,7 +42,9 @@ static uint8_t prepare(uint8_t a,uint8_t id){
  uint8_t i,n=0,k=0,y,t,*p,slots=id==2?22:10;
  memset(number_template,0,160);
  for(i=0;i<40;i++){
-  if(i>=8+6*a&&i<14+6*a)continue;
+  /* A stone residual may occupy an unused tile in the actor's six
+   * slots. Its bit 4 tag belongs to the resident set, even here. */
+  if(i>=8+6*a&&i<14+6*a&&!(animation_base[i*4+3]&16))continue;
   /* Bank 1 tile zero can be a visible enemy residual. */
   p=animation_base+i*4;if(!p[0]||(!p[2]&&!(p[3]&8)))continue;
   if(n>=32)return 0;
@@ -56,7 +58,7 @@ static uint8_t prepare(uint8_t a,uint8_t id){
  }else memcpy(number_template+slots*4,animation_source,n*4);
  memset(animation_lines,0,144);
  for(i=0;i<40;i++){
-  if(i>=8+6*a&&i<14+6*a)continue;
+  if(i>=8+6*a&&i<14+6*a&&!(animation_base[i*4+3]&16))continue;
   p=animation_base+i*4;if(!p[0]||(!p[2]&&!(p[3]&8)))continue;
   for(t=0;t<8;t++){y=p[0]+t-16;if(y<144&&++animation_lines[y]>10)return 0;}
  }
@@ -114,6 +116,8 @@ uint8_t ff3_job_video(void) BANKED {
   else {frames=4;shape=60+(t&4);
    if(t>=32){if(t==32)sound(0xb0);shape=68;pose=small?15:4;}
   }
+  /* 33/A972 -> A3DD -> A456 also reverses the body under confusion. */
+  if(flip)pose^=128;
   for(i=0;i<frames;i++){
    dx=0;
    if(t>=32){dx=(i&1)?t-32:32-t;dy=(i&2)?t-32:32-t;if(flip)dx^=255;}

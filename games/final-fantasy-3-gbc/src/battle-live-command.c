@@ -152,7 +152,9 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  effect_freeze_cache_valid=0;
  if(!transfer(0,battle_result,sizeof(*battle_result),0))goto done;
  battle_result->actor=a;if(!transfer(832,fight,sizeof(*fight),0))goto done;
- status_action=(battle_result->records[a][1]&192)||(battle_result->records[a][2]&192);
+ /* A cure can leave the already selected A68A action in place. */
+ status_action=(battle_result->records[a][1]&192)||(battle_result->records[a][2]&192)||
+  (battle_result->records[a][46]==1&&!(battle_result->records[a][44]&24));
  casting=!status_action&&(!!(battle_result->records[a][44]&24)||battle_result->records[a][46]>=200);
  if(casting&&!cast_ready(a)){command_error=8;goto done;}
  if(!casting&&!status_action&&a<4&&battle_result->records[a][46]==5&&
@@ -207,12 +209,12 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  /* A300 may replace a dead/stone/jumping party reservation. Validate the
   * resulting visible target while records and RNG are still local scratch,
   * before committing either to their persistent owners. */
- if(a<4&&call->effect==4&&!(call->flags&64)&&(party_motion.status[fight->target_slot]&~0x1f)){command_error=8;goto done;}
+ if(a<4&&call->effect==4&&!(call->flags&64)&&(party_motion.status[fight->target_slot]&192)){command_error=8;goto done;}
  /* Unreachable ordinary-job combinations (for example changing to Knight
   * while airborne) remain explicit renderer boundaries. Source arithmetic
   * still models them; do not publish an unsupported cover animation. */
  if(hit_cover[0]&&(hit_cover[0]!=(128>>fight->target_slot)||
-    (party_motion.status[fight->target_slot]&~0x1f))){command_error=8;goto done;}
+    (party_motion.status[fight->target_slot]&192))){command_error=8;goto done;}
  if(a<4&&!casting){
   /* 88A4 reverses row orientation at entry and exit. The field keeps
    * its own orientation throughout, including on a cancelled action. */
@@ -222,8 +224,8 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  }
  memcpy(battle_rng_cursor.counter,rng->counter,3);memcpy(strike_weapons,call->weapons,2);strike_critical=fight->critical;
  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1008,call,sizeof(*call),1))goto done;
- /* 8FF7 returns before drawing for effect zero. No fabricated attack,
-  * numeral, status commit or cleanup frame; the turn advances normally. */
+ /* Effect zero branches straight to $9056. No temporary graphics were
+  * acquired here, so no attack, numeral or $9369 is pending. */
  if(!call->effect){command_request=0;command_phase=2;command_serial++;goto done;}
  ff3_command_script(battle_result,fight,call,&action_script,ff3_game_state[16]&7);
  ff3_command_animation(battle_result,fight,call,&animation_state,status_tail.layout);
@@ -252,9 +254,9 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
    * 93CD/9408 commit instead of deriving previous from cured records. */
  }
  if(casting||status_action){memcpy(animation_state.previous,prior,8);memcpy(animation_state.status,prior,8);}
- /* The escape bit skips script $0D, so there is no 9369 status
-  * commit to release this command. Phase 2 still waits for cleanup. */
- command_request=0;command_phase=(action_script.result&2)?2:1;command_serial++;action_request=1;
+ /* Script selection is persistent. Phase 2 still waits for cleanup,
+  * even when $0D/$0E is absent or skipped on escape. */
+ command_request=0;command_phase=ff3_script_commits(&action_script)?1:2;command_serial++;action_request=1;
  done:party_work=0;
 }
 static void end_turn(void){uint8_t i,n;
@@ -378,7 +380,7 @@ uint8_t ff3_live_command_commit(uint8_t cannon) BANKED {
  if(!ff3_command_commit(battle_result,&animation_state,cannon)){command_error=6;return 0;}
  if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;
  ff3_live_ui_records((const uint8_t*)battle_result->records);
- command_phase=2;return 1;
+ command_phase=ff3_script_commits(&action_script)?1:2;return 1;
 }
 #ifdef FF3_WORLD
 /* 2F/B93A inserts the chosen type at the first free position. The three

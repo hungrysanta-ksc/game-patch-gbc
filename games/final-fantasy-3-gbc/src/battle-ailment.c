@@ -83,14 +83,18 @@ void ff3_ailment_leave(const uint8_t*r,uint8_t*c) FF3_STATE_BANKED {
 }
 uint8_t ff3_ailment_recover(FF3BattleRng*rng,uint8_t*r,uint8_t*staged,uint8_t*message) FF3_STATE_BANKED {
  uint8_t v=r[2],chance,n,base=94,index=0;
- if((r[1]&192)||!(v&192))return 0;
+ /* A67E may already have reserved action 1 when B827 removes the
+  * ailment. The original still enters A68A and consumes one roll. */
+ if((r[1]&192)||(!(v&192)&&r[46]!=1))return 0;
  staged[1]=v;chance=((r[44]&128)?r[0]:r[43])+50;
  ff3_battle_random(rng,1,0,100,&n);
  if(n<chance){
   if(((v&24)-8)&24){v-=8;staged[1]=r[2]=v;}
   else{staged[1]=r[2]=v&7;base=84;}
  }
- while(!(v&128)){v<<=1;index++;}*message=base+index;return 1;
+ /* A70C: shifting zero on a failed draw wraps X to zero. A successful
+  * zero-duration draw instead takes A6F7 (unsigned 0 - 8). */
+ if(v)while(!(v&128)){v<<=1;index++;}*message=base+index;return 1;
 }
 /* 34/9D1D + 2F/B607,B5F2,B651. Graphics is a required asset kind, not a
  * substitute drawing. Stone uses the existing background rendering path. */

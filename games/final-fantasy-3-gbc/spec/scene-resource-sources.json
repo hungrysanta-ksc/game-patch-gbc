@@ -280,7 +280,7 @@
     },
     {
       "path": "src/battle-hit-video.c",
-      "sha256": "b1585f644dd3cb43a0145a3a948d8c262685b88c36ee9cceed170f30334d9922",
+      "sha256": "742527b63daadfd8a0f076e1c92bf6dc24898b8c0ec61590540c267eee611e31",
       "sites": [
         {
           "line": 27,
@@ -303,7 +303,7 @@
           "text": "if(resident_dead||stone_live){if(!ff3_enemy_build(flash_page,enemy+1,0,0)){hit_error=4;goto fault;}memcpy(animation_source,(void*)0xd740,64);if(!ff3_wram_copy(6,128,animation_source,64,1)){hit_error=4;goto fault;}}"
         },
         {
-          "line": 100,
+          "line": 103,
           "text": "if(resident_dead||stone_live){if(!ff3_wram_copy(6,128,animation_source,64,0)){hit_error=4;goto fault;}}else"
         }
       ]
@@ -324,7 +324,7 @@
     },
     {
       "path": "src/battle-job-video.c",
-      "sha256": "70bd75b6429be69226715ec511229903758680059d8d5540afcd0ce934113fc3",
+      "sha256": "28d97917bf557bf62bdd799133061983c162dacf8cf342e0fa68251cbcc05a57",
       "sites": [
         {
           "line": 17,
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "5644d3676a191a9de83e68534c1fd968de852cc2ffc79f4159a95954fd4f7b5e",
+      "sha256": "9c42d180f2e0e7ef9ac679a481c992c5a84c74c300c20eca8afbf3a0c6a5daef",
       "sites": [
         {
           "line": 84,

@@ -170,7 +170,7 @@ class Program {
  // just-scanned screen with its own OAM before DMA also in plain menus.
  // Keep all eight two-pixel B45C steps visible to the observer. The
  // regular journey batches eight frames between command samples.
- bool TraceRow()=>c.TryGetProperty("jobRoute",out _)&&Core.GetMemoryValue(39,0x5000+1008) is 2 or 3;
+ bool TraceRow()=>c.TryGetProperty("jobRoute",out _)&&(c.TryGetProperty("jobStatus",out _)||Core.GetMemoryValue(39,0x5000+1008) is 2 or 3);
  void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)&&!TraceRow()){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
@@ -303,7 +303,7 @@ class Program {
     Note(label);
     menuShots.Add(new{label,frames,serial=Num("command_serial",2),request=Num("native_external_serial",2),
      mode=Num("menu_enabled"),turn=Num("turn_phase"),phase=Num("command_phase"),owner=Num("animation_video_owner"),
-     canonical=Bytes("ff3_game_state",1024),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),
+     rng=Bytes("battle_rng_cursor",4),canonical=Bytes("ff3_game_state",1024),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),
      records=Mem(39,0x5000,828),messages=Mem(39,0x5000+832+139,20),call=Mem(39,0x5000+1008,11),order=Mem(39,0x5000+1408,18),
      motion=Bytes("party_motion",39),hidden=Mem(7,Addr("party_state")+20,4),picture=Num("animation_video_frames",2),animation=Bytes("animation_state",109),screen=ItemScreen()});
    }
@@ -393,9 +393,13 @@ class Program {
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
     if(jobProbe)JobRound(jobPlan);
+    // Isolated hit-result fixtures. Use the last enemy's existing attack
+    // before slot 0. Do not edit initiative, RNG or the selected target.
+    bool inject=c.TryGetProperty("jobStatus",out var inj),staged=false,committed=false,secondRound=false;
+    if(inject)Assert(jobProbe&&c.GetProperty("roundOnly").GetBoolean()&&Num("scene_formation",2)==36,"Status fixture context");
     uint jobSerial=jobProbe?Num("command_serial",2):0,lastX=255;
     uint poseSerial=uint.MaxValue;
-   bool jobNext=false,rise=false,fall=false,airborne=false,awaitLanding=jobProbe&&jobPlan.EnumerateArray().Any(t=>t.GetProperty("command").GetInt32()==8);
+   bool jobNext=false,rise=false,fall=false,airborne=false,awaitLanding=jobProbe&&!inject&&jobPlan.EnumerateArray().Any(t=>t.GetProperty("command").GetInt32()==8);
     uint lastTurn=0;
     bool appearing=false;int reveals=0,scanout=0;
     uint towerSerial=uint.MaxValue;
@@ -419,13 +423,29 @@ class Program {
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
      if(jobProbe&&Num("scene_phase")==3){
+      if(inject&&i>=12000)throw new Exception("Stalled status action "+Status());
       uint serial=Num("command_serial",2);
       if(serial!=jobSerial){
        jobSerial=serial;lastX=255;
        // A9D8 already writes 9 into the reservation during takeoff.
        // Only the next physical command can finish the jump.
        if(JobByte(820)<4&&JobByte(1008)==9)awaitLanding=false;
-       if(!jobNext)JobShot("job-execute-"+serial);
+       if(!jobNext)JobShot((secondRound?"job-follow-":"job-execute-")+serial);
+       if(inject&&!staged&&serial<12&&JobByte(1408+(int)serial)==0){
+        Assert(JobByte(820)>=4&&JobByte(1008)==4&&JobByte(1010)==0&&Num("command_phase")==1,"Expected predecessor attack on slot 0");
+        byte first=inj.GetProperty("first").GetByte(),second=inj.GetProperty("second").GetByte();
+        Assert(JobByte(784)==0&&JobByte(785)==0&&JobByte(1)==0&&JobByte(2)==0,"Expected a clean target");
+        Core.SetMemoryValue(39,0x5000+784,first);
+        Core.SetMemoryValue(39,0x5000+785,second);
+        // HP updates are immediate. BC62 clears the action ID and spell
+        // flags before 9369, preserving both target bytes even for FF/C0.
+        if((first&128)!=0){Core.SetMemoryValue(39,0x5003,0);Core.SetMemoryValue(39,0x5004,0);}
+        if((second&32)!=0){Core.SetMemoryValue(39,0x5000+46,0);Core.SetMemoryValue(39,0x5000+44,(byte)(JobByte(44)&231));}
+        staged=true;JobShot("job-staged");
+       }
+      }
+      if(inject&&staged&&!committed&&Num("command_phase")==2&&JobByte(820)>=4){
+       JobShot("job-committed");committed=true;
       }
       if(!jobNext&&Num("command_phase")==1){
        uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
@@ -446,9 +466,26 @@ class Program {
       // Require actual hand publication before acknowledging a round.
       if(!jobNext&&serial>0&&(!awaitLanding||rise&&!airborne)&&Num("menu_enabled")==1&&Num("turn_phase")==1&&Num("party_work")+Num("party_pending")==0&&
          Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
+       if(inject)Assert(staged&&committed,"Missing hit or 9369 commit");
        if(awaitLanding){airborne=true;JobShot("job-airborne");}
        else{
-        jobNext=true;JobShot("job-next");
+        JobShot(secondRound?"job-return":"job-next");
+        if(inject&&!secondRound&&inj.GetProperty("id").GetString() is "poison-sleep" or "poison-hit"){
+         // Run another queue. 81DD leaves script 5 from BA41 live.
+         secondRound=true;
+         JourneyFrame();JourneyFrame();
+         for(int member=1;member<4;member++){
+          Assert(JobByte(1440)==member&&jobPlan[member].GetProperty("command").GetInt32()==5,"Guard after poison");
+          for(int j=0;JobByte(1515)!=jobPlan[member].GetProperty("slot").GetInt32();j++){
+           Assert(j<4,"Find guard after poison");JobButton('D');
+          }
+          JobButton('A');
+         }
+         Assert(Num("menu_enabled")==3,"Second queue");
+         JobShot("job-requeued");
+         continue;
+        }
+        jobNext=true;
         if(c.GetProperty("roundOnly").GetBoolean()){
          Keys("");for(int j=0;j<24;j++)JourneyFrame();
          done=true;return;

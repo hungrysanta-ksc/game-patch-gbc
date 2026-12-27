@@ -16,7 +16,7 @@ export function commandCase(f=fightSeed(),command=4){
 export function validCommand(s,f,loadout){const a=s[R.actor],r=s.subarray(a*64,a*64+64),cmd=r[46],mask=r[47];
  if(a>=12||s[R.result]||(r[44]&135)!==sid(a))return false;
  if((r[1]&192)||(r[2]&192))return true;
- if(!cmd&&!(r[44]&24))return !(r[48]&127)&&!(mask&(mask-1))&&(!mask||(r[48]&128)||!(mask&15));
+ if(cmd<=1&&!(r[44]&24))return !mask||(!(r[48]&63)&&!!((r[48]&128)||(mask&240)));
  if((r[44]&24)||(r[2]&1)||![2,3,4,5,6,7].includes(cmd)||(a>=4&&[2,3,5,7].includes(cmd)))return false;
  if(cmd===6&&a<4&&s.subarray(R.types,R.types+8).every(x=>x===255))return false;
  if(a<4&&[2,3,5,6,7].includes(cmd)&&!mask)return true; // 9F87 fills both target bytes.
