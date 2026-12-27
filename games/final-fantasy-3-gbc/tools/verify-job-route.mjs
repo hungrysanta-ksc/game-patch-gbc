@@ -1,6 +1,7 @@
 // One ordinary encounter. Input goes through 9951/99C6 and the real
 // collection and turn owners. Only a private copy of the starting slot
-// receives requested test jobs. No emulator writes to the battle or RNG.
+// receives requested test jobs. Only --status probes stage a controlled
+// hit result between choice and execution. No test replaces the RNG.
 import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
@@ -12,6 +13,7 @@ import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {sourceRow} from './battle-row-source.mjs';
 import {originalSelectionView} from './battle-select-view-source.mjs';
 import {selectionTables} from './battle-select-source.mjs';
+import {statusCases,checkStatus} from './job-status-route.mjs';
 
 const [floating,one,surface,three]=process.argv.slice(2);
 const onSurface=process.argv.includes('--surface');
@@ -22,8 +24,12 @@ const cave=worldSlot(data,primary,+one),maze=worldSlot(data,secondary,+three);
 check(cave.region.world===0&&maze.region.world===3&&+one===1&&+three===3,'Expected the cave and labyrinth slots');
 const [source,neighbor]=onSurface?[maze,cave]:[cave,maze];
 const option=(name,def)=>process.argv.find(s=>s.startsWith('--'+name+'='))?.slice(name.length+3)??def;
-const roundOnly=process.argv.includes('--round-only');
-const list=option('commands','row').split(','),wait=Number(option('wait','0'));
+const status=option('status','');
+const probe=statusCases.find(x=>x.id===status);
+check(!status||probe&&!onSurface,'Unknown status probe or route');
+const roundOnly=!!probe||process.argv.includes('--round-only');
+const list=probe?[probe.token,...Array(3).fill(['row','14'].includes(probe.token)?'4':'5')]:option('commands','row').split(',');
+const wait=Number(option('wait','0'));
 check(list.length<=4&&list.every(token=>/^(?:-|row|noharp|4|5|8|1[1-8])$/.test(token))&&Number.isInteger(wait)&&wait>=0&&wait<=120,'Command list or input delay');
 const s=Buffer.from(source.state),table=selectionTables(data).tables.ff3_job_commands;
 const jobs=Array.from({length:22},(_,i)=>[...table.slice(4*i,4*i+4)]);
@@ -41,9 +47,13 @@ const plan=Array.from({length:4},(_,i)=>{
  }
  return {job,command,slot:jobs[job].indexOf(command)};
 });
+// Set private base agility before sealing each two-round save. 9777
+// still sorts live RNG draws. Either the sleeper leads or two enemies do.
+if(status==='poison-sleep'){s[275]=31;s[339]=19;s[467]=20;}
+if(status==='poison-hit'){s[275]=18;s[403]=11;}
 const seed=sourceSeal(data,s,[s[8],s[15],s[9],s[10]]);
 check(sourceValid(data,seed,slot),'Invalid probe save');
-const dir=ROOT+'/build/scene-paired',romSha256=hash(bytes),out=dir+(onSurface?'/jobs-surface-':'/jobs-')+list.join('-')+'-'+wait+(roundOnly?'-round':'');
+const dir=ROOT+'/build/scene-paired',romSha256=hash(bytes),out=probe?dir+'/job-status-'+status:dir+(onSurface?'/jobs-surface-':'/jobs-')+list.join('-')+'-'+wait+(roundOnly?'-round':'');
 const runner=ROOT+'/build/job-runner',rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
 const reuse=process.argv.includes('--reuse'),symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
@@ -56,20 +66,22 @@ const run=async args=>{
 };
 const build=()=>run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
 if(!reuse&&!process.argv.includes('--built'))await build();
-if(process.argv.includes('--matrix')){
+const statusMatrix=process.argv.includes('--status-matrix');
+if(process.argv.includes('--matrix')||statusMatrix){
  // A terrain cast can clear formation 36 before the dragoon lands.
  // Keep these in independent encounters rather than forcing the RNG.
- const cases=[
+ const cases=statusMatrix?statusCases.map(x=>[x.id]):[
   ['row'],['row,12,13,14'],['15,16,17,18'],['noharp,5,5,5'],['8,5,5,5'],
   ['5,11,5,5','--surface'],['row,row,row,row','--surface'],['14,14,14,14','--surface'],
   ['5,11,5,5']
  ];
- const dest=dir+'/jobs-matrix.json';
+ const dest=dir+(statusMatrix?'/jobs-status.json':'/jobs-matrix.json');
  await fs.writeFile(dest,JSON.stringify({verified:false,romSha256}));
- const tasks=await Promise.allSettled(cases.map(async ([tokens,...flags],index)=>{
-  const key=dir+(flags.includes('--surface')?'/jobs-surface-':'/jobs-')+tokens.replaceAll(',','-')+'.log';
-  const args=[process.argv[1],floating,one,surface,three,'--built','--commands='+tokens,...flags];
-  if(index&&index<cases.length-1)args.push('--round-only');
+ const tasks=[];
+ const scenario=async ([tokens,...flags],index)=>{
+  const key=dir+(statusMatrix?'/job-status-':flags.includes('--surface')?'/jobs-surface-':'/jobs-')+tokens.replaceAll(',','-')+'.log';
+  const args=[process.argv[1],floating,one,surface,three,'--built',(statusMatrix?'--status=':'--commands=')+tokens,...flags];
+  if(!statusMatrix&&index&&index<cases.length-1)args.push('--round-only');
   if(reuse)args.push('--reuse');
   if(process.argv.includes('--poll'))args.push('--poll');
   let text;
@@ -77,15 +89,17 @@ if(process.argv.includes('--matrix')){
   catch(e){await fs.writeFile(key,e.stdout+'\n'+e.stderr);throw new Error('Scenario '+tokens+' failed. See '+key);}
   await fs.writeFile(key,text);
   const result=JSON.parse(text.trim().split('\n').at(-1));
-  check(result.verified&&result.romSha256===romSha256,'Mixed cartridge matrix');
+  check(result.verified&&result.romSha256===romSha256&&(!statusMatrix||result.controlled===tokens),'Mixed cartridge matrix');
   console.log(tokens,result.formation,result.frames,result.apuWrites);
   return result;
- }));
+ };
+ const batch=statusMatrix?2:3;
+ for(let i=0;i<cases.length;i+=batch)tasks.push(...await Promise.allSettled(cases.slice(i,i+batch).map((row,k)=>scenario(row,i+k))));
  const errors=tasks.filter(x=>x.status==='rejected').map(x=>x.reason);
  if(errors.length)throw new AggregateError(errors,'Battle menu checks');
  const results=tasks.map(x=>x.value);
  const thefts=results.flatMap(x=>x.actions).filter(x=>x.command===14);
- check(thefts.some(x=>x.stolen)&&thefts.some(x=>!x.stolen),'Both theft branches');
+ if(!statusMatrix)check(thefts.some(x=>x.stolen)&&thefts.some(x=>!x.stolen),'Both theft branches');
  await fs.writeFile(dest,JSON.stringify({verified:true,romSha256,results},null,2)+'\n');
  console.log('Verified job matrix',results.length);
  process.exit(0);
@@ -104,7 +118,7 @@ if(!reuse){
 }
 check((await fs.readFile(rom)).equals(bytes),'Mismatched cartridge');
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
-const spec={worldBoot:0,paired:true,jobRoute:plan,roundOnly,inside:onSurface?'UD'.repeat(8):'DU'.repeat(31),reinforce:false,wait,journey:onSurface?'amon':'hein',dll,home,rom,symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
+const spec={...(probe?{jobStatus:probe}:{}),worldBoot:0,paired:true,jobRoute:plan,roundOnly,inside:onSurface?'UD'.repeat(8):'DU'.repeat(31),reinforce:false,wait,journey:onSurface?'amon':'hein',dll,home,rom,symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.writeFile(config,JSON.stringify(spec));await run([runner+'/VerifyDungeon.dll',config]);
  await fs.copyFile(save,output+'.srm');
@@ -150,9 +164,10 @@ const sound=(q,id)=>{
  check(requests.slice(q.request,end?.request).some(r=>r.op===7&&r.arg===id),'Missing action sound '+id);
 };
 const {menuTiles}=originalSelectionView(data,{formation:entry.formation,back,counts:[...buf(entry.counts)]});
-for(const q of [open,next].filter(Boolean)){
+for(const q of [open,next,...(status.startsWith('poison-')?[get('return')]:[])].filter(Boolean)){
  check(q.mode===1&&q.turn===1&&[89,90,91,92].every(t=>parts(q,t).length===1),'Four-tile command hand '+q.label);
  check(buf(q.screen.vram).subarray(89*16,93*16).equals(menuTiles.subarray(89*16,93*16)),'Command hand CHR');
+ if(probe)check([89,90,91,92].every(t=>parts(q,t)[0].equals(parts(open,t)[0])),'Command hand position or palette after status');
 }
 for(let i=0;i<4;i++){
  const h=64*i,requested=plan[i],isRow=list[i]==='row',queued=get('queued-'+i);
@@ -167,6 +182,10 @@ for(let i=0;i<4;i++){
  const r=buf(q.records),call=buf(q.call),messages=buf(q.messages),effect=call[0];
  const previous=buf((executed[executed.indexOf(q)-1]??get('queued-3')).records);
  const expected=cmd===11?20:cmd>=12&&cmd<=14||list[i]==='noharp'?24:cmd;
+ if(probe&&i===0){
+  actions.push(checkStatus(data,probe,{get,executed,q,next,cmd,requested,screens,requests}));
+  continue;
+ }
  check(effect===expected&&call[1]===i,'Command execution '+i+' expected '+expected+' got '+effect);
  const runs={actor:i,job:requested.job,command:cmd,slot,serial:q.serial,effect};
  if(isRow){
@@ -262,11 +281,11 @@ else{
 const captures=home+'/Screenshots';
 const filenames=(await fs.readdir(captures)).filter(path=>path.endsWith('.png')).sort();
 for(const {label,shot} of actual.shots){
- if(!/^job-(open|arrow-\d-A|pose-\d+|takeoff|airborne|landing|next)$/.test(label))continue;
+ if(!/^job-(open|arrow-\d-A|pose-\d+|takeoff|airborne|landing|next|return)$/.test(label))continue;
  check(filenames[shot],'Missing capture '+label);
  await fs.copyFile(captures+'/'+filenames[shot],out+'/'+label+'.png');
 }
-const report={verified:true,romSha256,roundOnly,editedSlot:!seed.equals(source.state),formation:entry.formation,back,
+const report={verified:true,...(probe?{controlled:status}:{}),romSha256,roundOnly,editedSlot:!seed.equals(source.state),formation:entry.formation,back,
  actions,frames:actual.frames,sampledObjects,sampledLine,stackMargin:actual.stack.untouched,apuWrites:bus[6],effects:requests.filter(t=>t.op===7).length,timerSpreadMs};
 await fs.writeFile(out+'/verified.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report));

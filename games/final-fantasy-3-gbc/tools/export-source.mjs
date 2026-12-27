@@ -221,6 +221,14 @@ files.push(
  'tools/battle-terrain-job-source.mjs',
  'tools/verify-job-route.mjs'
 );
+files.push(
+ 'docs/battle-job-status.md',
+ 'tests/battle-job-chain.test.mjs',
+ 'tests/battle-job-hit.test.mjs',
+ 'tests/battle-job-status.test.mjs',
+ 'tests/battle-job-proof.test.mjs',
+ 'tools/job-status-route.mjs'
+);
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);

@@ -83,7 +83,10 @@ uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;u
     }
    }
    active=31;
-  }else{actor=animation_state.actor;if(actor>3||status_tail.jobs[actor]>=22||(status_tail.motion.status[actor]&~0x1f))return 2;
+  }else{
+   /* 2F/B23C and 33/A8B8 accept a sleeping target. Only dead or
+    * petrified party members lack a resident living pose. */
+   actor=animation_state.actor;if(actor>3||status_tail.jobs[actor]>=22||(status_tail.motion.status[actor]&192))return 2;
    cover=hit_cover[0]!=0;protected_id=first(hit_cover[1]);if(cover){if(first(hit_cover[0])!=actor||protected_id==actor)return 2;}
    home_x=party_state.x[actor];home_y=party_state.y[actor];memcpy(saved,party_state.pose,4);push=strike_critical?16:8;fit_x=0;
    if(!ff3_action_oam_begin(animation_base,8,24)){hit_error=1;return 3;}party_work=2;

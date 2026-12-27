@@ -19,8 +19,10 @@ static uint8_t jump_motion(void){
  JumpVideo *j=(JumpVideo*)(animation_source+32);
  uint8_t a=animation_state.actor,b=party_state.battle_type==0x88,land=animation_video_owner==25;
  uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,*obj=out+32+24*a;
- uint8_t i,k,y,x,t,n,done=0,actor=1;
+ uint8_t i,k,y,x,t,n,done=0,actor=1,face;
  if(a>=4||dense_state||effect_signed)return 3;
+ /* AAD0, AAEF and AA94 use A3DD, including A456's confusion flip. */
+ face=(party_motion.status[a]&8)?128:0;
  party_work=2;ff3_native_service();
  if(!animation_video_frames){
   memcpy(&j->view,&party_state,sizeof(j->view));j->view.hidden[a]=0;
@@ -53,9 +55,9 @@ static uint8_t jump_motion(void){
   break;
  case 1:
   if(!j->t)jump_sound(0xc4);
-  j->step.pose[a]=3;if(++j->t==16)j->stage++;break;
+  j->step.pose[a]=3|face;if(++j->t==16)j->stage++;break;
  case 2:
-  j->step.x[a]-=2;j->step.y[a]-=8;j->step.pose[a]=7;
+  j->step.x[a]-=2;j->step.y[a]-=8;j->step.pose[a]=7|face;
   if(j->step.y[a]<10)j->stage=7;
   break;
  case 3: /* A9D1/AA54/AA6B. Six native tiles cross the selected target. */
@@ -77,7 +79,7 @@ static uint8_t jump_motion(void){
    j->step.y[a]=jump_y[a]-8*n;j->stage++;
   }break;
  case 5:
-  j->step.x[a]+=2;j->step.y[a]+=8;j->step.pose[a]=8;
+  j->step.x[a]+=2;j->step.y[a]+=8;j->step.pose[a]=8|face;
   if(j->step.y[a]==jump_y[a]){j->direction=ff3_entry_step(&j->step,a,1);j->stage++;}
   break;
  default: /* AC3A restores the actor. The airborne slot stays hidden. */
