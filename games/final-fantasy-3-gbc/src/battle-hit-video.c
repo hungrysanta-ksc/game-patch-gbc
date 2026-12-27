@@ -11,6 +11,9 @@
 #include "battle-terrain.h"
 #include "text-vblank.h"
 #include "hit-assets.h"
+#ifdef FF3_PAIRED
+#include "battle-workspace.h"
+#endif
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-death-video.h"
 #include "battle-live-stone.h"
@@ -25,7 +28,8 @@ extern uint8_t __at(0xd600) animation_source[160];
 extern uint8_t __at(0xd6a0) animation_base[160];
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
-extern volatile uint8_t party_page,party_pending,party_profile,party_work,native_request,native_argument;
+#include "battle-profile.h"
+extern volatile uint8_t party_page,party_pending,party_work,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
@@ -50,7 +54,7 @@ static uint8_t party_picture(uint8_t damaging,uint8_t covered){uint8_t i,j,*q,*d
 #endif
  if(!ff3_action_oam_finish(out,8,24,0))return 0;publish(page);return 1;
 }
-uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;uint16_t at,n;const HitFlashAsset*a=hit_flash_assets+resident_profile;
+uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;uint16_t at,n;const HitFlashAsset*a=FF3_CURRENT_HIT;
  if(owner!=20&&owner!=31)return 2;
  if(effect_signed)return 2;
  if(!active){frame=0;
@@ -64,7 +68,20 @@ uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;u
    if(resident_dead||stone_live){if(!ff3_enemy_build(flash_page,enemy+1,0,0)){hit_error=4;goto fault;}memcpy(animation_source,(void*)0xd740,64);if(!ff3_wram_copy(6,128,animation_source,64,1)){hit_error=4;goto fault;}}
    else
 #endif
-   for(at=0;at<704;at+=176){n=at<352?0:1;ff3_party_copy(a->bank,a->maps+(uint16_t)enemy*704+at,text_staging,176);ff3_text_copy(n,(flash_page?0x9c40:0x9840)+at%352,text_staging,176);ff3_native_service();}
+   {
+#ifdef FF3_PAIRED
+    ff3_pool_map(battle_workspace.map,enemy+1);
+#endif
+    for(at=0;at<704;at+=176){
+     n=at<352?0:1;
+#ifdef FF3_PAIRED
+     memcpy(text_staging,battle_workspace.map+at,176);
+#else
+     ff3_party_copy(a->bank,a->maps+(uint16_t)enemy*704+at,text_staging,176);
+#endif
+     ff3_text_copy(n,(flash_page?0x9c40:0x9840)+at%352,text_staging,176);ff3_native_service();
+    }
+   }
    active=31;
   }else{actor=animation_state.actor;if(actor>3||status_tail.jobs[actor]>=22||(status_tail.motion.status[actor]&~0x1f))return 2;
    cover=hit_cover[0]!=0;protected_id=first(hit_cover[1]);if(cover){if(first(hit_cover[0])!=actor||protected_id==actor)return 2;}

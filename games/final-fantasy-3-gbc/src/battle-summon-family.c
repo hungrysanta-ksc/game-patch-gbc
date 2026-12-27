@@ -25,7 +25,8 @@ extern uint8_t __at(0xd6a0) animation_base[160];
 extern uint8_t __at(0xd740) animation_lines[144];
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
-extern volatile uint8_t party_page,party_pending,party_profile,quake_next,native_request,native_argument;
+#include "battle-profile.h"
+extern volatile uint8_t party_page,party_pending,quake_next,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
@@ -73,7 +74,7 @@ static uint8_t backup(uint8_t write){
  * Borrow the free tail of WRAM3 until it returns the map workspace. */
 static uint8_t flash_plane(void){
  uint8_t k,j,r,p,*q,*a,slot=0;
- const HitFlashAsset*h=hit_flash_assets+resident_profile;
+ const HitFlashAsset*h=FF3_CURRENT_HIT;
  const uint8_t*plan;
  uint16_t at;
  while(slot<8&&!(animation_state.targets&(128>>slot)))slot++;
@@ -234,7 +235,7 @@ static uint8_t draw(uint8_t*out,uint8_t page,uint8_t effect){
  if(effect&&mode&&n){
   slot=w->id==8?mode-1:animation_state.target;if(slot>=8)return 0;
   if(w->id==8&&!(animation_state.targets&(128>>slot)))return 1;
-  ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+slot*4,w->xy,4);
+  ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+slot*4,w->xy,4);
   for(i=0,q=animation_source;i<n;i++,q+=4){if(q[0]>my)my=q[0];if(q[1]>mx)mx=q[1];}
   tx=w->back?159-w->xy[2]:w->xy[2];ty=w->xy[3];
   tx=tx>(mx+8)/2?tx-(mx+8)/2:0;if(tx>152-mx)tx=152-mx;

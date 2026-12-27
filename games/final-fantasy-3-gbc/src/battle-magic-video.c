@@ -17,9 +17,9 @@ void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANK
 #include "strike-assets.h"
 #include "reflect-assets.h"
 #include "battle-action-oam.h"
-extern volatile uint8_t party_profile;
+#include "battle-profile.h"
 static void enemy_center(uint8_t slot,uint8_t*xy){
- ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+slot*4,xy,4);
+ ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+slot*4,xy,4);
 }
 #endif
 volatile uint8_t magic_tall;

@@ -12,7 +12,7 @@
 #define FF3_RESIDENT_IMPORT
 #include "resident-bg-assets.h"
 extern Ff3EntryTail status_tail;
-extern volatile uint8_t party_profile;
+#include "battle-profile.h"
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
@@ -47,7 +47,12 @@ uint8_t ff3_live_stone_change(uint8_t actor,const uint8_t*w) BANKED {uint8_t x,n
 #define mask ((uint8_t*)0xd628)
 #define extra ((uint8_t*)0xd690)
 static void read_pattern(const ResidentBgAsset*a,uint8_t id,uint8_t*out){
- if(!ff3_cell_pool_read_local(id,out))ff3_party_copy(a->bank,a->patterns+(uint16_t)id*16,out,16);
+ if(ff3_cell_pool_read_local(id,out))return;
+#ifdef FF3_PAIRED
+ (void)a;ff3_pool_tile(id,out);
+#else
+ ff3_party_copy(a->bank,a->patterns+(uint16_t)id*16,out,16);
+#endif
 }
 /* Work on complete bitplane rows. Besides avoiding per-pixel variable
  * shifts, this keeps SDCC's register pressure out of the large map owner. */
@@ -65,7 +70,7 @@ static uint8_t mix(const uint8_t*remap){
  }return (changed?1:0)|(any?2:0);
 }
 uint8_t ff3_live_stone_map(uint8_t*m,uint8_t*residual,uint8_t page) BANKED {
- const ResidentBgAsset*a=resident_bg_assets+resident_profile;
+ const ResidentBgAsset*a=FF3_CURRENT_BG;
  uint8_t actor,kind,x,y,c,id,first,n,b=back(),col,row,v,pal,count=0,columns[4],columns_used=0,left,remap[16],palette[32],o[4];uint16_t at,start=1056+(uint16_t)page*128;
  if(!stone_live)return 1;
  ff3_party_copy(a->bank,a->palette,palette,32);memset(remap,255,16);

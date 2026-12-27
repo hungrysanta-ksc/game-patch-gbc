@@ -1,0 +1,295 @@
+// This reader is deliberately independent of the packing code. Bind each
+// symbol to the linked bytes, then undo references in the order used by
+// the scene consumers. The two unpooled regional links are the oracles.
+import {check} from './source.mjs';
+
+const PAGE=16384;
+function slice(data,at,n,label){
+ check(data&&Number.isInteger(at)&&at>=0&&n>0&&at+n<=data.length,'Out of range '+label);
+ return data.subarray(at,at+n);
+}
+
+// A738 starts with A697/A6B1's settled cells for *each* target.
+// The first 32 of 56 columns of each plane are addressed by hardware.
+export function expandHits(maps,patch,slots){
+ check(maps.length===1232&&Number.isInteger(slots)&&slots>0&&slots<=8&&patch.length>=slots*3,'A738 dimensions');
+ const out=Buffer.alloc(704*slots);
+ let next=slots*2;
+ for(let s=0;s<slots;s++){
+  const pic=out.subarray(s*704,(s+1)*704);
+  for(let row=0;row<22;row++)maps.copy(pic,row*32,row*56,row*56+32);
+  check(next<patch.length&&patch.readUInt16LE(s*2)===next,'A738 slot offset '+s);
+  const count=patch[next++];
+  check(next+count*3<=patch.length,'A738 truncated record');
+  for(let j=0;j<count;j++){
+   const at=patch.readUInt16LE(next);
+   check(at<704,'A738 map offset');
+   pic[at]=patch[next+2];next+=3;
+  }
+ }
+ check(next===patch.length,'A738 trailing bytes');
+ return out;
+}
+
+export function expandProfile(fields,pools){
+ function lookup(key,first,shift,size){
+  const refs=fields[key];
+  check(refs.length>0&&refs.length%2===0,'Pool references '+key);
+  const restored=Buffer.alloc(refs.length/2*size);
+  for(let i=0;i<refs.length;i+=2){
+   const id=refs.readUInt16LE(i),bank=first+(id>>shift),start=(id&((1<<shift)-1))*size;
+   const bytes=pools.get(bank);
+   check(bank<(first===128?136:152),'Pool bank overflow '+key);
+   slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
+  }
+  return restored;
+ }
+ const result={...fields,patterns:lookup('patterns',128,10,16)};
+ for(const p of fields.upper_maps?['','upper_']:['']){
+  const rows=lookup(p+'maps',136,7,112);
+  check(rows.length===1232,'Eleven ring rows');
+  const maps=Buffer.alloc(1232);
+  for(let y=0;y<11;y++)for(let plane=0;plane<2;plane++){
+   const at=y*112+plane*56;
+   rows.copy(maps,y*56+plane*616,at,at+56);
+  }
+  result[p+'maps']=maps;
+  result[p+'hit_maps']=expandHits(maps,fields[p+'hit_maps'],fields[p+'hit_objects'].length/64);
+ }
+ return result;
+}
+
+export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
+ check(cells.length>0&&cells.length%4===0&&bounds.length===8&&stamps.length===1280,'Death extent');
+ const raw=Buffer.alloc(cells.length*10);
+ for(let i=0;i<cells.length;i+=4){
+  const x=cells[i]%20,y=Math.floor(cells[i]/20),owners=cells[i+1],id=cells.readUInt16LE(i+2);
+  check(y<11&&owners,'Death cell position and ownership');
+  const at=i*10,k=y*56+x;
+  // Death cells now use the live base plane and its residuals. Recover
+  // even the old tile/attribute pairs for exact regional comparison.
+  raw.set([x,y,maps[k],maps[k+616],0,12],at);
+  for(let j=0;j+5<=objects.length;j+=5)if(objects.readUInt16LE(j)===x*8&&objects[j+2]===y*8+16){
+   raw.set(objects.subarray(j+3,j+5),at+4);break;
+  }
+  if(id<8192){
+   check(!(owners&(owners-1)),'Death single owner');
+   raw[at+6]=owners;
+   raw.set(slice(get('death_mask_'+(id>>10)),(id&1023)*16,16,'Death mask'),at+7);
+  }else{
+   const bytes=slice(get('death_duals'),(id-8192)*34,34,'Death dual');
+   check(bytes[0]&&bytes[17]&&(bytes[0]|bytes[17])===owners,'Death dual ownership');
+   raw.set(bytes,at+6);
+  }
+ }
+ const limits=get('death_limits'),indices=Buffer.concat([...bounds].map(i=>slice(limits,i*26,26,'Death limits')));
+ const glyphs=Buffer.alloc(10240);
+ for(let i=0;i<1280;i++){
+  const col=slice(edges,stamps[i]*8,8,'Death edge');
+  for(let y=0;y<8;y++)glyphs[Math.floor(i/20)*160+y*20+i%20]=col[y];
+ }
+ return {cells:raw,bounds:indices,stamps:glyphs};
+}
+
+// A generated static directory has no public symbol in .noi. Encode the
+// compiler's little-endian layout and check its presence in the consumer's
+// linked bank. For external directories also require the exact symbol.
+function linkedTables({linked,parts}){
+ const {bytes,profiles,symbols,banks,sources,pooled,death}=linked;
+ const symbol=name=>symbols['_'+name],bankOf=name=>symbol(name)>>>16;
+ function at(name,n,offset=0,bank=bankOf(name)){
+  const v=symbol(name),local=(v&65535)-0x4000;
+  check(bank&&bank===bankOf(name)&&local>=0&&offset>=0&&local+offset+n<=banks.get(bank),'Linked extent '+name);
+  return slice(bytes,bank*PAGE+local+offset,n,name);
+ }
+ function present(name,bank,data){
+  const b=bytes.subarray(bank*PAGE,(bank+1)*PAGE);
+  check(data.length&&b.includes(data),'Missing linked table '+name);
+  if(symbol(name)!==undefined)check(at(name,data.length,0,bank).equals(data),'Linked directory address '+name);
+ }
+ function rows(file,name,format,bank){
+  const body=sources.get(file+'.h').split(name+'[]'+(name==='journey_offsets'?'[5]':'')+'={')[1].split(';')[0];
+  const list=body.match(/\{[^{}]+\}/g).map(r=>r.slice(1,-1).split(','));
+  const flat=[];
+  for(const row of list){
+   check(row.length===format.length,'Invalid descriptor '+name);
+   row.forEach((key,i)=>{
+    const kind=format[i],v=kind==='p'?symbol(key):Number(key);
+    check(Number.isInteger(v)&&v>=0&&(kind==='p'?bankOf(key)>0:v<(kind==='b'?256:65536)),'Invalid descriptor field '+key);
+    flat.push(v&255);if(kind!=='b')flat.push(v>>8&255);
+   });
+  }
+  present(name,bank,Buffer.from(flat));
+  return list;
+ }
+ function index(file,name,bank){
+  const data=Buffer.from(sources.get(file+'.h').split(name+'[]={')[1].split('}')[0].split(',').map(Number));
+  check(data.length===profiles.length+4,'Invalid index '+name);
+  present(name,bank,data);return data;
+ }
+ const number=index('number-seeds','number_seeds',49),strike=index('strike-layouts','strike_layouts',55);
+ const terrain=index('terrain-assets','terrain_index',204),ground=rows('terrain-assets','terrain_assets','ppppppbb',204);
+ const command=rows('live-command-assets','live_command_assets','pbb',120);
+ const offsets=rows('journey-offsets','journey_offsets','bbbbb',117);
+ const party=rows('party-video-assets','party_assets','ppppb',pooled?73:0);
+ const status=rows('status-video-assets','status_assets','ppppwbb',11);
+ const resident=rows('resident-bg-assets','resident_bg_assets','ppppwbb',pooled?199:124);
+ const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?199:124);
+ const wipe=rows('death-assets','death_assets','pppbbbbbbbb'+(pooled?'p':''),124);
+ const views=profiles.length+profiles.filter(p=>p.replacement).length;
+ check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
+ check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
+ if(pooled)for(const k of death.keys()){
+  const expected=k.startsWith('death_mask_')?172+Number(k.slice(11)):k==='death_duals'?180:k==='death_limits'?181:0;
+  if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
+ }
+ function read(p){
+  const n=p.profile,fields=parts[n-4],out={},view=v=>{
+   const alt=v!==n,prefix=alt?'upper_':'',base='encounter_'+prefix;
+   const bg=resident[v],hit=flash[v];
+   check(bg.join()===['encounter_patterns'+n,base+'maps'+n,base+'objects'+n,'encounter_palette'+n,
+    fields.patterns.length,Math.floor(fields[prefix+'objects'].length/5),p.bank].join(),'Resident descriptor '+v);
+   check(hit.join()===['maps','objects','attributes','normal'].map(k=>base+'hit_'+k+n).concat(p.bank).join(),'Hit descriptor '+v);
+   const [c,b,s,bank,count,pool,half,back,mask,stampBank,second,edges]=wipe[v-4];
+   check(c==='death_cells'+v&&b==='death_bounds'+v&&bankOf(c)===+bank&&bankOf(b)===+bank&&bankOf(s)===+stampBank&&
+    +back===p.key[5]&&(!pooled||bankOf(edges)===+stampBank),'Wipe descriptor '+v);
+   const cells=death.get(c),bounds=death.get(b),stamps=death.get(s);
+   check(cells.length===count*(pooled?4:40),'Wipe count '+v);
+   const expanded=pooled?expandDeath(cells,bounds,stamps,death.get(edges),key=>death.get(key),
+    fields[prefix+'maps'],fields[prefix+'objects']):{cells,bounds,stamps};
+   for(const [k,data] of Object.entries(expanded))out[prefix+'death_'+k]=data;
+   out[prefix+'death_meta']=Buffer.from([count,pool,half,back,mask,second].map(Number));
+  };
+  const base=2*p.key[5];
+  check(party[n].join()===['encounter_seed'+n,'encounter_input'+n,'party_tiles'+base,'party_palette'+base,p.bank].join()&&
+   status[n].join()===['encounter_tail'+n,'encounter_status'+n,'party_blocks'+base,'party_command_palette'+base,
+    status[base][4],p.bank,0].join(),'Entry and status state '+n);
+  out.confirmationOffsets=Buffer.from(offsets[n-4].map(Number));
+  view(n);
+  if(p.replacement){
+   const r=p.replacement;
+   check(p.key[0]===340&&p.key[1]===2&&r.source===n&&r.replaced===0&&r.profile===profiles.length+4+p.key[5]&&
+    profiles[r.lower-4].key.join()===[340,1,0,0,0,p.key[5]].join(),'340 replacement and lower owner');
+   for(const [label,value]of [['PAIR',n],['LOWER',r.lower],['UPPER',r.profile]])
+    check(sources.get('tower-planes.h').includes('#define TOWER_'+label+' '+(value-p.key[5])+'\n'),'340 '+label+' index');
+   view(r.profile);
+  }
+  for(const [key,data] of Object.entries(fields))if(key!=='align'&&!key.startsWith('terrain_'))out[key]=data;
+  const row=ground[terrain[n]];
+  check(+row[6]*16===fields.patterns.length,'Terrain tile base '+n);
+  for(const [j,k] of ['map','attributes','bindings','luts','spans','source'].entries()){
+   const owner=Number(row[j].match(/(\d+)$/)[1]);
+   check(row[j]==='encounter_terrain_'+k+owner&&bankOf(row[j])===+row[7],'Terrain owner '+n);
+   out['terrain_'+k]=parts[owner-4]['terrain_'+k];
+  }
+  // AD2B uses 96-byte seeds and 8 pairs of coordinates. Menu hands have
+  // four additional party targets. A7A5 has a separate angle indirection.
+  out.numbers=at('effect_seeds',96,96*number[n],50);
+  out.anchors=at('effect_anchors',16,n*16,pooled?7:195);
+  out.hands=at('live_menu_anchors',24,(n-4)*24,pooled?7:43);
+  out.centers=at('strike_centers',32,n*32,pooled?31:54);
+  for(const k of ['angles','impact_centers','arrow_centers'])out[k]=at('strike_'+k,32,strike[n]*32,29);
+  const [name,bank,flags]=command[n-4];
+  out.enemy=at(name,520,0,+bank);out.flags=Buffer.of(+flags);
+  return out;
+ }
+ const hand=at('live_menu_hand',64,0,43);
+ check(hand.equals(at('field_menu_hand',64,0,13)),'Field and battle hand CHR');
+ const extra={};
+ for(const file of ['world-extra.c','reserve-entry.c']){
+  const source=sources.get(file);
+  if(source)for(const [,name,b] of source.matchAll(/const uint8_t (\w+)\[\]=\{([\d,]+)\}/g)){
+   if(name==='effect_anchors')continue;
+   const bank=pooled&&name.startsWith('reserve_entry')?218:195;
+   extra[name]=at(name,b.split(',').length,0,bank);
+  }
+ }
+ return {read,extra,tiles:at('effect_tiles',528,0,50),palette:at('effect_palette',8,0,50),hand};
+}
+
+export function verifyProfilePool(paired,regions){
+ check(paired.linked.pooled&&regions.length===2&&regions.every(r=>!r.linked.pooled),'Compare one shared and two independent flat images');
+ const actual=linkedTables(paired),reference=new Map();
+ let compared=0,flashSlots=0,deathCells=0,targets=0,highIds=0,replacements=0;
+ for(const region of regions){
+  const flat=linkedTables(region);
+  for(const k of ['tiles','palette','hand'])check(actual[k].equals(flat[k]),'Changed numeral or hand resource '+k);
+  for(const [name,data] of Object.entries(flat.extra))
+   check(data.equals(actual.extra[name]),'Changed entry or boss asset '+name);
+  for(const p of region.linked.profiles){
+   const key=p.key.join();
+   check(!reference.has(key),'Duplicate regional key '+key);
+   reference.set(key,flat.read(p));
+  }
+ }
+ for(const p of paired.linked.profiles){
+  const key=p.key.join(),before=reference.get(key),after=actual.read(p);
+  check(before&&Object.keys(before).sort().join()===Object.keys(after).sort().join(),'Mismatched shared view '+key);
+  for(const [field,bytes] of Object.entries(before)){
+   check(bytes.equals(after[field]),'Changed linked '+field+' at '+key+' (profile '+p.profile+')');
+   compared+=bytes.length;
+   if(field.endsWith('hit_maps'))flashSlots+=bytes.length/704;
+   if(field.endsWith('death_cells'))deathCells+=bytes.length/40;
+  }
+  const tail=after.tail.subarray(51,59);
+  check(tail.join()===p.types.join(),'Slot order '+key);
+  for(let i=0;i<12;i++){
+   if(i<8&&tail[i]===255&&!(p.reserve&&i<6))continue;
+   check(after.hands[i*2]<=144&&after.hands[i*2+1]<=128,'Hand position '+key+'/'+i);
+   if(i>=8)continue;
+   check(after.anchors[i*2]<=128&&after.anchors[i*2+1]<=136,'Numeral position '+key+'/'+i);
+   for(const k of ['centers','impact_centers','arrow_centers']){
+    check(after[k][i*4+2]<160&&after[k][i*4+3]<144,'Combat position '+key+'/'+i);
+   }
+   targets++;
+  }
+  if(p.profile>=256)highIds++;
+  if(p.replacement)replacements++;
+  reference.delete(key);
+ }
+ const profiles=paired.keys.length;
+ check(!reference.size&&profiles===276&&paired.stats.formations===51&&targets===788&&highIds===24&&
+  replacements===2&&flashSlots===812&&deathCells===21052,'Incomplete paired profile coverage');
+ const totals={};
+ for(const k of ['profileBytes','deathBytes','stampBytes'])totals[k]=regions.reduce((n,r)=>n+r.stats[k],0);
+ const footprint=stats=>stats.profileBytes+stats.deathBytes+stats.stampBytes;
+ check(footprint(paired.stats)<footprint(totals),'No storage saved');
+ return {regionalSha256:regions.map(r=>r.stats.romSha256),profiles,highIds,replacements,targets,partyAnchors:profiles*4,flashSlots,deathCells,
+  compared,regionalPayload:totals,sharedBytes:footprint(paired.stats),savedBytes:footprint(totals)-footprint(paired.stats)};
+}
+
+// The physical sweep is a mode-2 diagnostic. Only include it alongside
+// mode-3 walks when the exact bound cartridge and every published state
+// belong to this link. Full bus and picture replays stay in the sweep.
+export function checkSweep(report,romSha256,{keys,parts}){
+ const {batches,...summary}=report;
+ check(report.romSha256===romSha256&&/^[a-f0-9]{64}$/.test(report.dllSha256)&&Array.isArray(batches),'Missing or stale display sweep');
+ let boundary=false;
+ for(const b of batches){
+  check([0,3].includes(b.world)&&b.profiles.length>0&&b.effects===b.profiles.length&&
+   Number.isInteger(b.frames)&&b.frames>b.profiles.length&&Number.isInteger(b.apuWrites)&&b.apuWrites>0&&
+   Number.isFinite(b.timerSpreadMs)&&b.timerSpreadMs>=0&&b.timerSpreadMs<0.5,'Incomplete sweep audio');
+  let count=0;
+  for(const [i,id]of b.profiles.entries()){
+   const key=keys[id-4];
+   check(Number.isInteger(id)&&key&&(key[0]>=256?3:0)===b.world,'Wrong sweep region or profile');
+   if(id===256&&b.profiles[i-1]===255)boundary=true;
+   const {objects}=parts[id-4];
+   for(let j=0;j+5<=objects.length;j+=5){
+    const x=objects.readUInt16LE(j);
+    if(x<160||x>440)count++;
+   }
+  }
+  check(count===b.residuals,'Sweep OAM residuals');
+ }
+ for(const world of [0,3]){
+  const ids=batches.filter(b=>b.world===world).flatMap(b=>b.profiles);
+  const expected=keys.flatMap((key,i)=>(key[0]>=256?3:0)===world?[i+4]:[]);
+  check(ids.join()===expected.join(),'Incomplete or reordered sweep '+world);
+ }
+ check(boundary&&report.profiles===keys.length&&report.highIds===keys.length+4-256,'Sweep 16-bit boundary');
+ for(const key of ['frames','apuWrites','effects','residuals'])
+  check(report[key]===batches.reduce((n,b)=>n+b[key],0),'Stale sweep total '+key);
+ check(report.maxSpreadMs===Math.max(...batches.map(b=>b.timerSpreadMs)),'Sweep timer spread');
+ return {...summary,batches:batches.length};
+}

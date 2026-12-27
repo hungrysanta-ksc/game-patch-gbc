@@ -33,7 +33,7 @@ extern Ff3EntryTail status_tail;
 extern Ff3EntryDisplay party_motion;
 extern uint8_t ff3_game_state[1024];
 extern uint8_t party_work;
-extern volatile uint8_t party_profile;
+#include "battle-profile.h"
 void ff3_party_refresh_present(void) BANKED;
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;

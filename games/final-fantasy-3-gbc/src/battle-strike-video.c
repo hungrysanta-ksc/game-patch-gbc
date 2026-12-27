@@ -4,7 +4,7 @@
 #include "strike-layouts.h"
 #define ANGLE_PROFILE strike_layouts[party_profile]
 #define CONTACT_PROFILE(ranged,kind) ((ranged)||(kind)!=1?ANGLE_PROFILE:party_profile)
-#define CONTACT_BANK(ranged,kind) ((ranged)||(kind)!=1?29:54)
+#define CONTACT_BANK(ranged,kind) ((ranged)||(kind)!=1?29:FF3_CENTER_BANK)
 #else
 #define CONTACT_BANK(ranged,kind) 54
 #define ANGLE_PROFILE party_profile
@@ -64,7 +64,8 @@ extern uint8_t __at(0xd6a0) animation_base[160];
 extern uint8_t __at(0xd740) animation_lines[144];
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
-extern volatile uint8_t party_page,party_pending,party_profile,party_work,native_request,native_argument;
+#include "battle-profile.h"
+extern volatile uint8_t party_page,party_pending,party_work,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
@@ -222,7 +223,7 @@ static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
   ff3_native_service();
   if(*active&bit){
    ff3_party_copy(ANGLE_BANK,strike_angles+(uint16_t)ANGLE_PROFILE*32+actor*8+i,&a,1);
-   ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+i*4,center,4);
+   ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+i*4,center,4);
    sy=(uint16_t)party_state.y[actor]+component(a,t*16);
    q[0]=sy+8+(sy>>8);q[3]=party_state.x[actor]+component(a+64,t*16)-16;
    q[1]=88;q[2]=3|((t&1)<<7);

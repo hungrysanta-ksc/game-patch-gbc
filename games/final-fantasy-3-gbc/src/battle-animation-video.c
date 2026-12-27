@@ -43,7 +43,8 @@ uint8_t __at(0xd200) number_template[160];
 uint8_t __at(0xd2a0) group_first[8];
 uint8_t __at(0xd2a8) group_size[8];
 int16_t __at(0xd2b0) group_adjust[8];
-extern volatile uint8_t party_profile,party_page,party_pending,party_work;
+#include "battle-profile.h"
+extern volatile uint8_t party_page,party_pending,party_work;
 extern uint8_t next_page;
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
@@ -350,7 +351,7 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
 #endif
   memcpy(numbers.x,party_state.x,4);memcpy(numbers.y,party_state.y,4);
 #ifdef FF3_WORLD
-  ff3_party_copy(195,effect_anchors+
+  ff3_party_copy(FF3_NUMBER_BANK,effect_anchors+
 #else
   ff3_party_copy(50,effect_anchors+
 #endif

@@ -11,6 +11,9 @@
 #include "battle-entry-tail.h"
 #include "scene-loop.h"
 #include "encounter-screen-assets.h"
+#ifdef FF3_PAIRED
+#include "encounter-index.h"
+#endif
 #ifdef FF3_WORLD
 #include "exploration.h"
 #endif
@@ -79,13 +82,19 @@ uint8_t ff3_encounter_prepare(void) BANKED {
 #ifdef FF3_WORLD
  cannon_pending=!!(entry.flags&32);
 #endif
+#ifdef FF3_PAIRED
+ scene_profile=ff3_encounter_index(selected,encounter_counts,encounter_type==0x88);
+ if(!scene_profile){encounter_error=5;return 0;}
+#else
  for(i=0;i<ENCOUNTER_KEYS;i++){
   if(encounter_keys[i][0]!=(uint8_t)scene_formation||encounter_keys[i][7]!=(scene_formation>>8)||encounter_keys[i][5]!=(encounter_type==0x88))continue;
   for(j=0;j<4&&encounter_keys[i][j+1]==encounter_counts[j];j++);
   if(j!=4)continue;
-  scene_profile=encounter_keys[i][6];battle_rng_cursor.variant=(scene_rng_seed&2)>>1;memcpy(battle_rng_cursor.counter,r->counter,3);strike_rng_ready=1;scene_rng_ready=0;party_work=0;return 1;
+  scene_profile=encounter_keys[i][6];break;
  }
- encounter_error=5;return 0;
+ if(i==ENCOUNTER_KEYS){encounter_error=5;return 0;}
+#endif
+ battle_rng_cursor.variant=(scene_rng_seed&2)>>1;memcpy(battle_rng_cursor.counter,r->counter,3);strike_rng_ready=1;scene_rng_ready=0;party_work=0;return 1;
 }
 void ff3_encounter_names(void) BANKED {
  memcpy(message_monsters,status_tail.types,8);memcpy(message_monsters+8,encounter_bounds[selected]+6,4);

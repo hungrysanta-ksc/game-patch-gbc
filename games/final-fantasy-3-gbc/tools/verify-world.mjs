@@ -31,13 +31,15 @@ check(!(limits&&single),'Choose one job test');
 const pairIndex=process.argv.indexOf('--paired'),paired=pairIndex!==-1;
 if(paired){
  const flags=process.argv.slice(4);flags.splice(pairIndex-4,3);
- check(pairIndex>=4&&flags.includes('--battle')&&flags.every(v=>['--battle','--built','--reuse'].includes(v)||/^--wait=\d+$/.test(v)),
-  'Use --paired <second NES battery> <second slot> --battle');
+ const valid=['--battle','--tower-replace-upper','--tower-replace-lower'];
+ check(pairIndex>=4&&flags.filter(v=>valid.includes(v)).length===1&&flags.every(v=>valid.includes(v)||['--built','--reuse'].includes(v)||/^--wait=\d+$/.test(v)),
+  'Use --paired <second NES battery> <second slot> and one battle or replacement route');
 }
 const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
 const growth=process.argv.includes('--fire-growth'),fireLoss=process.argv.includes('--fire-loss');
 check([growth,fireLoss,process.argv.includes('--fire')].filter(Boolean).length<=1,'Choose one fire room route');
+let replacementSlot;
 const replace=process.argv.includes('--tower-replace-upper')?0:process.argv.includes('--tower-replace-lower')?1:undefined;
 // Button routes through both pairs of entrances. Start on the 232
 // landing and return by the same door, with the original RNG running.
@@ -77,7 +79,10 @@ const chests=northGate||process.argv.includes('--labyrinth-chests'),labyrinth=ch
 if(chests||tower){
  // Only chest probes restore the two unopened bits. The tower route
  // keeps the original party, inventory, switches and encounter RNG.
- const slot=Number(process.argv[3]),s=batteryInput.subarray(slot*1024,(slot+1)*1024);
+ const slot=Number(process.argv[3]),source=batteryInput.subarray(slot*1024,(slot+1)*1024);
+ // On the paired cartridge, use a separate diagnostic battery for the
+ // north-exit shortcut. Bind both ROM pages from the untouched originals.
+ const s=paired?(replacementSlot=Buffer.from(source)):source;
  check(slot===3&&sourceValid(data,s,slot)&&s[8]===3,'Northern routes require surface slot 3');
  if(!tower)s[109]|=6;
  // Separate negative probe only. Preserve the same key and visible gate.
@@ -213,7 +218,7 @@ const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
 check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
 check(!outside||!reinforce,'Choose a single verification route');
 const fight=outside||reinforce||process.argv.includes('--battle');
-const dir=ROOT+'/build/'+(paired?'scene-paired':r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(paired?'-pair-'+r.world:branch?'-eureka-'+branch:trap?'-eureka-chest':eurekaWalk?'-eureka-stairs':eureka?'-eureka':towerCalls?'-tower-calls'+(replace===undefined?'':'-slot'+replace):towerSummon?'-ascent-summon':towerGuard?'-ascent-guard':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(branch?'/eureka-'+branch+'-':trap?'/eureka-chest-':eurekaWalk?'/eureka-stairs-':denied?'/eureka-denied-':eureka?'/eureka-':towerCalls?'/tower-calls'+(replace??'')+'-':towerSummon?'/ascent-summon-':towerGuard?'/ascent-guard-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
+const dir=ROOT+'/build/'+(paired?'scene-paired':r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(paired?'-pair-'+r.world+(replacementSlot?'-replace-'+replace:''):branch?'-eureka-'+branch:trap?'-eureka-chest':eurekaWalk?'-eureka-stairs':eureka?'-eureka':towerCalls?'-tower-calls'+(replace===undefined?'':'-slot'+replace):towerSummon?'-ascent-summon':towerGuard?'-ascent-guard':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(branch?'/eureka-'+branch+'-':trap?'/eureka-chest-':eurekaWalk?'/eureka-stairs-':denied?'/eureka-denied-':eureka?'/eureka-':towerCalls?'/tower-calls'+(replace??'')+'-':towerSummon?'/ascent-summon-':towerGuard?'/ascent-guard-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 // Each process reboots the same cartridge three times. A concurrent route
 // must never replace that file between the battery save and resume.
@@ -287,12 +292,13 @@ if(probes){
 for(let worldBoot=0;worldBoot<(tower||(spells&&!r.world)||single||limits?1:jobs||northGate?2:passage||fireLoss?1:3)&&!reuse;worldBoot++){
  const config=out+'/boot'+worldBoot+'.json',output=out+'/result'+worldBoot+'.json';
  const path=home+'/Saves/'+rom.split('/').at(-1).replace('.gbc','.srm');
- // Seed only the other slot of a private battery. Keep the selected
- // slot blank so that boot zero must still read the correct ROM page.
+ // Only the replacement diagnostic supplies a north-exit save.
+ // Ordinary routes must boot from the corresponding ROM page.
  if(paired&&worldBoot===0){
   await fs.mkdir(home+'/Saves',{recursive:true});
   const initial=Buffer.alloc(32768,255);
   neighbor.state.copy(initial,(neighbor.slot-1)*1024);
+  if(replacementSlot)replacementSlot.copy(initial,(slot-1)*1024);
   await fs.writeFile(path,initial);
  }
  if(worldBoot===2){
@@ -477,6 +483,14 @@ for(const [i,p] of records.entries()){
   hash(linked(p.name,520))===p.sha256,'Enemy record owner '+p.profile);
 }
 const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
+if(paired){
+ check(catalog.profiles.length===276&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===7,'Paired coordinate owners');
+ for(const [file,name,bytes] of [['strike-centers','strike_centers',32*280],['live-menu-anchors','effect_anchors',16*280],['live-menu-anchors','live_menu_anchors',24*276]]){
+  const text=await fs.readFile(dir+'/generated/'+file+'.c','utf8');
+  const expected=Buffer.from(text.split(name+'[]={')[1].split('}')[0].split(',').map(Number));
+  check(expected.length===bytes&&linked(name,bytes).equals(expected),'Paired coordinate bytes '+name);
+ }
+}
 let targets=0;
 for(const p of catalog.profiles)for(const [i,t] of p.types.entries()){
  if(t===255&&!(p.reserve&&i<6))continue;
@@ -596,6 +610,10 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
   return pixels;
  }
  if(tower){
+  if(replacementSlot){
+   const spec=JSON.parse(await fs.readFile(out+'/boot0.json'));
+   check(buf(start.state).equals(replacementSlot)&&spec.romSha256===romSha256&&spec.replace===replace&&spec.wait===wait,'Expected matching north-exit battery and input timing');
+  }
   const shot=(label,map,x,y)=>{
    const q=get(label),f=buf(q.field);
    check(!q.world&&f[24]===map&&((f[0]+7)&63)===x&&((f[1]+7)&63)===y,'Tower '+label);
@@ -783,7 +801,7 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
    check(requests.some(q=>q.op===7&&q.arg===7),'Reinforcement sound');
    if(replace!==undefined)check(actions.summons.length===1&&requests.filter(q=>q.op===7&&q.arg===49).length===3,'340 two deaths in the same slot and survivor death');
-   report.push({...actions,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+   report.push({...actions,...(replacementSlot?{romSha256,replace,wait}:{}),frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
    continue;
   }
   const locked=shot('tower-lock',187,15,4),unlocked=shot('unlocked',187,15,4);

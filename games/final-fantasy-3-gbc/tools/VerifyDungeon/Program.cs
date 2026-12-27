@@ -18,6 +18,7 @@ class Program {
  static void Main(string[] args){using var doc=JsonDocument.Parse(File.ReadAllText(args[0]));var c=doc.RootElement;
  string Text(string k)=>c.GetProperty(k).GetString()!;var addresses=c.GetProperty("symbols").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetUInt32());
  uint Addr(string k)=>addresses[k];
+ int profileBytes=c.TryGetProperty("paired",out var pairedImage)&&pairedImage.GetBoolean()?2:1;
  uint Num(string k,int n=1){uint v=0;for(int i=0;i<n;i++)v|=(uint)Core.GetMemoryValue(7,Addr(k)+(uint)i)<<(i*8);return v;}
  void Put(string k,uint v){Core.SetMemoryValue(7,Addr(k),(byte)v);}
  void Write(string k,string hex){var b=Convert.FromHexString(hex);for(int i=0;i<b.Length;i++)Core.SetMemoryValue(7,Addr(k)+(uint)i,b[i]);}
@@ -48,6 +49,7 @@ class Program {
  var victories=new List<object>();
  int frames=0;
  bool journeyMode=c.TryGetProperty("journey",out _);
+ bool sweepBatch=false;
  bool towerRoute=c.TryGetProperty("towerBattles",out var towerRun)&&towerRun.GetBoolean();
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
  bool castle=story&&eventId.GetByte()==142;
@@ -163,7 +165,7 @@ class Program {
  }
  // Confirmed numerals rotate even when no key is held. Pair the
  // just-scanned screen with its own OAM before DMA also in plain menus.
- void Frame(){if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)){Step(8);frames+=7;}
+ void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<(journeyMode?(towerRoute?400000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
@@ -209,16 +211,63 @@ class Program {
    audioBase=Bytes("native_consumed",12);
    script=Audit.LoadScript("journey",Text("auditPath"),"local auditStartHash="+BitConverter.ToUInt16(Convert.FromHexString(audioBase),10)+"\n"+Text("audit"),-1);
    Assert(script>=0,"Journey bus observer");
+   if(c.TryGetProperty("profileSweep",out var profiles)){
+    // Display fixture only. Bypass encounters/commands, never touch ROM,
+    // generated tables, VRAM, palettes, OAM or mixer queues. Use only
+    // the ordinary sound request port. Normal walks never enter this branch.
+    int ix=0;
+    Put("scene_mode",2);
+    foreach(var fixture in profiles.EnumerateArray()){
+     uint id=fixture.GetProperty("id").GetUInt32(),profile=fixture.GetProperty("profile").GetUInt32();
+     int begin=frames;
+     void Number(string key,uint n,int size){
+      for(int j=0;j<size;j++)Core.SetMemoryValue(7,Addr(key)+(uint)j,(byte)(n>>(8*j)));
+     }
+     Number("scene_formation",id,2);Number("scene_profile",profile,profileBytes);
+     Put("scene_background",fixture.GetProperty("terrain").GetByte());
+     if(ix==0){
+      Put("scene_request",1);
+      Until(()=>Num("scene_phase")==3&&Num("party_ready")==165,"Sweep enter battle");
+     }else{
+      Number("party_profile",profile,profileBytes);
+      Put("party_request",1);Put("party_pause",0);
+     }
+     // The first transfer switches memory owners and clears the battle
+     // arena. Supply the reserve-plane count after that switch only.
+     Write("encounter_counts",fixture.GetProperty("counts").GetString()!);
+     Until(()=>Num("party_request")==0&&Num("party_load_stage")==0,"Sweep load "+profile,300);
+     int loaded=frames;
+     var chr=Mem(43,0x2000,fixture.GetProperty("bytes").GetInt32());
+     // Stress a real menu cursor request while the entry scroll is active.
+     Assert(Num("native_request")==0,"Sweep request queue");
+     Put("native_argument",24);Put("native_request",7);
+     // Entry runs autonomously. Batch debugger polls only. The bus and
+     // timer observer stay active over every intervening instruction.
+     sweepBatch=true;
+     Until(()=>Num("party_pause")==1&&Num("party_pending")==0&&Num("status_stage")==2,"Sweep picture "+profile,250);
+     sweepBatch=false;
+     Frame();Frame();
+     Assert(Num("party_profile",profileBytes)==profile&&Num("resident_profile",profileBytes)==profile&&
+      Num("resident_fixed")==1&&Num("resident_scroll")==0&&Num("resident_dead")==0&&Num("stone_live")==0,"Sweep owner "+profile);
+     uint page=Num("resident_page"),baseAddr=0x1840+page*1024;
+     Assert(page<=1&&((Core.GetMemoryValue(7,0xff40)>>3)&1)==page,"Sweep page "+profile);
+     entries.Add(new{profile,id,frames,loaded,begin,chr,settled=Mem(43,0x2000,chr.Length/2),
+      maps=Mem(43,baseAddr,352)+Mem(43,baseAddr+0x2000,352),oam=Mem(44,128,32),palette=Mem(46,32,32),bg=Mem(45,0,64)});
+     if(++ix%8==0)File.AppendAllText(Text("output")+".progress",profile+" "+frames+"\n");
+    }
+    for(int i=0;i<32;i++)Frame();
+    done=true;return;
+   }
    void Note(string label){
     Console.WriteLine($"{label} frame={frames} map={F(24)} xy={(F(0)+7)&63},{(F(1)+7)&63} formation={Num("scene_formation",2)} cycles={Num("scene_cycles")}");
     File.AppendAllText(Text("output")+".progress",label+" "+frames+" "+Num("scene_formation",2)+"\n");
-    shots.Add(new{label,frames,shot=shotIndex++,plane=c.TryGetProperty("replace",out _)?new{profile=Num("resident_profile"),dead=Num("resident_dead")}:null,towerCast=label.StartsWith("tower-spell-")||label.StartsWith("calling-")||label.StartsWith("reveal-")?new{
+    shots.Add(new{label,frames,shot=shotIndex++,plane=c.TryGetProperty("replace",out _)?new{profile=Num("resident_profile",profileBytes),dead=Num("resident_dead")}:null,towerCast=label.StartsWith("tower-spell-")||label.StartsWith("calling-")||label.StartsWith("reveal-")?new{
      animation=Bytes("animation_state",109),types=Mem(39,0x5000+808,8),remaining=Core.GetMemoryValue(39,0x5000+822),records=Mem(39,0x5100,384)
     }:null,salvo=label.StartsWith("projectile-")?new{
      state=Bytes("animation_state",109),records=Mem(39,0x5100,512),rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,384)
     }:null,numerals=label.StartsWith("salvo-damage-")?new{
      rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,528)
-    }:null,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile"),result=Num("scene_result")});
+    }:null,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile",profileBytes),result=Num("scene_result")});
     Audit.TakeScreenshot();
    }
    void JourneyFrame(){
@@ -232,7 +281,7 @@ class Program {
       records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile")} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    void Battle(bool boss){
@@ -268,7 +317,7 @@ class Program {
     // battle. Capture both the live bank-5 record and all 14 VRAM tiles.
     var leaderEntry=c.TryGetProperty("northJobs",out var probeLeader)&&probeLeader.GetBoolean()
      ?new{record=Mem(39,0x5040,64),tiles=Mem(43,0xf0,224)}:null;
-    entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile"),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
+    entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     uint lastTurn=0;
     bool appearing=false;int reveals=0,scanout=0;
@@ -281,7 +330,7 @@ class Program {
     int replacedBit=replace<0?0:128>>replace,stage=0;
     uint caller=replace==0?0x5140u:0x5100u;
     if(replace>=0){
-     Assert(Num("scene_formation",2)==340&&Core.GetMemoryValue(39,0x5000+822)==2,"340 pair");
+     Assert(Num("scene_formation",2)==340&&Core.GetMemoryValue(39,0x5000+822)==2,"340 pair formation="+Num("scene_formation",2)+" count="+Core.GetMemoryValue(39,0x5000+822));
      uint target=replace==0?0x5100u:0x5140u;
      Core.SetMemoryValue(39,target+3,1);Core.SetMemoryValue(39,target+4,0);
      for(uint offset=3;offset<=5;offset+=2){
@@ -498,7 +547,8 @@ class Program {
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
-    Assert(Num("world_loaded")==Math.Min(pass,1)&&Num("story_world")==1,"Battery selection "+Status());
+    bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
+    Assert(Num("world_loaded")== (replacementSave?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
     uint Box(uint x)=>Core.GetMemoryValue(7,Addr("map_workspace")+16*32+x);
     void OpenBox(uint x,string direction,uint item){
@@ -657,6 +707,7 @@ class Program {
       recover=Recover;
      }
      if(c.GetProperty("towerCalls").GetBoolean()){
+      if(replacementSave)Idle(c.GetProperty("wait").GetInt32());
       foreach(char step in path){Walk(187,step.ToString());if(entries.Count>0)break;}
       Idle(45);done=true;return;
      }
@@ -1208,7 +1259,7 @@ class Program {
    while(Num("status_stage")!=2){Put("party_step",1);Until(()=>Num("party_step")==0,"Original entrance frame");}Frame();Frame();Audit.TakeScreenshot();
    var screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)};
    string party=Bytes("ff3_game_state",1024),map=Mem(39,0x7000+c.GetProperty("fieldBytes").GetUInt32(),2031);var ready=Core.GetTimingInfo(7);string returnParty=party;
-   entries.Add(new{cycle,before,party,field,steps,seed=Num("scene_rng_seed"),formation=Num("scene_formation",2),monsters=Bytes("message_monsters",12),initialPlan=Mem(39,0x5000+1426,6),initialEnemy=Mem(39,0x5100,64),background=Num("scene_background"),counts=Bytes("encounter_counts",4),type=Num("encounter_type"),first=Num("encounter_first"),rng=Bytes("battle_rng_cursor",4),profile=Num("party_profile"),screen,routeMs=(dispatched.clock-begin.clock)*1000.0/begin.rate,loadMs=(loaded.clock-dispatched.clock)*1000.0/dispatched.rate,entranceMs=(ready.clock-loaded.clock)*1000.0/loaded.rate});
+   entries.Add(new{cycle,before,party,field,steps,seed=Num("scene_rng_seed"),formation=Num("scene_formation",2),monsters=Bytes("message_monsters",12),initialPlan=Mem(39,0x5000+1426,6),initialEnemy=Mem(39,0x5100,64),background=Num("scene_background"),counts=Bytes("encounter_counts",4),type=Num("encounter_type"),first=Num("encounter_first"),rng=Bytes("battle_rng_cursor",4),profile=Num("party_profile",profileBytes),screen,routeMs=(dispatched.clock-begin.clock)*1000.0/begin.rate,loadMs=(loaded.clock-dispatched.clock)*1000.0/dispatched.rate,entranceMs=(ready.clock-loaded.clock)*1000.0/loaded.rate});
 
    if(denseMenu&&cycle<(denseCast?1:2)){
     uint keyAddress=0x5000+1504+12;

@@ -4,7 +4,13 @@ import fs from 'node:fs/promises';
 import {input,ROOT} from '../tools/source.mjs';
 import {cartridgeInventory} from '../tools/cartridge-inventory.mjs';
 import {cartridgeDirectory,localProfile} from '../tools/cartridge-directory.mjs';
-import {pairedCatalog} from '../tools/encounter-catalog.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {battleCpu} from '../tools/battle-placement-source.mjs';
+import {earthRoom,fireRoom} from '../tools/story-field-source.mjs';
+import {segment} from '../tools/state-source.mjs';
+import {pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
 import {pairedPages,bindPair} from '../tools/world-source.mjs';
 import {summonProgram,slashPlan} from '../tools/summon-program.mjs';
 
@@ -31,7 +37,12 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 });
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
- assert.equal(c.formations.length,23);
+ assert.equal(c.formations.length,49);
+ assert.equal(c.maps.length,38);
+ assert.equal(c.groups.length,23);
+ assert.deepEqual(c.chests.map(b=>b.formation),[494]);
+ const regional=[0,3].map(world=>journeyCatalog(data,true,world));
+ for(const key of ['formations','groups','chests','maps'])assert.deepEqual(c[key],regional.flatMap(p=>p[key]));
  for(const [world,first]of Object.entries(pairedPages)){
   for(let i=first;i<first+5;i++){assert.ok(i>0&&i<256&&!pages.has(i));pages.add(i);}
   for(const m of c.maps.filter(m=>m.world===Number(world))){
@@ -40,6 +51,67 @@ test('Disjoint world regions and complete groups including BD4D high page',()=>{
    for(const id of g.slots)assert.ok(c.formations.includes(id)&&c.terrainByFormation[id]===m.background);
   }
  }
+});
+test('A02A tuple directory preserves both directions beyond profile 255',async t=>{
+ const c=pairedCatalog(data),keys=[],bounds=[],rows=[],cpu=battleCpu(data);
+ for(const id of [...c.formations,fireRoom(data).formation,earthRoom(data).formation]){
+  cpu.m[0x7ced]=id;cpu.m[0x7cee]=id>>8;segment(cpu,0xa02a,0xa0b7);
+  const ranges=[...cpu.m.subarray(0x7d6f,0x7d73)],row=bounds.length;
+  bounds.push([id&255,...ranges,...Array(9).fill(0),id>>8,0]);
+  function visit(counts){
+   if(counts.length===4){
+    for(const back of [0,1]){
+     rows.push([row,...counts,back]);keys.push([id,...counts,back]);
+    }
+    return;
+   }
+   const range=ranges[counts.length];
+   for(let n=range>>4;n<=(range&15);n++)visit([...counts,n]);
+  }
+  visit([]);
+ }
+ assert.equal(keys.length,276);
+ const header=buildEncounterIndex(keys,bounds);
+ const words=[...header.matchAll(/\[\]=\{([0-9,]+)\}/g)].flatMap(([,body])=>body.split(',').map(Number));
+ const index=Buffer.alloc(words.length*2);words.forEach((v,i)=>index.writeUInt16LE(v,i*2));
+ assert.equal(index.length,380);
+ const profiles=keys.map((key,i)=>({profile:i+4,key})),bank=Buffer.concat([index,Buffer.from(bounds.flat())]);
+ checkEncounterIndex(header,profiles,bounds,bank);
+ bank[0]^=1;
+ assert.throws(()=>checkEncounterIndex(header,profiles,bounds,bank),/Linked paired encounter index/);
+ assert.throws(()=>buildEncounterIndex(keys.slice(0,-1),bounds),/direction order/);
+ assert.throws(()=>buildEncounterIndex([...keys.slice(0,2),...keys],bounds),/Duplicate paired/);
+ assert.throws(()=>buildEncounterIndex(keys,[bounds[1],...bounds.slice(1)]),/Missing paired/);
+ if(!process.env.FF3_HOST_CC)return;
+ await t.test('Native paired dispatch reads all 276 IDs and rejects unknown tuples',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-index-'));
+  try{
+   await fs.writeFile(path.join(dir,'test.c'),`
+#include <stdint.h>
+#define ENCOUNTER_FORMATIONS ${bounds.length}
+${header}
+#include "encounter-index.h"
+static const uint8_t cases[][6]={${rows.map(row=>'{'+row+'}')}};
+int main(void){
+ uint16_t i;
+ const uint8_t missing[]={15,15,15,15},invalid[]={16,0,0,0};
+ for(i=0;i<${keys.length};i++){
+  const uint8_t *p=cases[i];
+  if(ff3_encounter_index(p[0],p+1,p[5])!=4+i)return 1;
+  if(ff3_encounter_index(p[0],missing,p[5])||ff3_encounter_index(p[0],invalid,p[5]))return 2;
+  if(ff3_encounter_index(p[0],p+1,2)||ff3_encounter_index(ENCOUNTER_FORMATIONS,p+1,p[5]))return 3;
+ }
+ return 0;
+}`);
+   const cc=process.env.FF3_HOST_CC,exe=process.platform==='win32'?'index.exe':'index';
+   const args=/^cl(\.exe)?$/i.test(path.basename(cc))?
+    ['/nologo','/std:c11','/I'+ROOT+'/src','test.c','/Fe:'+exe]:['-std=c11','-I'+ROOT+'/src','test.c','-o',exe];
+   for(const [cmd,argv]of [[cc,args],[path.join(dir,exe),[]]]){
+    const r=spawnSync(cmd,argv,{cwd:dir,encoding:'utf8'});if(r.error)throw r.error;
+    assert.equal(r.status,0,r.stdout+r.stderr);
+   }
+  }finally{await fs.rm(dir,{recursive:true});}
+ });
 });
 test('Odin keeps all visible cells and supports A738 spill on both linked baselines',async t=>{
  const p=summonProgram(data,16,'paired'),q=summonProgram(data,16,0);

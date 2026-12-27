@@ -47,13 +47,18 @@ extern uint8_t reserve_frame;
 extern uint8_t __at(0xd6a0) animation_base[160];
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];
-extern volatile uint8_t party_profile,party_page,party_pending,party_work,native_request,native_argument;
+extern volatile uint8_t party_page,party_pending,party_work,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
 static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
- if(!id)return 0;ff3_party_copy(a->bank,a->patterns+(uint16_t)id*16,glyph,16);
+ if(!id)return 0;
+#ifdef FF3_PAIRED
+ (void)a;ff3_pool_tile(id,glyph);
+#else
+ ff3_party_copy(a->bank,a->patterns+(uint16_t)id*16,glyph,16);
+#endif
  kind=ff3_cell_mask_local(glyph,erase);if(!kind)return id;if(kind==1)return 0;
  id=ff3_cell_pool_tile_local(glyph);if(cell_pool_error)death_video_error=1;return id;
 }
@@ -61,11 +66,21 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
  * the immutable lookup bank once, rather than switching for every byte. */
 static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
  const uint8_t*stamps=a->stamps;uint8_t second=a->second_mask,bank=a->stamp_bank;
+#ifdef FF3_PAIRED
+ const uint8_t*edges=a->edges;
+#endif
  memset(erase,0,8);SWITCH_ROM(bank);
  for(p=0;p<2;p++){k=6+p*17;owner=cell[k];if(!owner||!((resident_dead|(d?mask:0))&owner))continue;
   for(y=0;y<8;y++){bits=cell[k+9+y];if(!bits)continue;
    if(resident_dead&owner)erase[y]|=bits;
-   else {j=cell[k+1+y];at=((uint16_t)d->x[(j-48)>>3]*8+(j&7))*20+cell[0]+((owner&second)?5120u:0u);erase[y]|=bits&~stamps[at];}
+   else {j=cell[k+1+y];
+#ifdef FF3_PAIRED
+    at=(uint16_t)d->x[(j-48)>>3]*20+cell[0]+((owner&second)?640u:0u);
+    erase[y]|=bits&~edges[(uint16_t)stamps[at]*8+(j&7)];
+#else
+    at=((uint16_t)d->x[(j-48)>>3]*8+(j&7))*20+cell[0]+((owner&second)?5120u:0u);erase[y]|=bits&~stamps[at];
+#endif
+   }
   }
  }SWITCH_ROM(saved);
 }
@@ -74,7 +89,12 @@ static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;
   * Keep the caller mask intact for credit, but only inspect visible owners. */
  for(slot=0;slot<8;slot++)if((a->present&animation_state.mask&~resident_dead)&(128>>slot)){
   ff3_native_service();
+#ifdef FF3_PAIRED
+  ff3_party_copy(a->bank,a->bounds+slot,cell,1);
+  ff3_party_copy(181,death_limits+(uint16_t)cell[0]*26,cell,26);
+#else
   ff3_party_copy(a->bank,a->bounds+(uint16_t)slot*26,cell,26);
+#endif
   for(row=0;row<13;row++){lo=cell[row*2];hi=cell[row*2+1];if(lo==255)continue;cursor=death->x[row];old=previous_x[row];
    if(!death->frame){if(a->back?lo<=cursor+3:hi+3>=cursor)dirty=1;}
    else if(cursor!=old){if(a->back?(old<=hi&&cursor+3>=lo):(old>=lo&&cursor<=hi+3))dirty=1;}
@@ -82,13 +102,39 @@ static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;
  }memcpy(previous_x,death->x,13);return dirty;
 }
 static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,uint8_t mask) NONBANKED {uint8_t saved=CURRENT_BANK;
- p+=(uint16_t)i*40;SWITCH_ROM(bank);while(i<count&&!((p[6]|p[23])&mask)){i++;p+=40;}SWITCH_ROM(saved);return i;
+#ifdef FF3_PAIRED
+ p+=(uint16_t)i*4;SWITCH_ROM(bank);while(i<count&&!(p[1]&mask)){i++;p+=4;}
+#else
+ p+=(uint16_t)i*40;SWITCH_ROM(bank);while(i<count&&!((p[6]|p[23])&mask)){i++;p+=40;}
+#endif
+ SWITCH_ROM(saved);return i;
+}
+static void read_cell(const DeathAsset*a,uint8_t i){
+#ifdef FF3_PAIRED
+ /* Expand only a selected cell into the original D600 workspace. Keep
+  * both slot masks together so the base tile is masked exactly once. */
+ uint16_t key;uint8_t page;
+ ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
+ key=cell[2]|((uint16_t)cell[3]<<8);
+ cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
+ if(key<8192u){
+  page=key>>10;cell[23]=0;
+  ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
+ }else ff3_party_copy(180,death_duals+(key-8192u)*34u,cell+6,34);
+#else
+ ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
+#endif
 }
 uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask) BANKED {
  const DeathAsset*a;const ResidentBgAsset*b;const HitFlashAsset*h;uint8_t i,j,bits,id,n=0,affected;uint16_t at,address,begin=ff3_clock_now(),elapsed;
  uint8_t summon_flash=flash&128;flash&=127;
  if(resident_profile<4||resident_profile>=DEATH_PROFILES+4||page>1||flash>8||resident_scroll||effect_signed){death_video_error=2;return 0;}
- a=death_assets+resident_profile-4;b=resident_bg_assets+resident_profile;h=hit_flash_assets+resident_profile;
+ a=death_assets+resident_profile-4;
+#ifdef FF3_PAIRED
+ b=FF3_CURRENT_BG;h=FF3_CURRENT_HIT;
+#else
+ b=resident_bg_assets+resident_profile;h=hit_flash_assets+resident_profile;
+#endif
  affected=resident_dead|(d?mask:0);
  /* Original dead_mask also contains absent slots. Count only owners with
   * actual cell dots, without altering the source death/removal mask. */
@@ -97,14 +143,23 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  memset(residual,0,64);
  /* Reuse the spatial base in bulk. Visit only cells owned by removed or
   * wiping slots; unrelated actors need no glyph or mask work. */
- if(flash){for(at=0;at<704;at+=176){ff3_party_copy(h->bank,h->maps+(uint16_t)(flash-1)*704+at,map+at,176);ff3_native_service();}ff3_party_copy(h->bank,h->objects+(uint16_t)(flash-1)*64,residual,64);}
- else{
+#ifdef FF3_PAIRED
+ ff3_pool_map(map,flash);
+#endif
+ if(flash){
+#ifndef FF3_PAIRED
+  for(at=0;at<704;at+=176){ff3_party_copy(h->bank,h->maps+(uint16_t)(flash-1)*704+at,map+at,176);ff3_native_service();}
+#endif
+  ff3_party_copy(h->bank,h->objects+(uint16_t)(flash-1)*64,residual,64);
+ }else{
+#ifndef FF3_PAIRED
   for(i=0;i<11;i++){ff3_party_copy(b->bank,b->maps+(uint16_t)i*56,map+(uint16_t)i*32,32);ff3_party_copy(b->bank,b->maps+616+(uint16_t)i*56,map+352+(uint16_t)i*32,32);ff3_native_service();}
+#endif
   if(b->count>8){death_video_error=4;return 0;}ff3_party_copy(b->bank,b->objects,cell,(uint16_t)b->count*5);
   for(i=0;i<b->count;i++){j=i*5;if(cell[j+1]||cell[j]>=160)continue;residual[n*4]=cell[j+2]+16;residual[n*4+1]=cell[j]+8;residual[n*4+2]=cell[j+3];residual[n*4+3]=cell[j+4];n++;}
  }
  for(i=next_cell(a->bank,a->cells,0,a->count,affected);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,affected)){
-  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);mask_cell(d,mask,a);bits=0;for(j=0;j<8;j++)bits|=erase[j];
+  read_cell(a,i);mask_cell(d,mask,a);bits=0;for(j=0;j<8;j++)bits|=erase[j];
   /* Several enemies can precede the moving edge. A cell with no erase
    * bits still spent scan time and must yield to the audio producer. */
   if(!bits){ff3_native_service();continue;}at=(uint16_t)cell[1]*32+cell[0];map[at]=pattern(b,map[at]);
@@ -145,6 +200,9 @@ static uint8_t appear(void){
    * Only type 0 can call, so at most one of the two can be replaced. */
   if((resident_profile==TOWER_PAIR||resident_profile==TOWER_PAIR+1)&&(v&192)){
    resident_profile=(v==128?TOWER_UPPER:TOWER_LOWER)+(resident_profile-TOWER_PAIR);
+#ifdef FF3_PAIRED
+   ff3_pool_select(resident_profile);
+#endif
    resident_effect_clone_valid=0;
   }
 #endif
