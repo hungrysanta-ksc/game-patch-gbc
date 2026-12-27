@@ -193,7 +193,7 @@
     },
     {
       "path": "src/battle-defeat-video.c",
-      "sha256": "687a9f9cda80dd3d1edddab1d0ae49baa3495692d67582fe4dd90dbb83ac74d0",
+      "sha256": "540827ca507bbcb8370f5d595eafec8203180c7f617ad39fb1bcf4dcb6d71b03",
       "sites": [
         {
           "line": 32,
@@ -208,7 +208,7 @@
           "text": "static uint8_t read_party(void){uint8_t i;for(i=0;i<4;i++){if(!ff3_wram_copy(5,(uint16_t)i*64,(uint8_t*)0xd600+(uint16_t)i*64,64,0))return 0;ff3_native_service();}return 1;}"
         },
         {
-          "line": 112,
+          "line": 126,
           "text": "if(!ff3_wram_copy(5,816,r,4,0)){defeat_error=1;return;}"
         }
       ]
@@ -1021,10 +1021,10 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "171717a1a8a8b75c444371e327c74d4fdb3ceb9aaad6f23f0ddcac3674f6ae53",
+      "sha256": "2be5526fe6268d8a22569333be6d5861918c1050526b47e0c88a5dc72e6be7d7",
       "sites": [
         {
-          "line": 58,
+          "line": 67,
           "text": "cpu_fast();NR52_REG=0;SVBK_REG=1;rROMB1=0;"
         }
       ]
@@ -1302,6 +1302,11 @@
       ]
     },
     {
+      "path": "src/restart-load.inc",
+      "sha256": "8a724f60536c28cf39f0f7aa31eb8a72f6e9f36276087ccf0108e6011c826c20",
+      "sites": []
+    },
+    {
       "path": "src/scene-layout-probe.c",
       "sha256": "3d911049501a19deb19bdad78d2b35212d9444614500297cbb4e8000486b7fca",
       "sites": [
@@ -1313,12 +1318,12 @@
     },
     {
       "path": "src/scene-loop.c",
-      "sha256": "500b141c959e2fb83b3694ff21d704dc65daa47b5ed1ca7c10fadf9180d71f9b",
+      "sha256": "248a9bce4b301bd5f45bfefc98de7c4b7f5cf952041e2c9ebc413a70e4cf554f",
       "sites": []
     },
     {
       "path": "src/scene-memory.c",
-      "sha256": "789df90de9e2df9396862034a99fc4524a0bc07675c716dbf83bcc57d13f72a2",
+      "sha256": "3b53f98f54d96e382568a665c18deae1433330ca4cb1788cc7e6ef7af8ae03f3",
       "sites": [
         {
           "line": 21,
@@ -1357,10 +1362,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "38c7e1e7b77462e885f83a54a08d51de3a20a9b38a153c51f3d6c65c1c405fb5",
+      "sha256": "5321d40ab28047c343ef5bb264019fb7f467561d9bc033a70342a9798c65713c",
       "sites": [
         {
-          "line": 408,
+          "line": 412,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

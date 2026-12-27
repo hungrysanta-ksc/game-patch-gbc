@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {input} from '../tools/source.mjs';
+import {restartSource,resumeSource,slotArt} from '../tools/battle-restart-source.mjs';
+import {sourceSeal} from '../tools/state-source.mjs';
+import {nativePartyTiles} from '../tools/battle-party-oam-source.mjs';
+
+const {data}=await input();
+function slot(n){
+ const b=Buffer.alloc(1024);
+ b[16]=n;b[20]=n*10;
+ for(let j=0;j<4;j++){
+  b[256+64*j]=n*4+j;
+  b[257+64*j]=n*10+j;
+  b.writeUInt16LE(n*1000+j,268+64*j);
+  b.writeUInt16LE(9999,270+64*j);
+ }
+ return sourceSeal(data,b,[n===1?0:3,0,30+n,33+n]);
+}
+test('AE97 holes keep their original index. BA96 loads the selected 1 KiB only',()=>{
+ const slots=Buffer.concat([slot(1),slot(2),slot(3)]),copy=Buffer.from(slots);
+ for(let i=1;i<=3;i++){
+  const expected=slot(i);expected[16]=7;
+  assert.deepEqual(resumeSource(data,slots,i,7),expected);
+ }
+ assert.deepEqual(slots,copy);
+ slots[1200]^=1;
+ const s=restartSource(data,slots);
+ assert.equal(s.valid,5);
+ assert.deepEqual(s.poses.map(o=>o.length),[96,0,96]);
+ assert.equal(resumeSource(data,slots,2,0),null);
+ assert.equal(resumeSource(data,slots,4,5),null);
+});
+test('E15C selects death before stone, then toad and mini. 8241 uses member colors',()=>{
+ const {slot_chr:art,slot_color:colors}=slotArt(data),slots=Buffer.alloc(3072);
+ for(let i=0;i<3;i++){
+  const state=Buffer.alloc(1024);
+  for(let j=0;j<4;j++){
+   state[256+64*j]=i?8:0;
+   state[258+64*j]=[0,0,0,0,224,104,40,8,128,64,32,0][4*i+j];
+  }
+  sourceSeal(data,state,[3,0,10,10]).copy(slots,1024*i);
+ }
+ const {poses,ppu}=restartSource(data,slots);
+ for(const [i,id] of [0,0,0,0,44,30,45,46,44,30,45,8].entries()){
+  const offset=0x1600+i*96;
+  assert.deepEqual(art.subarray(id*96,id*96+96),nativePartyTiles(ppu.subarray(offset,offset+96)));
+  const color=[colors[0],colors[22],colors[23],colors[24],3,3,2,colors[8],3,3,2,colors[8]][i];
+  assert.equal(poses[i>>2][(i&3)*24+2],color);
+ }
+});

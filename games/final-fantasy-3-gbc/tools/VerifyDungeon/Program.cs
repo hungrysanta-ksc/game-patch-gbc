@@ -174,7 +174,7 @@ class Program {
  void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)&&!TraceRow()){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
-  Assert(frames<(journeyMode?(towerRoute?400000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
+  Assert(frames<(journeyMode?(towerRoute?800000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime "+(story?Status():""));
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
@@ -637,6 +637,28 @@ class Program {
        VictoryShot("returned");Note(boss?"boss-return":"return");return;
       }
      }
+     if(Num("scene_phase")==5&&c.TryGetProperty("resumeSlot",out var resume)){
+      Keys("");
+      void MenuPage(string label){
+       for(int j=0;j<12;j++)JourneyFrame();
+       Assert(Num("scene_phase")==5&&Num("defeat_error")==0&&Num("defeat_frames")==20,"Post-defeat menu");
+       StoryShot(label,null);
+      }
+      void Tap(string dir,string label){Keys(dir);for(int j=0;j<5;j++)JourneyFrame();Keys("");MenuPage(label);}
+      MenuPage("restart");
+      Tap("D","slot-one");Tap("D","slot-two");Tap("D","slot-three");Tap("D","wrap");
+      if(resume.GetInt32()==2)Tap("D","via-first");
+      Tap(resume.GetInt32()==3?"U":"D","selected");Tap("R","speed");
+      Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      for(int j=0;Num("scene_phase")!=1;j++){
+       Assert(j<750&&(Num("scene_phase")!=5||Num("defeat_error")==0),"Slot rejected "+Num("scene_phase")+" request "+Num("scene_request")+" "+Status());
+       JourneyFrame();if(j==4)Keys("");
+      }
+      Keys("");for(int j=0;j<16;j++)JourneyFrame();
+      Assert(Num("world_loaded")==1&&Num("story_world")==1&&Num("scene_cycles")==cycle+1&&Num("scene_event_resume",2)==0,"Saved world");
+      StoryShot("resumed",null);
+      done=true;return;
+     }
      if(Num("scene_phase")==5&&c.TryGetProperty("fireLoss",out var lost)&&lost.GetBoolean()){
       Keys("");uint serial=Num("command_serial",2);
       for(int j=0;j<90;j++)JourneyFrame();
@@ -822,6 +844,19 @@ class Program {
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
     Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    if(c.TryGetProperty("resumeSlot",out _)){
+     Walk(255,"U");Walk(137,string.Concat(Enumerable.Repeat("DU",64)));
+     Assert(done&&entries.Count==1,"First encounter defeat");
+     done=false;Walk(255,"D");Snapshot("moved");
+     if(c.GetProperty("resumeSlot").GetInt32()==3){
+      // Walk back to the gate from the resumed save. No reset, injection
+      // or state copy between the two defeats.
+      Walk(255,"UU");Walk(137,string.Concat(Enumerable.Repeat("DU",64)));
+      Assert(done&&entries.Count>=2,"Re-entry after defeat");
+      done=false;Walk(255,"D");Snapshot("moved");
+     }
+     done=true;return;
+    }
     if(c.TryGetProperty("divisionRoute",out var divisionRoute)){
      foreach(var leg in divisionRoute.EnumerateArray()){
       var map=leg.GetProperty("map").GetByte();

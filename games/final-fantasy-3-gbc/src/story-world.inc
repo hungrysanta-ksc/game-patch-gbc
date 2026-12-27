@@ -65,7 +65,7 @@ static void window_rows(void){
   a=0x4000u+((uint16_t)(y&63)<<8);
   ff3_party_copy(FF3_WORLD_ROWS+(y>>6),(const void*)(a+x),dst,n);
   if(n<32)ff3_party_copy(FF3_WORLD_ROWS+(y>>6),(const void*)a,dst+n,32-n);
-  if(scene_phase==1&&!(i&3))ff3_native_service();
+  if((scene_phase==1||scene_phase==4)&&!(i&3))ff3_native_service();
  }
 }
 /* $42 is the visible vehicle, $46 the owner at the next tile boundary.
@@ -356,7 +356,11 @@ uint8_t ff3_story_resume(void) BANKED {
  slot=header[0];memcpy(counter,header+3,3);
  region(0x5808,&world,1);
  if(slot<1||slot>3||(world!=0&&world!=3))return 0;
- world_loaded=ff3_save_read(slot,ff3_game_state);
+ /* BAC4 returns the selected slot with the live speed override.
+  * Cold boot may fall back to the bound image. Restart never does. */
+ if(scene_phase==4&&(scene_result&128)){
+  slot=scene_result&3;world_loaded=1;
+ }else world_loaded=ff3_save_read(slot,ff3_game_state);
  if(world_loaded){
 #ifdef FF3_PAIRED
   world=ff3_game_state[8];
