@@ -59,46 +59,46 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "e8d121713a76beb5b49bd8a3401f9a69a485461266cd163291aa084f621c4a01",
+      "sha256": "472086e3f4a7f41876b63ab3bdebadc2a25d98188037f652620b61e61b76a2de",
       "sites": [
         {
-          "line": 29,
+          "line": 35,
           "text": "uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 30,
+          "line": 36,
           "text": "uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 31,
+          "line": 37,
           "text": "uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 32,
+          "line": 38,
           "text": "uint8_t __at(0xd7d0) animation_linework[144];"
         },
         {
-          "line": 36,
+          "line": 42,
           "text": "uint8_t __at(0xd200) number_template[160];"
         },
         {
-          "line": 37,
+          "line": 43,
           "text": "uint8_t __at(0xd2a0) group_first[8];"
         },
         {
-          "line": 38,
+          "line": 44,
           "text": "uint8_t __at(0xd2a8) group_size[8];"
         },
         {
-          "line": 39,
+          "line": 45,
           "text": "int16_t __at(0xd2b0) group_adjust[8];"
         },
         {
-          "line": 42,
+          "line": 48,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 43,
+          "line": 49,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]
