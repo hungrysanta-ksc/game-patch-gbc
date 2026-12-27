@@ -58,7 +58,9 @@ void ff3_resident_load(Ff3Profile profile) FF3_RESIDENT_BANKED {uint8_t saved=CU
 #ifdef FF3_EFFECTS
  resident_effect_clone_valid=0;ff3_effect_cache_reset();
 #endif
+#ifndef FF3_PAIRED
  memset((void*)0xd4c0,0xa6,16);
+#endif
  if(a->count>16||a->bytes>4096){resident_error=2;return;}
  memset(text_staging,0,256);ff3_party_palette(1,0,4,text_staging);
  for(bank=0;bank<2;bank++)ff3_text_clear_map(bank);
@@ -73,7 +75,7 @@ void ff3_resident_load(Ff3Profile profile) FF3_RESIDENT_BANKED {uint8_t saved=CU
 #ifdef FF3_ROUTE
  {extern uint8_t encounter_counts[4];extern volatile uint16_t scene_formation;
   if(scene_formation==340){ff3_party_copy(a->bank,a->palette+32,text_staging,32);ff3_party_palette(1,4,4,text_staging);}
-  else if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270||scene_formation==313){
+  else if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270||scene_formation==313||(scene_formation>=46&&scene_formation<=48)){
    ff3_party_copy(a->bank,a->palette+32,text_staging,24);ff3_party_palette(1,4,3,text_staging);
   }
  }

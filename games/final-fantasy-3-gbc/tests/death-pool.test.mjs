@@ -7,13 +7,13 @@ import {deathOwnership,deathCells,deathBounds,deathStamps,deathPictures,deathSou
 function unpack(arrays,profile,i){
  const bytes=arrays['death_cells'+profile],pos=bytes[i*4],owners=bytes[i*4+1],id=bytes.readUInt16LE(i*4+2);
  const parts=[];
- if(id<8192){
+ if(id<9216){
   const masks=arrays['death_mask_'+(id>>10)],at=(id&1023)*16;
   parts.push({owner:owners,sy:masks.subarray(at,at+8),bits:masks.subarray(at+8,at+16)});
  }else{
   const masks=arrays.death_duals;
   for(let n=0;n<2;n++){
-   const at=(id-8192)*34+n*17;
+   const at=(id-9216)*34+n*17;
    parts.push({owner:masks[at],sy:masks.subarray(at+1,at+9),bits:masks.subarray(at+9,at+17)});
   }
  }
@@ -33,7 +33,7 @@ test('pooled mixed cells and both edge directions follow the 37 NES PPU/OAM publ
  const arrays=Object.assign({},...pool.finish().map(p=>p.arrays));
  for(const {options,a,cells,bounds,profile,stamp} of views){
   const slots=arrays['death_bounds'+profile],edges=arrays['death_edges_'+stamp.bank],indices=arrays[stamp.name];
-  assert.deepEqual(Buffer.concat([...slots].map(i=>arrays.death_limits.subarray(i*26,i*26+26))),bounds);
+  assert.deepEqual(Buffer.concat(Array.from({length:8},(_,i)=>{const offset=slots.readUInt16LE(i*2)*26;return arrays.death_limits.subarray(offset,offset+26);})),bounds);
   const decoded=cells.map((_,i)=>unpack(arrays,profile,i));
   assert.deepEqual(decoded,cells.map(({x,y,parts})=>({x,y,parts})));
   assert.ok(decoded.some(c=>c.parts.length===2));
@@ -84,5 +84,9 @@ test('invalid owners, colliding stamp keys and exhausted slot dictionaries fail 
  pool.stamp('pair',Buffer.alloc(10240));
  assert.throws(()=>pool.stamp('pair',Buffer.alloc(10240,255)),/collision/);
  for(let i=0;i<32;i++)pool.view(i+4,[cell],Buffer.concat(Array.from({length:8},(_,j)=>Buffer.alloc(26,i*8+j))));
- assert.throws(()=>pool.view(36,[cell],Buffer.from([1,...Buffer.alloc(207)])),/slot bounds capacity/);
+ const extra=i=>{const b=Buffer.alloc(26);b.writeUInt16LE(i);return b;};
+ const row=pool.view(36,[cell],Buffer.concat(Array.from({length:8},(_,j)=>extra(256+j))));
+ assert.equal(pool.pages.get(row.bank).arrays.death_bounds36.readUInt16LE(0),256);
+ for(let i=264;i<Math.floor(16384/26);i++)pool.limits.intern(extra(i));
+ assert.throws(()=>pool.limits.intern(extra(630)),/slot bounds capacity/);
 });

@@ -1,6 +1,10 @@
 #pragma bank 15
 #include <string.h>
 #include "npc-dialogue.h"
+#ifdef FF3_PAIRED
+uint8_t ff3_town_accept(uint8_t op) BANKED;
+uint8_t ff3_town_command(uint8_t op) BANKED;
+#endif
 #ifdef FF3_EXPLORATION
 #include "exploration.h"
 #include "event-motion-data.h"
@@ -17,20 +21,30 @@ static uint8_t supported(uint8_t op){return op<192?((op&15)<10||(op&15)==12||(op
 #endif
 uint8_t npc_event,npc_dialogue[32],npc_error,npc_active,npc_world;
 uint16_t npc_pc,npc_text_id;
-static uint8_t record[64],*game;
+static uint8_t *game;
+#ifdef FF3_PAIRED
+/* 92F3 copies the dialogue suffix before the window starts. Only
+ * that suffix and the event PC have to survive text and combat. */
+#define record text_staging
+#else
+static uint8_t record[64];
+#endif
 static FF3Asset source;
 static uint8_t fail(uint8_t error){npc_error=error;npc_active=0;return 0;}
 static uint8_t read(uint16_t at,void *dest,uint16_t count){if(!ff3_asset_read(&source,at,dest,count))return fail(31);return 1;}
 static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t table){
  uint8_t p[2],at=0,code,match;uint16_t pointer;
  npc_error=0;npc_active=0;npc_event=0;npc_world=world;game=state;
+#ifdef FF3_PAIRED
+ ff3_text_drain();
+#endif
  if(id>=224)return fail(30);
  if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(table+(uint16_t)id*2,p,2))return fail(31);
  pointer=p[0]|((uint16_t)p[1]<<8);if(pointer<0x8000||pointer>0xbfc0)return fail(31);
  if(!read(pointer-0x8000,record,64))return 0;
 #ifdef FF3_WORLD
  /* EB16 and 92EE skip the NPC byte only after matching the object. */
- if(table==0x830){
+ if(table==0x830||table==0x800){
   if(record[0]!=object_part1[field.slot])return 1;
   at=1;goto conditions;
  }
@@ -73,7 +87,11 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-  if(!world&&field.map==148&&table==0x880&&id==24&&npc_event==49){
+  if(!world&&((field.map==114&&table==0x800&&npc_event==121)||
+    ((field.map<=9&&field.map>0)&&(npc_event==62||npc_event==113||npc_event==114||
+      (npc_event>=115&&npc_event<=117)||npc_event==148||npc_event==149)))){
+   if(!ff3_town_accept(op))return fail(32);
+  }else if(!world&&field.map==148&&table==0x880&&id==24&&npc_event==49){
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
@@ -162,6 +180,9 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
 uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
+#ifdef FF3_PAIRED
+ if(!field.world&&field.map==114&&npc==5&&item==166)return start_record(0,item-0x98,state,0x800);
+#endif
  if(field.world!=3||item<0x98||item>=0xb0)return 0;
  if((field.map==187||field.map==156)?(field.slot||npc!=4):
     ((field.map!=74&&field.map!=75)||field.slot!=16||npc!=152))return 0;
@@ -249,6 +270,7 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
+ if(!npc_world&&(field.map==114||(field.map&&field.map<=9))&&ff3_town_command(op))return !field.error;
  if(npc_event==75){
   if(op==0xdb){
    extern uint8_t ff3_prologue(void) BANKED;
@@ -270,7 +292,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   * before BA5D, leaving status and the resident player pose intact. */
  if(npc_event==112&&op==0xef){ff3_fire_warp();return !field.error;}
 #endif
- if((npc_event==197||npc_event==112)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
+ if((npc_event==197||npc_event==112||npc_event==62||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
   uint8_t i,j,*member=game+256;
   for(i=0;i<4;i++,member+=64){
    if(op==0xe8)member[2]&=arg;

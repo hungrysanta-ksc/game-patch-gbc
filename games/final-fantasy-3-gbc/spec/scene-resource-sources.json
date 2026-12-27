@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "83971ebe8b73ef287872f1cabdc227ae8324652574298a4677371ed848ede4b2",
+      "sha256": "af3ca3f8b481ff207bfcfd61bd95a7d8b64100426081e0c1610c5db5c0fe6628",
       "sites": [
         {
           "line": 48,
@@ -424,7 +424,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "b95822a47834f37913b2cdba78f9419934f55e66ee94cfbe390cd969e83cb4bb",
+      "sha256": "d5cf5102cf5733f19d0e5870d490877a6927d4af03e45d47135174d3c10a1bb1",
       "sites": [
         {
           "line": 17,
@@ -433,6 +433,10 @@
         {
           "line": 47,
           "text": "static uint8_t move(uint16_t at,void*p,uint8_t n,uint8_t write){if(!ff3_wram_copy(5,at,p,n,write)){menu_error=1;return 0;}ff3_native_service();return 1;}"
+        },
+        {
+          "line": 108,
+          "text": "extern uint8_t __at(0xd4c0) status_source[64];"
         }
       ]
     },
@@ -591,7 +595,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "a44b45d63ed57a505ccad26e7dcc58ac2e034d15edbf09453bd4c9fbe3c29ddf",
+      "sha256": "0cf9e7ad242fdd0ea5056b87c0e7526314a1db06ee41f694e78d8511100bd8ee",
       "sites": [
         {
           "line": 46,
@@ -619,8 +623,13 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "2a888c5a0ad5f0100fd8883be55d6e3d7f33b953f9753ac850509a9c3646b29b",
-      "sites": []
+      "sha256": "6f876c2c776faab9f86393312cf47498fdb919b2fb660b89ba62587911c8a683",
+      "sites": [
+        {
+          "line": 44,
+          "text": "uint8_t __at(0xd4c0) status_source[64];"
+        }
+      ]
     },
     {
       "path": "src/battle-stone.c",
@@ -664,7 +673,7 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "46d008447180bfb99c2900fa1aabf0ed9b1fb5df9ffd40f872eacb517fbec44a",
+      "sha256": "2cbcc7cc775737db8ce80229c13d4ef79e6e943be12c22211a9130ff59c31a0a",
       "sites": [
         {
           "line": 20,
@@ -1002,7 +1011,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "ad1d8457d695ff840e78b097a823a16ae79b82169207608cf6aa3d7c3f384fea",
+      "sha256": "43e1f7fdaceaae1f1b2363495c1fcc96c1dded8d385705f1bb8523a1bdc87b15",
       "sites": []
     },
     {
@@ -1021,7 +1030,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "d269e0d72d103d54ea3fd4de36f5670fe031b2b5504e278881c4753c33ad7b11",
+      "sha256": "915c30645b1771849a091eaa3b732ffe7e054be2148efb8c861ab3b6311d8df6",
       "sites": [
         {
           "line": 67,
@@ -1059,7 +1068,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "21297f9c0cfb53347806af734fdf7c1c21c3a62857ddd4058097d66898338d3e",
+      "sha256": "06fd59bd67219f59812e3c167f2554d6470fefb4a07dcb0e3a11ac691084159e",
       "sites": [
         {
           "line": 28,
@@ -1096,6 +1105,11 @@
           "text": "extern FF3FieldEvent __at (0xd000) field_event;"
         }
       ]
+    },
+    {
+      "path": "src/field-shop.inc",
+      "sha256": "6e97311b1b0c801c06bb8d7d5ca0a8587c5e4e4324113da030658a88de123db9",
+      "sites": []
     },
     {
       "path": "src/game-state-test.c",
@@ -1264,7 +1278,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "3a76eeb32b7f511e7b5f61b65c14bcd37acad64f5efd09e704abe036b988c0dc",
+      "sha256": "96181d3b690ee01015ab83fd97972cb70d2c14024e4ad2285c6fd4f601a9a9a2",
       "sites": []
     },
     {
@@ -1447,7 +1461,7 @@
     },
     {
       "path": "src/text-window.c",
-      "sha256": "4cc26729ee0aa8673e2029e19345804fa9c4463b6767aa8c3ef0a9a10313204e",
+      "sha256": "cf5c066f6bf2aa200a1bfc67781b0a14387c5ac379f1fb0797ab6bef47969731",
       "sites": [
         {
           "line": 10,
@@ -1468,6 +1482,11 @@
           "text": "extern uint16_t __at(0xd800) text_cells[160];"
         }
       ]
+    },
+    {
+      "path": "src/town.c",
+      "sha256": "30a0f194c8ca8e366283c81b96469389f2cb0b45ef4aebb2d0874bac23262bf6",
+      "sites": []
     },
     {
       "path": "src/wind-prologue.c",

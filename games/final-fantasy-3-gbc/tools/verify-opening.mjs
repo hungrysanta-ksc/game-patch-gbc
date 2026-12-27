@@ -7,6 +7,7 @@ import {auditJourneyAudio} from './journey-audio.mjs';
 import {auditLandings} from './division-route.mjs';
 import {stateCpu} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
+import {auditUr} from './ur-town.mjs';
 import {prologueData} from './wind-prologue.mjs';
 import {openingRoom} from './story-field-source.mjs';
 import {newGameSource} from './battle-restart-source.mjs';
@@ -19,7 +20,7 @@ const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
- try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--altar')||process.argv.includes('--wind'))?1800000:300000});console.log(x.stdout);}
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--altar')||process.argv.includes('--ur')||process.argv.includes('--wind'))?1800000:300000});console.log(x.stdout);}
  catch(e){console.error(e.stdout,e.stderr);throw e;}
 };
 if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
@@ -29,11 +30,11 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const opening=Number(process.argv.includes('--empty'));
-const wind=process.argv.includes('--wind');
+const ur=process.argv.includes('--ur'),wind=ur||process.argv.includes('--wind');
 const altar=wind?altarRoute(data).slice(0,12):process.argv.includes('--altar')?altarRoute(data):undefined;
-const out=dir+(wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-const spec={...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -65,7 +66,7 @@ if(altar){
  // Each entry must restore the song of its own map after victory.
  // Interleave the four stair songs in the order of the actual walk.
  const arrivals=q.storyShots.filter(s=>s.label.endsWith('-landing'));
- const changes=[...q.shots.filter(s=>s.label==='random'),...arrivals].sort((a,b)=>a.frames-b.frames);
+ const changes=[...q.shots.filter(s=>s.label==='random'&&(!ur||s.frames<=scene('wind-exit').frames)),...arrivals].sort((a,b)=>a.frames-b.frames);
  const score=changes.flatMap(s=>{
   const music=data[0x401a+buf(s.field)[24]*16];
   if(s.formation===77)return [events.find(e=>e.formation===77).song,7,music];
@@ -112,6 +113,9 @@ check([32,37,47].every(i=>final[i]===m[0x6000+i]),'B983 switches');
 check(pos(scene('free')).join()===[map,x,y].join()&&pos(scene('moved')).join()===[map,x,y-1].join(),'Released map and first step');
 const shots=q.storyShots.filter(s=>['spawn','free','moved'].includes(s.label)||/^altar-\d+-(before|after|landing)$/.test(s.label));
 const pixels=await auditLandings(data,region,{home,storyShots:shots},altar?altarLayout(data,q,altar):undefined);
-const report={...(altar?{cave:wind?auditWind(data,q,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
+const cave=ur?{...q,entries:q.entries.slice(0,q.entries.findIndex(e=>e.formation===77)+1),shots:q.shots.filter(s=>s.frames<=scene('wind-exit').frames)}:q;
+const townPixels=ur?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+ /^ur-(gate|magic|armor|weapon|inn|bed|house|elder|return|rested|heal-done|revive-done)$/.test(s.label))}):0;
+const report={...(ur?{ur:auditUr(data,q,sound),townPixels}:{}),...(altar?{cave:wind?auditWind(data,cave,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
  counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

@@ -111,7 +111,7 @@ export function slashPlan(objects,body){
 export function summonProgram(data,n,region){
  // A shared solution for both worlds, with every transparent half
  // counted. slotPlans rechecks all A738 targets including replacements.
- const bands=region==='paired'?[0,0,9,4,2,4,3,3,2,2,2,3,8]:region===3?[0,0,0,4,2,4,3,3,2,2,1,3,8]:region===0?[0,0,0,6,3,3,2,2,0,0,2,5,9]:slashBands;
+ const bands=region==='ur'?[0,0,9,5,3,3,3,3,0,0,3,5,8]:region==='paired'?[0,0,9,4,2,4,3,3,2,2,2,3,8]:region===3?[0,0,0,4,2,4,3,3,2,2,1,3,8]:region===0?[0,0,0,6,3,3,2,2,0,0,2,5,9]:slashBands;
  const id=Math.floor(n/3),tall=id>=5||n===5,h=tall?16:8,frames=[],post=[],body=[],patterns=[],pages=[],commands=[];
  const src=summonGraphics(data,id,n%3,false,({pc,z,branch,tiles,audio,fade})=>{
   if(!branch||![0xf8b2,0xf8c7,0xf8be,0x89d9,0x8bea].includes(pc))return;
@@ -293,6 +293,13 @@ export async function familyAssets(data,gen,region){
   const {bytes}=summonProgram(data,n,region),file=gen+'/summon'+n+'.c';
   await fs.writeFile(file,'#pragma bank '+(205+n)+'\n#include <stdint.h>\nconst uint8_t '+resource(n)+'[]={'+[...bytes]+'};\n');
   header+='extern const uint8_t '+resource(n)+'[];\n';files.push(file);
+ }
+ if(region==='paired'){
+  // Same 34 tall objects, Y origin and sequence. Move only transparent
+  // halves to leave three slots on the lower row of formation 47.
+  const {bytes}=summonProgram(data,16,'ur'),file=gen+'/summon-ur.c';
+  await fs.writeFile(file,'#pragma bank 34\n#include <stdint.h>\nconst uint8_t summon_ur[]={'+bytes.join()+'};\n');
+  files.push(file);
  }
  await fs.writeFile(gen+'/summon-family.h',header);
  return files;

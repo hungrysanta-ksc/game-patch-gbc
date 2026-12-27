@@ -30,6 +30,7 @@ export function checkSceneLayout(s){
  const commonEnd=s.s__HEAP,fieldBytes=s.l__FF3_FIELD,battleBytes=s.l__FF3_BATTLE;
  check(commonEnd<=overlayBase,'Common state overlaps scene arena');
  check(s.s__FF3_FIELD===overlayBase&&s.s__FF3_BATTLE===overlayBase,'Explicit shared scene address');
+ if(s._ff3_merchant!==undefined)check(s._status_source===0xd4c0&&s._effect_members+320===s._status_source&&s._status_source+64===s._terrain_pixels,'WRAM1 status source bounds');
  const end=overlayBase+Math.max(fieldBytes,battleBytes);check(end<=0xd000,'Scene arena overflows fixed RAM');
  check(fieldBytes+3072<=4096,'Field suspension overflows WRAM 7');
  const romEnd=s.s__INITIALIZER+s.l__INITIALIZER;check(romEnd<=0x4000,'Fixed ROM overflow');

@@ -274,6 +274,7 @@ files.push(
  'tools/altar-cave.mjs',
  'tools/wind-prologue.mjs',
  'src/wind-prologue.c',
+ 'src/town.c','src/field-shop.inc','tools/ur-town.mjs','tests/ur-town.test.mjs',
  'tests/restart-load.test.mjs',
  'tools/division-route.mjs',
  'tests/division-route.test.mjs',
