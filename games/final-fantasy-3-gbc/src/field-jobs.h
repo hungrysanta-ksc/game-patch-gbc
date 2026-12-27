@@ -2,6 +2,8 @@
 #define FF3_FIELD_JOBS_H
 #include "game-state.h"
 
+uint8_t ff3_field_equip(uint8_t *s,uint8_t actor,uint8_t slot,uint8_t bag) FF3_STATE_BANKED;
+uint8_t ff3_field_medicine(uint8_t *s,uint8_t actor,uint8_t bag,FF3FieldRng *rng) FF3_STATE_BANKED;
 #define FF3_JOBS_ALL 255u
 /* Slots use the original equipment byte offsets 0,1,2,3,5, or FF3_JOBS_ALL.
  * Returns 0 for empty, $6B for full inventory or $6E for successful removal.

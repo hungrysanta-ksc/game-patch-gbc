@@ -28,9 +28,43 @@ export function fieldJobAssets(rom){
   check(p>=0x8000&&p+196<=0xa000,'Invalid job progression pointer');
   return read(0x39,p,196,'3D/AC47');
  }));
- const header=Object.entries({job_base:base,job_mp:mp,job_counts:counts,job_growth:growth})
+ // D142 -> F806 -> B8FD. Resolve the indirection in ROM once per
+ // item. Keep all three bytes, including the high jobs and armour.
+ const gear=read(0x30,0x9400,152*8,'35/B8FD'),types=read(0,0x8900,256,'3F/FD8B');
+ const masks=Buffer.from(Array.from({length:152*3},(_,i)=>{
+  const row=gear[(i/3|0)*8+7]&127;
+  return types[(row*3+2-i%3)&255];
+ }));
+ const pairs=read(60,0x9d4b,16,'3C/9CED');
+ const header=Object.entries({field_masks:masks,field_pairs:pairs,job_base:base,job_mp:mp,job_counts:counts,job_growth:growth})
   .map(([name,bytes])=>'static const uint8_t '+name+'[]={'+[...bytes]+'};\n').join('');
  return {header,provenance:ranges};
+}
+
+// Original field consumers, ending at their first display call.
+export function sourceEquip(rom,state,actor,slot,bag){
+ const c=menuCpu(rom,state,actor);
+ c.call(0xd142);
+ c.m[0x7803]=3+(slot===5?4:slot);c.m[0x7a03]=bag;
+ c.pc=0x9c3c;
+ for(let n=0;n<200000;n++){
+  if([0x9c61,0x9c6d,0x9cc1,0x9d2a].includes(c.pc))
+   return {result:c.pc===0x9c61?0:c.pc===0x9c6d?111:1,state:snapshot(c)};
+  c.step();
+ }
+ throw Error('9C3C equipment budget');
+}
+export function sourceMedicine(rom,state,actor,bag,index,direction,flags=0){
+ const c=menuCpu(rom,state,actor);
+ c.m[0x8e]=bag;c.m[0xf5]=index;c.m[0xf6]=direction;c.m[0x53]=flags;
+ c.pc=0xa033;
+ for(let n=0;n<20000;n++){
+  if(c.pc===0xa073){c.pc=0xa092;continue;} // selected actor in $7F
+  if([0xa130,0xa13c,0xa02b,0xa03c].includes(c.pc))
+   return {result:c.pc===0xa130?1:c.pc===0xa02b?c.a:0,state:snapshot(c),rng:[c.m[245],c.m[246]]};
+  c.step();
+ }
+ throw Error('A033 medicine budget');
 }
 
 function menuCpu(rom,state,actor){

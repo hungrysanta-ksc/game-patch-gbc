@@ -188,6 +188,26 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages.values()].flat()])].filter((v,i,a)=>a.indexOf(v)===i);
  check(ids.length<256,'Live UI glyph dictionary '+ids.length);const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
  const nameGlyphs=[...new Set([...regionNames.values()].flat())].filter(x=>x!==255);
+ // 34/99E3 uses the job's four command numbers, even when a body is
+ // unavailable. Resolve 0620+command in the regional text namespace.
+ // Preserve action and queued-label indices. No 8-bit dictionary wrap.
+ const special=new Map();
+ if(worldRoute){
+  const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
+  const terms={7:labels.get('MSG_SYSTEM_197').slice(0,3),8:labels.get('MSG_SYSTEM_204'),
+   11:labels.get('MSG_SYSTEM_206'),12:labels.get('MSG_SYSTEM_202'),13:'간파하기',
+   14:labels.get('MSG_SYSTEM_196'),15:labels.get('MSG_SYSTEM_207').replaceAll(' ',''),
+   16:labels.get('MSG_SYSTEM_198'),17:'위협하기',18:'응원하기'};
+  for(const [cmd,term] of Object.entries(terms)){
+   check(term.length>0&&term.length<=4,'Command label '+cmd);
+   special.set(+cmd,[...term].map(ch=>{
+    const g=glyphFor(ch,font),common=ids.indexOf(g);
+    if(common>=0&&common<128)return common;
+    if(!nameGlyphs.includes(g))nameGlyphs.push(g);
+    return 128+nameGlyphs.indexOf(g);
+   }));
+  }
+ }
  check(nameGlyphs.length<=96&&(!worldRoute||ids.length>128+nameGlyphs.length),'Regional type names fit window codes');
  const glyphs=Buffer.concat([...ids,...nameGlyphs].map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
  const advances=Buffer.from(ids.map(id=>id===255?3:8));
@@ -272,6 +292,11 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  }
  let boxOffset=0;const rect=rectangles.map(r=>{const b=[r.x,r.y,r.w,r.h,boxOffset&255,boxOffset>>8];boxOffset+=r.w*r.h/4;return b;});
  const menuLabels=Buffer.alloc(32*5,255);for(let cmd=0;cmd<32;cmd++){const w=messages.get(0x620+cmd);if(w&&w.length<=4){menuLabels[cmd*5]=w.length;w.map(index).forEach((v,i)=>menuLabels[cmd*5+1+i]=v);}}
+ for(const [cmd,word] of special)menuLabels.set([word.length,...word],cmd*5);
+ if(worldRoute)for(const cmd of [4,5,6,20,21]){
+  const at=cmd*5,len=menuLabels[at];
+  check(len>0&&len<=4&&menuLabels.subarray(at+1,at+1+len).every(x=>x<128),'Shared menu glyph '+cmd);
+ }
  const mb=compactOriginalBox(flows[0].menuTiles,48,38),commandBox=compactOriginalBox(flows[0].menuTiles,40,38),menuBox=Buffer.alloc(560);for(let y=2;y<40;y++)for(let x=0;x<56;x++){const v=x>=16?commandBox[(y-2)*40+x-16]:mb[(y-2)*48+x],at=y*14+(x>>3)*2;if(v&1)menuBox[at]|=128>>(x&7);if(v&2)menuBox[at+1]|=128>>(x&7);}
  return {menuLabels,menuBox,partyPixels,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size+regionNames.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
 }

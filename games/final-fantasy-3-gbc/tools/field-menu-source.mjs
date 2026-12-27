@@ -51,13 +51,20 @@ export async function fieldMenuHeader(rom,text){
  const table=new Map((await fs.readFile(text.translationDir+'/system_ko.txt','utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split('\t')));
  const jobs=Array.from({length:22},(_,i)=>table.get('MSG_JOB_NAME_'+String(i+1).padStart(2,'0')).replaceAll(' ',''));
  check(jobs.every(s=>s.length<=4),'Menu job name width');
- const gear=JSON.parse(await fs.readFile(text.itemNames,'utf8')).entries.slice(0,152);
- check(gear.length===152&&gear.every((e,i)=>e.id===i&&e.reviewed),'Reviewed equipment');
+ const gear=JSON.parse(await fs.readFile(text.itemNames,'utf8')).entries;
+ check(gear.length===256&&gear.every((e,i)=>e.id===i&&e.reviewed),'Reviewed equipment');
  const labels=[...jobs,'아이템','마법','장비','상태','대열','직업','저장','장비해제','직업을 변경할까요?','예','아니오','장비를 모두 벗어야','직업을 바꿀 수 있습니다','캐퍼시티가 부족합니다!','레벨이 부족합니다!','장비를 벗었습니다','소지품이 가득 찼습니다','오른손','머리','왼손','몸','팔'];
- const strings=[...labels,...gear.map(e=>e.ko.replaceAll(' ',''))];
+ const prompts=['장비할 수 없습니다','사용할 수 없습니다','크기를 바꿀 수 없습니다',
+  '누구의 체력을 회복할까요?','누구의 체력을 회복할까요?','누구를 회복할까요?','누구를 살릴까요?',
+  '누구의 석화를 풀까요?','누구의 개구리를 풀까요?','누구의 침묵을 풀까요?',
+  '누구의 크기를 바꿀까요?','누구의 암흑을 풀까요?','누구의 독을 풀까요?',
+  '사망','석화','개구리','침묵','소인','암흑','독'];
+ const strings=[...labels,...gear.map(e=>e.ko.replaceAll(' ','')),...prompts];
+ check(strings.slice(44,300).every(s=>s.length<=10),'Selected inventory name overlaps page number');
+ check(strings.slice(44).every(s=>s.length<=15),'Field item label width');
  // The left column holds weapons. The right column holds armour, with
  // the final tile reserved for the frame. Names must fit without clipping.
- check(strings.slice(labels.length).every((s,id)=>s.length<=(id<0x62?8:7)),'Equipment label width');
+ check(strings.slice(labels.length,labels.length+152).every((s,id)=>s.length<=(id<0x62?8:7)),'Equipment label width');
  // The full job list is drawn before the modal. Both sets of glyphs
  // remain resident even where the modal covers the underlying text.
  // 9 frame/blank + 3 name + 4 CP/unit + 2 button tiles + 2 per
