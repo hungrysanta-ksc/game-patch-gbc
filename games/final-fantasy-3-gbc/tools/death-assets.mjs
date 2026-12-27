@@ -12,10 +12,16 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   page.bytes+=bytes;
  }
  let dedicated=0;
- for(const p of profiles){
-  const [formation,...key]=p.key,back=!!key[4],a=deathOwnership(rom,{formation,counts:key.slice(0,4),back,reserve:p.reserve}),cells=deathCells(a);
+ // Alternate views share the encounter CHR bank. Their independent
+ // stencils follow the ordinary profiles in resident-profile order.
+ const views=profiles.concat(profiles.flatMap(p=>p.replacement?[p.replacement]:[]));
+ for(const p of views){
+  const [formation,...key]=p.key,back=!!key[4];
+  check(p.profile===4+rows.length,'Death descriptor order');
   // Same source normal patterns as the combined loader (flash appends only).
-  const source=await fs.readFile(gen+'/encounter'+p.profile+'.c','utf8'),pattern=Buffer.from(source.match(/encounter_patterns\d+\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number));
+  const source=await fs.readFile(gen+'/encounter'+(p.source??p.profile)+'.c','utf8'),pattern=Buffer.from(source.match(/encounter_patterns\d+\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number));
+  const patternSeed=p.prefixBytes?pattern.subarray(0,p.prefixBytes):undefined;
+  const a=deathOwnership(rom,{formation,counts:key.slice(0,4),back,reserve:p.reserve,replaced:p.replaced,patternSeed}),cells=deathCells(a);
   check(pattern.subarray(0,a.base.patterns.length).equals(a.base.patterns),'Death/entry pattern identity');
   const pool=pattern.length/16+(worldRoute?32:20),half=Math.floor((256-pool)/2),capacity=deathCapacity(a,traces[+back]);
   // Shared native cell directory: bank 6 [192,1056), 54 exact 16B glyphs.
@@ -38,13 +44,13 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   packed.lines.push('const uint8_t '+name+'[]={'+[...bytes]+'};\nconst uint8_t death_bounds'+p.profile+'[]={'+[...bounds]+'};');
   decl.push('extern const uint8_t '+name+'[],death_bounds'+p.profile+'[];');rows.push('{'+[name,'death_bounds'+p.profile,stamp.name,bank,cells.length,pool,half,+back,present,stamp.bank,split?64:back?255:0]+'}');
 
-  proof.push({profile:p.profile,key:p.key,bank,bytes:size,pool,half,present,ownershipSha256:a.sha256,...capacity});
+  proof.push({profile:p.profile,replaced:p.replaced,key:p.key,bank,bytes:size,pool,half,present,ownershipSha256:a.sha256,...capacity});
  }
  for(const b of banks){if(!b.lines.length)continue;const path=gen+'/death-bank'+b.bank+'.c';await fs.writeFile(path,'#pragma bank '+b.bank+'\n#include <stdint.h>\n'+b.lines.join('\n')+'\n');generated.push(path);}
  for(const {stamps,bank,name} of stampSets.values()){
   const path=gen+'/'+name.replaceAll('_','-')+'.c';await fs.writeFile(path,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+name+'[]={'+[...stamps]+'};\n');generated.push(path);
   decl.push('extern const uint8_t '+name+'[];');
  }
- await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n#define DEATH_PROFILES '+profiles.length+'\n'+decl.join('\n')+'\ntypedef struct {const uint8_t*cells,*bounds,*stamps;uint8_t bank,count,pool,half,back,present,stamp_bank,second_mask;} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n');
+ await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n#define DEATH_PROFILES '+views.length+'\n'+decl.join('\n')+'\ntypedef struct {const uint8_t*cells,*bounds,*stamps;uint8_t bank,count,pool,half,back,present,stamp_bank,second_mask;} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n');
  await fs.writeFile(gen+'/../death-resources.json',JSON.stringify({source:'2F/B33E,BB0A..BDB9; 33/BF1E resource 13; no timed frame assets',profiles:proof},null,2));return generated;
 }

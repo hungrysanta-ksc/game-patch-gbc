@@ -6,7 +6,7 @@ apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
 local seedCaptures={}
 local calls,poses,reveals={},{},{}
-local salvos={}
+local salvos,wipes={},{}
 local escapes={}
 local rise,fall,fallPrefix={},{},0
 -- An LCD-frame debugger stop can straddle two different OAM DMAs.
@@ -97,6 +97,10 @@ if journeyAudit then
  emu.addMemoryCallback(function(_,v)
   if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
      and read(sym.scene_formation)==82 and read(sym.scene_formation+1)==0 then bossPublication() end
+  if replacementAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
+     and read(sym.action_enabled)==1 and read(sym.animation_video_owner)==10 then
+   wipes[#wipes+1]=read(sym.death_video_picture)
+  end
   if v==0 and read(sym.party_pending)~=0 and escaping() then escapePage() end
   if worldAudit and v==0 and read(sym.scene_phase)==3 and read(sym.action_enabled)==1
     and read(sym.action_script)==3 and read(sym.command_phase)==1 then
@@ -186,6 +190,7 @@ emu.addEventCallback(function()
     for i=1,#fall,20 do emu.log(header..table.concat(fall,',',i,math.min(i+19,#fall))) end
    end
    for i=1,#stars,20 do emu.log('world-stars:'..#stars..':'..table.concat(stars,',',i,math.min(i+19,#stars))) end
+   if #wipes>0 then emu.log('world-wipes:'..table.concat(wipes,',')) end
    if #reveals>0 then emu.log('world-reveals:'..table.concat(reveals,',')) end
    emu.log('journey-poses:'..table.concat(poses,','))
   end

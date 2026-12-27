@@ -65,7 +65,7 @@ static uint8_t mix(const uint8_t*remap){
  }return (changed?1:0)|(any?2:0);
 }
 uint8_t ff3_live_stone_map(uint8_t*m,uint8_t*residual,uint8_t page) BANKED {
- const ResidentBgAsset*a=resident_bg_assets+party_profile;
+ const ResidentBgAsset*a=resident_bg_assets+resident_profile;
  uint8_t actor,kind,x,y,c,id,first,n,b=back(),col,row,v,pal,count=0,columns[4],columns_used=0,left,remap[16],palette[32],o[4];uint16_t at,start=1056+(uint16_t)page*128;
  if(!stone_live)return 1;
  ff3_party_copy(a->bank,a->palette,palette,32);memset(remap,255,16);

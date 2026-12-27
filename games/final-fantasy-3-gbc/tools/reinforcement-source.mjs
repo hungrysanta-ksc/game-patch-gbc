@@ -4,10 +4,15 @@ import {initializedBattle} from './battle-transition-source.mjs';
 
 // Run B959's map/attribute pass up to the fade. This is an ownership
 // envelope for slots that B936 can fill, never an initial enemy count.
-export function reinforcementPlane(m){
+export function reinforcementPlane(m,replaced){
  const c=m.c;
  check(c.m[0x7d7b]===3&&c.m[0x7d6c]===c.m[0x7d6d]&&c.m[0x7d6d]===c.m[0x7d6e],'Shared reserve graphics');
  const types=c.m.slice(0x7da7,0x7daf);
+ // Only the other original caller can refill a vacated starting slot.
+ if(replaced!==undefined){
+  check((replaced===0||replaced===1)&&types[0]===0&&types[1]===0,'Two active callers');
+  types[replaced]=1;
+ }
  for(let i=0;i<6;i++)if(types[i]===255)types[i]=1;
  c.m.set(types,0x7daf);
  c.a=252;segment(c,0xb959,0xb985);

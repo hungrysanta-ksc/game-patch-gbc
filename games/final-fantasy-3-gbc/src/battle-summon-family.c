@@ -73,7 +73,7 @@ static uint8_t backup(uint8_t write){
  * Borrow the free tail of WRAM3 until it returns the map workspace. */
 static uint8_t flash_plane(void){
  uint8_t k,j,r,p,*q,*a,slot=0;
- const HitFlashAsset*h=hit_flash_assets+party_profile;
+ const HitFlashAsset*h=hit_flash_assets+resident_profile;
  const uint8_t*plan;
  uint16_t at;
  while(slot<8&&!(animation_state.targets&(128>>slot)))slot++;
@@ -97,7 +97,7 @@ static uint8_t flash_plane(void){
  }else{
   /* 8x16 body occupies tiles 16..83. Split-color fragments can
    * share a vertical pair. Preserve holes from already-dead owners. */
-  plan=slash_slots+10*(uint16_t)slash_ids[(party_profile-4)*8+slot];
+  plan=slash_slots+10*(uint16_t)slash_ids[(resident_profile-4)*8+slot];
   ff3_party_copy(h->bank,h->objects+64*(uint16_t)slot,animation_source,64);
   for(k=0;k<10&&plan[k];k++){
    ff3_native_service();p=plan[k];

@@ -30,7 +30,8 @@ const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
 const growth=process.argv.includes('--fire-growth'),fireLoss=process.argv.includes('--fire-loss');
 check([growth,fireLoss,process.argv.includes('--fire')].filter(Boolean).length<=1,'Choose one fire room route');
-const denied=process.argv.includes('--eureka-denied'),eureka=denied||process.argv.includes('--eureka'),towerGuard=process.argv.includes('--tower-guard'),towerSummon=process.argv.includes('--tower-battles'),towerBattles=towerGuard||towerSummon,towerCalls=process.argv.includes('--tower-calls'),climb=towerCalls||towerBattles||process.argv.includes('--climb'),tower=eureka||climb||process.argv.includes('--tower');
+const replace=process.argv.includes('--tower-replace-upper')?0:process.argv.includes('--tower-replace-lower')?1:undefined;
+const denied=process.argv.includes('--eureka-denied'),eureka=denied||process.argv.includes('--eureka'),towerGuard=process.argv.includes('--tower-guard'),towerSummon=process.argv.includes('--tower-battles'),towerBattles=towerGuard||towerSummon,towerCalls=replace!==undefined||process.argv.includes('--tower-calls'),climb=towerCalls||towerBattles||process.argv.includes('--climb'),tower=eureka||climb||process.argv.includes('--tower');
 const {up,out:towerReturn}=tower?towerPaths(data):{up:[]},towerPath=up[0];
 const ascent=climb?up.slice(1).map((path,i)=>({map:[188,189,193,192,190,191,195,196][i],path})):undefined;
 check(!climb||!eureka,'Choose one mirror route');
@@ -168,14 +169,14 @@ const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
 check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
 check(!outside||!reinforce,'Choose a single verification route');
 const fight=outside||reinforce||process.argv.includes('--battle');
-const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(eureka?'-eureka':towerCalls?'-tower-calls':towerSummon?'-ascent-summon':towerGuard?'-ascent-guard':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(denied?'/eureka-denied-':eureka?'/eureka-':towerCalls?'/tower-calls-':towerSummon?'/ascent-summon-':towerGuard?'/ascent-guard-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
+const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(eureka?'-eureka':towerCalls?'-tower-calls'+(replace===undefined?'':'-slot'+replace):towerSummon?'-ascent-summon':towerGuard?'-ascent-guard':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(denied?'/eureka-denied-':eureka?'/eureka-':towerCalls?'/tower-calls'+(replace??'')+'-':towerSummon?'/ascent-summon-':towerGuard?'/ascent-guard-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 // Each process reboots the same cartridge three times. A concurrent route
 // must never replace that file between the battery save and resume.
 const rom=out+'/'+baseFile.split('/').at(-1);
 if(!process.argv.includes('--reuse'))await fs.writeFile(rom,bytes);
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua',romSha256=hash(bytes);
-const audit=(towerBattles&&!towerGuard?'local towerAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(replace!==undefined?'local replacementAudit=true\n':'')+(towerBattles&&!towerGuard?'local towerAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const reuse=process.argv.includes('--reuse');
 await fs.writeFile(out+'/verified.json',JSON.stringify({verified:false,romSha256}));
 const home=reuse?null:await fs.mkdtemp(ROOT+'/.local/mesen-world-');
@@ -246,7 +247,7 @@ for(let worldBoot=0;worldBoot<(tower||(spells&&!r.world)||single||limits?1:jobs|
   // Corrupt only this isolated test cartridge after two verified generations.
   const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
  }
- await fs.writeFile(config,JSON.stringify({worldBoot,eureka,denied,towerCalls,towerGuard,towerSummon,towerBattles:towerBattles||towerCalls,jobThird:climb?[...linked('live_menu_jobs',22*4)].filter((_,i)=>i%4===2):undefined,ascent,towerPath,towerReturn,jobs,spells,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await fs.writeFile(config,JSON.stringify({worldBoot,eureka,denied,replace,towerCalls,towerGuard,towerSummon,towerBattles:towerBattles||towerCalls,jobThird:climb?[...linked('live_menu_jobs',22*4)].filter((_,i)=>i%4===2):undefined,ascent,towerPath,towerReturn,jobs,spells,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
  await run([runner+'/VerifyDungeon.dll',config]);
  if(!tower&&!passage&&!fireLoss&&!limits&&(!spells||r.world))await fs.copyFile(path,output+'.srm');
 }
@@ -532,6 +533,7 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    continue;
   }
   async function towerActions(){
+   const swapped=new Map();
    const casts=[],summons=[],files=(await fs.readdir(actual.home+'/Screenshots/')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
    for(const [index,s] of actual.shots.entries()){
     if(!s.towerCast)continue;
@@ -552,7 +554,9 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
     });
     check(newSlot>=0&&newSlot<6,'A4FE fresh reserve');
     const entry=actual.entries.filter(e=>e.frames<=s.frames).at(-1);
-    const {owner,base}=deathOwnership(data,{formation:340,counts:[...buf(entry.counts)],terrain:79,reserve:true,back:entry.type===136});
+    const o={formation:340,counts:[...buf(entry.counts)],terrain:79,reserve:true,back:entry.type===136};
+    if(newSlot<o.counts[0])swapped.set(entry,newSlot);
+    const {owner,base}=deathOwnership(data,{...o,replaced:swapped.get(entry)});
     const raw=await fs.readFile(actual.home+'/Screenshots/'+files[published.shot]);
     await fs.writeFile(out+'/summon-'+summons.length+'.png',raw);
     const pixels=screenshotRgb(raw);
@@ -563,10 +567,31 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
      dots++;
     }
     check(dots>0,'Visible summoned actor');
+    if(replace!==undefined){
+     const previous=deathOwnership(data,o),bit=128>>replace;
+     const view=catalog.profiles.find(p=>p.profile===entry.profile).replacement;
+     const profile=replace===0?view.profile:view.lower;
+     check(newSlot===replace&&remaining===2,'B936 first vacant starting slot');
+     for(const [label,expected,visible] of [['vacant',entry.profile,false],[published.label,profile,true],['removed',profile,false]]){
+      const q=actual.shots.find(v=>v.label===label);
+      check(q?.plane.profile===expected&&(q.plane.dead&192)===(visible?0:bit),'340 plane and removal bits '+label);
+      const image=screenshotRgb(await fs.readFile(actual.home+'/Screenshots/'+files[q.shot]));
+      // Include newly empty pixels of the old silhouette and all survivor dots.
+      for(let i=0;i<owner.length;i++)if((owner[i]|previous.owner[i])&192){
+       const word=(owner[i]&(visible?192:192^bit))?base.words[(i/160|0)*448+i%160]:0;
+       check(residentColor(word).every((v,j)=>image[(i+16*160)*3+j]===v),'340 '+label+' pixel '+i);
+      }
+     }
+    }
     summons.push({slot:newSlot,remaining,dots});
    }
    const frames=[...log.matchAll(/world-reveals:([0-9,]+)/g)].at(-1)?.[1].split(',').map(Number)??[];
    check(frames.length===77*summons.length&&frames.every((v,i)=>v===i%77+1),'Every B96F publication');
+   if(replace!==undefined){
+    const wipes=[...log.matchAll(/world-wipes:([0-9,]+)/g)].at(-1)?.[1].split(',').map(Number)??[];
+    // Two publications per BB0A picture plus the held final page.
+    check(wipes.length===3*75&&wipes.every((v,i)=>v===Math.min(36,Math.floor(i%75/2))),'Three complete 37-picture BB0A wipes');
+   }
    if(towerGuard){
     check(casts.some(([id,spell,,hit])=>id===342&&spell===8&&hit),'Natural Breakga hit from 342');
     const fought=actual.shots.filter(s=>s.label==='return'&&s.formation===342);
@@ -576,9 +601,10 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
   }
   if(towerCalls){
    const actions=await towerActions(),returns=actual.shots.filter(q=>q.label==='return');
-   check(actions.summons.length&&returns.length===1&&returns[0].result===64&&actual.entries[0].formation===340,'Natural 340 summon and victory');
+   check(actions.summons.length&&returns.length===1&&returns[0].result===64&&actual.entries[0].formation===340,'340 summon and victory');
    const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
    check(requests.some(q=>q.op===7&&q.arg===7),'Reinforcement sound');
+   if(replace!==undefined)check(actions.summons.length===1&&requests.filter(q=>q.op===7&&q.arg===49).length===3,'340 two deaths in the same slot and survivor death');
    report.push({...actions,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
    continue;
   }
