@@ -72,7 +72,10 @@ static uint8_t elemental(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3Status
  if(((p[3]&3)&&(f->boss&128))||((p[3]&2)&&t[1]>=p[3])){ineffective(f);return hits;}
  power=(uint16_t)p[2]+(a[(p[5]&16)?17:16]>>1);d.defense=t[21];
  if((f->actor[9]&40)||t[39]){power<<=1;d.defense=0;}
- d.attack=(uint8_t)power;d.attack_high=power>>8;d.hits=hits;d.targets=(p[5]&64)?1:count;
+ d.attack=(uint8_t)power;d.attack_high=power>>8;d.hits=hits;
+ /* B1F0 writes $2A for the rest of the cast. A later absorption
+  * reaches B23F before B1F0 and sees this updated divisor. */
+ if(p[5]&64)f->actor[10]=1;d.targets=f->actor[10];
  d.attacker_flags=a[44];d.target_flags=t[44];ff3_physical_damage(r,&d,&n);
  if(!n)n=1;put(f->target_number,n);hp=word(t+3);put(t+3,hp>n?hp-n:0);
  /* BCFF branches with Y=3 on an exact KO. BCF5 clears record +2
@@ -164,8 +167,8 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
  else if(f->target_status[0]&128){ff3_ailment_revive(r,f,a,t,c->properties[2]);if(t[44]&128)dead[t[44]&7]=0;}
  else{hits=0;ineffective(f);}return hits;
 }
-/* Player spells with dedicated AF77 bodies or nonzero animation IDs.
- * Keep the equipped/item and enemy entry points separately validated. */
+/* A367 and AF77 select the same ordinary effect for either side. Enemy
+ * specials and the A3BB equipped/item entry retain their own guards. */
 static uint8_t ordinary_spell(uint8_t id,uint8_t e){
  if(!e)return id==2||id==7;
  if(e==1)return id==10||id==24||id==38||id==52;
@@ -179,14 +182,16 @@ uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,cons
  const uint8_t*a;uint8_t base,limit,i;
  if(s->actor>=12||s->result||c->item>1||c->spell>=115||(
 #ifdef FF3_WORLD
-    !(s->actor>=4&&!c->item&&((c->spell==7&&!c->properties[4])||(c->spell==9&&c->properties[4]==3)||(c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
+    !(s->actor>=4&&!c->item&&(((c->spell==58||c->spell==61)&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
 #endif
-    (c->properties[4]<4||c->properties[4]>7)&&!(s->actor<4&&!c->item&&ordinary_spell(c->spell,c->properties[4]))&&
+    (c->properties[4]<4||c->properties[4]>7)&&!(!c->item&&ordinary_spell(c->spell,c->properties[4]))&&
     !(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;
+ /* 34/9E84 cancels sleep/paralysis. Confused enemies have already
+  * been retargeted by the AI and may still cast on their own side. */
  a=s->records[s->actor];base=(a[48]&128)?4:0;limit=base?8:4;
  if(c->properties[4]==20&&base)return 0; /* Enemy MP aliasing is not a supported caller. */
- if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&225)||(!base&&(c->mask&15)))return 0;
+ if((a[44]&135)!=(s->actor<4?s->actor:s->actor+124)||(a[1]&192)||(a[2]&(s->actor>=4?193:225))||(!base&&(c->mask&15)))return 0;
  if(c->item){if(!(a[44]&8)||!c->item_id||(c->item_id>=87&&c->item_id<152)||c->item_id>=200)return 0;}
  else if((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c->spell>=80))return 0;
  for(i=0;i<limit;i++)if(c->mask&(128>>i)){if((s->records[base+i][44]&135)!=(base?128+i:i))return 0;}
@@ -237,17 +242,25 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
   f->target[3]=3;f->target[44]=128;f->target[1]=a[1]&48;
   a=f->target;ai=0;f->messages[0]=120+c->spell-91;
  }
- for(i=0;i<8;i++)count+=!!(c->mask&(128>>i));hits=c->item_hits;
+ for(i=0;i<8;i++)count+=!!(c->mask&(128>>i));f->actor[10]=count;hits=c->item_hits;
  for(i=0,index=base;i<limit;i++,index++){
 #ifdef FF3_SCENE_LAYOUT
   /* A2BA/B065 target boundary: retain staged status while supplying the
    * existing timer consumer between foreground calculation groups. */
   ff3_native_service();
 #endif
-  /* B129 does not restore the saved pointer on a reflected miss.
-   * Bound the resulting scan to the twelve actual battle records. */
-  if(index>=12){c->effect=255;return;}
-  t=s->records[index];ti=(t[44]&7)*2;f->target_slot=i;memcpy(f->actor_status,a+1,2);memcpy(f->target_status,t+1,2);
+  /* B129 skips B11C on a reflected miss. B14E can then walk past
+   * enemy 7 during the four ally iterations. Model only the fields
+   * A2BA/B17C read in the adjacent NES scratch, never index record 12.
+   * $7875/$78F5 are empty here. $78B5 +1 holds the saved target high
+   * byte ($75 for either early slot), +32 the script, +36 the status
+   * message and +44 the unused message byte. No real slot is created. */
+  if(index<12)t=s->records[index];
+  else{
+   t=f->target;memset(t,0,64);
+   if(index==13){t[1]=0x75;t[32]=s->script;t[36]=f->status_message;t[44]=255;}
+  }
+  ti=(t[44]&7)*2;f->target_slot=i;memcpy(f->actor_status,a+1,2);memcpy(f->target_status,t+1,2);
   memcpy(s->actor_status+ai,f->actor_status,2);memcpy(s->target_status+ti,f->target_status,2);memset(f->target_number,255,2);f->deaths=0;
   if(f->actor_status[0]&192)break;
   if(!(c->mask&(128>>i)))continue;
@@ -275,7 +288,7 @@ void ff3_status_cast_calculate(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3
   /* BBF3 reindexes the staged E0 array by the redirected record's
    * flags. Deliberately keep it distinct from the HP and numeral pages. */
   if(t!=original){ti=(t[44]&7)*2;memcpy(f->target_status,s->target_status+ti,2);}
-  hits=effect(rng,f,a,t,c,hits,count,s->dead,party);
+  hits=effect(rng,f,a,t,c,hits,f->actor[10],s->dead,party);
   if(t!=original&&!(t[3]|t[4]))t[1]|=128;
   if(t!=original&&f->target_number[1]!=255){
    /* B0F3: add repeated rebounds into the second AD2B page. */

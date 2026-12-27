@@ -23,7 +23,7 @@ export function resolvedCommandCast(rom,b){const s=Buffer.from(b.subarray(0,828)
  if(actor>=4&&cmd===77&&(a[44]&159)===actor+140&&!a[47]&&!a[48]){a[47]=128>>(actor-4);a[48]=128;}
  const flags=a[48],{t,weapons}=commandCastAssets(rom);let item=0,id,hits=0,none=false;
  if(actor<4&&b[Q.level]<8&&cmd===255-7*b[Q.level]&&a[7+b[Q.level]]&&!a[47]&&!flags&&!(a[44]&24)&&(a[44]&135)===actor&&!(a[1]&192)&&!(a[2]&225))return {summon:true,v:Buffer.alloc(69)};
- if((a[1]&192)||(a[2]&225)||!a[47]||(flags&63)||(!(flags&128)&&(a[47]&15))||(a[44]&135)!==(actor<4?actor:actor+124))return;
+ if((a[1]&192)||(a[2]&(actor>=4?193:225))||!a[47]||(flags&63)||(!(flags&128)&&(a[47]&15))||(a[44]&135)!==(actor<4?actor:actor+124))return;
  if(a[44]&16)id=cmd;else if(a[44]&8){item=1;id=cmd;}else if(cmd>=200){id=cmd-200;if(actor<4&&(b[Q.level]>=8||(cmd>=206&&(cmd-206)%7===0)))return;}else return;
  if(item){if(!id||(id>=87&&id<152)||id>=200)return;if(id<87){id=weapons[id*8+4]&127;hits=1;none=id===127;}
   else{id=t.itemSpells[id-152];none=id===127||((s[R.flags]&16)&&cmd===173);if(!none){if(!b.subarray(Q.bag,Q.bag+32).includes(cmd))return;hits=cmd<166?0:t.itemHits[cmd-166];}}}

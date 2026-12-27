@@ -67,13 +67,27 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
   return !(party_motion.status[a]&~0x17)&&(live_status_magic[id]||id%7==6)&&r[14-id/7];
  }
  id=r[46];if(a<4||(r[44]&24)!=16||id>=88)return 0;
+#ifdef FF3_PAIRED
+ /* A91B reserves BOTH hostile and same-side spells. 9DE4 dispatches
+  * by the action, never by formation. B385 uses a party-only caster.
+  * B994 uses $95 as a party index when the target side is monsters. */
+ if(live_status_magic[id]||id==61){
+  if(id==22||((id==7||id==61)&&(r[48]&128)&&a>=8))return 0;
+  return !!r[47];
+ }
+#endif
 #ifdef FF3_WORLD
  if(scene_formation==327&&a>4){
+#ifndef FF3_PAIRED
   if(id==12)return r[48]==128&&r[47];
-  if(id==3||id==58)return !(r[48]&128)&&r[47];
+  if(id==3)return !(r[48]&128)&&r[47];
+#endif
+  if(id==58)return !(r[48]&128)&&r[47];
  }
  if(id==67)return !(r[48]&128)&&r[47];
+#ifndef FF3_PAIRED
  if((id==1&&scene_formation==343)||id==8||((id==7||id==9)&&(scene_formation==340||scene_formation==339)))return !(r[48]&128)&&r[47];
+#endif
  if(id==72)return (scene_formation==327||scene_formation==340)&&r[48]==128&&r[47];
 #endif
  if(id==77)return !r[47]&&!r[48];

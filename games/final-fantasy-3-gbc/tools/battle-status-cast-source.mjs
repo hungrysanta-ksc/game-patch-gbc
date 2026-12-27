@@ -18,10 +18,10 @@ export function statusCastSeed(rom,spell=0x12,{actor=0,enemy=false,mask=64,item=
 }
 // Effect zero with ordinary B0D8/B129 preparation and no special body.
 export const ordinaryDamageIds=Object.freeze([0,5,14,15,17,21,28,29,35,36,37,42,43,45,49,50]);
-const dedicatedPlayerEffects=new Map([[2,0],[7,0],[10,1],[24,1],[38,1],[52,1],[3,2],[9,3],[26,8],[19,9],[12,10],[23,11],[54,12],[31,13]]);
+const dedicatedSpellEffects=new Map([[2,0],[7,0],[10,1],[24,1],[38,1],[52,1],[3,2],[9,3],[26,8],[19,9],[12,10],[23,11],[54,12],[31,13]]);
 export function validStatusCast(b,party=false){const s=b.subarray(0,828),c=b.subarray(828),a=s.subarray(s[R.actor]*64,s[R.actor]*64+64),base=a[48]&128?4:0,limit=base?8:4;
- if(s[R.actor]>=12||s[R.result]||c[C.item]>1||c[C.spell]>=115||((c[4]<4||c[4]>7)&&!(s[R.actor]<4&&!c[C.item]&&dedicatedPlayerEffects.get(c[C.spell])===c[4])&&!(!c[4]&&(c[C.item]||c[C.spell]===60||ordinaryDamageIds.includes(c[C.spell])||(s[R.actor]>=4&&(c[C.spell]===57||c[C.spell]===59))))&&!(s[R.actor]>=4&&c[C.spell]===77&&c[4]===19&&!c[C.item])&&!(c[C.item]&&((c[C.spell]===52&&c[C.itemId]===20&&c[4]===1)||(c[C.spell]===63&&c[4]===24)||(c[C.spell]===64&&c[4]===20&&party))))||(c[4]===5&&c[3]!==128)||!c[C.mask]||(c[4]===20&&base))return false;
- if((a[44]&135)!==(s[R.actor]<4?s[R.actor]:s[R.actor]+124)||(a[1]&192)||(a[2]&225)||(!base&&(c[C.mask]&15)))return false;
+ if(s[R.actor]>=12||s[R.result]||c[C.item]>1||c[C.spell]>=115||((c[4]<4||c[4]>7)&&!(!c[C.item]&&dedicatedSpellEffects.get(c[C.spell])===c[4])&&!(!c[4]&&(c[C.item]||c[C.spell]===60||ordinaryDamageIds.includes(c[C.spell])||(s[R.actor]>=4&&(c[C.spell]===57||c[C.spell]===58||c[C.spell]===59||c[C.spell]===61))))&&!(s[R.actor]>=4&&!c[C.item]&&((c[C.spell]===77&&c[4]===19)||(c[C.spell]===67&&c[4]===18)))&&!(c[C.item]&&((c[C.spell]===52&&c[C.itemId]===20&&c[4]===1)||(c[C.spell]===63&&c[4]===24)||(c[C.spell]===64&&c[4]===20&&party))))||(c[4]===5&&c[3]!==128)||!c[C.mask]||(c[4]===20&&base))return false;
+ if((a[44]&135)!==(s[R.actor]<4?s[R.actor]:s[R.actor]+124)||(a[1]&192)||(a[2]&(s[R.actor]>=4?193:225))||(!base&&(c[C.mask]&15)))return false;
  if(c[C.item]?(!(a[44]&8)||!c[C.itemId]||(c[C.itemId]>=87&&c[C.itemId]<152)||c[C.itemId]>=200):((a[44]&8)||(!(a[44]&128)&&(a[44]&16)&&c[C.spell]>=80)))return false;
  return !Array.from({length:limit},(_,i)=>i).some(i=>(c[C.mask]&(128>>i))&&((s[(base+i)*64+44]&135)!==(base?128+i:i)));
 }
@@ -40,7 +40,7 @@ export function sourceStatusCast(rom,b,counters=[17,0,239],table=physicalRng(rom
  c.banks=[0x30,0x31,0x3e,0x3f];c.m[0x7cf6]=0x18;c.call(0xaf77);
  s.set(c.m.subarray(0x7575,0x7875));s.set(c.m.subarray(0xf0,0x100),R.actorStatus);s.set(c.m.subarray(0xe0,0xf0),R.targetStatus);s.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);s[R.script]=c.m[0x78d5];
  v[C.mask]=c.m[0x7e99];v[C.hit]=c.m[0x7e9b];v[C.messageKind]=c.m[0x54];v[C.effect]=c.m[0x7ec2];v.set(c.m.subarray(0x7e4f,0x7e6f),C.numbers);v.set(c.m.subarray(0x78da,0x78ee),C.messages);v[C.statusMessage]=c.m[0x78d9];
- return{state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18))};
+ return{state:out,ok:1,counters:Buffer.from(c.m.subarray(0x15,0x18)),reflect:Buffer.from(c.m.subarray(0x7eb8,0x7ec1))};
 }
 export function statusCastCases(rom){const rows=[],tables=statusCastTables(rom),add=(tag,state,counter=0)=>rows.push({tag,state,counters:[17,counter,239]});
  for(const id of tables.ids)for(const actor of [0,4])for(const enemy of [false,true])for(const status of [0,2,8,32,64,128,160,194])for(const second of [0,1,6,32,152]){

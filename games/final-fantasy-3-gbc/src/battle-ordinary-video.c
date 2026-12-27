@@ -28,6 +28,12 @@ extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
+/* 33/B994 attack 61. The same lease as Quake but a separate B589 page.
+ * The caller copies the palette before the wave borrows map scratch. */
+void ff3_ordinary_quake(uint8_t *ink) BANKED {
+ memcpy(text_staging,form_quake_tiles,192);ff3_text_copy(0,0x8390,text_staging,192);
+ memcpy(ink,form_quake_palette,8);
+}
 /* B385 can coincide with a split-colour OBJ on every row of a 16px
  * band. After school release, the unused projectile scratch can hold
  * the ring census. Evaluate the two directions before moving any cell.

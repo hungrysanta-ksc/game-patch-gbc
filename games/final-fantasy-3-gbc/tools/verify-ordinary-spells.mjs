@@ -34,12 +34,15 @@ import {liveStatusMagic} from './live-command-assets.mjs';
 import {statusCastTables} from './battle-status-cast-source.mjs';
 import {sourceCommandCast,Q,COMMAND_CAST_BYTES} from './battle-command-cast-source.mjs';
 const cave=worldSlot(data,await fs.readFile(a),+one),surface=worldSlot(data,await fs.readFile(b),+three);
+import {mixtures,auditMixture,checkCommit} from './mixed-magic.mjs';
+const mixed=process.argv.includes('--mixed');
 const table=selectionTables(data).tables.ff3_job_commands;
 const {properties}=statusCastTables(data);
 const ids=[...liveStatusMagic(data)].flatMap((f,i)=>f===2?[i]:[]);
 check(ids.length===29&&cave.slot===1&&surface.slot===3,'Expected 29 learned additions and both paired saves');
 const only=process.argv.find(x=>x.startsWith('--ids='))?.slice(6).split(',').map(Number);
-check(!only||only.every(n=>ids.includes(n)),'Unknown spell');
+const selection=mixed?Object.keys(mixtures).map(Number):ids;
+check(!only||only.every(n=>selection.includes(n)),'Unknown spell');
 function checkSprites(shots){
  let peak=0;
  for(const {screen} of shots){
@@ -54,26 +57,29 @@ function checkSprites(shots){
  check(peak<=10,'OAM line overflow '+peak);return peak;
 }
 function compareAction(q,action,id,layout){
- const shots=q.menuShots,prev=shots.find(t=>t.label==='job-commit-'+(action.serial-1))??shots.find(t=>t.label==='job-queued-3');
+ const actor=buf(action.records)[820];
+ const shots=q.menuShots,prev=shots.find(t=>t.label==='job-commit-'+(action.serial-1))??shots.find(t=>t.label===(mixed?'mixed-ready':'job-queued-3'));
  const rng=buf(prev.rng),input=Buffer.alloc(COMMAND_CAST_BYTES),seed=buf(prev.canonical),observed=buf(action.records);
  const depth=turnSeed(5);depth.set(buf(prev.records));depth[TURN+13]=layout;
  const rows=sourceTurn(data,depth);check(rows.ok,'8295 rows');
- input.set(buf(prev.records));input.set(rows.state.subarray(0,768));input[820]=0;
+ input.set(buf(prev.records));input.set(rows.state.subarray(0,768));input[820]=actor;
  input.set(seed.subarray(256,512),Q.party);input.set(seed.subarray(192,256),Q.bag);
  input[Q.level]=7-Math.floor(id/7);
  const table=motionRngTable(data,rng[0]*2);
  let counters=rng.subarray(1);
- if(prev.label==='job-queued-3'){
+ if(prev.label==='job-queued-3'||prev.label==='mixed-ready'){
   const order=turnSeed(1);order.set(buf(prev.records));for(let i=0;i<4;i++)order[TURN+13+i]=seed[280+i*64];
   counters=sourceTurn(data,order,counters,table).counters;
  }
  const ref=sourceCommandCast(data,input,counters,table),out=ref.state;
  const same=(at,end,hex)=>out.subarray(at,end).equals(buf(hex));
- return {accepted:ref.ok,call:same(Q.command,Q.bag,action.call),messages:same(Q.cast+48,Q.cast+68,action.messages),
+ const checks={accepted:ref.ok,call:same(Q.command,Q.bag,action.call),messages:same(Q.cast+48,Q.cast+68,action.messages),
   numbers:out.subarray(Q.cast+16,Q.cast+48).equals(buf(action.animation).subarray(48,80)),
   rng:ref.counters.equals(buf(action.rng).subarray(1)),diff:[...observed].flatMap((n,i)=>i<800&&n!==out[i]?[[i,n,out[i]]]:[]).slice(0,10)};
+ check(checks.accepted&&checks.call&&checks.messages&&checks.numbers&&checks.rng&&!checks.diff.length,'9DE4 '+actor+'/'+id+' '+JSON.stringify(checks));
+ return {ref};
 }
-// One private battery per choice. Never force the encounter, RNG or action result.
+// A private battery per choice. Mixtures stage reservations separately, after input.
 async function verify(id){
  const state=Buffer.from(surface.state),level=7-Math.floor(id/7);
  // Include every job with an ordinary spell, not just the Sage.
@@ -100,10 +106,10 @@ async function verify(id){
  }
  const seed=sourceSeal(data,state,[state[8],state[15],state[9],state[10]]);
  check(sourceValid(data,seed,3),'Invalid battery');
- const out=dir+'/ordinary/'+romSha256.slice(0,16)+'/'+id,rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
+ const out=dir+(mixed?'/mixed/':'/ordinary/')+romSha256.slice(0,16)+'/'+id,rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
  const config=out+'/boot.json',output=out+'/result.json';
  const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-ordinary-');
- const spec={worldBoot:0,paired:true,ordinary:id,jobRoute:plan,roundOnly:true,inside:'UD'.repeat(8),reinforce:false,wait:0,journey:'amon',
+ const spec={mixedMagic:mixed?mixtures[id].ops:undefined,worldBoot:0,paired:true,ordinary:id,jobRoute:plan,roundOnly:true,inside:'UD'.repeat(8),reinforce:false,wait:0,journey:'amon',
   dll,home,rom,symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
  if(!reuse){
   await fs.mkdir(out,{recursive:true});await fs.writeFile(rom,bytes);
@@ -125,7 +131,16 @@ async function verify(id){
  const window=await verifySpellWindow(data,local,seed,book,0),queued=await verifyQueuedSpell(data,local,queue,0,id);
  const exec=q.menuShots.filter(x=>x.label.startsWith('job-execute-')),action=exec.find(x=>buf(x.records)[820]===0);
  const r=buf(action.records),name=get('spell-label'),body=get('spell-body'),post=get('spell-post');
- const ref=compareAction(q,action,id,original.layout);
+ const main=compareAction(q,action,id,original.layout);
+ // Also observe unedited A91B spell reservations. Reinforcement and other
+ // monster-only scripts have their own proof and are not ordinary casts.
+ const opponents=[];
+ if(!mixed)for(const t of exec){
+  const c=buf(t.call),spell=c[6]-128;
+  if(c[0]!==20||!(c[1]&128)||spell<0||spell>=56||spell%7===6)continue;
+  opponents.push({spell,...checkCommit(data,q,t,compareAction(q,t,spell,original.layout))});
+ }
+ const mixture=mixed?auditMixture(data,id,q,main,(t,spell)=>compareAction(q,t,spell,original.layout)):undefined;
  if(pick.mode===9){
   let alive=0;
   for(let i=0;i<8;i++)if(!(records[257+64*i]&192))alive|=128>>i;
@@ -141,7 +156,7 @@ async function verify(id){
  const sampledLine=checkSprites(q.menuShots);
  check(sound.requests.some(x=>x.op===7)&&sound.bus[6]>0,'Music and SFX');
 
- check(ref.accepted&&ref.call&&ref.messages&&ref.numbers&&ref.rng&&!ref.diff.length,'9DE4 '+JSON.stringify(ref));
+
  const at=7+level,mp=[book,cancel,queue,action].map(t=>buf(t.records)[at]);
  if(next){check(next.mode===1&&next.turn===1,'Next choice');mp.push(buf(next.records)[at]);}
  else{
@@ -158,11 +173,11 @@ async function verify(id){
  }
  check(mp.join()==='4,4,4,3,3'&&buf(action.call)[6]===(id|128),'MP, spell ID or return');
  check(name&&body&&buf(body.animation)[3]===id,'Missing name or body '+[!!name,!!body]);
- return {id,level:level+1,mode:pick.mode,job:plan[0].job,formation:entry.formation,frames:q.frames,stack:q.stack.untouched,
+ return {id,mixture,opponents,level:level+1,mode:pick.mode,job:plan[0].job,formation:entry.formation,frames:q.frames,stack:q.stack.untouched,
   window,queued,mp,sampledLine,exit:next?'choice':'field',hit:buf(action.call)[5],mask:r[47],flags:r[48],owner:body.owner,post:post?.owner,sfx:sound.requests.filter(x=>x.op===7).length,
   writes:sound.bus[6],timerSpreadMs:sound.timerSpreadMs};
 }
-const todo=[...(only??ids)],results=[],fail=[];
+const todo=[...(only??selection)],results=[],fail=[];
 await Promise.all(Array.from({length:4},async()=>{
  while(todo.length){
   const id=todo.shift();
@@ -171,4 +186,4 @@ await Promise.all(Array.from({length:4},async()=>{
  }
 }));
 check(!fail.length,'Failed spells '+fail);
-if(!only)await fs.writeFile(dir+'/ordinary-spells.json',JSON.stringify({verified:true,romSha256,dllSha256,runnerSha256,results:results.sort((a,b)=>a.id-b.id)},null,2)+'\n');
+if(!only)await fs.writeFile(dir+(mixed?'/mixed-magic.json':'/ordinary-spells.json'),JSON.stringify({verified:true,romSha256,dllSha256,runnerSha256,results:results.sort((a,b)=>a.id-b.id)},null,2)+'\n');

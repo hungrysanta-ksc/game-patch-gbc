@@ -79,11 +79,14 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #ifdef FF3_SCENE_LAYOUT
  /* The outer column in 32/9C1A slot order reaches the front-row
   * B38E step. Include this retention policy in the freeze cache key. */
- if((picture.enemy||!(animation_state.flags&128))&&(animation_state.types[6]!=255||animation_state.types[7]!=255))effect_keep_head=2;
+ /* B64F can redirect an incoming enemy spell back to the enemy grid.
+  * The B7B5 priority split must survive the side swap and its restoration.
+  * Inspect residuals before freeze compacts away the slot boundary. */
+ if((picture.enemy||magic_reflect_mask||!(animation_state.flags&128))&&(animation_state.types[6]!=255||animation_state.types[7]!=255))effect_keep_head=2;
 #endif
  /* Slots 32..39 extend the enemy BG, not the party. Keep the
   * boundary across freeze's stable compaction and native pairing. */
- if(picture.enemy||!(animation_state.flags&128))for(i=32;i<40;i++)if(animation_base[i*4])residual++;
+ for(i=32;i<40;i++)if(animation_base[i*4])residual++;
  if(!ff3_effect_freeze())return 0;
  residual_count=residual;
  /* The signed BG clone now protects background pixels during OBJ borrowing. */
@@ -310,7 +313,7 @@ static uint8_t backdrop(void){
 static uint8_t party_quake(void){
  uint8_t i,page=party_page^1,*out=page?party_oam1:party_oam0;
  if(!phase){phase=13;frame_count=0;if(animation_state.flags&128){sound(255);publish(party_page);return 0;}}
- if(!animation_state.hit||frame_count==64){phase=0;return 1;}
+ if(!animation_state.hit||frame_count==64){phase=0;publish(party_page);return 1;}
  if(!frame_count)sound(animation_state.sound);
  if(frame_count&1)publish(party_page);
  else{
@@ -463,7 +466,22 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #endif
   if(animation_state.magic==11&&(animation_state.spell==77||animation_state.spell==68||animation_state.spell==69))return backdrop();
 #ifdef FF3_BLIZZARD
+#ifdef FF3_PAIRED
+  if(animation_state.magic==3&&animation_state.spell==2){
+   /* B9E6 shares B911 and the six falling objects. 2F/B15E skips
+    * the party movement for enemy spells, even on a miss. */
+   uint8_t ff3_landslide(uint8_t t) BANKED;
+   uint8_t r;
+   if(!phase){phase=15;frame_count=0;sound(255);publish(party_page);return 0;}
+   if(!animation_state.hit){phase=0;publish(party_page);return 1;}
+   party_work=2;r=ff3_landslide(frame_count++);party_work=0;
+   if(r==2){phase=0;return 1;}if(!r){magic_error=11;return 3;}return 0;
+  }
+  if(animation_state.magic==2&&(animation_state.spell==7||animation_state.spell==61))
+   return animation_state.flags&64?ff3_item_pose_video(1):party_quake();
+#else
   if(animation_state.magic==2&&animation_state.spell==7)return party_quake();
+#endif
   if(animation_state.magic==4&&animation_state.spell==9)return drain_cast();
   if(animation_state.magic==17&&animation_state.spell==58&&phase!=3&&phase!=5)return flame();
 #endif
@@ -544,7 +562,9 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
  if(phase==8||phase==9){publish(party_page);phase++;goto pending;}
  if(phase==10){
   uint8_t reflected=animation_state.rows[target];
-  if(!reflected){magic_error=10;goto fault;}
+  /* B678 compares a single FD24 bit. Reject bad slots before indexing
+   * the destination's four party positions or eight monster centres. */
+  if(!reflected||(reflected&(reflected-1))||(picture.enemy&&(reflected&15))){magic_error=10;goto fault;}
   for(target=0;!(reflected&(128>>target));target++);
   picture.enemy^=1;
   memcpy(text_staging,palette,8);ff3_text_palette_range(0,3,1,text_staging);

@@ -263,6 +263,14 @@ files.push(
  'tools/battle-magic-spiral-audit.mjs',
  'tools/verify-ordinary-spells.mjs'
 );
+files.push(
+ 'docs/mixed-magic.md',
+ 'tests/mixed-magic-ai.test.mjs',
+ 'tests/mixed-magic-effects.test.mjs',
+ 'tests/mixed-magic-proof.test.mjs',
+ 'tests/mixed-magic-video.test.mjs',
+ 'tools/mixed-magic.mjs'
+);
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);
