@@ -76,7 +76,7 @@ generated.push(...await liveCommandAssets(data,gen,JSON.parse(await fs.readFile(
 // Bind current reviewed strings, rather than inheriting the older standalone
 // diagnostic's small message dictionary. Source IDs remain runtime inputs.
 if(paired)await fs.writeFile(gen+'/paired-world.h',pairHeader());
-if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data));
+if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
 await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
 if(world)await fs.writeFile(gen+'/cannon-assets.h',cannonHeader(data));
 if(world){

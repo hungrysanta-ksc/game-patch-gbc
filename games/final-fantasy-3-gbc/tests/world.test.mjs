@@ -11,7 +11,7 @@ import {cannonReference,cannonResources} from '../tools/battle-opening-source.mj
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
 import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,towerPaths,worldDoors,mirrorRooms} from '../tools/story-field-source.mjs';
-import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot} from '../tools/world-source.mjs';
+import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot,bindWorld} from '../tools/world-source.mjs';
 import {gbcPoses} from '../tools/exploration-assets.mjs';
 import {risingBoss} from '../tools/battle-boss-cells.mjs';
 import {tailAssets} from '../tools/battle-entry-tail-source.mjs';
@@ -82,12 +82,16 @@ test('8AD2 all wrapped chart centres fit packed dots plus the four position spri
   assert.ok(raw<=60&&max<=40&&peak<=10);
  }
 });
-test('Do not silently dismount, load a flooded map or accept corrupted SRAM',()=>{
+test('Only the paired engine can resume flooded saves. Reject invalid rides, worlds and SRAM',async()=>{
  const b=Buffer.alloc(8192),s=sourceInitialState(data);
- for(const [world,vehicle,flag]of [[3,8,0],[3,0,128],[2,0,0]]){
+ for(const [world,vehicle,flag]of [[3,8,0],[3,0,128],[1,0,0],[4,6,0]]){
   s[17]=flag;sourceSeal(data,s,[world,vehicle,0,0]).copy(b,1024);
   assert.throws(()=>worldSlot(data,b,1),/Vehicle/);
  }
+ sourceSeal(data,s,[2,4,0,0]).copy(b,1024);
+ const {state,region}=worldSlot(data,b,1);
+ assert.equal(region.world,2);assert.equal(state[15],4);
+ await assert.rejects(bindWorld(data,b,1,{write:false}),/paired engine/);
  b[1300]^=1;assert.throws(()=>worldSlot(data,b,1),/AE97/);
  assert.throws(()=>worldSlot(data,b,0),/slot/);
 });

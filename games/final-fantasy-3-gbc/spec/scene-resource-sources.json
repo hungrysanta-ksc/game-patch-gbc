@@ -900,7 +900,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "86ee40fdaf662b6de24cd70bdf87fc1d1cde1b32072eadb76f5faf3447faf569",
+      "sha256": "49ae38f3ca10cfa21bbc6509f4bb6f267dc0c472086d23c8ad43ae1ae24f4872",
       "sites": []
     },
     {
@@ -919,7 +919,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "ec8122467068908eac527a07a569f547642ace95493206af78eb3aab9b260a77",
+      "sha256": "171717a1a8a8b75c444371e327c74d4fdb3ceb9aaad6f23f0ddcac3674f6ae53",
       "sites": [
         {
           "line": 58,
@@ -929,7 +929,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "96da7110f2ac83a270f624d88b85cf664e65cb6d00c2e4e34bcd4da212ee9a64",
+      "sha256": "90a0c6fcf7613f97544e348877b96e2e249965b592bfd13fcde51dd0381ce2de",
       "sites": [
         {
           "line": 11,
@@ -1241,24 +1241,24 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "e59fbb82169067377539ad5cda4d9e0f3a2051807d37368798ce83c68ab713d7",
+      "sha256": "392cd5f98877ef62cf40ee2c1f5e74336e11d146d675490ba18fd6fa1c4d8d9d",
       "sites": [
         {
-          "line": 170,
+          "line": 181,
           "text": "if(depth>=45||!ff3_wram_copy(2,512+depth*3,&parent,3,1))return 0;"
         },
         {
-          "line": 177,
+          "line": 188,
           "text": "if(!ff3_wram_copy(2,512+depth*3,&parent,3,0))return 0;"
         }
       ]
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "b703193ece51143b1cbb3f9929cdc026919f0877a8c832ed3fd9575f3db8882c",
+      "sha256": "38c7e1e7b77462e885f83a54a08d51de3a20a9b38a153c51f3d6c65c1c405fb5",
       "sites": [
         {
-          "line": 288,
+          "line": 408,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

@@ -49,6 +49,9 @@ class Program {
  var victories=new List<object>();
  int frames=0;
  bool journeyMode=c.TryGetProperty("journey",out _);
+ bool crossing=c.TryGetProperty("crossing",out var passage)&&passage.ValueKind==JsonValueKind.Object;
+ bool recordingBoundary=false;
+ var crossingFrames=new List<object>();
  bool sweepBatch=false;
  bool towerRoute=c.TryGetProperty("towerBattles",out var towerRun)&&towerRun.GetBoolean();
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
@@ -97,7 +100,7 @@ class Program {
  }
  void StoryShot(string label,object? flight=null){
   Audit.TakeScreenshot();
-  storyShots.Add(new{label,frames,flight,oamClock=c.TryGetProperty("worldBoot",out _)?Num("world_oam_clock"):0u,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",c.TryGetProperty("worldBoot",out _)?80:79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
+  storyShots.Add(new{label,frames,flight,worldFirstBank=crossing?Num("world_first_bank"):0u,worldSound=crossing?Num("world_sound"):0u,oamClock=c.TryGetProperty("worldBoot",out _)?Num("world_oam_clock"):0u,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",c.TryGetProperty("worldBoot",out _)?80:79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
  }
  void Travel(string path){
   foreach(char key in path){
@@ -206,7 +209,9 @@ class Program {
    }
    if(paired){
     Keys("");
-    Assert(F(23)==(hein?0:3),"Paired boot world");
+    // SELECT chooses a save slot, not the current world recorded in it.
+    int expected=crossing?(c.GetProperty("worldBoot").GetInt32()==1?0:passage.GetProperty("world").GetInt32()):hein?0:3;
+    Assert(F(23)==expected,"Paired boot world "+Status());
    }
    audioBase=Bytes("native_consumed",12);
    script=Audit.LoadScript("journey",Text("auditPath"),"local auditStartHash="+BitConverter.ToUInt16(Convert.FromHexString(audioBase),10)+"\n"+Text("audit"),-1);
@@ -275,6 +280,10 @@ class Program {
     catch(Exception ex) when(c.TryGetProperty("worldBoot",out _)){
      throw new Exception($"Travel frame={frames} formation={Num("scene_formation",2)} turn={Num("turn_phase")} menu={Num("menu_enabled")} action={Num("action_enabled")} owner={Num("animation_video_owner")} cmd={Num("command_phase")}/{Num("command_serial",2)} actor={Mem(39,0x5000+1009,7)} spell={Mem(39,0x5000+1288,6)} queue={Num("native_head")}/{Num("native_tail")} {ex.Message}",ex);
     }
+    if(recordingBoundary)crossingFrames.Add(new{
+     frame=frames,world=F(23),bank=Num("world_first_bank"),transition=Num("story_transition"),revision=Num("story_revision"),
+     lcdc=Core.GetMemoryValue(7,0xff40),scroll=Mem(7,0xff42,2),bgPalette=Mem(45,0,64),objPalette=Mem(46,0,64),sound=Num("world_sound")
+    });
     if(frames%300==0&&Num("scene_phase")==3)File.AppendAllText(Text("output")+".progress",$"{frames} phase={Num("scene_phase")} turn={Num("turn_phase")} menu={Num("menu_enabled")} cmd={Num("command_phase")}/{Num("command_serial",2)} owner={Num("animation_video_owner")} action={Num("action_enabled")} status={Num("status_stage")} msg={Num("message_error")} enemyHp={Core.GetMemoryValue(39,0x5103)+256*Core.GetMemoryValue(39,0x5104)}\n");
     if(Num("scene_phase")==3&&Num("party_ready")==165){
      if(Num("turn_error")==6)File.WriteAllText(Text("output")+".turn.json",JsonSerializer.Serialize(new {
@@ -548,8 +557,51 @@ class Program {
     }
     Idle(24);
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
-    Assert(Num("world_loaded")== (replacementSave?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
+    Assert(Num("world_loaded")== (replacementSave||crossing?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    if(crossing){
+     if(pass==0&&passage.GetProperty("world").GetInt32()==2){
+      Walk(255,"D");Idle();Assert(F(79)==3,"Board Enterprise "+Status());
+      MenuKey('A');Assert(F(79)==4,"Launch Enterprise "+Status());Snapshot("takeoff");
+     }
+     Assert(paired&&pass>=0&&pass<=2&&F(79)>=4,"Paired airborne travel "+Status());
+     void Cross(string button,string arrival){
+      uint revision=Num("story_revision"),world=F(23),vehicle=F(79);
+      string key=passage.GetProperty(button).GetString()!;
+      Assert(key.Length==1&&"RLUD".Contains(key),"Boundary direction");
+      // C966 hides the party and can bypass the ordinary CA67 step.
+      // Release as soon as the game accepts the move or arms the change.
+      recordingBoundary=true;
+      Keys(key);
+      for(int i=0;Num("story_revision")==revision;i++){
+       Assert(i<900,"World boundary "+Status());
+       JourneyFrame();
+       if(F(5)!=0||F(10)!=0||Num("story_transition")!=0)Keys("");
+      }
+      Keys("");
+      Snapshot(arrival);recordingBoundary=false;
+      Assert(F(23)!=world&&F(24)==255&&F(79)==vehicle&&Num("story_world")==1&&Num("story_revision")==revision+1,"Single airborne crossing "+Status());
+     }
+     if(pass==2){
+      if(passage.TryGetProperty("loop",out var loop)&&loop.GetBoolean()){
+       Walk(255,passage.GetProperty("unsaved")[1].GetString()!);
+       Snapshot("loop-approach");
+       Cross("through","loop-floating");
+       Cross("exit","loop-surface");
+      }
+      Idle(30);done=true;return;
+     }
+     string path=passage.GetProperty(pass==0?"to":"back").GetString()!;
+     if(path.Length!=0)Walk(255,path);
+     Snapshot("approach");
+     Cross(pass==0?"through":"exit","arrival");
+     Menu(1);Press(new Audit.Buttons{A=1});Until(()=>Num("world_save")>=2,"Save across worlds",180);
+     Assert(Num("world_save")==2,"Crossing save committed");
+     Snapshot("saved");Press(new Audit.Buttons{B=1});
+     Assert(Num("world_save")==0,"Close crossing save");
+     Walk(255,passage.GetProperty("unsaved")[pass].GetString()!);
+     Snapshot("unsaved");Idle(30);done=true;return;
+    }
     uint Box(uint x)=>Core.GetMemoryValue(7,Addr("map_workspace")+16*32+x);
     void OpenBox(uint x,string direction,uint item){
      string key="box-"+x;
@@ -1787,7 +1839,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,warpTiles,warpPages,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }
