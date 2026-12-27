@@ -197,6 +197,9 @@ uint8_t ff3_ride_tick(void) BANKED {
  if(field.pressed&0xc0){action(!(field.pressed&128));field.pressed=0;return 1;}
  return 0;
 }
+#ifdef FF3_PAIRED
+void ff3_launch_ride(void) BANKED {select_ride(5,0);field.render_dirty=1;}
+#endif
 static uint8_t travel(uint8_t x,uint8_t y){
  uint8_t v=field.vehicle,f=ff3_game_state[32],a=field.next,row[7],id,t=ground(1);
  region(TRAVEL_BASE+7*v,row,7);
@@ -219,8 +222,20 @@ static uint8_t travel(uint8_t x,uint8_t y){
  if(v>=4&&(!field.world?t==100:x==32&&y==224))return 0;
 #endif
  if(a&128){
-  if(field.property>=128||v==1)return 0;
-  if(v<4){
+#ifdef FF3_PAIRED
+  /* C6DF/C911 consumes a world event before C1CE checks the gate.
+   * With no match the desert is still walkable. The sole supported
+   * stream is FB entrance, FF. FB does not move the party itself. */
+  if(!field.world&&field.property==128){
+   if(!ff3_npc_trigger(0,0,ff3_game_state))return 0;
+   if(npc_active){
+    if(!ff3_npc_frame()||!ff3_npc_frame()||npc_active||story_destination>=64)return 0;
+    field.property=story_destination;
+   }else a=0;
+  }
+#endif
+  if(a&&(field.property>=128||v==1))return 0;
+  if(a&&v<4){
    if(field.property>=64)return 0;
    region(0x5440u+field.property,&id,1);
    if(!find_map(field.world,id))return 0;

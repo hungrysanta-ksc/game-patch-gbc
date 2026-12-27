@@ -120,7 +120,11 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
  if(paired)rows.push(...urText(story));
  const bytes=[],index=[];
+ // Keep each message contiguous. Move the tail at a message boundary
+ // so the reader can borrow the existing transfer buffer without a split read.
+ let split=0;
  for(const [id,text] of rows){
+  if(paired&&!split&&bytes.length>=6144)split=bytes.length;
   check(text&&!text.includes('undefined'),'Event text '+id);
   const start=bytes.length;
   for(const ch of eventLines(text)){
@@ -134,5 +138,7 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
   for(const v of words)bytes.push(v&255,v>>8);
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
  }
- return 'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n';
+ const tail=paired?bytes.splice(split):[];
+ return (paired?'#ifdef FF3_RETURN_BYTES\nconst uint8_t event_return_tail[]={'+tail+'};\n#else\nextern const uint8_t event_return_tail[];\n#define EVENT_SPLIT '+split+'u\n':'')+
+  'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n'+(paired?'#endif\n':'');
 }

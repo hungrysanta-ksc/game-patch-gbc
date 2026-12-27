@@ -11,6 +11,8 @@
 #include "npc-dialogue.h"
 #include "text-vblank.h"
 #include "town.h"
+#define FF3_RETURN_BYTES
+#include "event-return-text.h"
 extern uint8_t ff3_game_state[1024];
 void ff3_native_service(void) NONBANKED;
 static uint8_t merchant;
@@ -103,8 +105,60 @@ static void darken(uint8_t restore){
   ff3_text_palette_range(1,0,4,text_staging);
  }
 }
+/* A8A9. Four VBlanks per pixel, two independent phases for dust
+ * and propeller. World VBK1 00..03 is idle on the floating continent.
+ * The rest of BDE0's vehicle graphics are already resident. */
+static void launch(void){
+ uint8_t page,*o,t=0,y=0;
+ ff3_field_flush();
+ memcpy(text_staging,desert_sand,64);ff3_text_copy(1,0x8000,text_staging,64);
+ while(y<16){
+  page=_shadow_OAM_base==0xc0?0xdc:0xc0;
+  o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
+  memset(o,0,160);
+  memcpy(o,desert_oam+((t&4)?56:0),40);
+  memcpy(o+40,desert_oam+40+((field.frame&8)?56:0),16);
+  o[40]-=y;o[44]-=y;o[48]-=y;o[52]-=y;
+  ff3_field_publish(page,SCX_REG,SCY_REG);
+  ff3_native_service();ff3_field_flush();
+  field.frame++;t++;if(!(field.frame&3))y++;
+ }
+ field.direction=2;field.vehicle=5;
+ {extern void ff3_launch_ride(void) BANKED;ff3_launch_ride();}
+ ff3_game_state[0]=1;ff3_game_state[3]=0;
+}
+/* D113 checks the job only. Keep bit 0 out of persistent status. */
+uint8_t ff3_shop_eligible(uint8_t index) BANKED {
+ const uint8_t *p;
+ uint8_t i,mask=0,j;
+ if(index>=shop_count)return 0;
+ p=shop_masks+24*merchant+3*index;
+ for(i=0;i<4;i++){
+  j=ff3_game_state[256+64u*i];
+  if(j<22&&(p[j>>3]&(1<<(j&7))))mask|=1<<i;
+ }
+ return mask;
+}
+uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
+ uint8_t m=field.map,e=npc_event;
+ if(m==114)return table==0x800&&e==121;
+ if(m&&m<=9)return e==62||(e>=113&&e<=117)||e==148||e==149;
+ if(m==10)return table==0x200&&id==30&&e==118;
+ if(m==11)return table==0x200&&id==206&&e==148;
+ if(m==12||m==13)return (table==0x880&&id==36&&e==62)||(m==12&&table==0x200&&id==44&&e==191);
+ if(m==95)return table==0x200&&id==169&&e==40;
+ return story_world&&table==0x880&&!id&&e==16;
+}
 uint8_t ff3_town_command(uint8_t op) BANKED {
  uint8_t i,*a;
+ if(npc_event==16&&story_world&&op==251){story_destination=npc_execution[2];return 1;}
+ if(npc_event==40){
+  if(op==201||op==200){cabin_hidden=op&1;field.render_dirty=1;return 1;}
+  if(op==253){story_transition=64;return 1;}
+  if(op==239){launch();return 1;}
+  return 0;
+ }
+ if(field.map!=114&&(!field.map||field.map>17))return 0;
  if(op<192&&((op&15)==10||(op&15)==11||(op&15)>=14)){motion(op);return 1;}
  if(op>=192&&op<200){ff3_story_player(op);return 1;}
  if(op==204||op==205){
@@ -134,7 +188,9 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
- if(op<192)return (op&0xf0)<192;
+ if(npc_event==16)return op==251;
+ if(npc_event==40)return op==201||op==200||op==253||op==248||op==239||op==242;
+ if(op<192)return 1;
  switch(op){
  case 192:case 193:case 194:case 197:case 199:case 204:case 205:
  case 208:case 210:case 211:case 212:case 213:case 214:case 215:case 223:

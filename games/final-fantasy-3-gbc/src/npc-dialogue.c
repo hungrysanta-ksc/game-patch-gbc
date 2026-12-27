@@ -2,6 +2,7 @@
 #include <string.h>
 #include "npc-dialogue.h"
 #ifdef FF3_PAIRED
+uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED;
 uint8_t ff3_town_accept(uint8_t op) BANKED;
 uint8_t ff3_town_command(uint8_t op) BANKED;
 #endif
@@ -66,6 +67,9 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
  uint8_t p[2],op,arg;uint16_t scan;
 #ifdef FF3_PAIRED
  uint8_t destination=field.map;
+ /* The field may have just finished a catch-up step. Refill before
+  * reading the conditional record and while checking banked opcodes. */
+ ff3_native_service();
 #endif
  ff3_text_close();if(!select_record(world,id,state,table))return 0;
  if(!npc_event)return 1; /* E9DD: event zero means no event. */
@@ -87,10 +91,9 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-  if(!world&&((field.map==114&&table==0x800&&npc_event==121)||
-    ((field.map<=9&&field.map>0)&&(npc_event==62||npc_event==113||npc_event==114||
-      (npc_event>=115&&npc_event<=117)||npc_event==148||npc_event==149)))){
+  if(!world&&ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
+   ff3_native_service();
   }else if(!world&&field.map==148&&table==0x880&&id==24&&npc_event==49){
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
@@ -193,7 +196,7 @@ uint8_t ff3_npc_trigger(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  /* 9274 updates the vehicle/status switches before 9319. */
  uint8_t status=state[258]&state[322]&state[386]&state[450];
  state[46]=(state[46]&63)|((status&32)<<1)|((status&8)<<4);
- state[33]&=127;state[47]=(state[47]&195)|(field.vehicle==7?32:0);
+ state[33]&=127;state[47]=(state[47]&195)|(field.vehicle==7?32:field.vehicle==5?4:0);
  return start_record(world,id,state,0x880);
 }
 #endif
@@ -270,7 +273,7 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
- if(!npc_world&&(field.map==114||(field.map&&field.map<=9))&&ff3_town_command(op))return !field.error;
+ if(!npc_world&&ff3_town_command(op))return !field.error;
  if(npc_event==75){
   if(op==0xdb){
    extern uint8_t ff3_prologue(void) BANKED;

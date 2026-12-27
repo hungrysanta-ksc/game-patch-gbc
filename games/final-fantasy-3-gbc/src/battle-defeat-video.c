@@ -62,7 +62,11 @@ static void consolidate(void){uint8_t i,id,n;uint16_t k;
  for(k=255;k;k--)if(battle_workspace.map[k]){ff3_game_state[192+i]=k;ff3_game_state[224+i++]=battle_workspace.map[k];}
 }
 static void palette_snapshot(void){uint8_t bg,i,j;
- for(bg=0;bg<2;bg++)for(i=0;i<8;i++){ff3_native_service();while(LY_REG<144||LY_REG>148){__asm halt __endasm;}if(bg)BCPS_REG=i*8;else OCPS_REG=i*8;
+ /* A long timer ISR can miss the five-line read slot. Refill on
+  * each retry, then check LY again before touching palette RAM. */
+ for(bg=0;bg<2;bg++)for(i=0;i<8;i++){ff3_native_service();while(LY_REG<144||LY_REG>148){__asm halt __endasm;
+  if(LY_REG<144||LY_REG>148)ff3_native_service();
+ }if(bg)BCPS_REG=i*8;else OCPS_REG=i*8;
   for(j=0;j<8;j++){if(bg){BCPS_REG=i*8+j;colors[64+i*8+j]=BCPD_REG;}else{OCPS_REG=i*8+j;colors[i*8+j]=OCPD_REG;}}}
 }
 static void fade_prepare(void){uint8_t step,i,n,*p;uint16_t v,out;
