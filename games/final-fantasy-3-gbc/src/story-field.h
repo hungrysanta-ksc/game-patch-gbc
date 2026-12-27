@@ -18,6 +18,9 @@ void ff3_world_menu(uint8_t pressed) BANKED;
 #endif
 uint8_t ff3_story_resume(void) BANKED;
 uint8_t ff3_story_boot(uint8_t entry) BANKED;
+void ff3_world_escape(uint8_t rooms) BANKED;
+void ff3_world_chart(void) BANKED;
+void ff3_world_blink(uint8_t buttons) BANKED;
 uint8_t ff3_story_change(void) BANKED;
 void ff3_story_player(uint8_t command) BANKED;
 uint8_t ff3_story_stairs(void) BANKED;

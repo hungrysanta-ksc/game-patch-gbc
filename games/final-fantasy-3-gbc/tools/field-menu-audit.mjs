@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 import {fontMap,glyphFor} from './korean-text.mjs';
+import {stateCpu} from './state-source.mjs';
 import {menuArt} from './field-menu-source.mjs';
 import {sourceJobChange} from './field-jobs-source.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
@@ -26,21 +27,71 @@ const button=rows=>Buffer.from([...rows,0].flatMap(v=>[v<<2,v<<2]));
 // The observation includes the indexed planes and the final Mesen PNG.
 // Compare the latter too: correct hidden VRAM alone cannot prove the
 // window is visible or that a hand or another sprite did not cover it.
-function screenPixels(vram,oam,palette){
- const colors=Array.from({length:20},(_,i)=>{
+function screenPixels(vram,oam,palette,chart=false){
+ const colors=Array.from({length:palette.length/2},(_,i)=>{
   const value=palette.readUInt16LE(i*2),r=value&31,g=value>>5&31,b=value>>10&31;
   return [Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)];
  });
  const rgb=Buffer.alloc(160*144*3);
- function blit(x,y,tile,p){
+ function blit(x,y,tile,p,attr=0){
   for(let j=0;j<8;j++)for(let k=0;k<8;k++){
    const lo=vram[tile+j*2],hi=vram[tile+j*2+1],v=(lo>>k&1)+2*(hi>>k&1);
-   if(v||!p)rgb.set(colors[4*p+v],3*((y+j)*160+x+7-k));
+   if(v||!p||p===5)rgb.set(colors[4*p+v],3*((y+((attr&64)?7-j:j))*160+x+((attr&32)?k:7-k)));
   }
  }
- for(let y=0;y<18;y++)for(let x=0;x<20;x++)blit(x*8,y*8,0x3000+16*vram[0x1c00+y*32+x],0);
- for(let i=156;i>=0;i-=4)if(oam[i])blit(oam[i+1]-8,oam[i]-16,0x2000+oam[i+2]*16,(oam[i+3]&7)-3);
+ for(let y=0;y<18;y++)for(let x=0;x<20;x++){
+  const a=0x1c00+y*32+x,n=vram[a];
+  blit(x*8,y*8,0x3000+16*(n<128?n:n-256),chart&&vram[a+8192]===14?5:0);
+ }
+ for(let i=156;i>=0;i-=4)if(oam[i])blit(oam[i+1]-8,oam[i]-16,0x2000+oam[i+2]*16,(oam[i+3]&7)-3,oam[i+3]);
  return rgb;
+}
+
+// Replay 3A/8A58 on the original unscaled map rows. Compare both
+// CHR planes and all marked coordinates independently of OBJ grouping.
+export async function auditFieldChart(rom,region,actual,shot){
+ const art=menuArt(rom).chart,c=stateCpu(rom),m=c.m;
+ const {vram,oam,objPalette,bgPalette}=shot.screen,v=fromHex(vram),o=fromHex(oam);
+ c.banks[0]=58;
+ const field=fromHex(shot.field),x=(shot.origin[0]+field[0]-57)&255,y=(shot.origin[1]+field[1]-49)&255;
+ const base=16+58*8192;
+ m.set(rom.subarray(base+128,base+256),0x7e00);
+ if(region.world)m.set(rom.subarray(base+256,base+320),0x7e40);
+ m[0x38]=x;m[0x26]=12;
+ for(let j=0;j<112;j++){
+  const at=((y+j)&255)*256;
+  if(!(j&7))m.fill(0,0x500,0x600);
+  m.set(region.cells.subarray(at,at+256),0x600);m[0x39]=j;c.call(0x8a58);
+  for(let k=0;k<16;k++){
+   const cell=0x1c42+(j>>3)*32+k,tile=0x2900+256*(j>>3)+16*k;
+   const p=tile+2*(j&7),q=0x500+k*16+(j&7);
+   check(v[cell]===((tile>>4)&255)&&v[cell+8192]===15&&v[p]===m[q]&&v[p+1]===m[q+8],'8A58 map row '+[j,k]);
+  }
+ }
+ const markers=[],source=[];
+ for(let i=16;i<=m[0x26];i+=4)source.push(m[512+i]-75+':'+(m[515+i]-60));
+ for(let i=16;i<160;i+=4)if(o[i]){
+  const p=8192+o[i+2]*16;
+  for(let dy=0;dy<8;dy++)for(let dx=0;dx<8;dx++)if(v[p+1+2*dy]&(128>>dx))
+   markers.push(o[i]-32+dy+':'+(o[i+1]-24+dx));
+ }
+ check(markers.sort().join()===source.sort().join(),'8AD2 town pixels');
+ check(v.subarray(0x2200,0x2210).equals(art.subarray(192,208)),'8C25 marker CHR');
+ for(let k=0;k<16;k+=4){
+  const p=base+64+k;
+  check(o.subarray(k,k+4).equals(Buffer.from([rom[p]-47,rom[p+3]-40,32,15|((rom[p+2]&192)>>1)])),'8C25 marker '+k);
+ }
+ const bg=fromHex(bgPalette),obj=fromHex(objPalette);
+ check(bg.subarray(56).equals(art.subarray(region.world?232:224,region.world?240:232)),'8BA8 terrain palette');
+ check(v.subarray(0x3700,0x3750).equals(art.subarray(304,384))&&bg.subarray(48,56).equals(art.subarray(384)),'8CA9 frame');
+ const lines=Array(144).fill(0);
+ for(let i=0;i<160;i+=4)if(o[i])for(let j=0;j<8;j++)lines[o[i]-16+j]++;
+ check(Math.max(...lines)<=10,'Chart scanlines');
+ const folder=actual.home+'/Screenshots/',files=(await fs.readdir(folder)).filter(s=>s.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const png=screenshotRgb(await fs.readFile(folder+files[shot.shot]));
+ const palette=Buffer.concat([bg.subarray(56),obj.subarray(32),bg.subarray(48,56)]);
+ check(png.equals(screenPixels(v,o,palette,true)),'Map LCD '+shot.label);
+ return {towns:markers.length,peak:Math.max(...lines)};
 }
 
 export async function auditFieldMenu(rom,local,actual){
@@ -61,10 +112,11 @@ export async function auditFieldMenu(rom,local,actual){
  const folder=actual.home+'/Screenshots/';
  const files=(await fs.readdir(folder)).filter(s=>s.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  const kit=shots.some(s=>s.label==='job-resume'),reload=shots.some(s=>s.label==='job-worn');
- const first=second||reload?files.length-shots.length:0;
+ const loaded=shots.some(s=>s.label==='job-loaded'),magic=loaded||shots.some(s=>s.label==='job-sight');
+ const first=second||reload||loaded?files.length-shots.length:0;
  const limits=shots.some(s=>s.label==='job-capacity'),actor=limits?3:0;
  const single=shots.some(s=>s.label==='job-singleton');
- const pages=kit?(reload?['worn','restored']:['stock','refused','book','wear','items','exchange','undo','potion','selected','patient','cancelled','used']):single?['main','party','list','singleton']:limits?['dead','stone','last','capacity','wrap']:['main','party','list',...(second?['same']:['equipped','exit','equipment','remove','empty','warrior','ask','cancel','changed'])];
+ const pages=magic?(loaded?['loaded']:shots.some(s=>s.label==='job-all')?['book','all','back','heal','swap','undo']:['rooms','maximum','zero','cancel','one']):kit?(reload?['worn','restored']:['stock','refused','book','wear','items','exchange','undo','potion','selected','patient','cancelled','used']):single?['main','party','list','singleton']:limits?['dead','stone','last','capacity','wrap']:['main','party','list',...(second?['same']:['equipped','exit','equipment','remove','empty','warrior','ask','cancel','changed'])];
  let objects=0,choices=0;
  for(const page of pages){
   const shot=shots.find(s=>s.label==='job-'+page);
@@ -101,16 +153,32 @@ export async function auditFieldMenu(rom,local,actual){
    const color=status&192?3:status&32?2:art.jobColors[job||i&&21+i];
    object(slot,x,y,208+i*6,color,art.characters.subarray(pose*96,pose*96+96));
   }
-  if(page==='patient'){
+  if(magic&&page!=='all'){
+   box(0,0,20,5);box(0,5,20,13);
+   put(3,1,'사용');put(9,1,'교환');put(15,1,'아이템');put(1,3,names[0]);
+   const cpu=stateCpu(rom);cpu.m.set(s,0x6000);cpu.m[127]=0;cpu.call(0xa2b4);
+   for(let j=0;j<8;j++)packed(6+j,3,decimal(s[304+2*j],2));
+   for(let j=0;j<24;j++){
+    const id=cpu.m[0x7c00+j];
+    if(id)put(3+(j%3)*6,6+Math.floor(j/3)+Math.floor(j/6),gear[id].ko.replaceAll(' ',''));
+   }
+   if(['rooms','maximum','one'].includes(page)){
+    box(1,6,18,6);put(4,7,'몇 층 돌아갈까요?');put(9,9,page==='one'?'01':page==='maximum'?'45':'00');
+   }else hand(0,['swap','undo'].includes(page)?56:8,7);
+  }else if(page==='patient'||page==='all'){
    box(0,0,20,4);box(0,4,20,14);
-   put(2,1,'하이포션');put(2,2,'누구의 체력을 회복할까요?');
-   hand(0,6,39);
+   if(page==='all'){
+    put(2,1,'케알');put(2,2,'누구에게 쓸까요?');
+    for(let j=0;j<4;j++)hand(j*4,6,39+j*24);
+   }else{
+    put(2,1,'하이포션');put(2,2,'누구의 체력을 회복할까요?');hand(0,6,39);
+   }
    for(let i=0;i<4;i++){
     const c=256+64*i,y=5+3*i;
-    if(s[c+2]&128)put(5,y+1,'사망');
+    if(s[c+2]&128)put(5,y+1,'사망');else if(s[c+2]&64)put(5,y+1,'석화');
     put(5,y,names[i]);put(9,y,decimal(s.readUInt16LE(c+12),4)+'/'+decimal(s.readUInt16LE(c+14),4));
     for(let j=0;j<8;j++)packed(10+j,y+1,decimal(s[c+48+j*2],2));
-    portrait(i,4+i*6,22,38+i*24);
+    portrait(i,(page==='all'?16:4)+i*6,22,38+i*24);
    }
   }else if(kit&&!['wear','worn'].includes(page)){
    const equip=['stock','book','refused'].includes(page);

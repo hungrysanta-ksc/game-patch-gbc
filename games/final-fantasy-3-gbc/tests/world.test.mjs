@@ -45,6 +45,37 @@ test('C0CD camera and C6A1 terrain retain actual gates and wrapped rows in both 
   }
  }
 });
+test('8AD2 all wrapped chart centres fit packed dots plus the four position sprites',()=>{
+ for(const world of [0,3]){
+  const b=Buffer.alloc(8192);
+  sourceSeal(data,sourceInitialState(data),[world,0,0,0]).copy(b,1024);
+  const {region:r}=worldSlot(data,b,1),dots=[];
+  const lut=16+58*8192+128;
+  r.cells.forEach((tile,i)=>{
+   if(data[lut+tile+(world&&tile>=64?64:0)]&16)dots.push([i&255,i>>8]);
+  });
+  let max=0,peak=0,raw=0;
+  const seen=new Uint32Array(224),lines=new Uint8Array(14);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+   const stamp=1+x+y*256;
+   let used=0,n=0;
+   lines.fill(0);
+   for(const [a,b]of dots){
+    const dx=(a-x)&255,dy=(b-y)&255;
+    if(dx>=128||dy>=112)continue;
+    n++;
+    const tile=(dy>>3)*16+(dx>>3);
+    if(seen[tile]===stamp)continue;
+    seen[tile]=stamp;used++;
+    const row=dy>>3;
+    peak=Math.max(peak,++lines[row]+(row>=6&&row<=8?2:0));
+   }
+   max=Math.max(max,used+4);raw=Math.max(raw,n);
+  }
+  assert.deepEqual([raw,max,peak],world?[51,18,6]:[39,27,6]);
+  assert.ok(raw<=60&&max<=40&&peak<=10);
+ }
+});
 test('Do not silently dismount, load a flooded map or accept corrupted SRAM',()=>{
  const b=Buffer.alloc(8192),s=sourceInitialState(data);
  for(const [world,vehicle,flag]of [[3,8,0],[3,0,128],[2,0,0]]){

@@ -37,7 +37,14 @@ export function menuArt(rom){
  }
  const units=convertTiles(bytes(13,0xb5c0,32));
  for(let i=0;i<32;i+=2)units[i]|=255^units[i+1];
- return {characters,hand,palettes,jobColors,units};
+ const towns=bytes(58,0x8190,16);
+ check(towns.every((v,i)=>v===(i===12?8:0)),'8AD2 town dot');
+ const chart=Buffer.concat([bytes(58,0x8080,192),convertTiles(bytes(58,0x81a0,16)),
+  bytes(58,0x8040,16),cgbPalette(bytes(58,0x8050,4)),cgbPalette(bytes(58,0x8060,4)),
+  ...Array.from({length:8},(_,i)=>cgbPalette(Buffer.from([15,i&1?15:55,[0,16,32,15][i>>1],34]))),
+  convertTiles(Buffer.concat([0,14,15,19,20].map(i=>bytes(58,0x8180+i*16,16)))),
+  cgbPalette(Buffer.from([bytes(58,0x8050,1)[0],...bytes(58,0x8059,3)]))]);
+ return {characters,hand,palettes,jobColors,units,chart};
 }
 export async function worldNames(header,text){
  const font=fontMap(await fs.readFile(text.font));
@@ -58,8 +65,12 @@ export async function fieldMenuHeader(rom,text){
   '누구의 체력을 회복할까요?','누구의 체력을 회복할까요?','누구를 회복할까요?','누구를 살릴까요?',
   '누구의 석화를 풀까요?','누구의 개구리를 풀까요?','누구의 침묵을 풀까요?',
   '누구의 크기를 바꿀까요?','누구의 암흑을 풀까요?','누구의 독을 풀까요?',
-  '사망','석화','개구리','침묵','소인','암흑','독'];
+  '사망','석화','개구리','침묵','소인','암흑','독',
+  '사용','교환','누구에게 줄까요?','이미 배운 마법입니다',
+  '더 배울 수 없습니다','누구와 교환할까요?','누구에게 쓸까요?',
+  '밖으로 나갈까요?','몇 층 돌아갈까요?','탈출할 수 없습니다','마법을 쓸 수 없습니다','주문서로 돌렸습니다'];
  const strings=[...labels,...gear.map(e=>e.ko.replaceAll(' ','')),...prompts];
+ check(strings.slice(244,300).every(s=>s.length<=4),'Spell column width');
  check(strings.slice(44,300).every(s=>s.length<=10),'Selected inventory name overlaps page number');
  check(strings.slice(44).every(s=>s.length<=15),'Field item label width');
  // The left column holds weapons. The right column holds armour, with

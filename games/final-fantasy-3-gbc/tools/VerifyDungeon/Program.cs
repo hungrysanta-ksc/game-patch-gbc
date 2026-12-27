@@ -472,6 +472,54 @@ class Program {
       Assert(Num("field_menu_phase")==phase&&Num("field_menu_message")==msg,"Menu "+label+" "+Num("field_menu_phase")+" msg="+Num("field_menu_message")+" item="+Num("field_menu_pick")+" "+Status());
       Snapshot("job-"+label);
      }
+     if(c.TryGetProperty("spells",out var spells)&&spells.GetBoolean()){
+      void TapRoom(bool right){
+       Audit.SetInputOverrides(0,new Audit.Buttons{Left=(byte)(right?0:1),Right=(byte)(right?1:0)});
+       JourneyFrame();JourneyFrame();Idle(5);
+      }
+      void Restore(string label){
+       MenuKey('B');
+       Until(()=>Num("story_transition")==0&&Num("field_menu_phase")==0,"Map return",480);
+       Idle(10);Snapshot("job-"+label);
+      }
+      void Escape(string label){
+       MenuKey('A');
+       Until(()=>Num("story_transition")==0&&Num("story_world")==1,"Return "+label,480);
+       Idle(10);Snapshot("job-"+label);
+      }
+      if(pass==1){
+       Inputs("SDAA","loaded",9);Inputs("BB","restored",0);
+      }else if(hein){
+       Inputs("SDAAAA","sight",13);Restore("after-map");
+       Walk(255,"DU");Snapshot("entry");
+       Inputs("SDAAADDDDDA","rooms",9,0x67);
+       TapRoom(false);Inputs("","maximum",9,0x67);
+       TapRoom(true);Inputs("A","zero",9);
+       Inputs("ADDDDDARB","cancel",9);
+       Inputs("ADDDDDA","again",9,0x67);TapRoom(true);Inputs("","one",9,0x67);Escape("warp");
+       Walk(255,"DU");Inputs("SDAAADDA","teleport",9,0x68);Escape("exit");
+       Walk(255,"DU");Inputs("SAAA","mushroom",7,0x65);Escape("out");
+      }else{
+       Inputs("SAAA","scroll",8);Inputs("A","learn",6);
+       Inputs("AAA","duplicate",8,0x75);Inputs("ABBBDAA","book",9);
+       Inputs("AAL","all",11);Inputs("B","back",9);
+       Inputs("AALA","heal",9);
+       Inputs("RARA","swap",9);Inputs("ARA","undo",9);
+       Inputs("RAA","return",9,0x6e);Inputs("ABB","field",0);
+       Inputs("SDAAAA","sight",13);Idle(34);Snapshot("job-flash");Restore("after-map");
+       Inputs("SADDDDDDAA","bread",13);Restore("after-bread");
+       Menu(1);MenuKey('A');Assert(Num("world_save")==2,"Field magic save");Snapshot("job-saved");MenuKey('B');
+       Walk(255,"U");Snapshot("entry");
+       Inputs("SADDAA","forbidden",7,0x78);
+       Inputs("BBBDAAADDA","blocked",9,0x78);
+       Inputs("ABB","resume",0);
+       Walk(181,"UUUUU");Snapshot("job-crystal");
+       Inputs("SDAAADDDDDA","depth",9,0x67);TapRoom(true);MenuKey('A');
+       Until(()=>F(24)==181&&Num("story_transition")==0,"Warp to parent",480);
+       Idle(10);Snapshot("job-parent");
+      }
+      Idle(45);done=true;return;
+     }
      if(c.TryGetProperty("kit",out var kit)&&kit.GetBoolean()){
       if(pass==0){
        Inputs("SDDAADDA","strip",4,0x6e);
