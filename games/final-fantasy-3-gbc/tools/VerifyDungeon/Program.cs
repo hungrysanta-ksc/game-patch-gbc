@@ -302,7 +302,7 @@ class Program {
    void JobShot(string label){
     Note(label);
     menuShots.Add(new{label,frames,serial=Num("command_serial",2),request=Num("native_external_serial",2),
-     mode=Num("menu_enabled"),turn=Num("turn_phase"),phase=Num("command_phase"),owner=Num("animation_video_owner"),
+     dead=Num("resident_dead"),visible=Bytes("message_monsters",8),mode=Num("menu_enabled"),turn=Num("turn_phase"),phase=Num("command_phase"),owner=Num("animation_video_owner"),
      rng=Bytes("battle_rng_cursor",4),canonical=Bytes("ff3_game_state",1024),menu=Mem(39,0x5000+1504,14),ui=Mem(39,0x5000+1440,55),
      records=Mem(39,0x5000,828),reflect=Mem(39,0x5000+832,9),messages=Mem(39,0x5000+832+139,20),call=Mem(39,0x5000+1008,11),order=Mem(39,0x5000+1408,18),
      motion=Bytes("party_motion",39),hidden=Mem(7,Addr("party_state")+20,4),picture=Num("animation_video_frames",2),animation=Bytes("animation_state",109),screen=ItemScreen()});
@@ -442,6 +442,13 @@ class Program {
     bool growthCheck=jobProbe&&c.TryGetProperty("jobGrowth",out _);
     if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
     if(jobProbe)JobRound(jobPlan);
+    // A controlled cross-species reuse trial. Leave initiative, hit
+    // rolls and BF53 intact. Only change the two targets' current HP.
+    if(c.TryGetProperty("divisionReuse",out var reuse)&&reuse.GetBoolean()){
+     Assert(Num("scene_formation",2)==318&&JobByte(809)==1,"Two species in adjacent slots");
+     Core.SetMemoryValue(39,0x5103,1);Core.SetMemoryValue(39,0x5104,0);
+     Core.SetMemoryValue(39,0x5143,48);Core.SetMemoryValue(39,0x5144,117);
+    }
     // Separate controlled mixtures from joypad-only AI observations. Alter
     // only the declared input records before 8F57, never dice or results.
     bool mixed=c.TryGetProperty("mixedMagic",out var mix);
@@ -587,11 +594,12 @@ class Program {
        }
       }
      }
-     if(c.TryGetProperty("worldBoot",out _)&&(Num("scene_formation",2) is 327 or 340)&&Num("scene_phase")==3){
+     if(c.TryGetProperty("worldBoot",out _)&&(Num("scene_formation",2) is 327 or 340 or >=314 and <=321)&&Num("scene_phase")==3){
       // The last HBlank table spans 84 lines. The lower four lines of
       // the shifted GBC plane are visible after the next full scanout.
       if(scanout>0&&--scanout==0){
        Note("resident-"+(reveals-1));
+       if(c.TryGetProperty("divisionMap",out _))JobShot("division-"+reveals);
        if(replace>=0){
         Core.SetMemoryValue(39,caller+55,0);stage=2;
        }
@@ -805,6 +813,23 @@ class Program {
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
     Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
     Snapshot("start");
+    if(c.TryGetProperty("divisionMap",out var divisionMap)){
+     // The gate test uses the regular overworld tile. Deeper floors
+     // start at their transition, before any field RNG/BD4D selection.
+     byte id=divisionMap.GetByte();
+     if(id==137)Walk(255,"U");
+     else{
+      Assert(id is >=167 and <=175 or >=138 and <=147,"Division submap");
+      Put("story_destination",id);Put("story_transition",128);
+      Until(()=>Num("story_world")==0&&Num("story_transition")==0,"Division transition");
+     }
+     if(c.TryGetProperty("divisionCounter",out var counter))
+      Core.SetMemoryValue(7,Addr("field")+76,counter.GetByte());
+     Snapshot("dungeon");
+     Walk(id,c.GetProperty("inside").GetString()!);
+     Assert(done&&entries.Count==1,"Division encounter "+Status());
+     return;
+    }
     if(c.TryGetProperty("jobSwitch",out var itinerary)){
      // Real controller actions only, from a previous victory battery.
      foreach(var step in itinerary.EnumerateArray()){

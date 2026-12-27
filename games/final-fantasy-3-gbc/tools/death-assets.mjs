@@ -24,6 +24,7 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
  let dedicated=0;
  // Alternate views share the encounter CHR bank. Their independent
  // stencils follow the ordinary profiles in resident-profile order.
+ const divisionViews=new Map();
  const views=profiles.concat(profiles.flatMap(p=>p.replacement?[p.replacement]:[]));
  for(const p of views){
   const [formation,...key]=p.key,back=!!key[4];
@@ -32,9 +33,20 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const id=p.source??p.profile;
   const pattern=paired?await fs.readFile(gen+'/raw/encounter'+id+'.chr'):
    Buffer.from((await fs.readFile(gen+'/encounter'+id+'.c','utf8')).match(/encounter_patterns\d+\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number));
+  const division=formation>=314&&formation<=321;
   const patternSeed=p.prefixBytes?pattern.subarray(0,p.prefixBytes):undefined;
-  const a=deathOwnership(rom,{formation,counts:key.slice(0,4),back,reserve:p.reserve,replaced:p.replaced,patternSeed}),cells=deathCells(a);
-  check(pattern.subarray(0,a.base.patterns.length).equals(a.base.patterns),'Death/entry pattern identity');
+  // Once A247 has proved ownership, the complete 6 x 25 cells are
+  // independent of the chosen species and initial live count.
+  if(division&&divisionViews.has(back)){
+   const v=divisionViews.get(back);
+   check(pattern.length===2048,'Shared split CHR extent');
+   rows.push(v.row);
+   proof.push({...v.proof,profile:p.profile,key:p.key,shared:v.proof.profile});
+   continue;
+  }
+  const a=deathOwnership(rom,{formation,counts:key.slice(0,4),back,reserve:p.reserve,replaced:p.replaced,patternSeed:division?undefined:patternSeed}),cells=deathCells(a);
+  if(division)check(pattern.length===2048&&cells.length===150&&cells.every(c=>c.parts.length===1),'Split death domain');
+  else check(pattern.subarray(0,a.base.patterns.length).equals(a.base.patterns),'Death/entry pattern identity');
   const pool=pattern.length/16+(worldRoute?32:20),half=Math.floor((256-pool)/2),capacity=deathCapacity(a,traces[+back]);
   // Shared native cell directory: bank 6 [192,1056), 54 exact 16B glyphs.
   // Reject a future resource profile before linking an unsupported allocator.
@@ -43,12 +55,13 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const bytes=paired?null:Buffer.concat(cells.map(c=>{const b=Buffer.alloc(40);b.set([c.x,c.y,c.tile,c.attr,c.object?.tile??0,c.object?.attr??12]);c.parts.forEach((p,i)=>{b[6+i*17]=p.owner;b.set(p.sy,7+i*17);b.set(p.bits,15+i*17);});return b;}));
   const bounds=deathBounds(a);
   const present=cells.reduce((bits,c)=>c.parts.reduce((v,p)=>v|p.owner,bits),0);
-  const split=formation===348,dx=Math.abs(a.p.enemyXOffset),gap=a.p.gap,stampKey=split?'rows_'+Number(back):a.p.columns?[dx,...a.p.columns].join('_'):dx*8+gap;
+  const split=formation===348,dx=Math.abs(a.p.enemyXOffset),gap=a.p.gap,stampKey=division?'division':split?'rows_'+Number(back):a.p.columns?[dx,...a.p.columns].join('_'):dx*8+gap;
   const stamps=split?Buffer.concat([deathStamps(back,a.glyphs,back?-8:8),deathStamps(back,a.glyphs,back?-12:12)]):Buffer.concat([deathStamps(false,a.glyphs,dx,gap,a.p.columns),deathStamps(true,a.glyphs,-dx,gap,a.p.columns)]);
   if(paired){
    const stamp=shared.stamp(stampKey,stamps),view=shared.view(p.profile,cells,bounds);
    rows.push('{'+['death_cells'+p.profile,'death_bounds'+p.profile,stamp.name,view.bank,view.count,pool,half,+back,present,stamp.bank,split?64:back?255:0,'death_edges_'+stamp.bank]+'}');
    proof.push({profile:p.profile,replaced:p.replaced,key:p.key,...view,pool,half,present,stampBank:stamp.bank,stampName:stamp.name,ownershipSha256:a.sha256,...capacity});
+   if(division)divisionViews.set(back,{row:rows.at(-1),proof:proof.at(-1)});
    continue;
   }
   if(!stampSets.has(stampKey))stampSets.set(stampKey,journey?{stamps,bank:stampBanks[stampSets.size],name:'death_stamps_'+stampKey}:{stamps,bank:dx?233:123,name:dx?'death_stamps_shifted':'death_stamps'});

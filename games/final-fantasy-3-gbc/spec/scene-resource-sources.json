@@ -163,30 +163,30 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "09d3230874f30b79e2bbc870f5ce8b160ad1404f3d48bd3ca810137d4e8baaed",
+      "sha256": "2555cf2cb89e9843588da8931966fc057620849d1cc5af9824ff3ca355552f80",
       "sites": [
         {
-          "line": 47,
+          "line": 48,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 48,
+          "line": 49,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 49,
+          "line": 50,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 176,
+          "line": 177,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 179,
+          "line": 180,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 292,
+          "line": 298,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "41f3de6dc7917ab93ebb7309418365255184774528385b8c712dcb7add1a0e55",
+      "sha256": "f135f8cf3ec75d143b5a9c48540b66043e8378e576384f1cde80e3f5d23713e2",
       "sites": [
         {
           "line": 99,
@@ -581,17 +581,17 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "4a1e09e67b89f3732455df1a37af5237a09fafb3c57e730bdb29216b3407b184",
+      "sha256": "caa04e6fe34d3398702baddd5781b45edb6ef29f6cadc611ded639990f4fccdc",
       "sites": []
     },
     {
       "path": "src/battle-profile.h",
-      "sha256": "6d68e93c48b43353e1fad8d768cafe94ec366c7507770ad8cef43bb715504648",
+      "sha256": "94242458de3c98b7299ec0d17bd716119fded99d763b51faced1feb8aeda1c90",
       "sites": []
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "c7a6076c4353deadfc8f946f9e4c7abb90a7f35e9350871ba43c8d375932f447",
+      "sha256": "e652c56e23266e25ae1142eceeccbe9543c966b2a0a5db4ddd603c96cdc9469f",
       "sites": [
         {
           "line": 46,

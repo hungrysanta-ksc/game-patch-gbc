@@ -3,11 +3,13 @@
 #include <stdint.h>
 #ifdef FF3_PAIRED
 typedef uint16_t Ff3Profile;
+#define FF3_DIVIDES(id) ((id)>=314u && (id)<=321u)
 #define FF3_HAND_BANK 7
 #define FF3_NUMBER_BANK 7
 #define FF3_CENTER_BANK 31
 #else
 typedef uint8_t Ff3Profile;
+#define FF3_DIVIDES(id) 0
 #define FF3_HAND_BANK 43
 #define FF3_NUMBER_BANK 195
 #define FF3_CENTER_BANK 54

@@ -11,9 +11,20 @@ export function residentScroll(state){
 }
 // Single tall layout 6 starts at NES x=16. The ordinary V6 retreat
 // wraps eight columns. Leave ten pixels of air and six residual OBJs.
+export const divides=id=>id>=314&&id<=321;
+// Layout 3. Each NES attribute square stays inside its own CGB cells.
+// Keep the two outer bands at original resolution, sample the middle
+// band at 2:1. All six slots have identical tile phase, including A738.
+export function divisionAxis(n){
+ const v=n%40;
+ return Math.floor(n/40)*48+(v<16?v:v<24?v*2-15:v+8);
+}
 export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
+ if(divides(formation))return {dx:back?-7:7,dy:7,bottom:5,gap:0};
+ if(formation===313)return {dx:back?-10:10,dy:2,gap:0};
+ if(formation===312)return {dx:back?-12:12,dy:4,gap:0};
  const pair=formation===335&&counts[0]===2;
  const tower={339:[12,4],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4],494:[12,4]}[formation];
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
@@ -36,6 +47,7 @@ export function storyPlacement(formation,counts=[],back){
  return {dx:back?-dx:dx,dy:pair||mixed||[331,332,333].includes(formation)?4:0,gap:pair||formation===332||formation===333?6:mixed?4:0};
 }
 export function columnShift(formation,counts,back,slot){
+ if(divides(formation))return (back?2:-2)*(slot>>1);
  if(formation===348&&slot===1)return back?-4:4;
  const {gap,columns}=storyPlacement(formation,counts,back);
  if(columns)return (back?-1:1)*columns[2]*(slot>>1);
@@ -45,6 +57,7 @@ export function columnShift(formation,counts,back,slot){
 export function journeyOffsets(profiles){
  const rows=profiles.map(p=>{
   const [id,...a]=p.key,{gap,dy,bottom=dy,columns}=storyPlacement(id,a,false);
+  if(divides(id))return '{7,7,254,0,5}'; // 9F11 adds -2 per column in uint8_t.
   if(id===348)return '{8,2,4,1,2}';
   return '{'+[Math.abs(p.enemyXOffset),dy,columns?columns[2]:gap,columns?0:id===335?1:[332,333].includes(id)?2:4,bottom]+'}';
  });
@@ -88,7 +101,7 @@ export function residentEnemy(p,seed){
  // RGB555 entries at projected cell seams, including during A738.
  // 37 and 329 fit their color seams in the residual OBJ budget.
  // A fifth BG palette would collide with frozen party colors on casting.
- const seams={340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
+ const seams={313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
  if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows
@@ -96,6 +109,10 @@ export function residentEnemy(p,seed){
   palettes.push(palettes[0],...[ [0,1,3,5],[0,2,3,5] ].map(row=>row.map(i=>pal.readUInt16LE(2*i))));
  }
  const words=Uint16Array.from({length:448*88},(_,i)=>{const x=(i%448+448-(p.enemyXOffset??0))%448,y=i/448|0;
+  if(divides(p.formation)){
+   const col=p.back?159-i%448:i%448;
+   return col>=0&&col<120&&y>=8?pixel(p.back?239-divisionAxis(col):16+divisionAxis(col),48+divisionAxis(y-8)):0;
+  }
   return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),sourceRow(p,x,y)):0;
  });
  if(columns){
@@ -119,7 +136,7 @@ export function residentEnemy(p,seed){
   words.fill(0,42*448);
   for(let i=0;i<copy.length;i++)if(copy[i])words[42*448+i+d]=copy[i];
  }
- if(p.enemyYOffsets){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+rowOffset(p,x,y);check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
+ if(p.enemyYOffsets&&!divides(p.formation)){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+rowOffset(p,x,y);check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
  function id(tile){const key=tile.toString('hex');if(!ids.has(key)){check(patterns.length<256,'Resident bank-1 tile capacity');ids.set(key,patterns.length);patterns.push(tile);}return ids.get(key);}
  for(let y=0;y<11;y++)for(let x=0;x<56;x++){
   const tile=Uint16Array.from({length:64},(_,i)=>words[(y*8+(i>>3))*448+x*8+(i&7)]),c=compilePixelComposition(tile,pal,{width:8,height:8,palettes});

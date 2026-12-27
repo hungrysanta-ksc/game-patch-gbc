@@ -26,8 +26,9 @@ export const eurekaMaps=[231,232,233,234,235,236];
 export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151,...towerMaps,156,...eurekaMaps].map(id=>256+id)];
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
-export function journeyCatalog(rom,worldRoute=false,region){
- const maps=(worldRoute?(dungeonMaps.filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
+export function journeyCatalog(rom,worldRoute=false,region,division=false){
+ const maps=(worldRoute?(dungeonMaps.concat(division?divisionMaps.map(id=>256+id):[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
@@ -75,7 +76,7 @@ export function journeyCatalog(rom,worldRoute=false,region){
 // Import whole 3D/BD4D groups, F5A1 traps, and vehicle tables on both
 // property pages. Keep high bytes even when two group IDs coincide.
 export function pairedCatalog(rom){
- const [floating,surface]=[0,3].map(world=>journeyCatalog(rom,true,world));
+ const [floating,surface]=[0,3].map(world=>journeyCatalog(rom,true,world,true));
  const union={terrainByFormation:{...floating.terrainByFormation,...surface.terrainByFormation}};
  for(const key of ['maps','groups','formations','chests'])union[key]=floating[key].concat(surface[key]);
  check(new Set(union.formations).size===union.formations.length,'World formation pages overlap');

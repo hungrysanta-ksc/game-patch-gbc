@@ -39,14 +39,14 @@ export function expandProfile(fields,pools){
   for(let i=0;i<refs.length;i+=2){
    const id=refs.readUInt16LE(i),bank=first+(id>>shift),start=(id&((1<<shift)-1))*size;
    const bytes=pools.get(bank);
-   check(bank<(first===128?136:152),'Pool bank overflow '+key);
+   check(bank<(first===128?137:157),'Pool bank overflow '+key);
    slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
   }
   return restored;
  }
  const result={...fields,patterns:lookup('patterns',128,10,16)};
  for(const p of fields.upper_maps?['','upper_']:['']){
-  const rows=lookup(p+'maps',136,7,112);
+  const rows=lookup(p+'maps',137,7,112);
   check(rows.length===1232,'Eleven ring rows');
   const maps=Buffer.alloc(1232);
   for(let y=0;y<11;y++)for(let plane=0;plane<2;plane++){
@@ -148,15 +148,16 @@ function linkedTables({linked,parts}){
    const alt=v!==n,prefix=alt?'upper_':'',base='encounter_'+prefix;
    const bg=resident[v],hit=flash[v];
    check(bg.join()===['encounter_patterns'+n,base+'maps'+n,base+'objects'+n,'encounter_palette'+n,
-    fields.patterns.length,Math.floor(fields[prefix+'objects'].length/5),p.bank].join(),'Resident descriptor '+v);
+    fields.patterns.length,p.key[0]>=314&&p.key[0]<=321?0:Math.floor(fields[prefix+'objects'].length/5),p.bank].join(),'Resident descriptor '+v);
    check(hit.join()===['maps','objects','attributes','normal'].map(k=>base+'hit_'+k+n).concat(p.bank).join(),'Hit descriptor '+v);
    const [c,b,s,bank,count,pool,half,back,mask,stampBank,second,edges]=wipe[v-4];
-   check(c==='death_cells'+v&&b==='death_bounds'+v&&bankOf(c)===+bank&&bankOf(b)===+bank&&bankOf(s)===+stampBank&&
+   const owner=p.key[0]>=314&&p.key[0]<=321?profiles.find(q=>q.key[0]>=314&&q.key[0]<=321&&q.key[5]===p.key[5]).profile:v;
+   check(c==='death_cells'+owner&&b==='death_bounds'+owner&&bankOf(c)===+bank&&bankOf(b)===+bank&&bankOf(s)===+stampBank&&
     +back===p.key[5]&&(!pooled||bankOf(edges)===+stampBank),'Wipe descriptor '+v);
    const cells=death.get(c),bounds=death.get(b),stamps=death.get(s);
    check(cells.length===count*(pooled?4:40),'Wipe count '+v);
    const expanded=pooled?expandDeath(cells,bounds,stamps,death.get(edges),key=>death.get(key),
-    fields[prefix+'maps'],fields[prefix+'objects']):{cells,bounds,stamps};
+    fields[prefix+'maps'],p.key[0]>=314&&p.key[0]<=321?Buffer.alloc(0):fields[prefix+'objects']):{cells,bounds,stamps};
    for(const [k,data] of Object.entries(expanded))out[prefix+'death_'+k]=data;
    out[prefix+'death_meta']=Buffer.from([count,pool,half,back,mask,second].map(Number));
   };
@@ -224,12 +225,17 @@ export function verifyProfilePool(paired,regions){
  }
  for(const p of paired.linked.profiles){
   const key=p.key.join(),before=reference.get(key),after=actual.read(p);
-  check(before&&Object.keys(before).sort().join()===Object.keys(after).sort().join(),'Mismatched shared view '+key);
-  for(const [field,bytes] of Object.entries(before)){
-   check(bytes.equals(after[field]),'Changed linked '+field+' at '+key+' (profile '+p.profile+')');
-   compared+=bytes.length;
-   if(field.endsWith('hit_maps'))flashSlots+=bytes.length/704;
-   if(field.endsWith('death_cells'))deathCells+=bytes.length/40;
+  if(p.key[0]>=312&&p.key[0]<=321){
+   check(!before&&after.tail.subarray(51,59).join()===p.types.join(),'Additional layout '+key);
+   if(p.key[0]>=314)check(after.objects.length%100===0&&after.death_cells.length===6000&&after.death_meta[4]===252,'Split plane '+key);
+  }else{
+   check(before&&Object.keys(before).sort().join()===Object.keys(after).sort().join(),'Mismatched shared view '+key);
+   for(const [field,bytes] of Object.entries(before)){
+    check(bytes.equals(after[field]),'Changed linked '+field+' at '+key+' (profile '+p.profile+')');
+    compared+=bytes.length;
+    if(field.endsWith('hit_maps'))flashSlots+=bytes.length/704;
+    if(field.endsWith('death_cells'))deathCells+=bytes.length/40;
+   }
   }
   const tail=after.tail.subarray(51,59);
   check(tail.join()===p.types.join(),'Slot order '+key);
@@ -248,7 +254,7 @@ export function verifyProfilePool(paired,regions){
   reference.delete(key);
  }
  const profiles=paired.keys.length;
- check(!reference.size&&profiles===276&&paired.stats.formations===51&&targets===788&&highIds===24&&
+ check(!reference.size&&profiles===338&&paired.stats.formations===61&&targets===1132&&highIds===86&&
   replacements===2&&flashSlots===812&&deathCells===21052,'Incomplete paired profile coverage');
  const totals={};
  for(const k of ['profileBytes','deathBytes','stampBytes'])totals[k]=regions.reduce((n,r)=>n+r.stats[k],0);
@@ -274,6 +280,7 @@ export function checkSweep(report,romSha256,{keys,parts}){
    const key=keys[id-4];
    check(Number.isInteger(id)&&key&&(key[0]>=256?3:0)===b.world,'Wrong sweep region or profile');
    if(id===256&&b.profiles[i-1]===255)boundary=true;
+   if(key[0]>=314&&key[0]<=321)continue; // BG type dictionary, no residuals.
    const {objects}=parts[id-4];
    for(let j=0;j+5<=objects.length;j+=5){
     const x=objects.readUInt16LE(j);

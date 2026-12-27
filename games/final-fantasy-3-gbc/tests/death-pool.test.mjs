@@ -69,6 +69,15 @@ test('shared mask IDs cross a 16 KiB bank and preserve independent owners and po
  assert.deepEqual(unpack(arrays,255,0),moved);
 });
 
+test('An odd number of edge patterns preserves the next party DMA alignment',()=>{
+ const pool=new DeathPool();
+ pool.stamp('single',Buffer.alloc(10240,7));
+ pool.limits.intern(Buffer.alloc(26));
+ const page=pool.finish().find(p=>p.bank===17);
+ assert.equal(page.bytes%16,0);
+ assert.deepEqual(page.arrays.death_edges_17,Buffer.concat([Buffer.alloc(8,7),Buffer.alloc(8)]));
+});
+
 test('invalid owners, colliding stamp keys and exhausted slot dictionaries fail before linking',()=>{
  const pool=new DeathPool(),part={owner:128,sy:Buffer.alloc(8),bits:Buffer.alloc(8,255)},cell={x:0,y:0,parts:[part]};
  assert.throws(()=>pool.view(4,[{...cell,parts:[part,part]}],Buffer.alloc(208)),/owner/);

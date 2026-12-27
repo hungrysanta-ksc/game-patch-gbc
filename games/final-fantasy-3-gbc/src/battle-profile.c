@@ -65,7 +65,7 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
  const uint8_t*row;
  if(n>32)n=32;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.maps+2u*y,&key,2);
- bank=136+(key>>7);row=(const uint8_t*)(0x4000u+112u*(key&127));
+ bank=137+(key>>7);row=(const uint8_t*)(0x4000u+112u*(key&127));
  ff3_party_copy(bank,row+origin,out,n);
  ff3_party_copy(bank,row+56+origin,out+352,n);
  if(n!=32){
@@ -73,10 +73,35 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
   ff3_party_copy(bank,row+56,out+352+n,32-n);
  }
 }
+extern volatile uint16_t scene_formation;
+extern uint8_t message_monsters[12],encounter_type;
+/* BB0A removes logical targets before the wipe. The message owner still
+ * retains the last visible type until B93A publishes the new occupant.
+ * Never read the removed targeting row for an in-progress wipe. */
+static void division_map(uint8_t*dst,uint8_t flash){
+ uint8_t slot,x,y,type;
+ const uint8_t*block;
+ memset(dst,0,352);memset(dst+352,8,352);
+ for(slot=0;slot<6;slot++){
+  type=message_monsters[slot];if(type==255)continue;
+  if(type>=3){resident_error=1;return;}
+  block=ff3_current_bg.objects+100u*type;
+  if(slot+1==flash)block+=50;
+  x=5*(slot>>1);if(encounter_type==0x88)x=15-x;
+  ff3_party_copy(ff3_current_bg.bank,block,text_staging,50);
+  for(y=0;y<5;y++){
+   uint8_t*row=dst+x+32u*(1+y+5*(slot&1));
+   memcpy(row,text_staging+5*y,5);
+   memcpy(row+352,text_staging+25+5*y,5);
+  }
+  ff3_native_service();
+ }
+}
 void ff3_pool_map(uint8_t*dst,uint8_t flash) BANKED {
  uint8_t i,n,left;
  uint16_t offset;
  const uint8_t*p;
+ if(FF3_DIVIDES(scene_formation)){division_map(dst,flash);return;}
  for(i=0;i<11;i++){
   ff3_pool_row(i,0,dst+32u*i);
   ff3_native_service();

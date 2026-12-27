@@ -86,7 +86,7 @@ if(paired){
  await fs.writeFile(gen+'/battle-job-text.h',await (await import('./battle-job-assets.mjs')).jobText(data,local.text));
 }
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
-await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world));
+await fs.writeFile(gen+'/story-field-data.h',storyHeader(data,world,paired));
 if(world)await fs.writeFile(gen+'/cannon-assets.h',cannonHeader(data));
 if(world){
  await fs.writeFile(gen+'/field-menu-art.h',await fieldMenuHeader(data,local.text));
@@ -172,6 +172,10 @@ for(const name of ['ff3_enemy_build','ff3_cell_mask_local','ff3_cell_paint_local
 check((s._ff3_live_stone_footer>>>16)===124,'Stone footer shares the paint kernel bank');
 for(const name of ['patterns','ids','glyphs'])check((s['_live_stone_'+name]>>>16)===127,'Immutable stone bank '+name);
 if(paired){
+ for(let i=0;i<4;i++){
+  const address=s['_party_tiles'+i];
+  check(address>>>16===17+i&&!(address&15)&&(address&65535)<=0x7000,'Party CHR DMA alignment '+i);
+ }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
   check(address===Number(name.match(/\d+$/)[0])*65536+0x4000,'Pool bank base '+name);
 }else for(const [name,address]of Object.entries(s))if(/^_encounter_patterns\d+$/.test(name))check((address&15)===0,'DMA-aligned encounter patterns '+name);

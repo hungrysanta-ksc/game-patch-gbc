@@ -5,7 +5,7 @@ import {checkSweep,expandDeath,expandHits,expandProfile} from '../tools/verify-p
 test('Read pooled CHR and 56-column rings across page boundaries, including offscreen cells',()=>{
  const left=Buffer.alloc(16384),right=Buffer.alloc(16),oldRows=Buffer.alloc(128*112),newRows=Buffer.alloc(112);
  left[16383]=131;right[0]=82;oldRows[127*112+55]=45;newRows[111]=103;
- const pools=new Map([[128,left],[129,right],[136,oldRows],[137,newRows]]);
+ const pools=new Map([[128,left],[129,right],[137,oldRows],[138,newRows]]);
  const fields={patterns:Buffer.of(255,3,0,4),maps:Buffer.alloc(22),hit_maps:Buffer.of(2,0,0),hit_objects:Buffer.alloc(64)};
  fields.maps[0]=127;fields.maps[20]=128;
  const {patterns,maps,hit_maps}=expandProfile(fields,pools);
@@ -14,7 +14,7 @@ test('Read pooled CHR and 56-column rings across page boundaries, including offs
  assert.deepEqual(hit_maps,Buffer.alloc(704));
  fields.maps[20]=129;
  assert.throws(()=>expandProfile(fields,pools),/Out of range maps/);
- fields.patterns[1]=32;
+ fields.patterns[1]=36;
  assert.throws(()=>expandProfile(fields,pools),/Pool bank overflow/);
 });
 

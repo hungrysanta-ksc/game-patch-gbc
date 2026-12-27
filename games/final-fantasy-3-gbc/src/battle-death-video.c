@@ -32,6 +32,7 @@ static uint8_t active;
 #include "world-extra.h"
 extern volatile uint8_t reserve_next,reserve_active;
 extern uint8_t reserve_frame;
+extern volatile uint16_t scene_formation;
 #endif
 /* After command/status commit, before another animation owner. Persistent
  * removed mask is in battle DATA; settled residual OAM is WRAM6[0,128).
@@ -225,7 +226,12 @@ static uint8_t appear(void){
  memset(lines,base,108);
  if(reserve_frame){
   const uint8_t*rows=wave+reserve_frame-1;
-  for(i=0;i<84;i++){
+  if(FF3_DIVIDES(scene_formation)){
+   for(i=0;i<80;i++){
+    lines[23+i]=rows[division_rows[i]];
+    if(!(i&31))ff3_native_service();
+   }
+  }else for(i=0;i<84;i++){
    lines[15+i]=rows[reserve_rows[i]];
    if(!(i&31))ff3_native_service();
   }

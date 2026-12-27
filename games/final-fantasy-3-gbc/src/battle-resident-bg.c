@@ -73,7 +73,7 @@ void ff3_resident_load(Ff3Profile profile) FF3_RESIDENT_BANKED {uint8_t saved=CU
 #ifdef FF3_ROUTE
  {extern uint8_t encounter_counts[4];extern volatile uint16_t scene_formation;
   if(scene_formation==340){ff3_party_copy(a->bank,a->palette+32,text_staging,32);ff3_party_palette(1,4,4,text_staging);}
-  else if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270){
+  else if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270||scene_formation==313){
    ff3_party_copy(a->bank,a->palette+32,text_staging,24);ff3_party_palette(1,4,3,text_staging);
   }
  }
@@ -226,6 +226,10 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
   }
  }
 #endif
+#ifdef FF3_PAIRED
+ extern volatile uint16_t scene_formation;
+#endif
+ extern volatile uint8_t scene_mode;
 #ifdef RESERVE_PLANES
  {extern volatile uint16_t scene_formation;
   extern uint8_t encounter_counts[4];
@@ -237,7 +241,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  scroll=(uint16_t)(s->enemy_scroll>>4)*14+((s->enemy_table&1)?224:0);if(scroll>=448)scroll-=448;
  coarse=scroll>>3;
 #ifdef FF3_SCENE_LAYOUT
- if(resident_fixed&&(resident_dead||stone_live)){
+ if(resident_fixed&&(resident_dead||stone_live||FF3_DIVIDES(scene_formation) && scene_mode==3)){
   if(scroll){resident_error=5;return;}
   /* A settled logical origin can still point inside the previous 56-tile
    * ring. The new plane is published at zero with the next OAM page. */
