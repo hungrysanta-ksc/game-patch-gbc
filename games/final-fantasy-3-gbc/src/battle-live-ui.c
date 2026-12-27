@@ -32,6 +32,10 @@ uint16_t live_ui_updates,live_ui_pattern_bytes;
 extern const uint8_t job_glyphs[];
 #endif
 static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t compact,uint8_t row){uint8_t i,id,advance,yy,top=row*8,bits,v,shift;uint16_t at;
+#ifdef FF3_SCENE_LAYOUT
+ uint8_t book=compact==5;
+ if(book)compact=0;
+#endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
  uint8_t job=compact==4;
@@ -40,10 +44,15 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
  if(named)compact=0;
 #else
  const uint8_t tight=0;
+ if(compact==3)compact=0;
 #endif
  if(y>=top+8||y+(compact?7:8)<=top)return;
  for(i=0;i<count;i++){id=ids[i];
   if(!id){x+=compact?6:(tight?2:3);continue;} /* Resident blank glyph: no ROM read or ink. */
+#ifdef FF3_SCENE_LAYOUT
+  if(book){ff3_party_copy(43,live_ui_book+56*5+(uint16_t)id*16,glyph,16);advance=8;}
+  else
+#endif
   if(compact){if(id>11){live_ui_error=5;return;}ff3_party_copy(43,live_ui_hp_glyphs+(uint16_t)id*16,glyph,16);advance=6;}
   else{
 #ifdef FF3_WORLD
@@ -55,8 +64,21 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
    ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
   for(yy=0;yy<(compact?7:8);yy++)if(y+yy>=top&&y+yy<top+8){
    /* HP is native 5x7 ink with one blank column, never resampled NES ink. */
-   bits=glyph[yy*2]&glyph[yy*2+1];
-   at=(uint16_t)(x>>3)*16+(y+yy-top)*2;shift=x&7;v=bits>>shift;rowdata[at]|=v;rowdata[at+1]|=v;
+   at=(uint16_t)(x>>3)*16+(y+yy-top)*2;shift=x&7;
+#ifdef FF3_SCENE_LAYOUT
+   /* B751 marker and school icons use all four palette entries. Replace
+    * only the eight pixels of this cell, preserving its two neighbours. */
+   if(book&&id<=5){
+    uint8_t plane,keep=(uint8_t)(255u>>shift);
+    for(plane=0;plane<2;plane++,at++){
+     bits=glyph[yy*2+plane];
+     rowdata[at]=(rowdata[at]&~keep)|(bits>>shift);
+     if(shift)rowdata[at+16]=(rowdata[at+16]&keep)|(bits<<(8-shift));
+    }
+    continue;
+   }
+#endif
+   bits=glyph[yy*2]&glyph[yy*2+1];v=bits>>shift;rowdata[at]|=v;rowdata[at+1]|=v;
    if(shift&&x/8<19){v=bits<<(8-shift);rowdata[at+16]|=v;rowdata[at+17]|=v;}
   }x+=advance-tight;ff3_native_service();
  }
@@ -80,7 +102,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
 #endif
     53,5+i*8,0,row);
 #ifdef FF3_SCENE_LAYOUT
-    if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:96;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,(menu_queued&(16<<i))?3:0,row);}else
+    if(last>12&&menu_open&&(menu_queued&(1<<i))){uint8_t slash=11,x=hp[i*15+14]?86:(menu_queued&(16<<i))?96:94;text(hp+i*15+6,4,x,5+i*8,1,row);text(&slash,1,x+24,5+i*8,1,row);text(hp+i*15+10,5,x+30,5+i*8,(menu_queued&(16<<i))?3:5,row);}else
 #endif
     if(last>12)text(hp+i*15+6,9,103,5+i*8,1,row);}}
 #ifdef FF3_WORLD
@@ -135,16 +157,12 @@ static void decimal(uint16_t n,uint8_t*out){uint8_t j,d,seen=0;uint16_t div=1000
 /* $78CF changes from Magic to $C8+spell at B8DA. Use the same
  * school glyph and Korean name as the action message. */
 static uint8_t queued_label(uint8_t cmd,uint8_t*label){
- uint8_t i,record[5];
  if(cmd<32){ff3_party_copy(43,live_ui_menu_labels+(uint16_t)cmd*5,label,5);return label[0]<=4;}
  if(cmd<200)return 0;
- for(i=0;i<LIVE_MESSAGE_COUNT;i++){
-  ff3_party_copy(43,live_ui_message_index+(uint16_t)i*5,record,5);
-  if(record[0]==cmd&&record[1]==4&&record[4]<=5){
-   label[0]=record[4];ff3_party_copy(43,live_ui_message_words+record[2]+((uint16_t)record[3]<<8),label+1,label[0]);return 1;
-  }
- }
- return 0;
+ /* The HP queue uses the same class icon and spelling as the list. */
+ ff3_party_copy(43,live_ui_book+(uint16_t)(cmd-200)*5,label+1,5);
+ label[0]=5;
+ return 1;
 }
 /* B6DC..B793: one level and current/max MP, then three learned
  * spells. Keep the same outer border and map lifetime as the bag. */
@@ -164,13 +182,14 @@ uint8_t ff3_live_ui_spells(const uint8_t*rows,uint8_t focus) BANKED {
    }
    /* Share a single 16px hand lane across rows. Each column keeps
     * the 8px school and up to four full 7px letters, including slot 3. */
-   for(k=0;k<6;k++)text(v+k,1,k?4+5*k:3,y,1,row);
+   for(k=0;k<6;k++)text(v+k,1,3+5*k,y,1,row);
    for(j=0;j<3;j++){
-    id=r[3+j];if(id==255)continue;x=34+36*j+(j>=focus?16:0);
-    if(queued_label(200+(id&127),label)){
-     if(label[0]>5)return 0;
-     for(k=0;k<label[0];k++)text(label+k+1,1,x+(k?1+k*7:0),y,0,row);
-    }else text(v+3,1,x,y,1,row);
+    id=r[3+j];if(id==255)continue;x=33+36*j+(j>=focus?16:0);
+    /* B751 puts the cross before the name. The 36px GBC column
+     * reuses the school cell. Zero MP alone keeps the school icon. */
+    ff3_party_copy(43,live_ui_book+(uint16_t)(id&63)*5,label,5);
+    if(id&192)label[0]=(id&128)?1:2;
+    for(k=0;k<5&&label[k];k++)text(label+k,1,x+(k?1+k*7:0),y,5,row);
     ff3_native_service();
    }
   }
@@ -190,12 +209,10 @@ uint8_t ff3_live_ui_menu(const uint8_t*commands,const uint8_t*queued,uint8_t ope
    if(commands[i]>=32)return 0;ff3_party_copy(43,live_ui_menu_labels+(uint16_t)commands[i]*5,label,5);if(label[0]>4)return 0;
    if(lengths[i]!=label[0]||memcmp(words[i],label+1,label[0]))dirty_commands|=3<<i;
    lengths[i]=label[0];memcpy(words[i],label+1,label[0]);
-   if(queued[i]!=255){if(!queued_label(queued[i],label))return 0;memset(next+4,0,5);memcpy(next+4,label+1,label[0]);new_queued|=1<<i;
-#ifdef FF3_WORLD
-    /* The high nibble selects the regional command page. Spells use
-     * the ordinary dictionary even when their glyph IDs exceed 127. */
+   /* 9C4D..9C93: ailments other than near fatal precede the FF alias. */
+   if(queued[i]!=255||((queued[4]&(128>>i))&&!((r[1]&254)|(r[2]&224)))){if(!queued_label(queued[i],label))return 0;memset(next+4,0,5);memcpy(next+4,label+1,label[0]);new_queued|=1<<i;
+    /* Low nibble = occupied, high nibble = command instead of spell. */
     if(queued[i]<32)new_queued|=16<<i;
-#endif
    }
   }
   if(memcmp(hp+i*15+6,next,9)||((menu_queued^new_queued)&(17<<i)))dirty_hp|=3<<i;

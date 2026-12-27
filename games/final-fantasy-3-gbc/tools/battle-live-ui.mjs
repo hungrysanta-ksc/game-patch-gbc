@@ -10,6 +10,31 @@ import {sourceMessage} from './battle-message-source.mjs';
 import {offset} from './render-budget-source.mjs';
 import {scriptSeed,scriptReference} from './battle-script-source.mjs';
 
+// 35/B751 stores the denied marker separately from the 7400 selection
+// table. Keep names for every learned ID even without an action renderer.
+// The book owns its own ROM-only page, independent of the 8-bit message IDs.
+export function spellBook(text,font,tiles,labels){
+ const codes=[255,0x73,0xc7,0x72,0x74,0x75],rows=[];
+ function glyph(code){
+  if(!codes.includes(code))codes.push(code);
+  return codes.indexOf(code);
+ }
+ for(let id=0;id<56;id++){
+  const col=id%7,tier=7-Math.floor(id/7),index=col===6?49+tier:1+(col<3?24:0)+tier*3+col%3;
+  const key='MSG_MAGIC_NAME_'+String(index).padStart(2,'0'),name=labels.get(key);
+  const school=text.analysis.entries[0x4c8+id].raw[0];
+  check(name&&school===(col===6?0x72:col<3?0x75:0x74)&&
+   name.startsWith(col===6?'<IC_SMGC>':col<3?'<IC_BMGC>':'<IC_WMGC>'),'Spell page school '+key);
+  const letters=[...name.slice(9)].map(ch=>glyph(glyphFor(ch,font)));
+  check(letters.length&&letters.length<=4,'Spell page width '+key);
+  rows.push(glyph(school),...letters,...Array(4-letters.length).fill(0));
+ }
+ check(codes.length<=255,'Spell page glyph count');
+ // Keep both planes. Summon and black magic share their white highlights.
+ return Buffer.concat([Buffer.from(rows),...codes.map(id=>
+  (id>=256?text.glyphs:tiles).subarray(id*16,id*16+16))]);
+}
+
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
 export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,region,worldRoute=false,pairedMonsters}={}){
@@ -320,7 +345,8 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   check(len>0&&len<=4&&menuLabels.subarray(at+1,at+1+len).every(x=>x<128),'Shared menu glyph '+cmd);
  }
  const mb=compactOriginalBox(flows[0].menuTiles,48,38),commandBox=compactOriginalBox(flows[0].menuTiles,40,38),menuBox=Buffer.alloc(560);for(let y=2;y<40;y++)for(let x=0;x<56;x++){const v=x>=16?commandBox[(y-2)*40+x-16]:mb[(y-2)*48+x],at=y*14+(x>>3)*2;if(v&1)menuBox[at]|=128>>(x&7);if(v&2)menuBox[at+1]|=128>>(x&7);}
- return {menuLabels,menuBox,partyPixels,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size+regionNames.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
+ const book=items?spellBook(text,font,flows[0].menuTiles,parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'))):null;
+ return {menuLabels,menuBox,partyPixels,book,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size+regionNames.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
 }
 
 export function liveUiRgb(rgb,pixels,palette){const out=Buffer.from(rgb);for(let y=0;y<40;y++)for(let x=0;x<160;x++){if(y<2)continue;const v=palette.readUInt16LE(pixels[y*160+x]*2),at=((y+104)*160+x)*3,r=v&31,g=v>>5&31,b=v>>10;out.set([Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)],at);}return out;}

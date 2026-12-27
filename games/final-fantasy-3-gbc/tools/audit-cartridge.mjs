@@ -1,6 +1,6 @@
 // Offline maker report. Read only the supported local input and both verified
 // regional links. No generated scene payload or translation is embedded.
-import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof} from './battle-job-proof.mjs';
+import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof,jobEntryProof} from './battle-job-proof.mjs';
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,check,input,hash} from './source.mjs';
@@ -113,7 +113,22 @@ function browser(){
     d.skills.map(([lv,x])=>lv+' ('+x+')').join(' → '),d.cp.join(' → ')
    ]));
   }
-  if(paired.jobStatus||paired.jobGrowth||paired.jobChange)line(m,'명령 처리 뱅크 여유',paired.jobBanks.map(i=>i+'번 '+fmt(paired.remaining[i])+' B').join(' · '));
+  if(paired.jobEntry){
+   const q=paired.jobEntry,names=['루네스','아르크','레피아','잉구스'];
+   const name={red:'적마도사',white:'백마도사',steal:'훔치기',terrain:'지형',jump:'점프',sing:'노래'};
+   const cmd={4:'싸우기',5:'막기',8:'점프',11:'지형',12:'HP 조사',13:'약점 조사',14:'훔치기',15:'모으기',16:'노래 (하프 없음)',17:'위협',18:'응원'};
+   line(m,'전직 후 첫 전투',q.cases+'회 · 명령창 '+q.windows+'장 · '+fmt(q.pixels)+'픽셀 · '+fmt(q.frames)+'프레임');
+   line(m,'첫 전투의 오디오와 자원','효과음 '+fmt(q.effects)+'회 · APU 쓰기 '+fmt(q.apuWrites)+'회 · 스택 최소 '+q.minStack+' B · OBJ '+q.sampledObjects+'/40 · 한 줄 '+q.sampledLine+'/10');
+   table(m,['시험 · 편성','파티원','직업 번호','소모 CP','숙련도 (누적점)','양손 장비 번호','양손 공격력','방어력','실행 명령'],q.details.flatMap(d=>d.actors.map((p,i)=>{
+    const a=d.actions[i],changes=d.changes.filter(c=>c.actor===i);
+    const path=[...changes.map(c=>c.from),p.job].join(' → ');
+    const action=a.command===21?'마법 '+a.spell+' · MP '+a.mp.join(' → '):(cmd[a.command]||a.command);
+    const reason=a.refused==='job'?'직업 제한 → ':a.refused==='mp'?'MP 부족 → ':'';
+    return [name[d.id]+' · '+d.formation+(d.type===136?' 백어택':d.type===128?' 기습':''),names[i],path,changes.length?changes.reduce((s,c)=>s+c.cost,0):'—',
+     p.rank+' ('+p.progress+')',p.gear.slice(3).join(' / '),p.attack.join(' / '),p.defense,reason+action+(a.terrainSpell?' · 마법 '+a.terrainSpell:'')];
+   })));
+  }
+  if(paired.jobStatus||paired.jobGrowth||paired.jobChange||paired.jobEntry)line(m,'명령 처리 뱅크 여유',paired.jobBanks.map(i=>i+'번 '+fmt(paired.remaining[i])+' B').join(' · '));
   if(paired.jobGrowth){
    const q=paired.jobGrowth,names={terrain:'지형과 상한','row-charge':'진열 변경과 모으기',jump:'점프와 착지',steal:'훔치기 실패',bag:'훔치기 성공'};
    line(m,'숙련도 정산과 저장 후 재부팅',q.cases+'회 · 성장 직전으로 설정한 사본 · '+fmt(q.frames)+'프레임 · 효과음 '+fmt(q.effects)+'회 · 최소 스택 여유 '+q.minStack+' B');
@@ -304,9 +319,13 @@ export async function auditCartridge(rom,{paired=false}={}){
    const jobs=jobProof(JSON.parse(await fs.readFile(dir+'/jobs-matrix.json','utf8')),proof.romSha256);
    check(JSON.stringify(jobs)===JSON.stringify(proof.jobs),'Stale job battle report');
   }
-  if(proof.jobGrowth||proof.jobStatus||proof.jobChange){
+  if(proof.jobGrowth||proof.jobStatus||proof.jobChange||proof.jobEntry){
    for(const i of jobBanks)check(proof.remaining[i]>=0&&proof.remaining[i]<16384&&
     proof.remaining[i]===16384-linked.symbols['l__CODE_'+i],'Recheck job bank '+i);
+  }
+  if(proof.jobEntry){
+   const entry=jobEntryProof(JSON.parse(await fs.readFile(dir+'/jobs-entry.json','utf8')),proof.romSha256,rom);
+   check(JSON.stringify(entry)===JSON.stringify(proof.jobEntry),'Stale first encounter report');
   }
   if(proof.jobChange){
    const read=async path=>JSON.parse(await fs.readFile(dir+'/'+path+'.json','utf8'));
@@ -324,7 +343,7 @@ export async function auditCartridge(rom,{paired=false}={}){
    const statuses=jobStatusProof(JSON.parse(await fs.readFile(dir+'/jobs-status.json','utf8')),proof.romSha256);
    check(JSON.stringify(statuses)===JSON.stringify(proof.jobStatus),'Stale job status report');
   }
-  report.paired={stats,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,jobGrowth:proof.jobGrowth,jobChange:proof.jobChange,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
+  report.paired={stats,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,jobGrowth:proof.jobGrowth,jobChange:proof.jobChange,jobEntry:proof.jobEntry,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});

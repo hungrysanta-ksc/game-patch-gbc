@@ -60,7 +60,21 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
  assert.deepEqual(stars.subarray(224),tiles.subarray(480));
  assert.equal(liveSpellIds.length,19);
  const labels=new Map();
+ assert.equal(learned.length,56*5);
  for(let i=0;i<learned.length;i+=5){
+  assert.equal(learned[i]&63,i/5);
+  assert.equal(!!(learned[i]&64),i/5%7!==6&&!liveSpellIds.includes(i/5));
+  const book=ui.book.subarray(i,i+5);
+  const col=i/5%7;
+  assert.equal(book[0],col===6?3:col<3?5:4);
+  // Spell 22 has a one-syllable translation.
+  assert.ok(book[1]&&(i/5===22?!book[2]:book[2]));
+  assert.deepEqual([...book].slice(book.filter(Boolean).length).every(v=>!v),true);
+  for(const glyph of book.filter(Boolean)){
+   const start=56*5+16*glyph;
+   assert.ok(start+16<=ui.book.length&&ui.book.subarray(start,start+16).some(Boolean));
+  }
+  if(learned[i]&64){labels.set(i/5,book.filter(Boolean).length);continue;}
   const id=learned[i];assert.equal(school[id],Number([5,17,33,40,45].includes(id)));
   const {kind,flags}=sourceMagicTargetMode(data,id),property=learned[i+1];
   if(id%7===6){assert.equal(kind,'no-selector');assert.equal(flags,null);}
@@ -80,8 +94,8 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
   const slots=Array.from({length:7},(_,j)=>j).filter(j=>bits&(1<<j)).slice(0,3);
   for(let focus=0;focus<3;focus++)for(const [col,j] of slots.entries()){
    const length=labels.get(tier*7+j);
-   const x=34+36*col+(col>=focus?16:0),end=x+(length?8+7*(length-1):5);
-   assert.ok(end<=158&&(end<=34+36*focus||x>=50+36*focus),'Label outside hand lane');
+   const x=33+36*col+(col>=focus?16:0),end=x+8+7*(length-1);
+   assert.ok(end<=157&&(end<=33+36*focus||x>=49+36*focus),'Label outside hand lane');
   }
  }
 });

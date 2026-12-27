@@ -344,6 +344,28 @@ class Program {
       int slot=spec.GetProperty("slot").GetInt32();
       for(int n=0;JobByte(1515)!=slot;n++){Assert(n<4,"Find command slot");JobButton('D');}
       JobShot("job-command-"+i);JobButton('A');
+      if(command==21){
+       int down=spec.GetProperty("down").GetInt32();
+       bool cast=spec.GetProperty("cast").GetBoolean();
+       for(int pass=0;pass<2;pass++){
+        Assert(Num("menu_enabled")==9,"Open learned list "+i);
+        for(int n=0;n<down;n++)JobButton('D');
+        if(pass==0){
+         JobShot("job-book-"+i);
+         JobButton('B');
+        }else{
+         JobButton('A');JobShot("job-spell-"+i);
+         Assert(Num("menu_enabled")== (cast?6:9),"Spell eligibility "+i);
+         if(cast){JobButton('A');break;}
+         JobButton('B');
+        }
+        Assert(Num("menu_enabled")==1&&JobByte(1440)==i&&JobByte(1515)==0,"Cancel magic at top "+i);
+        JobShot((pass==0?"job-close-":"job-denied-")+i);
+        if(pass==0){for(int n=0;n<slot;n++)JobButton('D');}
+        else slot=0; // Fight after the two real list cancellations
+        JobButton('A');
+       }
+      }
       if(Num("menu_enabled")==2){
        JobShot("job-target-"+i);
        JobButton('B');JobShot("job-back-"+i);
@@ -376,10 +398,20 @@ class Program {
      Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
      Note("salvo-menu-"+cycle);
     }
+    bool firstEncounter=c.TryGetProperty("afterChange",out _);
+    bool surprised=firstEncounter&&(Num("encounter_type")&128)!=0;
+    uint surpriseSerial=0;
+    if(surprised){
+     Assert(Num("turn_phase")==1&&Num("command_serial",2)==0,"Before ambush order");
+     JobShot("job-ambush");
+    }
     if(boss||c.TryGetProperty("eurekaWalk",out _)||c.TryGetProperty("jobRoute",out _)){
      // Wait for hardware publication, since input ownership precedes the
      // command window and the four hand tiles by multiple VBlanks.
      for(int i=0;!Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89);i++){
+      if(surprised&&Num("command_serial",2)!=surpriseSerial){
+       surpriseSerial=Num("command_serial",2);JobShot("job-surprise-"+surpriseSerial);
+      }
       Assert(i<(c.TryGetProperty("jobRoute",out _)?15000:360),"Battle command hand "+Status());JourneyFrame();
      }
      JourneyFrame();JourneyFrame();
@@ -400,7 +432,7 @@ class Program {
     bool inject=c.TryGetProperty("jobStatus",out var inj),staged=false,committed=false,secondRound=false;
     if(inject)Assert(jobProbe&&c.GetProperty("roundOnly").GetBoolean()&&Num("scene_formation",2)==36,"Status fixture context");
     uint jobSerial=jobProbe?Num("command_serial",2):0,lastX=255;
-    uint poseSerial=uint.MaxValue;
+    uint poseSerial=uint.MaxValue,impactSerial=uint.MaxValue;
    bool jobNext=false,rise=false,fall=false,airborne=false,awaitLanding=jobProbe&&!inject&&jobPlan.EnumerateArray().Any(t=>t.GetProperty("command").GetInt32()==8);
     uint lastTurn=0;
     bool appearing=false;int reveals=0,scanout=0;
@@ -445,6 +477,11 @@ class Program {
         if((second&32)!=0){Core.SetMemoryValue(39,0x5000+46,0);Core.SetMemoryValue(39,0x5000+44,(byte)(JobByte(44)&231));}
         staged=true;JobShot("job-staged");
        }
+      }
+      // A physical action consumes motion RNG after its executor returns.
+      // Sample the committed result before advancing to the next actor.
+      if(firstEncounter&&serial>0&&Num("command_phase")==2&&impactSerial!=serial){
+       impactSerial=serial;JobShot("job-commit-"+serial);
       }
       if(inject&&staged&&!committed&&Num("command_phase")==2&&JobByte(820)>=4){
        JobShot("job-committed");committed=true;
@@ -743,6 +780,20 @@ class Program {
        }
       }
       Snapshot("job-"+label);
+     }
+     if(c.TryGetProperty("afterChange",out var pathToBattle)){
+      // Never save, reload, re-initialize the field or seed a battle here.
+      // Only walk from the current overworld tile until the first encounter.
+      Assert(c.GetProperty("roundOnly").GetBoolean()&&c.TryGetProperty("jobRoute",out _),"First encounter route");
+      Walk(255,pathToBattle.GetString()!);
+      if(!done){
+       byte firstMap=hein?(byte)107:(byte)181;
+       Assert(F(24)==firstMap&&Num("story_world")==0,"First gate "+Status());
+       Snapshot("dungeon");
+       Walk(firstMap,c.GetProperty("inside").GetString()!);
+      }
+      Assert(done&&entries.Count==1,"First battle did not complete "+Status());
+      return;
      }
      if(itinerary.GetArrayLength()>0){
       Menu(1);MenuKey('A');Assert(Num("world_save")==2,"Changed party battery save");

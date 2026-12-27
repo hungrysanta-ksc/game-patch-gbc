@@ -2,7 +2,7 @@
 // the exact same cartridge, not merely two executables of equal size.
 import fs from 'node:fs/promises';
 import {input,ROOT,hash,check} from './source.mjs';
-import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof} from './battle-job-proof.mjs';
+import {jobBanks,jobProof,jobStatusProof,jobGrowthProof,jobChangeProof,jobEntryProof} from './battle-job-proof.mjs';
 import {bindPair,pairedPages} from './world-source.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyProfilePool,checkSweep} from './verify-profile-pool.mjs';
@@ -43,7 +43,7 @@ for(const {region:r,slot,file}of [a,b]){
 }
 check(reserved.size===10&&a.bytes.every((v,i)=>v===image[i]||i===334||i===335||reserved.has(i>>14)),'Unexpected edits outside rows, regional data or global checksum');
 const remaining={};
-for(const i of [7,10,29,31,43,72,77,124,195,199,218,...jobBanks])remaining[i]=16384-a.symbols['l__CODE_'+i];
+for(const i of [7,10,29,31,72,77,124,195,199,218,...jobBanks])remaining[i]=16384-a.symbols['l__CODE_'+i];
 const freeBanks=Array.from({length:255},(_,i)=>i+1).filter(i=>!reserved.has(i)&&!a.symbols['l__CODE_'+i]&&
  a.bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255));
 const sweepRoot=ROOT+'/build/world-sweep/'+romSha256.slice(0,16);
@@ -79,7 +79,8 @@ const jobGrowth=process.argv.includes('--job-growth')?jobGrowthProof(await json(
 const jobChange=process.argv.includes('--job-change')?jobChangeProof(await json('jobs-change'),romSha256,data,{
  terrain:await json('job-growth-terrain/verified'),'row-charge':await json('job-growth-row-charge/verified')
 }):undefined;
-const report={romSha256,stats,pool,sweep,replacements,crossings,jobs,jobStatus,jobGrowth,jobChange,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+const jobEntry=process.argv.includes('--job-entry')?jobEntryProof(await json('jobs-entry'),romSha256,data):undefined;
+const report={romSha256,stats,pool,sweep,replacements,crossings,jobs,jobStatus,jobGrowth,jobChange,jobEntry,remaining,freeBanks,hostPagesUsed:[...pages],runs,
  scope:'Two regional routes. Separate flight saves and recovery boots are counted independently. Coverage excludes full-game fit.'};
 await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));
