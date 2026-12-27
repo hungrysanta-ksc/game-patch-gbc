@@ -16,6 +16,7 @@ import {effectsAssets} from './battle-effects-assets.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
 import {fieldOam,fieldPixels} from './exploration-pixels.mjs';
+import {reinforcementAssets} from './reinforcement-source.mjs';
 import {deathOwnership} from './battle-death-resources.mjs';
 import {residentColor} from './battle-resident-bg.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
@@ -29,7 +30,7 @@ const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
 const growth=process.argv.includes('--fire-growth'),fireLoss=process.argv.includes('--fire-loss');
 check([growth,fireLoss,process.argv.includes('--fire')].filter(Boolean).length<=1,'Choose one fire room route');
-const denied=process.argv.includes('--eureka-denied'),eureka=denied||process.argv.includes('--eureka'),climb=process.argv.includes('--climb'),tower=eureka||climb||process.argv.includes('--tower');
+const denied=process.argv.includes('--eureka-denied'),eureka=denied||process.argv.includes('--eureka'),towerGuard=process.argv.includes('--tower-guard'),towerSummon=process.argv.includes('--tower-battles'),towerBattles=towerGuard||towerSummon,towerCalls=process.argv.includes('--tower-calls'),climb=towerCalls||towerBattles||process.argv.includes('--climb'),tower=eureka||climb||process.argv.includes('--tower');
 const {up,out:towerReturn}=tower?towerPaths(data):{up:[]},towerPath=up[0];
 const ascent=climb?up.slice(1).map((path,i)=>({map:[188,189,193,192,190,191,195,196][i],path})):undefined;
 check(!climb||!eureka,'Choose one mirror route');
@@ -167,21 +168,21 @@ const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
 check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
 check(!outside||!reinforce,'Choose a single verification route');
 const fight=outside||reinforce||process.argv.includes('--battle');
-const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(eureka?'-eureka':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(denied?'/eureka-denied-':eureka?'/eureka-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
+const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(eureka?'-eureka':towerCalls?'-tower-calls':towerSummon?'-ascent-summon':towerGuard?'-ascent-guard':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(denied?'/eureka-denied-':eureka?'/eureka-':towerCalls?'/tower-calls-':towerSummon?'/ascent-summon-':towerGuard?'/ascent-guard-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 // Each process reboots the same cartridge three times. A concurrent route
 // must never replace that file between the battery save and resume.
 const rom=out+'/'+baseFile.split('/').at(-1);
 if(!process.argv.includes('--reuse'))await fs.writeFile(rom,bytes);
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua',romSha256=hash(bytes);
-const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(towerBattles&&!towerGuard?'local towerAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).filter(([,v])=>v>=0xc000&&v<=65535).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const reuse=process.argv.includes('--reuse');
 await fs.writeFile(out+'/verified.json',JSON.stringify({verified:false,romSha256}));
 const home=reuse?null:await fs.mkdtemp(ROOT+'/.local/mesen-world-');
 const inside=fight&&!outside?(r.world?'UD'.repeat(8):'DU'.repeat(31)):undefined;
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
- try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:2400000});console.log(x.stdout);}
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:towerBattles?5400000:2400000});console.log(x.stdout);}
  catch(e){console.error(e.stdout,e.stderr);throw e;}
 };
 if(!process.argv.includes('--built')&&!process.argv.includes('--reuse'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
@@ -245,7 +246,7 @@ for(let worldBoot=0;worldBoot<(tower||(spells&&!r.world)||single||limits?1:jobs|
   // Corrupt only this isolated test cartridge after two verified generations.
   const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
  }
- await fs.writeFile(config,JSON.stringify({worldBoot,eureka,denied,jobThird:climb?[...linked('live_menu_jobs',22*4)].filter((_,i)=>i%4===2):undefined,ascent,towerPath,towerReturn,jobs,spells,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await fs.writeFile(config,JSON.stringify({worldBoot,eureka,denied,towerCalls,towerGuard,towerSummon,towerBattles:towerBattles||towerCalls,jobThird:climb?[...linked('live_menu_jobs',22*4)].filter((_,i)=>i%4===2):undefined,ascent,towerPath,towerReturn,jobs,spells,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
  await run([runner+'/VerifyDungeon.dll',config]);
  if(!tower&&!passage&&!fireLoss&&!limits&&(!spells||r.world))await fs.copyFile(path,output+'.srm');
 }
@@ -413,7 +414,7 @@ for(const p of catalog.profiles)for(const [i,t] of p.types.entries()){
 }
 const [formation,...sizes]=catalog.profiles[0].key;
 const numerals=effectsAssets(data,[{formation,counts:sizes.slice(0,4),back:!!sizes[4],partyStatus:[0,0,0,0]}]).values.tiles;
-check(targets===(r.world?382:302)&&numerals.length===528&&linked('effect_tiles',528).equals(numerals),'All anchors and number graphics');
+check(targets===(r.world?400:302)&&numerals.length===528&&linked('effect_tiles',528).equals(numerals),'All anchors and number graphics');
 const report=[],buf=h=>Buffer.from(h,'hex');
 const xy=s=>s.origin.map((v,j)=>(v+((buf(s.field)[j]+7)&63))&255);
 const initial=Buffer.from(state);
@@ -530,6 +531,57 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    report.push({pass,steps,pixels,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
    continue;
   }
+  async function towerActions(){
+   const casts=[],summons=[],files=(await fs.readdir(actual.home+'/Screenshots/')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+   for(const [index,s] of actual.shots.entries()){
+    if(!s.towerCast)continue;
+    const {animation,types,remaining,records}=s.towerCast,a=buf(animation);
+    if(s.label.startsWith('tower-spell-')){
+     check((a[2]&192)===128&&[1,7,8,9].includes(a[3])&&a[4]===data[16+48*8192+0x18c0+a[3]*8+6],'Original party-directed spell');
+     casts.push([s.formation,a[3],a[11],a[12]]);
+    }
+    if(!s.label.startsWith('reveal-'))continue;
+    const first=actual.shots[index-1],published=actual.shots[index+1];
+    check(first.label.startsWith('calling-')&&published.label.startsWith('resident-')&&s.frames-first.frames>=76,'B96F page publication');
+    const kind=buf(first.towerCast.animation)[11],t=buf(types);
+    check(s.formation===340&&remaining===t.filter(v=>v!==255).length&&kind>=1&&kind<=3,'B93A type and count');
+    const {record}=reinforcementAssets(data,340),live=buf(records);
+    const newSlot=[...t].findIndex((v,i)=>{
+     record[44]=128+i;
+     return v===kind&&live.subarray(i*64,(i+1)*64).equals(record);
+    });
+    check(newSlot>=0&&newSlot<6,'A4FE fresh reserve');
+    const entry=actual.entries.filter(e=>e.frames<=s.frames).at(-1);
+    const {owner,base}=deathOwnership(data,{formation:340,counts:[...buf(entry.counts)],terrain:79,reserve:true,back:entry.type===136});
+    const raw=await fs.readFile(actual.home+'/Screenshots/'+files[published.shot]);
+    await fs.writeFile(out+'/summon-'+summons.length+'.png',raw);
+    const pixels=screenshotRgb(raw);
+    let dots=0;
+    for(let i=0;i<owner.length;i++)if(owner[i]===(128>>newSlot)){
+     const color=residentColor(base.words[(i/160|0)*448+i%160]);
+     check(color.every((v,j)=>pixels[(i+16*160)*3+j]===v),'B96F reserve pixel '+i);
+     dots++;
+    }
+    check(dots>0,'Visible summoned actor');
+    summons.push({slot:newSlot,remaining,dots});
+   }
+   const frames=[...log.matchAll(/world-reveals:([0-9,]+)/g)].at(-1)?.[1].split(',').map(Number)??[];
+   check(frames.length===77*summons.length&&frames.every((v,i)=>v===i%77+1),'Every B96F publication');
+   if(towerGuard){
+    check(casts.some(([id,spell,,hit])=>id===342&&spell===8&&hit),'Natural Breakga hit from 342');
+    const fought=actual.shots.filter(s=>s.label==='return'&&s.formation===342);
+    check(fought.some(s=>[0,1,2,3].some(i=>buf(s.party)[258+64*i]&64)),'Petrification survives field return');
+   }
+   return {casts,summons};
+  }
+  if(towerCalls){
+   const actions=await towerActions(),returns=actual.shots.filter(q=>q.label==='return');
+   check(actions.summons.length&&returns.length===1&&returns[0].result===64&&actual.entries[0].formation===340,'Natural 340 summon and victory');
+   const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+   check(requests.some(q=>q.op===7&&q.arg===7),'Reinforcement sound');
+   report.push({...actions,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+   continue;
+  }
   const locked=shot('tower-lock',187,15,4),unlocked=shot('unlocked',187,15,4);
   check(entrance[196]===176&&locked[228]===entrance[228]&&locked[205]===163&&locked[237]===1&&(locked[160]&16),'No escape consumption, sealed key');
   const after=Buffer.from(locked);after[205]=after[237]=0;after[160]&=239;
@@ -537,13 +589,26 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
   let steps;
   if(climb){
    let party=entrance;
-   for(const actor of [0,1]){
+   if(!towerBattles)for(const actor of [0,1]){
     const off=sourceUnequip(data,party,actor),job=sourceJobChange(data,off.state,actor,8);
     check(off.result===0x6e&&job.check===0x70,'Thief job '+actor);
     party=job.state;
    }
-   check(party.equals(buf(get('expedition').state)),'Thief loadouts and capacity');
+   check(party.equals(buf(get('expedition').state)),'Expedition loadouts and capacity');
    steps=verifyWalk(187,towerPath);
+   if(towerGuard){
+    const n=actual.commands.filter(s=>buf(s.before)[24]===188).length;
+    steps+=verifyWalk(188,ascent[0].path.slice(0,n));
+    const end=buf(get('guard-end').state),before=buf(actual.shots.filter(s=>s.label==='return').at(-1).party);
+    check([0,1,2,3].every(i=>!(end[258+i*64]&64))&&end[232]===before[232]-1,'Field cure consumes one Soft');
+    const actions=await towerActions();
+    check(actual.shots.filter(s=>s.label==='return').every(s=>s.result===64),'Victory on the way to 342');
+    const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+    check(requests.some(q=>q.op===7&&q.arg===(154&127)),'Breakga sound');
+    const pixels=await auditPictures();
+    report.push({steps,...actions,pixels,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+    continue;
+   }
    for(const [i,f] of ascent.entries()){
     steps+=verifyWalk(f.map,f.path);
     const id=ascent[i+1]?.map??203,p=g.properties[id+256];
@@ -563,6 +628,11 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
   for(const [op,arg] of [[2,g.properties[443][10]],[7,92],[7,3],[7,19],[7,20]])check(requests.some(q=>q.op===op&&q.arg===arg),'Tower audio '+arg);
   const restored=actual.shots.filter(s=>s.label==='return');
   check(restored.length===rolls.length&&restored.every((s,i)=>s.formation===rolls[i]&&[2,64].includes(s.result)),'Return after each encounter');
+  if(towerBattles){
+   check(restored.every(s=>s.result===64),'Win every random battle during ascent');
+   const spent=restored.some((s,i)=>s.formation===343&&buf(s.party)[382]<buf(actual.entries[i].party)[382]);
+   check(spent,'Spend level-eight MP against formation 343');
+  }
   const escapes=auditFlee(data,log);
   check(escapes.map(e=>e.formation).join()===restored.filter(s=>s.result===2).map(s=>s.formation).join(),'Escape picture order');
   if(climb){
@@ -570,7 +640,7 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    check(songs.slice(-13).join()==='61,5,5,31,31,36,36,5,5,6,6,37,37','Mirror F8 and E8CE songs');
   }
   const pixels=await auditPictures();
-  report.push({pass,targets,steps,encounters:rolls,escapes:escapes.length,frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+  report.push({pass,targets,steps,...(towerBattles?await towerActions():{}),encounters:rolls,escapes:escapes.length,frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
   continue;
  }
  if(northGate){

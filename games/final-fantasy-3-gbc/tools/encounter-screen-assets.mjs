@@ -72,7 +72,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   if(dy||bottom)p.enemyYOffsets=[dy,bottom];
   if(p.formation===0)p.enemyYOffsets=[-4,-6];
   let entry;
-  if(worldRoute&&p.formation===327){
+  if(worldRoute&&(p.formation===327||p.formation===340)){
    entry=residentEnemy(p);
    const {m}=initializedBattle(rom,{...p,terrain:84,rows:[0,1,0,1]});
    m.call(0xb469);m.call(0xb304);reinforcementPlane(m);
@@ -90,7 +90,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   if(p.formation===37||p.formation===329)check(bg.palette.length===32&&bg.objects.length<=(p.formation===37?1:8),'Keep BG 4..7 free for spell casts');
   if(entry){
-   const key='reserve_entry'+Number(p.back);
+   const key='reserve_entry'+entries.length;
    extra.push([key,shareEntry(entry,bg)]);
    entries.push('{0,'+key+','+key+'+1232,0,0,'+entry.objects.length+',195}');
   }
@@ -140,7 +140,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   proof.push({profile:i,reveal:p.reveal,fallHashes:p.fallHashes,reserve:p.reserve,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyXOffset:p.enemyXOffset,enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
  }
  if(worldRoute){
-  const {record,fade}=reinforcementAssets(rom);
+  const {record,fade}=reinforcementAssets(rom),tower=reinforcementAssets(rom,340);
+  if(entries.length)check(entries.length===6&&[327,340].every((id,i)=>proof.filter(p=>p.reserve&&p.key[0]===id).every((p,j)=>p.key[1]===1+(j>>1)&&p.key[5]===(j&1))),'Reserve entry order');
   let baseline;
   for(const terrain of [0,1,2,3,4,5,7]){
    const p=statusVideoOracle(rom,{formation:60,counts:[2,0,0,0],terrain,back:false,partyStatus:[0,0,0,0]}),t=terrainAssets(p,true);
@@ -162,12 +163,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   check(extra.reduce((n,[,v])=>n+v.length,0)<=16384,'Shared CHR bank 195');
   const path=gen+'/world-extra.c';
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
-  await fs.writeFile(gen+'/world-extra.h',extra.map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
+  await fs.writeFile(gen+'/world-extra.h',extra.map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
  for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+profiles.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,worldRoute?shareWorldDescriptors(s,type):s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);
  for(const [j,p]of profiles.entries())if(p.enemyYOffsets)for(let slot=0;slot<8;slot++){
-  const dy=p.enemyYOffsets[slot&1],dx=columnShift(p.formation,p.counts,p.back,slot);
+  const dy=p.formation===340&&p.counts[0]===2&&slot===1?3:p.enemyYOffsets[slot&1],dx=columnShift(p.formation,p.counts,p.back,slot);
   for(const [name,min,max]of [['centers',15,111],['impact_centers',15,116],['arrow_centers',14,117]]){const at=j*32+slot*4+3;strikes[name][at-1]+=dx;strikes[name][at]=Math.max(min,Math.min(max,strikes[name][at]+dy));}
   effects.values.anchors[j*16+slot*2]=Math.max(0,Math.min(128,effects.values.anchors[j*16+slot*2]+dx));
   effects.values.anchors[j*16+slot*2+1]=Math.min(136,effects.values.anchors[j*16+slot*2+1]+dy);

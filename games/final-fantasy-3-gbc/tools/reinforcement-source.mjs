@@ -7,13 +7,15 @@ import {initializedBattle} from './battle-transition-source.mjs';
 export function reinforcementPlane(m){
  const c=m.c;
  check(c.m[0x7d7b]===3&&c.m[0x7d6c]===c.m[0x7d6d]&&c.m[0x7d6d]===c.m[0x7d6e],'Shared reserve graphics');
- c.m.set([0,1,1,1,1,1,255,255],0x7daf);
+ const types=c.m.slice(0x7da7,0x7daf);
+ for(let i=0;i<6;i++)if(types[i]===255)types[i]=1;
+ c.m.set(types,0x7daf);
  c.a=252;segment(c,0xb959,0xb985);
  c.a=0xa0;c.x=0x20;m.call(0xba4a);
  check(c.m[0x7dd2]===6,'B909 reserve positions');
 }
-export function reinforcementAssets(rom){
- const {m}=initializedBattle(rom,{formation:327,back:false,rows:[0,0,0,0],terrain:84,partyState:Buffer.alloc(1024)}),c=m.c;
+export function reinforcementAssets(rom,formation=327){
+ const {m}=initializedBattle(rom,{formation,back:false,rows:[0,0,0,0],terrain:84,partyState:Buffer.alloc(1024)}),c=m.c;
  const ids=[...c.m.subarray(0x7d6c,0x7d6f)];
  check(ids.every(id=>id===ids[0]&&id<255),'B506 reserve ID');
  c.banks=[48,49,62,63];c.m[0x7cf6]=24;

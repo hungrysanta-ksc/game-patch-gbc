@@ -154,6 +154,9 @@ end
 -- then re-emit the complete bounded set at the final audio boundary.
 local bossSeen,fieldPoll=false,0
 emu.addEventCallback(function()
+ -- The long all-win route ends on 204. Keep observing every bus write
+ -- and request, but only serialize the complete history at its destination.
+ if towerAudit and (read(sym.scene_phase)~=1 or read(sym.field+24)~=204) then return end
  if journeyAudit and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) then bossSeen=true end
  if bossSeen and read(sym.scene_phase)==1 then fieldPoll=fieldPoll+1 end
  if worldAudit or read(sym.native_done)~=0 or (bossSeen and read(sym.scene_phase)==1 and read(sym.npc_active)==0 and fieldPoll%8==0) or (dungeonAudit and read(sym.scene_cycles)>=3) then

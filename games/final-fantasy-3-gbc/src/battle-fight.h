@@ -11,6 +11,9 @@ typedef struct {
  uint8_t actor_status[2],target_status[2],actual_hits[2],animation_hits[2];
  uint8_t target_number[2],actor_number[2],split_id,status_message;
 } Ff3Fight;
+#ifdef FF3_WORLD
+void ff3_drain_spell(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,uint8_t power,uint8_t hits,uint8_t count,uint8_t*numbers) FF3_STATE_BANKED;
+#endif
 /* Fails BEFORE mutations/RNG for invalid records, unresolved targets,
  * split-capable monsters, or insufficient queue capacity. Running defense
  * follows the original temporary penalty and carry-sensitive restoration.

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {input} from '../tools/source.mjs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {battleCpu} from '../tools/battle-placement-source.mjs';
+import {input,ROOT} from '../tools/source.mjs';
 import {convertTiles,makeMapAssets} from '../tools/map-assets.mjs';
 import {cannonReference,cannonResources} from '../tools/battle-opening-source.mjs';
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
@@ -10,7 +15,7 @@ import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot} from '.
 import {gbcPoses} from '../tools/exploration-assets.mjs';
 import {risingBoss} from '../tools/battle-boss-cells.mjs';
 import {tailAssets} from '../tools/battle-entry-tail-source.mjs';
-import {segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
+import {stateAssets,segment,sourceInitialState,sourceSeal,stateCpu} from '../tools/state-source.mjs';
 import {shareWorldDescriptors} from '../tools/encounter-screen-assets.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
 import {statusVideoOracle} from '../tools/battle-status-video.mjs';
@@ -20,7 +25,7 @@ import {residentEnemy,storyPlacement} from '../tools/battle-resident-bg.mjs';
 import {initializedBattle} from '../tools/battle-transition-source.mjs';
 import {physicalRng} from '../tools/battle-physical-source.mjs';
 import {reinforcementAssets} from '../tools/reinforcement-source.mjs';
-import {magicAssets} from '../tools/battle-magic-assets.mjs';
+import {magicAssets,magicResidentAssets} from '../tools/battle-magic-assets.mjs';
 import {magicSource} from '../tools/battle-magic-source.mjs';
 import {blizzardAssets} from '../tools/live-command-assets.mjs';
 import {deathMachine,deathOwnership} from '../tools/battle-death-resources.mjs';
@@ -125,9 +130,9 @@ test('BC68, BCE6 and BD2C select the source slot on the correct page',()=>{
  }
 });
 test('AF77/B936 uses the first vacant slot, or message 68 with no new record',()=>{
- const {record}=reinforcementAssets(data);
- for(let i=1;i<=6;i++){
-  const {m}=initializedBattle(data,{formation:327,counts:[1,0,0,0],back:false,terrain:84,rows:[0,0,0,0]});
+ for(const [formation,terrain] of [[327,84],[340,79]])for(let i=1;i<=6;i++){
+  const {record}=reinforcementAssets(data,formation);
+  const {m}=initializedBattle(data,{formation,counts:[1,0,0,0],back:false,terrain,rows:[0,0,0,0]});
   const c=m.c,b=c.m;c.banks=[52,53,62,63];b[0x7cf6]=26;c.call(0x8213);
   b.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
   b.set(physicalRng(data),0x7be3);b.set([17,0,239],21);
@@ -141,6 +146,84 @@ test('AF77/B936 uses the first vacant slot, or message 68 with no new record',()
   if(i<6){record.copy(before,(i-1)*64);before[(i-1)*64+44]=128+i;}
   assert.deepEqual(Buffer.from(b.subarray(0x76b5,0x7875)),before);
  }
+});
+
+test('342 Breakga uses BC2B entry 7 and the original normal impact on either side',()=>{
+ const p=data.subarray(16+48*8192+0x18c0+8*8);
+ assert.deepEqual([p[3],p[4],p[6]],[64,4,7]);
+ const resident=magicResidentAssets(data).records[8];
+ assert.deepEqual([resident.frames,resident.bytes],[1,0]);
+ for(const profile of [0,2])for(const mask of [0,128,64,32,16]){
+  const {frames,sounds}=magicSource(data,{formation:342,spell:8,enemySpecial:p[6],mask,profile});
+  assert.deepEqual(frames.map(f=>f.pc),mask?[0xac40,0xb7ad,0xb7ad,0xb7ad,0xb7ad,0xb70e,0xbb12]:[0xac40,0xbb12]);
+  assert.deepEqual(sounds,mask?[255,154]:[255]);
+ }
+});
+
+test('Doga clone party Quake and Drain follow B954/B48D on hits and skip on misses',()=>{
+ for(const spell of [7,9])for(const hit of [0,128]){
+  const {m}=initializedBattle(data,{formation:340,counts:[2,0,0,0],terrain:79,rows:[0,1,0,1]});
+  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
+  const c=m.c,b=c.m,step=c.step.bind(c),waits=[];
+  c.banks=[50,51,62,63];b[0x7cf6]=25;b[0x7e88]=spell;
+  b[0x7e9a]=b[0x7e89]=b[0x7e99]=128;b[0x7e9b]=hit;b[0x52]=b[0xcc]=b[0xc9]=0;
+  c.step=function(){
+   if(c.pc===0xf8c5)waits.push({x:[...b.slice(0xc0,0xc4)],step:b[0xb6],distance:b[0x7e26]});
+   step();
+  };
+  m.call(spell===9?0xb48d:0xb954);
+  assert.equal(waits.length,!hit?1:spell===7?65:34);
+  if(!hit)continue;
+  if(spell===7)waits.slice(1).forEach(({x},i)=>assert.deepEqual(x,waits[0].x.map(v=>v+((i&2)?0:1))));
+  else waits.slice(2).forEach(({step,distance},i)=>assert.deepEqual([step,distance],[i,128-4*i]));
+ }
+});
+
+if(process.env.FF3_HOST_CC)test('B2D6 to B30B Drain publishes both numbers before HP caps, including undead',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-drain-'));
+ try{
+  const table=physicalRng(data),cases=[],answers=[],power=data[16+48*8192+0x18c0+9*8+2];
+  for(const undead of [0,128])for(const hp of [1,300,998])for(const defense of [0,21,255])for(const hits of [1,4,20]){
+   const c=battleCpu(data,0x18),b=c.m;
+   b.set(table,0x7be3);b.set([17,hp&255,239],0x15);
+   b.set([0x75,0x76,0x75,0x75],0x6e);b[0x7402]=power;b[0x7c]=hits;b[0x2a]=1;
+   const a=b.subarray(0x7675,0x76b5),t=b.subarray(0x7575,0x75b5);
+   for(const q of [a,t])q.set([hp&255,hp>>8,231,3],3);
+   a[44]=130;a[46]=9;t[18]=undead;t[21]=defense;b[0x62]=4;
+   cases.push(Buffer.from([power,hits,hp&255,...a,...t]));
+   segment(c,0xb2d6,0xb30b);
+   answers.push(Buffer.from([a[3],a[4],t[3],t[4],b[120],b[121],b[0x7e63],b[0x7e64],b[22]]));
+  }
+  await fs.writeFile(path.join(dir,'state-assets.h'),stateAssets(data).header);
+  await fs.writeFile(path.join(dir,'test.c'),`
+#include "battle-fight.h"
+#include <stdio.h>
+int main(void){
+ FF3BattleRng r={{${[...table]}},{17,0,239}};
+ Ff3Fight f={0};uint8_t p[131],n[32],*a=p+3,*t=a+64;
+ FILE *in=fopen("cases.bin","rb"),*out=fopen("answers.bin","wb");
+ if(!in||!out)return 1;
+ while(fread(p,1,sizeof p,in)==sizeof p){
+  r.counter[1]=p[2];
+  ff3_drain_spell(&r,&f,a,t,p[0],p[1],1,n);
+  fwrite(a+3,1,2,out);fwrite(t+3,1,2,out);fwrite(f.target_number,1,2,out);fwrite(n+20,1,2,out);fputc(r.counter[1],out);
+ }
+ return fclose(out);
+}`);
+  const cc=process.env.FF3_HOST_CC,exe=process.platform==='win32'?'drain.exe':'drain';
+  const files=['test.c',...['battle-fight','battle-physical','battle-ailment','game-state'].map(s=>ROOT+'/src/'+s+'.c')];
+  const args=/^cl(\.exe)?$/i.test(path.basename(cc))?['/nologo','/std:c11','/DSTATE_HOST','/DFF3_WORLD','/I.','/I'+ROOT+'/src',...files,'/Fe:'+exe]:
+   ['-std=c11','-DSTATE_HOST','-DFF3_WORLD','-I.','-I'+ROOT+'/src',...files,'-o',exe];
+  await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(cases));
+  for(const [cmd,argv] of [[cc,args],[path.join(dir,exe),[]]]){
+   const r=spawnSync(cmd,argv,{cwd:dir,encoding:'utf8'});
+   if(r.error)throw r.error;
+   assert.equal(r.status,0,r.stdout+r.stderr);
+  }
+  const bytes=await fs.readFile(path.join(dir,'answers.bin'));
+  assert.equal(bytes.length,9*answers.length);
+  for(const [i,a] of answers.entries())assert.deepEqual(bytes.subarray(9*i,9*i+9),a,'Drain case '+i);
+ }finally{await fs.rm(dir,{recursive:true});}
 });
 
 test('BB61 snow preserves every source dot across both patterns and directions',()=>{
@@ -169,12 +252,12 @@ test('BB61 snow preserves every source dot across both patterns and directions',
 });
 
 test('B959 publishes one through six enemies without changing previously visible pixels',()=>{
- for(const back of [false,true]){
-  const o={formation:327,counts:[1,0,0,0],terrain:84,back};
+ for(const [formation,start,terrain] of [[327,1,84],[340,1,79],[340,2,79]])for(const back of [false,true]){
+  const o={formation,counts:[start,0,0,0],terrain,back};
   const {owner,base}=deathOwnership(data,{...o,reserve:true});
-  for(let count=1;count<=6;count++){
+  for(let count=start;count<=6;count++){
    const {m,p}=deathMachine(data,o),c=m.c,mask=256-(256>>count);
-   c.m.fill(1,0x7db0,0x7daf+count);
+   c.m.fill(1,0x7daf+start,0x7daf+count);
    c.a=mask;segment(c,0xb959,0xb985);
    c.a=0xa0;c.x=0x20;m.call(0xba4a);
    p.initialPpu=Buffer.from(m.ppu.bytes);

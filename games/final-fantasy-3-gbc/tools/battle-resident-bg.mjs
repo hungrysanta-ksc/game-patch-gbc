@@ -15,13 +15,13 @@ export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  const pair=formation===335&&counts[0]===2;
- const tower={339:[12,4],340:[10,1],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4]}[formation];
+ const tower={339:[12,4],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4]}[formation];
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
  const outdoor={82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
-  60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6]}[formation];
+  60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6],340:[11,2,2,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
-  columns:outdoor[3]?[34+outdoor[0],[256,258,270,276,327,329].includes(formation)?42:28,outdoor[3]]:undefined};
+  columns:outdoor[3]?[34+outdoor[0],[256,258,270,276,327,329,340].includes(formation)?42:28,outdoor[3]]:undefined};
  // Two stacked 48px bodies have a second palette boundary at y=70.
  // Align that edge to 72, keeping both rows and the Odin flash intact.
  if(formation===38)return {dx:back?-18:18,dy:4,bottom:2,gap:0};
@@ -54,6 +54,22 @@ export function enemyOffset(layout,counts,back,formation){
  const {dx}=storyPlacement(formation,counts,back);if(dx)return dx;
  return layout===6&&counts.join()==='1,0,0,0'?(back?-18:18):0;
 }
+// B959 fills layout 3 with 48x48 actors. Keep the existing 42x42
+// projection of type 0. For the new reserve art, align its inner 16px
+// attribute rows with GBC cell edges (16,32,56,72 after placement).
+// This leaves 14/16/12 and 12/16/14 rows, with no post-composition loss.
+// x is the unshifted projection coordinate, including the scroll copy.
+export function sourceRow(p,x,y){
+ const base=48+Math.floor((y+.5)*8/7);
+ if(p.formation!==340||y<14||y>=70)return base;
+ const col=(p.back?167-x+448:x+8)%224;
+ if(col<42&&y<42*p.counts[0])return base;
+ return 48+(y<30?y+2:y<54?32+Math.floor((y-30)*4/3):y+10);
+}
+export function rowOffset(p,x,y){
+ if(p.formation===340&&p.counts[0]===2&&y>=42&&((p.back?159-x+448:x)%224)<45)return 3;
+ return p.enemyYOffsets?.[y<42?0:1]??0;
+}
 export function residentEnemy(p){
  const b=p.initialPpu,pal=p.bgPalette,patterns=[Buffer.alloc(16)],ids=new Map([[Buffer.alloc(16).toString('hex'),0]]),maps=Buffer.alloc(56*11*2),objects=[];
  const palettes=Array.from({length:4},(_,i)=>Array.from({length:4},(_,j)=>pal.readUInt16LE(i*8+j*2)));
@@ -66,7 +82,7 @@ export function residentEnemy(p){
  // RGB555 entries at projected cell seams, including during A738.
  // 37 and 329 fit their color seams in the residual OBJ budget.
  // A fifth BG palette would collide with frozen party colors on casting.
- const seams={256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
+ const seams={340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
  if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows
@@ -74,7 +90,7 @@ export function residentEnemy(p){
   palettes.push(palettes[0],...[ [0,1,3,5],[0,2,3,5] ].map(row=>row.map(i=>pal.readUInt16LE(2*i))));
  }
  const words=Uint16Array.from({length:448*88},(_,i)=>{const x=(i%448+448-(p.enemyXOffset??0))%448,y=i/448|0;
-  return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),48+Math.floor((y+.5)*8/7)):0;
+  return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),sourceRow(p,x,y)):0;
  });
  if(columns){
   const copy=words.slice();words.fill(0);
@@ -97,11 +113,12 @@ export function residentEnemy(p){
   words.fill(0,42*448);
   for(let i=0;i<copy.length;i++)if(copy[i])words[42*448+i+d]=copy[i];
  }
- if(p.enemyYOffsets){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+p.enemyYOffsets[y<42?0:1];check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
+ if(p.enemyYOffsets){const before=words.slice();words.fill(0);for(let y=0;y<84;y++)for(let x=0;x<448;x++){const v=before[y*448+x];if(!v)continue;const yy=y+rowOffset(p,x,y);check(yy>=0&&yy<88&&!words[yy*448+x],'Whole enemy dots preserved by row placement');words[yy*448+x]=v;}}
  function id(tile){const key=tile.toString('hex');if(!ids.has(key)){check(patterns.length<256,'Resident bank-1 tile capacity');ids.set(key,patterns.length);patterns.push(tile);}return ids.get(key);}
  for(let y=0;y<11;y++)for(let x=0;x<56;x++){
   const tile=Uint16Array.from({length:64},(_,i)=>words[(y*8+(i>>3))*448+x*8+(i&7)]),c=compilePixelComposition(tile,pal,{width:8,height:8,palettes});
   const at=y*56+x;maps[at]=id(c.background);maps[616+at]=8+c.attributes[0];
+  if(p.formation===340&&p.reserve&&x>=20)continue;
   for(const o of c.sprites)objects.push({x:x*8,y:16+y*8,tile:id(c.objGraphics.subarray(o.tile*16,o.tile*16+16)),attr:12+o.palette});
  }
  const residual=Buffer.concat(objects.map(o=>Buffer.from([o.x&255,o.x>>8,o.y,o.tile,o.attr])));

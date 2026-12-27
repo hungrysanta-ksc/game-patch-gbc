@@ -99,6 +99,11 @@ static uint8_t effect(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,Ff3StatusCas
   put(f->target_number,damage);put(t+3,remaining>damage?remaining-damage:0);
   a[3]=a[4]=0;a[1]=128;return hits;
  }
+ if(e==3){
+  hits=evade(r,f,a,t,hits);
+  if(!hits||((t[44]&128)&&(f->boss&128))||!((a[44]^t[44])&135)){ineffective(f);return hits;}
+  ff3_drain_spell(r,f,a,t,c->properties[2],hits,count,c->numbers);return hits;
+ }
  /* Une's Clone. B276 keeps the carry from 2*power's ADC clear
   * for Tornado, so HP must strictly exceed the rolled value. */
  if(e==2){
@@ -136,7 +141,7 @@ uint8_t ff3_status_cast_valid(const Ff3BattleResult*s,const Ff3StatusCast*c,cons
  const uint8_t*a;uint8_t base,limit,i;
  if(s->actor>=12||s->result||c->item>1||c->spell>=115||(
 #ifdef FF3_WORLD
-    !(s->actor>=4&&!c->item&&((c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
+    !(s->actor>=4&&!c->item&&((c->spell==7&&!c->properties[4])||(c->spell==9&&c->properties[4]==3)||(c->spell==3&&c->properties[4]==2)||(c->spell==12&&c->properties[4]==10)||(c->spell==58&&!c->properties[4])||(c->spell==67&&c->properties[4]==18)))&&
 #endif
     (c->properties[4]<4||c->properties[4]>7)&&!(!c->properties[4]&&(c->item||c->spell==0||c->spell==5||c->spell==14||c->spell==15||c->spell==17||c->spell==21||c->spell==29||c->spell==35||c->spell==36||c->spell==42||c->spell==45||c->spell==49||c->spell==50||c->spell==28||c->spell==37||c->spell==43||c->spell==60||(s->actor>=4&&(c->spell==57||c->spell==59))))&&!(s->actor>=4&&c->spell==77&&c->properties[4]==19&&!c->item)&&!(c->item&&((c->spell==52&&c->item_id==20&&c->properties[4]==1)||(c->spell==63&&c->properties[4]==24)||(c->spell==64&&c->properties[4]==20&&party))))||
     (c->properties[4]==5&&c->properties[3]!=128)||!c->mask)return 0;

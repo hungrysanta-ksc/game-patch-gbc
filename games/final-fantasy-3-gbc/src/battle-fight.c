@@ -2,6 +2,7 @@
 #pragma bank 15
 #endif
 #include "battle-fight.h"
+#include <string.h>
 #include "battle-ailment.h"
 static uint16_t word(const uint8_t *p){return p[0]|((uint16_t)p[1]<<8);}
 static void put(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
@@ -11,6 +12,20 @@ static void queue(Ff3Fight *s,uint8_t id){s->messages[s->message_count++]=id;}
 static uint8_t subtract(Ff3Fight *s,uint8_t *p,uint16_t n){uint16_t hp=word(p+3);if(!n)return 1;if(hp<=n){put(p+3,0);s->deaths++;return 0;}put(p+3,hp-n);return 1;}
 /* 31/BD24: original 16-bit sum is compared to max HP after wrapping. */
 static void restore(uint8_t *p,uint16_t n){uint16_t hp=word(p+3)+n,max=word(p+5);put(p+3,hp>max?max:hp);}
+#ifdef FF3_WORLD
+/* 31/B2B5, B6DD, BD67. Spell drain transfers the full roll, including
+ * overkill. Only a physical weapon quarters it. Publish both AD2B pages
+ * before applying the live HP caps. */
+void ff3_drain_spell(FF3BattleRng*r,Ff3Fight*f,uint8_t*a,uint8_t*t,uint8_t power,uint8_t hits,uint8_t count,uint8_t*numbers) FF3_STATE_BANKED {
+ Ff3Physical d;uint8_t inverse=t[18]&128;uint16_t n;
+ memset(&d,0,sizeof(d));d.attack=power;d.defense=t[21];d.multiplier=2;d.hits=hits;d.targets=count;
+ d.attacker_flags=a[44];d.target_flags=t[44];ff3_physical_damage(r,&d,&n);
+ /* BD72 sets $24 to the attacker. BD89 does not reload the target
+  * pointer on the undead branch, so the original restores that same actor. */
+ subtract(f,inverse?a:t,n);restore(a,n);
+ put(f->target_number,n|(inverse?0x8000:0));put(numbers+16+2*(a[44]&7),n|(inverse?0:0x8000));
+}
+#endif
 static uint8_t ranged(const Ff3Fight *s,uint8_t dual,uint8_t hand){uint8_t id;
  if((s->actor[49]|s->actor[50])&8)return 1;
  if(!(s->equipment[0]|s->equipment[1]))return 0;

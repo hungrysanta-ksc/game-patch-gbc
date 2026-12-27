@@ -16,6 +16,7 @@ void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANK
 #ifdef FF3_SCENE_LAYOUT
 #include "strike-assets.h"
 #include "reflect-assets.h"
+#include "battle-action-oam.h"
 extern volatile uint8_t party_profile;
 static void enemy_center(uint8_t slot,uint8_t*xy){
  ff3_party_copy(54,strike_centers+(uint16_t)party_profile*32+slot*4,xy,4);
@@ -148,7 +149,9 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #endif
  return 1;
 }
-static uint8_t release(void){if(!ff3_resident_effect_copy(0x8000,pool_bytes))return 0;
+/* B68D can execute a blank pattern sequence (Breakga). Preserve all
+ * waits and the palette/OAM lease. No CHR was borrowed in that case. */
+static uint8_t release(void){if(pool_bytes&&!ff3_resident_effect_copy(0x8000,pool_bytes))return 0;
  magic_tall=0;memcpy(text_staging,old_palette,8);ff3_text_palette_range(0,3,1,text_staging);if(!ff3_effect_release(1))return 0;effect_keep_head=0;
  return 1;
 }
@@ -288,6 +291,62 @@ static uint8_t backdrop(void){
  if(++frame_count==32){phase=0;return 1;}
  return 0;
 }
+#ifdef FF3_BLIZZARD
+/* B954 moves the party horizontally. Only B994, the opponent-facing
+ * branch, needs the earthquake wave and the 64 RNG advances. */
+static uint8_t party_quake(void){
+ uint8_t i,page=party_page^1,*out=page?party_oam1:party_oam0;
+ if(!phase){phase=13;frame_count=0;sound(255);publish(party_page);return 0;}
+ if(!animation_state.hit||frame_count==64){phase=0;return 1;}
+ if(!frame_count)sound(animation_state.sound);
+ if(frame_count&1)publish(party_page);
+ else{
+  memcpy(out,animation_base,160);
+  if(!(frame_count&2))for(i=8;i<32;i++)if(out[4*i])out[4*i+1]+=party_state.battle_type==0x88?-1:1;
+  publish(page);
+ }
+ frame_count++;return 0;
+}
+/* B4B4..B518, BF6F. Eight inward vectors, using the original signed
+ * multiply. Keep B519's clipping in NES space before projecting. */
+static int8_t drain_component(uint8_t a,uint8_t d){
+ uint8_t v=drain_sine[a];return v&128?-(int8_t)(((uint16_t)(255-v)*d)>>7):(int8_t)(((uint16_t)v*d)>>7);
+}
+static uint8_t drain_cast(void){
+ uint8_t i,t,n=0,angle,dist,ok,back=party_state.battle_type==0x88,page=party_page^1,*out=page?party_oam1:party_oam0;
+ int16_t x,y;
+ if(!phase){phase=14;frame_count=0;sound(255);publish(party_page);return 0;}
+ if(!animation_state.hit){phase=0;return 1;}
+ if(!frame_count){
+  for(target=0;target<4&&!(animation_state.hit&(128>>target));target++);
+  if(target>=4||!ff3_action_oam_begin(animation_base,0,0))return 3;
+  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
+  read_vram(0,0x84a0,packed+400,32);
+  memcpy(text_staging,drain_tiles,32);ff3_text_copy(0,0x84a0,text_staging,32);
+  memcpy(text_staging,drain_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  sound(animation_state.sound);
+ }
+ if(frame_count<2){frame_count++;publish(party_page);return 0;}
+ if(frame_count==33){
+  memcpy(out,animation_base,160);publish(page);
+  memcpy(text_staging,packed+400,32);ff3_text_copy(0,0x84a0,text_staging,32);
+  memcpy(text_staging,old_palette,8);ff3_text_palette_range(0,3,1,text_staging);
+  phase=0;return 1;
+ }
+ t=frame_count-2;dist=128-t*4;angle=0-t*4;
+ for(i=0;i<8;i++,angle+=32){
+  ff3_native_service();
+  x=(int16_t)party_state.x[target]+4+drain_component(angle+64,dist);
+  y=(int16_t)party_state.y[target]+8+drain_component(angle,dist);
+  if(x<0||x>255||y<0||y>=144)continue;
+  x=x<160?x>>1:x>232?152:x-80;
+  y=y<44?y>>2:11+(((y-44)*7)>>3);
+  out[4*n]=16+y;out[4*n+1]=8+(back?152-x:x);out[4*n+2]=74+((t>>1)&1);out[4*n+3]=back?35:3;n++;
+ }
+ if(!ff3_action_oam_finish(out,0,n,1))return 3;
+ publish(page);frame_count++;return 0;
+}
+#endif
 /* 33/BB68. Preserve 32 source cells in 16 pairs. Flash orientation
  * changes every four waits. Foreground flame owns the first 16 OBJs.
  * Full-height projection uses Y=0..127, including the original tail. */
@@ -372,6 +431,8 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #endif
   if(animation_state.magic==11&&(animation_state.spell==77||animation_state.spell==68||animation_state.spell==69))return backdrop();
 #ifdef FF3_BLIZZARD
+  if(animation_state.magic==2&&animation_state.spell==7)return party_quake();
+  if(animation_state.magic==4&&animation_state.spell==9)return drain_cast();
   if(animation_state.magic==17&&animation_state.spell==58&&phase!=3&&phase!=5)return flame();
 #endif
   if(((animation_state.magic==16&&animation_state.spell==57)||(animation_state.magic==18&&animation_state.spell==59))&&phase!=3&&phase!=5)return flame();
@@ -389,9 +450,9 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
 #else
   picture.enemy=0;if((animation_state.flags&64)||(!(animation_state.flags&128)&&!animation_state.item))return 2;
 #endif
-  /* BC3B entry 8 (Toad) uses B91A -> B937 -> B68D. The special
+  /* BC2B entries 7 and 8 share B91A -> B937 -> B68D. The special
    * sprite replacement after impact targets monsters only. */
-  if((animation_state.magic&&!(animation_state.magic==8&&animation_state.spell==46&&(animation_state.flags&192)==128))||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
+  if((animation_state.magic&&!(((animation_state.magic==8&&animation_state.spell==46)||(animation_state.magic==7&&animation_state.spell==8))&&(animation_state.flags&192)==128))||animation_state.spell>=88||(!picture.enemy&&(animation_state.hit&15))||effect_signed)return 2;
   if(!(animation_state.flags&128)){uint8_t result=ff3_item_pose_video(0);if(result!=1)return result;}
   mask=animation_state.hit;party_work=2;
   /* An empty hit mask still has the original two waits and FF stop, but no

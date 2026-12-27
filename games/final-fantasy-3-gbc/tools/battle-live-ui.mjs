@@ -116,7 +116,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   if(worldRoute)for(const [id,label] of [[31,31],[32,32],[33,33],[34,34],[35,35],[62,62],
    [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[209,202],[217,212],
    [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167],
-   [181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190]]){
+   [173,177],[181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190]]){
    if(region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+label);
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
@@ -132,6 +132,11 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
     const name=labels.get('MSG_MAGIC_NAME_'+k);
     check(name.startsWith('<IC_WMGC>')&&text.analysis.entries[id].raw[0]===0x74,'Clone spell school');
     messages.set(id,[0x74,...glyphs(name.slice(9))]);
+   }
+   for(const [id,k] of [[0x4c9,47],[0x4cf,43],[0x4d0,44],[0x4d1,45]]){
+    const name=labels.get('MSG_MAGIC_NAME_'+k);
+    check(name.startsWith('<IC_BMGC>')&&text.analysis.entries[id].raw[0]===0x75,'Tower spell school');
+    messages.set(id,[0x75,...glyphs(name.slice(9))]);
    }
    messages.set(0x502,glyphs(labels.get('MSG_MON_ATK_08')));
    messages.set(0x510,glyphs(labels.get('MSG_MON_ATK_09')));messages.set(0x664,glyphs('상황을 살핀다'));}
