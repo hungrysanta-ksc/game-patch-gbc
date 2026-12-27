@@ -175,7 +175,7 @@ class Program {
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<(journeyMode?(towerRoute?800000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
-  if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime "+(story?Status():""));
+  if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime npc="+Num("npc_error")+" event="+Num("npc_event")+" text="+Num("npc_text_id",2)+" error="+Num("text_error")+" asset="+Num("asset_error")+" "+(story?Status():""));
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
   if(stockMode&&Num("command_phase")==1&&Core.GetMemoryValue(39,0x5000+1009)<4&&((Num("animation_video_owner")==18&&Num("strike_picture")!=0)||Num("animation_video_owner")==28)&&Num("party_pending")==0){string pic=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64)+Mem(45,0,64)+Core.GetMemoryValue(7,0xff40);stockStable=pic==stockPicture?stockStable+1:0;stockPicture=pic;uint serialNow=Num("command_serial",2);if(stockStable>=2&&serialNow!=stockShotSerial){stockShotSerial=serialNow;Audit.TakeScreenshot();roundShots.Add(new{label="attack-"+serialNow,owner=Num("animation_video_owner"),canonical=Bytes("ff3_game_state",1024),serial=serialNow,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}else{stockStable=0;stockPicture="";}
@@ -767,6 +767,17 @@ class Program {
     }
     Keys("");JourneyFrame();Note("return");
    }
+   void AltarEvent(string label){
+    Keys("");int pages=0;
+    for(int i=0;i<900;i++){
+     if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+      for(int j=0;j<3;j++)JourneyFrame();
+      StoryShot(label+"-text-"+pages++);PageButton();
+     }else if(F(19)==0&&Num("npc_active")==0&&Num("text_visible")==0)return;
+     else JourneyFrame();
+    }
+    throw new Exception("Cave event "+label+" "+Status());
+   }
    Action? recover=null;
    void Walk(byte id,string path){
     Assert(F(24)==id,"Map "+id);Note("map");
@@ -788,6 +799,11 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       if(t>=180)throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if(opening&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
+       AltarEvent("hint-"+id);
+       Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
+       t=0;continue;
+      }
       if(F(5)>speed)speed=(byte)F(5);
       if(F(5)!=0||F(10)!=0)Keys("");
       if((F(28)|(F(29)<<8))!=steps&&F(5)==0)break;
@@ -814,7 +830,17 @@ class Program {
      // The PNG is the last completed LCD frame. A vehicle or NPC may
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
-     if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
+     if(opening&&F(24)==115&&c.TryGetProperty("altar",out _)){
+      // During idle the two spring objects still alternate their OAM order.
+      // Capture submitted buffers and their clocks ahead of the LCD DMA.
+      var pages=new List<object>();
+      for(int t=0;t<10;t++){
+       Idle(1);
+       if(F(64)==0&&F(46) is 192 or 220)
+        pages.Add(new{clock=Num("world_oam_clock"),oam=Mem(7,(uint)F(46)<<8,160)});
+      }
+      before=new{submitted=pages};
+     }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
       // The LCD may still show the previous DMA page on an NPC pose change.
       // Keep the two preceding physical pages without adding a single tick.
       object Page()=>new{oam=Mem(44,0,160),field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)};
@@ -876,6 +902,29 @@ class Program {
      ScriptUntil(true);Snapshot("free");
      Assert(F(24)==181&&F(25)==6&&Num("story_world")==0,"Altar cave "+Status());
      Walk(181,"U");Snapshot("moved");
+     if(c.TryGetProperty("altar",out var altar)){
+      int leg=0;
+      foreach(var target in altar.EnumerateArray()){
+       string kind=target.GetProperty("kind").GetString()!,label="altar-"+leg++;
+       Walk(target.GetProperty("map").GetByte(),target.GetProperty("path").GetString()!);
+       if(kind=="stairs"){Snapshot(label+"-landing");continue;}
+       string face=target.GetProperty("face").GetString()!;
+       Keys(face);Until(()=>F(4)==(face switch{"L"=>2,"R"=>1,"U"=>8,_=>4}),"Face "+label,90);Idle();
+       uint cell=Addr("map_workspace")+target.GetProperty("y").GetUInt32()*32+target.GetProperty("x").GetUInt32();
+       if(kind=="box"||kind=="empty")Assert(Core.GetMemoryValue(7,cell)==(kind=="box"?124:125),"Chest "+label);
+       Snapshot(label+"-before");
+       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       if(kind!="empty")Until(()=>F(19)!=0,"Interact "+label+" "+Status(),120);
+       else for(int i=0;i<6;i++)JourneyFrame();
+       AltarEvent(label);Snapshot(label+"-after");
+       if(kind=="box"||kind=="empty")Assert(Core.GetMemoryValue(7,cell)==125,"Opened "+label);
+       if(kind=="rock")Assert(Core.GetMemoryValue(7,Addr("map_workspace")+71)==94,"B8A6 passage");
+       if(kind=="box"){
+        var once=Bytes("ff3_game_state",1024);Press(new Audit.Buttons{A=1});
+        Assert(F(19)==0&&Bytes("ff3_game_state",1024)==once,"Duplicate chest "+label);
+       }
+      }
+     }
      done=true;return;
     }
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;

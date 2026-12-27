@@ -226,7 +226,10 @@ export async function liveCommandAssets(rom,gen,profiles,paired=false){
   if(!owners.has(key)){
    // The paired B93A entry planes already occupy 7,402 bytes of 218.
    // Page 196 is released by the shared death stencil dictionary.
-   const bank=profiles.length>72?[121,122,123,30,paired?196:218,219][Math.floor(owners.size/30)]:121+Math.floor(owners.size/24);
+   // These six paired banks hold only whole 520-byte records. Fill
+   // the last complete slot too, without spanning a switch boundary.
+   const perPage=paired?Math.floor(0x4000/records.length):30;
+   const bank=profiles.length>72?[121,122,123,30,paired?196:218,219][Math.floor(owners.size/perPage)]:121+Math.floor(owners.size/24);
    check(Number.isInteger(bank),'Enemy record page capacity');
    const name='live_enemy_records'+p.profile;
    if(!groups.has(bank))groups.set(bank,[]);

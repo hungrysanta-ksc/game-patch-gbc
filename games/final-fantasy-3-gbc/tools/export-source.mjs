@@ -271,6 +271,7 @@ files.push(
  'src/restart-load.inc',
  'tools/verify-restart.mjs',
  'tools/verify-opening.mjs',
+ 'tools/altar-cave.mjs',
  'tests/restart-load.test.mjs',
  'tools/division-route.mjs',
  'tests/division-route.test.mjs',

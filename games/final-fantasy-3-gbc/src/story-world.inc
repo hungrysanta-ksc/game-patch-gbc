@@ -109,7 +109,12 @@ static void embark(uint8_t terrain){
 uint8_t ff3_story_step_trigger(void) BANKED {
  const uint8_t *site;uint8_t i;
 #ifdef FF3_PAIRED
- if(!field.world&&!field.map)site=opening_step;
+ if(!field.world&&field.map!=FIRE_MAP&&field.map!=CABIN_MAP){
+  for(i=0;i<sizeof(opening_steps)/sizeof(opening_steps[0]);i++)
+   if(field.map==opening_steps[i][0]&&field.target_x==opening_steps[i][1]&&field.target_y==opening_steps[i][2])break;
+  if(i==sizeof(opening_steps)/sizeof(opening_steps[0]))return 0;
+  site=opening_steps[i]+1;
+ }
  else
 #endif
  if(field.map==CABIN_MAP)site=cabin_ladder;

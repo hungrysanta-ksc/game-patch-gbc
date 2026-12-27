@@ -157,7 +157,7 @@ export function auditDetached(data,q){
 
 // Compare the actual LCD capture as well as OAM and scroll registers.
 // Use the saved leader at this landing, including the changed job.
-export async function auditLandings(data,r,q){
+export async function auditLandings(data,r,q,projectLayout){
  const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),dir=q.home+'/Screenshots/';
  const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  let pixels=0;
@@ -169,11 +169,22 @@ export async function auditLandings(data,r,q){
    Object.assign(groups,{properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[cells],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]});
   }
   const map=s.world?0:(unpack(s.field)[23]?256:0)+unpack(s.field)[24],paletteBytes=Buffer.concat([r.player,r.vehiclePalette]);
+  if(projectLayout)projectLayout(groups,map,s);
   const render=page=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map,paletteBytes}},{...s,...s.screen,...page});
   const actual=screenshotRgb(await fs.readFile(dir+files[s.shot]));
   // Validate the live hardware state unconditionally. A previous pose
   // is admissible only with its measured OAM, clock and object records.
-  const current=render({});
+  let sample={};
+  if(s.flight?.submitted){
+   // The physical OAM still belongs to the last completed DMA, while
+   // the CPU may already be alternating the next NPC order. Use the
+   // clock from that measured submission. Keep the full OAM/pixel check.
+   const page=s.flight.submitted.findLast(p=>p.oam===s.screen.oam);
+   check(page,'Missing submitted OAM '+s.label);
+   const field=unpack(s.field);field[73]=page.clock;
+   sample={field:field.toString('hex')};
+  }
+  const current=render(sample);
   check(current.equals(actual)||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);
   pixels+=160*144;
  }

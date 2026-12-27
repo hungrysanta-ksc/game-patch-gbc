@@ -95,6 +95,7 @@ void ff3_field_init(void) BANKED {
  field.target_x=FIELD_START_X;field.target_y=FIELD_START_Y;properties();field.z=field.next&3;field.current=field.next&0x34;field.next=field.current;field.property=0;
  field.reserved_x=FIELD_START_X;field.reserved_y=FIELD_START_Y;field.npc_rng=0x1b;
 }
+static void finish_step(void);
 void ff3_field_tick(void) BANKED {
  uint8_t d;field.ticks++;
  if(field.speed)ff3_field_pixel();
@@ -109,6 +110,11 @@ void ff3_field_tick(void) BANKED {
  if(story_active&&(field.trigger==64||field.trigger==128||field.trigger==192)){story_transition=field.trigger;return;}
 #endif
  if(field.trigger&0xe0){if((field.trigger&0xe0)==0x20){ff3_field_battle_background();field.error=4;}else field.error=2;return;}
+#ifdef FF3_PAIRED
+ /* E6E3 returns through E6ED/E3B4. Complete the original pending
+  * step after a modal hint, even with a neutral pad. No second roll. */
+ if(field.trigger==1){field.trigger=0;field.next=0;finish_step();return;}
+#endif
  /* E32E checks the previously latched A before D219 polls directions. */
  if(field.pressed&0x80){field.pressed=0;ff3_field_front();
 #ifdef FF3_SCENE_LAYOUT
@@ -166,7 +172,12 @@ void ff3_field_step(uint8_t d) BANKED {
 #ifdef FF3_WORLD
   if(field.property==240){
    uint8_t trigger=ff3_story_step_trigger();
-   if(trigger==2)return;
+   if(trigger==2){
+#ifdef FF3_PAIRED
+    if(!field.world&&(field.map==181||field.map==115))field.trigger=1;
+#endif
+    return;
+   }
    if(!trigger){blocked();field.blocked++;return;}
   }else
 #endif
@@ -183,6 +194,9 @@ void ff3_field_step(uint8_t d) BANKED {
 #endif
  if(field.next&128){field.error=2;return;}
  if(field.next&64)ff3_field_encounter(npc_active);
+ finish_step();
+}
+static void finish_step(void){
  if(!ff3_field_terrain()){field.blocked++;return;}
 #ifndef FF3_WORLD
  if(((ff3_game_state[0x102]|ff3_game_state[0x142]|ff3_game_state[0x182]|ff3_game_state[0x1c2])&2)||((field.next&8)&&!field.property)){field.error=5;return;}
