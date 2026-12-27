@@ -163,30 +163,30 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "112c946f2bb4be6c9495217ae9e82924adb77f4c7704e7c25537bb064177b9d8",
+      "sha256": "968e0888d263f56088257753abda3776e515d54966372c7181fb54e37a4b58c5",
       "sites": [
         {
-          "line": 46,
+          "line": 47,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 47,
+          "line": 48,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 48,
+          "line": 49,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 120,
+          "line": 121,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 123,
+          "line": 124,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 224,
+          "line": 234,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -280,7 +280,7 @@
     },
     {
       "path": "src/battle-hit-video.c",
-      "sha256": "6618959fe00216227298d70b6929b23a03efc5bd9eaf94614dec7989036f4a31",
+      "sha256": "83000cc44e1e2f622fd19a89c1715be7cac7d8648ca7a339ea826065e02f042a",
       "sites": [
         {
           "line": 24,
@@ -400,7 +400,7 @@
     },
     {
       "path": "src/battle-live-stone.c",
-      "sha256": "e7639c5308d5f29000a1c58f753073c5f9eeae2ced0cf3cf6ac8ebe04e3c29c7",
+      "sha256": "62d1aec18d1f7b345dc57f48c6efb46a61d483f32325b3bf9870641259eb9213",
       "sites": [
         {
           "line": 90,
@@ -489,7 +489,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "bc64a8dc2f16876d1750189eaa0f4d8f8ea5603aea2cb7d6c9c51d001353b94b",
+      "sha256": "50b365f59f603dbd6ceb2035a0d1551c6e8f818ad3e411b69c16e97d68b50752",
       "sites": [
         {
           "line": 43,
@@ -562,7 +562,7 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "db2f3172ff7181b94908c8516f8611680fbbd73b485dd844d1c66d9d9b24fc67",
+      "sha256": "42361f1608b52434deb622c34ecd41915b559225f0a5706307fa7c56d2a5e8ef",
       "sites": [
         {
           "line": 20,

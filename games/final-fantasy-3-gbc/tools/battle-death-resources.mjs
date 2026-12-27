@@ -14,7 +14,7 @@ export function deathMachine(rom,options={}){
  // the resident 61..63 black-mask glyphs; command-entry CHR is not that set.
  const c=m.c;c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=13;m.call(0xbf1e);
  c.banks=[0x2e,0x2f,0x3e,0x3f];c.m[0x7cf6]=0x17;
- if(o.reserve)reinforcementPlane(m);
+ if(o.reserve)reinforcementPlane(m,o.replaced);
  const p={...o,frames:[],initialPpu:Buffer.from(m.ppu.bytes),bgPalette:cgbPalette(c.m.subarray(0x7cf7,0x7d07))};
  p.enemyXOffset=enemyOffset(f.layout,f.counts,o.back,o.formation);
  const {dy,bottom=dy,gap,columns}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;p.columns=columns;if(dy||bottom)p.enemyYOffsets=[dy,bottom];
@@ -47,7 +47,7 @@ export function deathOwnership(rom,options={}){
   c.m.set(types,0x7da7);c.m[0x7dca]=128>>slot;m.call(0xbaa2);m.call(0xbb13);m.call(0xa247);
   maps.push(Buffer.from(c.m.subarray(0x7900,0x7b00)));
  }
- const owner=Buffer.alloc(160*88),sourceY=Buffer.alloc(160*88),base=residentEnemy(p);
+ const owner=Buffer.alloc(160*88),sourceY=Buffer.alloc(160*88),base=residentEnemy(p,options.patternSeed);
  for(let y=0;y<84;y++)for(let x=0;x<160;x++){
   const [sx,sy]=sourceCoordinate(p,x,y);if(sx<0||!index(p.initialPpu,sx,sy))continue;
   const yy=y+rowOffset(p,x,y),at=yy*160+x,key=((sy-40)>>3)*32+(sx>>3);

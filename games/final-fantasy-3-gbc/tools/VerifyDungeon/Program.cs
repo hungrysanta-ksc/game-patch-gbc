@@ -204,7 +204,7 @@ class Program {
    void Note(string label){
     Console.WriteLine($"{label} frame={frames} map={F(24)} xy={(F(0)+7)&63},{(F(1)+7)&63} formation={Num("scene_formation",2)} cycles={Num("scene_cycles")}");
     File.AppendAllText(Text("output")+".progress",label+" "+frames+" "+Num("scene_formation",2)+"\n");
-    shots.Add(new{label,frames,shot=shotIndex++,towerCast=label.StartsWith("tower-spell-")||label.StartsWith("calling-")||label.StartsWith("reveal-")?new{
+    shots.Add(new{label,frames,shot=shotIndex++,plane=c.TryGetProperty("replace",out _)?new{profile=Num("resident_profile"),dead=Num("resident_dead")}:null,towerCast=label.StartsWith("tower-spell-")||label.StartsWith("calling-")||label.StartsWith("reveal-")?new{
      animation=Bytes("animation_state",109),types=Mem(39,0x5000+808,8),remaining=Core.GetMemoryValue(39,0x5000+822),records=Mem(39,0x5100,384)
     }:null,salvo=label.StartsWith("projectile-")?new{
      state=Bytes("animation_state",109),records=Mem(39,0x5100,512),rng=Bytes("battle_rng_cursor",4),tiles=Mem(43,0xdf0,384)
@@ -264,11 +264,41 @@ class Program {
     uint towerSerial=uint.MaxValue;
     bool awaitBreak=c.TryGetProperty("towerGuard",out var guard)&&guard.GetBoolean()&&Num("scene_formation",2)==342;
     bool awaitCall=c.TryGetProperty("towerCalls",out var defense)&&defense.GetBoolean();
+    // Isolated 340 regression. Keep the caller alive through weapon ailments and raise its call probability.
+    // The controller selects targets. B936, B93A, BB0A and RNG remain live.
+    int replace=c.TryGetProperty("replace",out var selectedSlot)?selectedSlot.GetInt32():-1;
+    int replacedBit=replace<0?0:128>>replace,stage=0;
+    uint caller=replace==0?0x5140u:0x5100u;
+    if(replace>=0){
+     Assert(Num("scene_formation",2)==340&&Core.GetMemoryValue(39,0x5000+822)==2,"340 pair");
+     uint target=replace==0?0x5100u:0x5140u;
+     Core.SetMemoryValue(39,target+3,1);Core.SetMemoryValue(39,target+4,0);
+     for(uint offset=3;offset<=5;offset+=2){
+      Core.SetMemoryValue(39,caller+offset,48);Core.SetMemoryValue(39,caller+offset+1,117);
+     }
+     Core.SetMemoryValue(39,caller+36,255);
+     Core.SetMemoryValue(39,target+55,0);Core.SetMemoryValue(39,caller+55,0);
+     awaitCall=false;
+    }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
      if(c.TryGetProperty("worldBoot",out _)&&(Num("scene_formation",2) is 327 or 340)&&Num("scene_phase")==3){
       // The last HBlank table spans 84 lines. The lower four lines of
       // the shifted GBC plane are visible after the next full scanout.
-      if(scanout>0&&--scanout==0)Note("resident-"+(reveals-1));
+      if(scanout>0&&--scanout==0){
+       Note("resident-"+(reveals-1));
+       if(replace>=0){
+        Core.SetMemoryValue(39,caller+55,0);stage=2;
+       }
+      }
+      if(replace>=0&&(Num("resident_dead")&replacedBit)!=0&&Num("command_phase")==0){
+       if(stage==0){
+        Note("vacant");stage=1;awaitCall=true;
+        Core.SetMemoryValue(39,caller+55,100);
+       }else if(stage==2){
+        Note("removed");stage=3;
+        Core.SetMemoryValue(39,caller+3,1);Core.SetMemoryValue(39,caller+4,0);
+       }
+      }
       if(Num("reserve_active")!=0){
        if(!appearing){Note("calling-"+reveals);appearing=true;}
       }else if(appearing){
@@ -322,6 +352,11 @@ class Program {
      if((awaitCall&&reveals==0||awaitBreak&&towerSerial==uint.MaxValue)&&Num("menu_enabled")==1&&
         Core.GetMemoryValue(39,0x5000+1440) is 0 or 2&&Core.GetMemoryValue(39,0x5000+1515)==0)
       keys=new Audit.Buttons{Down=push};
+     if(replace>=0&&stage<3&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==2&&
+        Core.GetMemoryValue(39,0x5000+1515)==0)keys=new Audit.Buttons{Down=push};
+     if(replace>=0&&(stage==0||stage==2)&&Num("menu_enabled")==2&&
+        Core.GetMemoryValue(39,0x5000+1504)!=replacedBit)
+      keys=replace==0?new Audit.Buttons{Up=push}:new Audit.Buttons{Down=push};
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.

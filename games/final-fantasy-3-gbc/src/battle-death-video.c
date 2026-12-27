@@ -27,6 +27,7 @@ volatile uint32_t death_prepare_ticks;
 static uint8_t active;
 #ifdef FF3_WORLD
 #include "rising-plane.h"
+#include "tower-planes.h"
 #define RESERVE_FADE
 #include "world-extra.h"
 extern volatile uint8_t reserve_next,reserve_active;
@@ -68,7 +69,7 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
   }
  }SWITCH_ROM(saved);
 }
-static uint8_t changed(void){const DeathAsset*a=death_assets+party_profile-4;uint8_t slot,row,dirty=0,cursor,old,lo,hi;
+static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;uint8_t slot,row,dirty=0,cursor,old,lo,hi;
  /* BB0A includes empty slots in the death mask. They have no stencil.
   * Keep the caller mask intact for credit, but only inspect visible owners. */
  for(slot=0;slot<8;slot++)if((a->present&animation_state.mask&~resident_dead)&(128>>slot)){
@@ -86,8 +87,8 @@ static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,ui
 uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask) BANKED {
  const DeathAsset*a;const ResidentBgAsset*b;const HitFlashAsset*h;uint8_t i,j,bits,id,n=0,affected;uint16_t at,address,begin=ff3_clock_now(),elapsed;
  uint8_t summon_flash=flash&128;flash&=127;
- if(party_profile<4||party_profile>=DEATH_PROFILES+4||page>1||flash>8||resident_scroll||effect_signed){death_video_error=2;return 0;}
- a=death_assets+party_profile-4;b=resident_bg_assets+party_profile;h=hit_flash_assets+party_profile;
+ if(resident_profile<4||resident_profile>=DEATH_PROFILES+4||page>1||flash>8||resident_scroll||effect_signed){death_video_error=2;return 0;}
+ a=death_assets+resident_profile-4;b=resident_bg_assets+resident_profile;h=hit_flash_assets+resident_profile;
  affected=resident_dead|(d?mask:0);
  /* Original dead_mask also contains absent slots. Count only owners with
   * actual cell dots, without altering the source death/removal mask. */
@@ -138,6 +139,15 @@ static uint8_t appear(void){
  if(!reserve_frame){
   if(effect_signed||!command_phase||resident_scroll||active)goto fault;
   v=ff3_live_reinforce();if(!v)goto fault;
+#ifdef TOWER_PAIR
+  /* B93A publishes the type before B96F regenerates the plane. Keep
+   * this spatial view even after BB0A has cleared the type for a wipe.
+   * Only type 0 can call, so at most one of the two can be replaced. */
+  if((resident_profile==TOWER_PAIR||resident_profile==TOWER_PAIR+1)&&(v&192)){
+   resident_profile=(v==128?TOWER_UPPER:TOWER_LOWER)+(resident_profile-TOWER_PAIR);
+   resident_effect_clone_valid=0;
+  }
+#endif
   resident_dead&=~v;effect_freeze_cache_valid=0;
   if(!ff3_enemy_build(resident_page^1,0,0,0))goto fault;
   /* No summoned slot has separate OBJ pixels. Preserve the existing
@@ -210,9 +220,9 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
 #else
   if(animation_state.layout==9)return 2;
 #endif
-  if(effect_signed||(!command_phase&&turn_phase!=6)||party_profile<4||party_profile>=DEATH_PROFILES+4)return 2;
+  if(effect_signed||(!command_phase&&turn_phase!=6)||resident_profile<4||resident_profile>=DEATH_PROFILES+4)return 2;
   if(!ff3_live_command_remove(animation_state.mask,owner==10)){death_video_error=6;return 3;}
-  memset(death,0,sizeof(*death));death->back=death_assets[party_profile-4].back;
+  memset(death,0,sizeof(*death));death->back=death_assets[resident_profile-4].back;
   if(!ff3_death_start(death)){death_video_error=7;return 3;}memcpy(previous_x,death->x,13);active=1;effect_freeze_cache_valid=0;
   while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=0x31;native_request=7;
  }

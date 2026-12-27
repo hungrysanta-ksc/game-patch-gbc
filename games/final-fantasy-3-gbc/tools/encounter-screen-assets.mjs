@@ -54,6 +54,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
+ const singles=[],swaps=[];
  const rising=[],packed=[],extra=[],entries=[],terrainOwners=new Map();
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
@@ -81,7 +82,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // The first CHR page for B909 is deliberately empty. Only after the
   // last shift can hit, spell and death readers own the immutable plane.
   if(p.formation===82){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
-  const bg=residentEnemy(p),hit=hitFlashAssets(rom,p,bg);
+  // B93A may refill a dead caller while the other still lives. The
+  // lower replacement is already the one-caller plane. Give both an
+  // identical CHR prefix so even a mid-scan page switch needs no upload.
+  const pair=p.reserve&&p.formation===340&&p.counts[0]===2;
+  const prefix=pair?singles[+p.back].patterns:undefined;
+  const bg=residentEnemy(p,prefix),hit=hitFlashAssets(rom,p,bg);
   if(p.formation===82){
    check(bg.patterns.length<=2048&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
    const b=risingBoss(rom,p,bg);rising.push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
@@ -92,14 +98,30 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   if(entry){
    const key='reserve_entry'+entries.length;
    extra.push([key,shareEntry(entry,bg)]);
+   if(p.formation===340&&!pair)singles[+p.back]={profile:i,patterns:bg.patterns,palette:bg.palette};
    entries.push('{0,'+key+','+key+'+1232,0,0,'+entry.objects.length+',195}');
   }
-  for(let slot=0;slot<8;slot++){
-   let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(hit.objects.subarray(slot*64,slot*64+64),odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
-   let k=plans.findIndex(q=>q.equals(plan));
-   if(k<0){k=plans.length;plans.push(plan);}
-   slash.push(k);
+  let upper;
+  if(pair){
+   const {m}=initializedBattle(rom,{...p,terrain:79,rows:[0,1,0,1]});
+   m.call(0xb469);m.call(0xb304);reinforcementPlane(m,0);
+   const variant={...p,replaced:0,initialPpu:Buffer.from(m.ppu.bytes)};
+   const view=residentEnemy(variant,bg.patterns),flash=hitFlashAssets(rom,variant,view);
+   check(view.patterns.equals(bg.patterns)&&view.palette.equals(bg.palette)&&
+    singles[+p.back].palette.equals(bg.palette)&&bg.patterns.length<=2048,'340 shared VRAM and palettes');
+   upper={view,flash,bytes:bg.patterns.length};
   }
+  function slotPlans(flash){
+   const slots=[];
+   for(let slot=0;slot<8;slot++){
+    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
+    let k=plans.findIndex(q=>q.equals(plan));
+    if(k<0){k=plans.length;plans.push(plan);}
+    slots.push(k);
+   }
+   return slots;
+  }
+  slash.push(...slotPlans(hit));
   check(bg.patterns.length<=(worldRoute?3584:3776)&&bg.objects.length<=8,'Joint enemy/party/status capacity '+i+' '+JSON.stringify(bg.stats));
   bg.patterns=Buffer.concat([bg.patterns,Buffer.alloc(Math.max(0,2048-bg.patterns.length))]);bg.stats.tiles=bg.patterns.length/16;
   // ROM DMA requires a 16-byte source boundary. Patterns lead their bank;
@@ -113,6 +135,11 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    const last=p.reserve?6:p.tailSeed.subarray(51,59).findLastIndex(t=>t!==255)+1;
    check(last>0,'Live flash extent');
    for(const [k,n] of [['maps',704],['objects',64],['attributes',64]])values['hit_'+k]=values['hit_'+k].subarray(0,last*n);
+  }
+  if(upper){
+   values.upper_maps=upper.view.maps;values.upper_objects=upper.view.residual;
+   for(const [k,n] of [['maps',704],['objects',64],['attributes',64],['normal',64]])
+    values['upper_hit_'+k]=upper.flash[k].subarray(0,6*n);
   }
   if(terrainOwners.has(code))for(const k of fields)delete values['terrain_'+k];
   const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
@@ -137,11 +164,29 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   add('resident-bg-assets.h','ResidentBgAsset','{'+['patterns','maps','objects','palette'].map(name)+','+[bg.patterns.length,bg.objects.length,bank]+'}');
   add('terrain-assets.h','TerrainAsset','{'+fields.map(k=>'encounter_terrain_'+k+owner.i)+','+[bg.stats.tiles,owner.bank]+'}');
   add('hit-assets.h','HitFlashAsset','{'+['maps','objects','attributes','normal'].map(k=>name('hit_'+k))+','+bank+'}');
-  proof.push({profile:i,reveal:p.reveal,fallHashes:p.fallHashes,reserve:p.reserve,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyXOffset:p.enemyXOffset,enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
+  let replacement;
+  if(upper){
+   replacement={profile:4+profiles.length+swaps.length,source:i,replaced:0,lower:singles[+p.back].profile,
+    key:keys[j],reserve:true,prefixBytes:upper.bytes};
+   swaps.push({replacement,plans:slotPlans(upper.flash),
+    bg:'{'+[name('patterns'),name('upper_maps'),name('upper_objects'),name('palette'),bg.patterns.length,upper.view.objects.length,bank]+'}',
+    hit:'{'+['maps','objects','attributes','normal'].map(k=>name('upper_hit_'+k))+','+bank+'}'});
+  }
+  proof.push({profile:i,replacement,prefixBytes:prefix?.length,reveal:p.reveal,fallHashes:p.fallHashes,reserve:p.reserve,key:keys[j],bank,bytes:size,types:[...p.tailSeed.subarray(51,59)],layout:p.tailSeed[64],enemyXOffset:p.enemyXOffset,enemyYOffsets:p.enemyYOffsets??[0,0],residualObjects:bg.objects.length,seed:p.seed.toString('hex'),input:p.initial.toString('hex'),tail:p.tailSeed.toString('hex'),status:p.statusSeed.toString('hex'),patternsSha256:hash(bg.patterns),mapsSha256:hash(bg.maps)});
  }
  if(worldRoute){
   const {record,fade}=reinforcementAssets(rom),tower=reinforcementAssets(rom,340);
   if(entries.length)check(entries.length===6&&[327,340].every((id,i)=>proof.filter(p=>p.reserve&&p.key[0]===id).every((p,j)=>p.key[1]===1+(j>>1)&&p.key[5]===(j&1))),'Reserve entry order');
+  if(swaps.length){
+   check(swaps.length===2&&swaps.every(({replacement:r},i)=>r.key[5]===i&&r.source===swaps[0].replacement.source+i&&r.lower===singles[0].profile+i),'340 view ordering');
+   for(const v of swaps){
+    add('resident-bg-assets.h','ResidentBgAsset',v.bg);
+    add('hit-assets.h','HitFlashAsset',v.hit);
+    slash.push(...v.plans);
+   }
+   const r=swaps[0].replacement;
+   await fs.writeFile(gen+'/tower-planes.h','#define TOWER_PAIR '+r.source+'\n#define TOWER_LOWER '+r.lower+'\n#define TOWER_UPPER '+r.profile+'\n');
+  }else await fs.writeFile(gen+'/tower-planes.h','');
   let baseline;
   for(const terrain of [0,1,2,3,4,5,7]){
    const p=statusVideoOracle(rom,{formation:60,counts:[2,0,0,0],terrain,back:false,partyStatus:[0,0,0,0]}),t=terrainAssets(p,true);
@@ -165,7 +210,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
   await fs.writeFile(gen+'/world-extra.h',extra.map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
- for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+profiles.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,worldRoute?shareWorldDescriptors(s,type):s);}
+ for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+rows.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);await fs.writeFile(gen+'/'+file,worldRoute?shareWorldDescriptors(s,type):s);}
  const strikes=strikeAssets(rom,profiles),effects=effectsAssets(rom,profiles);
  for(const [j,p]of profiles.entries())if(p.enemyYOffsets)for(let slot=0;slot<8;slot++){
   const dy=p.formation===340&&p.counts[0]===2&&slot===1?3:p.enemyYOffsets[slot&1],dx=columnShift(p.formation,p.counts,p.back,slot);

@@ -28,7 +28,7 @@ import {reinforcementAssets} from '../tools/reinforcement-source.mjs';
 import {magicAssets,magicResidentAssets} from '../tools/battle-magic-assets.mjs';
 import {magicSource} from '../tools/battle-magic-source.mjs';
 import {blizzardAssets} from '../tools/live-command-assets.mjs';
-import {deathMachine,deathOwnership} from '../tools/battle-death-resources.mjs';
+import {deathMachine,deathOwnership,deathPixelVisible,deathSourceVisible,sourceCoordinate} from '../tools/battle-death-resources.mjs';
 const {data}=await input();
 
 test('C0CD camera and C6A1 terrain retain actual gates and wrapped rows in both worlds',()=>{
@@ -267,6 +267,51 @@ test('B959 publishes one through six enemies without changing previously visible
     const j=(i/160|0)*448+i%160;
     assert.equal(actual.words[j],(owner[i]&mask)?base.words[j]:0);
    }
+  }
+ }
+});
+
+test('B93A replaces a dead starting caller before B96F, then BB0A wipes the new occupant',()=>{
+ for(const back of [false,true])for(const replaced of [0,1]){
+  const o={formation:340,counts:[2,0,0,0],terrain:79,back},mask=128>>replaced;
+  const a=deathOwnership(data,{...o,reserve:true,replaced});
+  if(replaced===1){
+   const single=deathOwnership(data,{...o,counts:[1,0,0,0],reserve:true});
+   assert.deepEqual(a.owner,single.owner);
+   assert.deepEqual(a.sourceY,single.sourceY);
+   assert.deepEqual(a.base.words,single.base.words);
+  }
+  for(const kind of [1,2,3]){
+   const {m,p}=deathMachine(data,o),c=m.c;
+   c.a=mask;m.call(0xbb0a);
+   assert.equal(c.m[0x7da7+replaced],255);
+   c.a=mask;c.x=kind;segment(c,0xb93a,0xb985);
+   c.a=160;c.x=32;m.call(0xba4a);
+   assert.equal(c.m[0x7da7+replaced],kind);
+   assert.equal(c.m[0x7dd2],2);
+   p.initialPpu=Buffer.from(m.ppu.bytes);p.replaced=replaced;
+   const actual=residentEnemy(p);
+   for(let i=0;i<a.owner.length;i++){
+    const j=(i/160|0)*448+i%160;
+    assert.equal(actual.words[j],(a.owner[i]&192)?a.base.words[j]:0);
+   }
+   // Observe the second BB0A on the same CPU and PPU after B93A.
+   const step=c.step.bind(c);let frames=0;
+   c.step=function(){
+    if(this.pc===0xbcb1){
+     frames++;
+     const frame={ppu:m.ppu.bytes,oam:m.physicalOam};
+     for(let i=0;i<a.owner.length;i++)if(a.owner[i]&192){
+      const sx=sourceCoordinate(a.p,i%160,0)[0],sy=a.sourceY[i];
+      const cursor=this.m[0x7342+2*((sy-48)>>3)]&31;
+      assert.equal(deathSourceVisible(frame,sx,sy),a.owner[i]!==mask||deathPixelVisible(back,cursor,a.glyphs,sx,sy));
+     }
+    }
+    step();
+   };
+   c.a=mask;m.call(0xbb0a);
+   assert.equal(frames,37);
+   assert.equal(c.m[0x7dd2],1);
   }
  }
 });

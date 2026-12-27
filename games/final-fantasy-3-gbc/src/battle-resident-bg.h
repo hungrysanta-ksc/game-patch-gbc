@@ -8,7 +8,9 @@
 #define FF3_RESIDENT_BANKED NONBANKED
 #endif
 extern volatile uint8_t resident_scroll,resident_page,resident_error;
-extern uint8_t resident_fixed;
+/* Spatial view only. B93A can replace a caller's graphics without
+ * changing the encounter, party, terrain, or target-slot numbering. */
+extern uint8_t resident_fixed,resident_profile;
 extern volatile uint16_t resident_map_bytes,resident_map_updates;
 void ff3_resident_load(uint8_t profile) FF3_RESIDENT_BANKED;
 #ifdef FF3_SCENE_LAYOUT

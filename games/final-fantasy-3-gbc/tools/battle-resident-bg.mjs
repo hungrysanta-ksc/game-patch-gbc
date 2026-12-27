@@ -63,15 +63,21 @@ export function sourceRow(p,x,y){
  const base=48+Math.floor((y+.5)*8/7);
  if(p.formation!==340||y<14||y>=70)return base;
  const col=(p.back?167-x+448:x+8)%224;
- if(col<42&&y<42*p.counts[0])return base;
+ if(col<42&&y<42*p.counts[0]&&p.replaced!==(y<42?0:1))return base;
  return 48+(y<30?y+2:y<54?32+Math.floor((y-30)*4/3):y+10);
 }
 export function rowOffset(p,x,y){
- if(p.formation===340&&p.counts[0]===2&&y>=42&&((p.back?159-x+448:x)%224)<45)return 3;
+ if(p.formation===340&&p.counts[0]===2&&p.replaced!==1&&y>=42&&((p.back?159-x+448:x)%224)<45)return 3;
  return p.enemyYOffsets?.[y<42?0:1]??0;
 }
-export function residentEnemy(p){
+export function residentEnemy(p,seed){
  const b=p.initialPpu,pal=p.bgPalette,patterns=[Buffer.alloc(16)],ids=new Map([[Buffer.alloc(16).toString('hex'),0]]),maps=Buffer.alloc(56*11*2),objects=[];
+ // Additional maps may reference a previously compiled dictionary.
+ if(seed){
+  check(!(seed.length&15)&&seed.subarray(0,16).equals(patterns[0]),'Resident seed tile zero');
+  for(let off=16;off<seed.length;off+=16)id(seed.subarray(off,off+16));
+  check(patterns.length*16===seed.length,'Unique resident prefix');
+ }
  const palettes=Array.from({length:4},(_,i)=>Array.from({length:4},(_,j)=>pal.readUInt16LE(i*8+j*2)));
  function pixel(x,y){x=(x%512+512)%512;const base=0x2000+(x>>8)*1024; x&=255;
   const tx=x>>3,ty=y>>3,t=b[base+ty*32+tx],a=b[base+960+(ty>>2)*8+(tx>>2)],pl=(a>>(((ty&2)<<1)+(tx&2)))&3,bit=7-(x&7),at=t*16+(y&7),v=(b[at]>>bit&1)|((b[at+8]>>bit&1)<<1);

@@ -50,7 +50,7 @@ static uint8_t party_picture(uint8_t damaging,uint8_t covered){uint8_t i,j,*q,*d
 #endif
  if(!ff3_action_oam_finish(out,8,24,0))return 0;publish(page);return 1;
 }
-uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;uint16_t at,n;const HitFlashAsset*a=hit_flash_assets+party_profile;
+uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;uint16_t at,n;const HitFlashAsset*a=hit_flash_assets+resident_profile;
  if(owner!=20&&owner!=31)return 2;
  if(effect_signed)return 2;
  if(!active){frame=0;
