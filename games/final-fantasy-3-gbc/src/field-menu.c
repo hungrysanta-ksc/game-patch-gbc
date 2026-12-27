@@ -7,6 +7,9 @@
 #include "text-window.h"
 #include "text-vblank.h"
 #include "field-jobs.h"
+#ifdef FF3_PAIRED
+#include "field-guest.h"
+#endif
 #include "npc-dialogue.h"
 
 /* 3D/A597, A6B4 -> 3C/962F, 9BB5. No field or battle activity while
@@ -341,6 +344,9 @@ static void close_menu(void){
  ff3_text_palette_range(0,4,1,text_staging);
  if(!ff3_asset_open(FF3_NPC_GRAPHICS,leader,&a)||!ff3_asset_read(&a,0,text_staging,256)){text_error=TEXT_ASSET;return;}
  ff3_text_copy(1,0x8c00,text_staging,256);
+#ifdef FF3_PAIRED
+ if(state[11])ff3_guest_upload(0);
+#endif
  ff3_field_render(0);ff3_field_flush();ff3_text_video(0);phase=0;
 }
 static uint8_t move(uint8_t pressed,uint8_t current,uint8_t count,uint8_t stride){

@@ -180,7 +180,7 @@ const symbols=Object.fromEntries(Object.entries(all).filter(([k])=>k.startsWith(
 // A-button/step dispatcher must admit every new room's full property ID.
 const sourceCatalog=paired?pairedCatalog(data):journeyCatalog(data,true,r.world);
 const regions=sourceCatalog.maps.map(e=>e.map+(e.world?256:0));
-regions.push(...(paired?crystalRooms:[crystalRooms[+!!r.world]]));
+regions.push(...(paired?[...crystalRooms,148]:[crystalRooms[+!!r.world]]));
 const mapTable=Buffer.alloc(regions.length*2);
 regions.forEach((id,i)=>mapTable.writeUInt16LE(id,i*2));
 const dispatchBank=symbols.ff3_encounter_map>>>16;
@@ -485,8 +485,8 @@ for(const [i,p] of records.entries()){
 }
 const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
 if(paired){
- check(catalog.profiles.length===398&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===7,'Paired coordinate owners');
- for(const [file,name,bytes] of [['strike-centers','strike_centers',32*(catalog.profiles.length+4)],['live-menu-anchors','effect_anchors',16*(catalog.profiles.length+4)],['live-menu-anchors','live_menu_anchors',24*catalog.profiles.length]]){
+ check(catalog.profiles.length===476&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===45,'Paired coordinate owners');
+ for(const [file,name,bytes] of [['strike-centers','strike_centers',32*(catalog.profiles.length+4)],['number-anchors','effect_anchors',16*(catalog.profiles.length+4)],['live-menu-anchors','live_menu_anchors',24*catalog.profiles.length]]){
   const text=await fs.readFile(dir+'/generated/'+file+'.c','utf8');
   const expected=Buffer.from(text.split(name+'[]={')[1].split('}')[0].split(',').map(Number));
   check(expected.length===bytes&&linked(name,bytes).equals(expected),'Paired coordinate bytes '+name);
@@ -504,11 +504,11 @@ const numerals=effectsAssets(data,[{formation,counts:sizes.slice(0,4),back:!!siz
 let expectedTargets=r.world?486:302;
 if(paired){
  // Independently replay A02A for every possible formation in either
- // region, including the two F7 bosses. Count anchors before packing.
+ // region, including the four F7 bosses. Count anchors before packing.
  const cpu=battleCpu(data),expectedKeys=new Set();
  expectedTargets=0;
- check(catalog.events.map(e=>e.formation).join()==='82,364,0','Paired crystal and opening events');
- for(const formation of new Set([...sourceCatalog.formations,82,364])){
+ check(catalog.events.map(e=>e.formation).join()==='82,364,0,77,78','Paired crystal, opening and Sealed Cave events');
+ for(const formation of new Set([...sourceCatalog.formations,82,364,77,78])){
   cpu.m[0x7ced]=formation;cpu.m[0x7cee]=formation>>8;segment(cpu,0xa02a,0xa0b7);
   const ranges=cpu.m.slice(0x7d6f,0x7d73);
   function visit(counts){

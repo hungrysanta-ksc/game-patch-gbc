@@ -182,7 +182,8 @@ export function auditWind(rom,q,sound,route,events,art){
  check(gift.equals(m.subarray(0x6000,0x6400))&&shot('wind-jobs'),'B983 job unlock');
  m.set(entry,0x6000);c.y=3;c.call(0xb9e1);c.y=45;c.call(0xb983);
  check(before.equals(m.subarray(0x6000,0x6400)),'B9E1 and B983 before F7');
- check(before[192]===178&&before[224]===2&&!win.subarray(192,224).includes(178),'Both Antarctic Winds used from inventory');
+ const reserve=!!shot('sasune-gate');
+ check(before[192]===178&&before[224]===2&&(reserve?win[192]===178&&win[224]===1:!win.subarray(192,224).includes(178)),'Antarctic Wind consumption and reserve');
  m.set(state('repeat-text-0'),0x6000);m[0x71]=232;c.call(0xb7b0);c.call(0xb881);c.call(0xb862);
  check(state('repeat-done').equals(m.subarray(0x6000,0x6400)),'E8 D4 D5 crystal recovery');
  c.y=126;c.call(0xb983);

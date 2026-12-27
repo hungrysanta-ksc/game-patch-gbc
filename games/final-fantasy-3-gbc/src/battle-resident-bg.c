@@ -74,8 +74,8 @@ void ff3_resident_load(Ff3Profile profile) FF3_RESIDENT_BANKED {uint8_t saved=CU
  ff3_party_palette(1,0,4,text_staging);ff3_party_palette(0,4,4,text_staging);
 #ifdef FF3_ROUTE
  {extern uint8_t encounter_counts[4];extern volatile uint16_t scene_formation;
-  if(scene_formation==340){ff3_party_copy(a->bank,a->palette+32,text_staging,32);ff3_party_palette(1,4,4,text_staging);}
-  else if((scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270||scene_formation==313||(scene_formation>=46&&scene_formation<=48)){
+  if(scene_formation==340||scene_formation==7||scene_formation==8||scene_formation==10){ff3_party_copy(a->bank,a->palette+32,text_staging,32);ff3_party_palette(1,4,4,text_staging);}
+  else if(scene_formation==6||(scene_formation==335&&encounter_counts[0]==2)||scene_formation==256||scene_formation==270||scene_formation==313||(scene_formation>=46&&scene_formation<=48)){
    ff3_party_copy(a->bank,a->palette+32,text_staging,24);ff3_party_palette(1,4,3,text_staging);
   }
  }
@@ -147,6 +147,10 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   bank=218;source=wind_rise_raw;colors=wind_pal;
   index=back?wind_index1:wind_index0;code=back?wind_rise_code1:wind_rise_code0;
   updates=back?wind_updates1:wind_updates0;tail=back?wind_fall_code1:wind_fall_code0;
+ }else if((s->graphic&31)==13&&s->chunk<6){
+  bank=34;source=djinn_rise_raw;colors=djinn_pal;
+  index=back?djinn_index1:djinn_index0;code=back?djinn_rise_code1:djinn_rise_code0;
+  updates=back?djinn_updates1:djinn_updates0;tail=back?djinn_fall_code1:djinn_fall_code0;
  }else
 #endif
  if(s->chunk>=20||(s->graphic&31)!=1){resident_error=7;return;}
@@ -228,7 +232,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==82||scene_formation==77){
+  if(scene_formation==82||scene_formation==77||scene_formation==78){
    if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
    if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
     memset(oam+96,0,64);rise(&status_tail,0);return;

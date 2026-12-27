@@ -139,11 +139,12 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const glyphs=s=>Array.from(s,ch=>glyphFor(ch,font));
   // Cross-checked 0520+monster with the Japanese paired dictionary.
   if(worldRoute)for(const [id,label] of [[31,31],[32,32],[33,33],[34,34],[35,35],[62,62],
-   [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[4,5],[5,6],[6,7],[204,196],[209,202],[217,212],
+   [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[4,5],[5,6],[6,7],
+   [7,8],[8,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[37,37],[205,197],[204,196],[209,202],[217,212],
    [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167],
    [173,177],[175,170],[176,171],[177,172],[178,173],[218,213],[181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190],
    [136,134],[137,135],[138,136],[139,137],[140,138],[142,148],[143,149],[144,150],[145,151],[146,152],[147,153],[148,154]]){
-   if((id===204||id<=6)&&!pairedMonsters)continue;
+   if((id===204||id===205||id<=15||id===37)&&!pairedMonsters)continue;
    if(pairedMonsters?!pairedMonsters.has(id):region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+String(label).padStart(2,'0'));
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
@@ -233,6 +234,15 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  const extended=id=>worldRoute&&id>=0x698&&id<0x6b0;
  const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages].filter(([id])=>!extended(id)).flatMap(([,w])=>w)])].filter((v,i,a)=>a.indexOf(v)===i);
  check(ids.length<256,'Live UI glyph dictionary '+ids.length);const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
+ // The two vocabularies share the first 128 glyph codes. Keep HP,
+ // numerals and the source commands in that range. Prefer characters used
+ // by both the encounter names and action text for the remaining slots.
+ if(pairedMonsters){
+  const shared=new Set([...regionNames.values(),...[...messages].filter(([id])=>extended(id)).map(([,w])=>w)].flat());
+  const required=new Set([4,5,6,20,21].flatMap(cmd=>messages.get(0x620+cmd)??[]));
+  const rank=g=>required.has(g)?0:shared.has(g)?1:2;
+  ids.splice(64,ids.length,...ids.slice(64).sort((a,b)=>rank(a)-rank(b)));
+ }
  const nameGlyphs=[];
  function regional(g){
   const n=ids.indexOf(g);if(n>=0&&n<128)return n;
@@ -345,7 +355,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const rows=Array.from({length:messageIndex.length/5},(_,i)=>messageIndex.slice(i*5,i*5+5));
   const key=row=>row[0]+256*row[1];
   rows.sort((a,b)=>key(a)-key(b));
-  check(rows.length<256&&rows.every((r,i)=>!i||key(rows[i-1])<key(r)),'World message directory');
+  check(rows.length*5<=16384&&rows.every((r,i)=>!i||key(rows[i-1])<key(r)),'World message directory');
   messageIndex.splice(0,messageIndex.length,...rows.flat());
  }
  let boxOffset=0;const rect=rectangles.map(r=>{const b=[r.x,r.y,r.w,r.h,boxOffset&255,boxOffset>>8];boxOffset+=r.w*r.h/4;return b;});

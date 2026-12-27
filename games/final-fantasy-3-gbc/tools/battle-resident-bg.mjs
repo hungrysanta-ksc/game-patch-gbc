@@ -30,7 +30,7 @@ export function storyPlacement(formation,counts=[],back){
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
  // Ur. Align the two attribute rows and the 42/28-pixel columns
  // independently so even the A738 flash fits the residual OBJ page.
- const outdoor={45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
+ const outdoor={3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
   60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6],340:[11,2,2,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
@@ -103,7 +103,7 @@ export function residentEnemy(p,seed){
  // RGB555 entries at projected cell seams, including during A738.
  // 37 and 329 fit their color seams in the residual OBJ budget.
  // A fifth BG palette would collide with frozen party colors on casting.
- const seams={46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
+ const seams={6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
  if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows

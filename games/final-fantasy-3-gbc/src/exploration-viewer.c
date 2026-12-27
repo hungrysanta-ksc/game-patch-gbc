@@ -2,6 +2,9 @@
 #include <string.h>
 #include "exploration.h"
 #include "game-state.h"
+#ifdef FF3_PAIRED
+#include "field-guest.h"
+#endif
 #include "npc-dialogue.h"
 #include "dialogue-config.h"
 #include "exploration-config.h"
@@ -152,6 +155,12 @@ BANKED
 #ifdef FF3_WORLD
   /* On a mounted resume let the field song take the request slot first. */
   if(engine!=255){ff3_event_audio(engine);engine=255;}
+#ifdef FF3_PAIRED
+  if((pressed&J_B)&&!story_world&&!field.mode&&!field.speed&&!field.trigger&&!world_save&&!field_menu_phase){
+   extern uint8_t ff3_guest_chat(void) BANKED;
+   if(ff3_guest_chat()){field.previous=neskeys(k);dialogue_clock();continue;}
+  }
+#endif
   if(world_save||field_menu_phase||(((pressed&J_START)||
 #ifdef FF3_PAIRED
    (!story_world&&!field.world&&field.map==114&&(pressed&J_B))||
@@ -170,6 +179,9 @@ BANKED
     if(field.speed){ff3_field_pixel();field.render_dirty=1;}
     if(!field.speed)
 #endif
+#ifdef FF3_PAIRED
+    if(!ff3_game_state[11]||!(field_guest.flags&1))
+#endif
     ff3_npc_frame();field.event_busy=0;catchup++;
     if(text_visible){field.dialogue_frame=field.frame;field.mode=2;dialogue_clock();break;}
     if(npc_error||field.error)break;
@@ -181,6 +193,9 @@ BANKED
     if((npc_event==40&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
+#endif
+#ifdef FF3_PAIRED
+    if(ff3_game_state[11])ff3_guest_tick();
 #endif
     event_pixels();if(!npc_active){field.mode=0;field.face=0xff;field.pressed=0;field.previous=neskeys(k);
 #ifdef FF3_SCENE_LAYOUT
@@ -199,6 +214,9 @@ BANKED
    if(story_transition)break;
 #endif
    if(field.mode||field.error)break;
+#ifdef FF3_PAIRED
+   if(ff3_game_state[11])ff3_guest_tick();
+#endif
    field.npc_busy=1;ff3_npc_pixels();
    ff3_npc_schedule();field.npc_busy=0;if(catchup==1)ff3_native_service();
   }while(catchup<2&&field.speed<8&&

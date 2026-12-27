@@ -7,20 +7,20 @@ import {auditJourneyAudio} from './journey-audio.mjs';
 import {auditLandings} from './division-route.mjs';
 import {stateCpu} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
-import {auditUr,auditSprings,auditKazus} from './ur-town.mjs';
+import {auditUr,auditSprings,auditKazus,auditSasune} from './ur-town.mjs';
 import {prologueData} from './wind-prologue.mjs';
 import {openingRoom} from './story-field-source.mjs';
 import {newGameSource} from './battle-restart-source.mjs';
 import {altarRoute,auditAltar,altarLayout,auditWind} from './altar-cave.mjs';
 const {local,data}=await input();
 const {bytes,symbols:all,region,file}=await campaign(data,{write:true});
-const dir=ROOT+'/build/scene-paired',runner=ROOT+(process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'/build/town-runner':'/build/campaign-runner');
+const dir=ROOT+'/build/scene-paired',runner=ROOT+(process.argv.includes('--sasune')?'/build/sasune-runner':process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'/build/town-runner':'/build/campaign-runner');
 const romSha256=hash(bytes),symbolEntries=Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535);
 const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
- try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--kazus')||process.argv.includes('--spring-probe')||process.argv.includes('--altar')||process.argv.includes('--ur')||process.argv.includes('--wind'))?1800000:300000});console.log(x.stdout);}
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--sasune')||process.argv.includes('--kazus')||process.argv.includes('--spring-probe')||process.argv.includes('--altar')||process.argv.includes('--ur')||process.argv.includes('--wind'))?1800000:300000});console.log(x.stdout);}
  catch(e){console.error(e.stdout,e.stderr);throw e;}
 };
 if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
@@ -30,12 +30,13 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const opening=Number(process.argv.includes('--empty'));
-const springProbe=process.argv.includes('--spring-probe'),kazus=process.argv.includes('--kazus'),ur=springProbe||kazus||process.argv.includes('--ur'),wind=ur||process.argv.includes('--wind');
+const sealIsolation=process.argv.includes('--seal-isolation'),sasune=process.argv.includes('--sasune'),springProbe=process.argv.includes('--spring-probe'),kazus=sasune||process.argv.includes('--kazus'),ur=springProbe||kazus||process.argv.includes('--ur'),wind=ur||process.argv.includes('--wind');
 const altar=wind?altarRoute(data).slice(0,12):process.argv.includes('--altar')?altarRoute(data):undefined;
 check(!springProbe||!kazus,'Separate recovery diagnostic from campaign');
-const out=dir+(springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+check(!sealIsolation||sasune,'Sealed Cave event diagnostic requires --sasune');
+const out=dir+(sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-const spec={...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -118,8 +119,11 @@ const cave=ur?{...q,entries:q.entries.slice(0,q.entries.findIndex(e=>e.formation
 const townPixels=ur?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  /^ur-(gate|magic|armor|weapon|inn|bed|house|elder|return|rested|heal-done|revive-done)$/.test(s.label))}):0;
 const kazusPixels=kazus?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
- s.label.startsWith('kazus-')||['desert-locked','launch-done','flying','flown','landed','reboarded'].includes(s.label))}):0;
-const report={...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
+ (s.label.startsWith('kazus-')&&s.label!=='kazus-free')||['desert-locked','launch-done','flying','flown','landed','reboarded'].includes(s.label))}):0;
+const sasunePixels=sasune?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+ ['sasune-gate','sasune-hall','sasune-passage','ghost-king-done','sealed-gate','sealed-deep',
+  'djinn-gate','seal-return','canoe-done','kazus-free','cid-guest','cid-walk'].includes(s.label))}):0;
+const report={...(sasune?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
  ...(kazus?{kazus:auditKazus(data,q,sound,log),kazusPixels}:{}),...(altar?{cave:wind?auditWind(data,cave,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
  counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

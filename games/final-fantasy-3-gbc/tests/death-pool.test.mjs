@@ -7,13 +7,13 @@ import {deathOwnership,deathCells,deathBounds,deathStamps,deathPictures,deathSou
 function unpack(arrays,profile,i){
  const bytes=arrays['death_cells'+profile],pos=bytes[i*4],owners=bytes[i*4+1],id=bytes.readUInt16LE(i*4+2);
  const parts=[];
- if(id<9216){
+ if(id<10240){
   const masks=arrays['death_mask_'+(id>>10)],at=(id&1023)*16;
   parts.push({owner:owners,sy:masks.subarray(at,at+8),bits:masks.subarray(at+8,at+16)});
  }else{
   const masks=arrays.death_duals;
   for(let n=0;n<2;n++){
-   const at=(id-9216)*34+n*17;
+   const at=(id-10240)*34+n*17;
    parts.push({owner:masks[at],sy:masks.subarray(at+1,at+9),bits:masks.subarray(at+9,at+17)});
   }
  }

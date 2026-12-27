@@ -93,6 +93,10 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_PAIRED
   if(!world&&ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
+   if(op==0xf7){
+    story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
+    if(!story_site)return fail(35);
+   }
    ff3_native_service();
   }else if(!world&&field.map==148&&table==0x880&&id==24&&npc_event==49){
    if(op==0xf7){
@@ -176,6 +180,13 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
  return ff3_npc_resume();
 #endif
 }
+#ifdef FF3_PAIRED
+/* EA56 indexes the guest table with $600B - 1. The shared reader
+ * resolves 9319 conditions and F1/F2/F3, just like ordinary events. */
+uint8_t ff3_guest_dialogue(uint8_t *state) BANKED {
+ return start_record(0,state[11]-1,state,0x860);
+}
+#endif
 uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  return start_record(world,id,state,world?0x400:0x200);
 }
@@ -295,7 +306,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   * before BA5D, leaving status and the resident player pose intact. */
  if(npc_event==112&&op==0xef){ff3_fire_warp();return !field.error;}
 #endif
- if((npc_event==197||npc_event==112||npc_event==62||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
+ if((npc_event==197||npc_event==112||npc_event==194||npc_event==62||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
   uint8_t i,j,*member=game+256;
   for(i=0;i<4;i++,member+=64){
    if(op==0xe8)member[2]&=arg;

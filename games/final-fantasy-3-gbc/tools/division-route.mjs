@@ -1,6 +1,8 @@
 // Diagnostic itineraries only. Resolve the active landing through 918A/E2AF
 // and walk using E3B4, including the same tile on the return trip.
 import fs from 'node:fs/promises';
+import {cgbPalette} from './field-source.mjs';
+import {npcOriginal} from './npc-motion-source.mjs';
 import {fieldOam,fieldPixels} from './exploration-pixels.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
@@ -169,7 +171,12 @@ export async function auditLandings(data,r,q,projectLayout){
    const cells=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
    Object.assign(groups,{properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[cells],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]});
   }
-  const map=s.world?0:(unpack(s.field)[23]?256:0)+unpack(s.field)[24],paletteBytes=Buffer.concat([r.player,r.vehiclePalette]);
+  // A save or a job change can replace the leader after the region
+  // was packed. 9091 -> 9050 chooses both OBJ palettes from live state.
+  const cpu=stateCpu(data);cpu.banks=[58,59,62,63];cpu.m.set(party,0x6000);
+  cpu.m[0x78]=party[8];cpu.call(0x9091);
+  const player=cgbPalette([...cpu.m.subarray(0x3d0,0x3d8)]);
+  const map=s.world?0:(unpack(s.field)[23]?256:0)+unpack(s.field)[24],paletteBytes=Buffer.concat([player,r.vehiclePalette]);
   if(projectLayout)projectLayout(groups,map,s);
   // BDE0 selects CHR from the live party. New Game changes $6020
   // after the build-time regional tables have already been bound.
@@ -186,11 +193,39 @@ export async function auditLandings(data,r,q,projectLayout){
    // While an NPC takes its next step the old DMA buffer may still be
    // selected. Pair it only with a sampled pose that reproduces all 160
    // bytes of that buffer, including the measured ordering phase.
-   const submitted=s.flight.submitted.filter(p=>{
-    if(!p.field)return true;
-    const f=unpack(p.field);f[73]=p.clock;
-    const pose=s.world?{...s,oamClock:p.clock}:null;
-    return fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),pose).oam.equals(unpack(p.oam));
+   const submitted=s.flight.submitted.flatMap((p,index,pages)=>{
+    if(!p.field)return [p];
+    const f=unpack(p.field),clock=f[73];f[73]=p.clock;
+    const matches=guest=>fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),
+     {...s,guest,oamClock:p.clock}).oam.equals(unpack(p.oam));
+    if(matches(p.guest))return [p];
+    // B17C can move a walking NPC one tick past the submitted page
+    // before the debugger stops. Advance the preceding observation to
+    // the published clock. Do not infer poses across a room or a scroll.
+    const prev=pages[index-1];
+    if(!s.world&&!party[11]&&prev?.field&&f[66]&&((clock-p.clock)&255)===1){
+     const last=unpack(prev.field),delta=(p.clock-last[73])&255;
+     if(delta<=3&&last.subarray(0,5).equals(f.subarray(0,5))&&last[24]===f[24]){
+      let a=unpack(prev.part1),b=unpack(prev.part2);
+      for(let i=0;i<delta;i++){
+       last[73]++;
+       ({part1:a,part2:b}=npcOriginal(data,7,last,a,b));
+      }
+      if(fieldOam(data,{groups,world},f,a,b,{...s,oamClock:p.clock}).oam.equals(unpack(p.oam)))
+       return [{...p,part1:a.toString('hex'),part2:b.toString('hex')}];
+     }
+    }
+    // B716 can advance the follower before the next page is published.
+    // Only unwind one in-flight step on a dirty frame, never a tile
+    // boundary. Run DB58 again and require every submitted byte to match.
+    if(!p.guest||!party[11]||!f[66]||((clock-p.clock)&255)!==1)return [];
+    const g=unpack(p.guest),dir=g[4],speed=g[6],axis=dir&3?2:3;
+    if(![1,2].includes(speed)||![1,2,4,8].includes(dir))return [];
+    const previous=g[axis]+(dir&5?-speed:speed);
+    if(previous<0||previous>=16)return [];
+    g[axis]=previous;
+    const guest=g.toString('hex');
+    return matches(guest)?[{...p,guest}]:[];
    });
    const page=submitted.findLast(p=>p.oam===s.screen.oam);
    check(page,'Missing submitted OAM '+s.label);

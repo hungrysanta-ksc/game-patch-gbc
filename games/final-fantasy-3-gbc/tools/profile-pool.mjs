@@ -20,14 +20,21 @@ class Dictionary {
    }
    const id=this.ids.get(key);
    check(this.records[id].equals(row),'Pattern mismatch');
-   result.writeUInt16LE(id,at/this.size*2);
+   // Keep the original 128/137 address bases in the hot row and tile
+   // readers. Additional pages follow the original row pool.
+   result.writeUInt16LE(this.key(id),at/this.size*2);
   }
   return result;
+ }
+ key(id){
+  if(this.first===128&&id>=9*1024)return id+22*1024;
+  if(this.first===137&&id>=22*128)return id+2*128;
+  return id;
  }
  async emit(dir){
   const files=[],stride=1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   const bank=this.first+(i>>this.bits),bytes=Buffer.concat(this.records.slice(i,i+stride));
+   const bank=this.first+(this.key(i)>>this.bits),bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
@@ -58,7 +65,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,137,10,16,'chr_pool'),rows=new Dictionary(137,159,7,112,'row_pool');
+ const tiles=new Dictionary(128,139,10,16,'chr_pool'),rows=new Dictionary(137,163,7,112,'row_pool');
  let before=0,after=0;
  return {
   pack(values){

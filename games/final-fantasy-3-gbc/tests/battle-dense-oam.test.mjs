@@ -44,7 +44,7 @@ function menuGeometry(moving=-1){
  return objects;
 }
 
-if(process.env.FF3_HOST_CC)test('formation 329 menu C planner preserves all objects and 144 scanlines',async()=>{
+if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves all objects and 144 scanlines',async()=>{
  const {default:fs}=await import('node:fs/promises'),{default:os}=await import('node:os');
  const {default:path}=await import('node:path'),{spawnSync}=await import('node:child_process');
  const src=await fs.readFile(new URL('../src/battle-dense-oam.c',import.meta.url),'utf8');
@@ -61,7 +61,17 @@ if(process.env.FF3_HOST_CC)test('formation 329 menu C planner preserves all obje
  assert.ok(keep&&ice,'freeze policy');
  const menuPlan=source.match(/^static uint8_t menu_plan\([\s\S]*?^\}/m)?.[0];
  const digitBudget=header.match(/^#define FF3_MENU_DIGITS .*$/m)?.[0];
- assert.ok(menuPlan&&digitBudget,'menu planner and numeral budget');
+ const digitCap=header.match(/^#define FF3_MENU_MAX .*$/m)?.[0];
+ assert.ok(menuPlan&&digitBudget&&digitCap,'menu planner and numeral budget');
+ const {deathMachine}=await import('../tools/battle-death-resources.mjs');
+ const {residentEnemy}=await import('../tools/battle-resident-bg.mjs');
+ const {data}=await input();
+ const bg=residentEnemy(deathMachine(data,{formation:10,counts:[1,5,0,0],back:false}).p);
+ const cave=[...menuGeometry().slice(0,24),...bg.objects.map((_,i)=>{
+  const row=bg.residual.subarray(i*5);
+  return [row[2]+16,row.readUInt16LE(0)+8,row[3],row[4]];
+ })];
+ assert.equal(cave.length,30);
  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
  const root=await fs.realpath(os.tmpdir()),dir=await fs.mkdtemp(path.join(root,'ff3-dense-'));
  const exe=process.platform==='win32'?'dense.exe':'dense';
@@ -88,6 +98,8 @@ uint8_t animation_base[160],hand_x,encounter_counts[4]={2};
 struct {uint8_t layout;} status_tail={7};
 struct {uint8_t pose[4];} party_motion;
 struct {uint8_t status[4];} status_state={{255,6,6,255}};
+volatile uint16_t scene_formation;
+${digitCap}
 ${digitBudget}
 ${menuPlan}
 #define FF3_SCENE_LAYOUT
@@ -121,6 +133,15 @@ int main(void){
  FILE *in=fopen("cases.bin","rb"),*out=fopen("plans.bin","wb");
  uint8_t objects[160],n,ok;
  if(!in||!out)return 1;
+ {
+  uint8_t page[160]={0},icons[120]={${cave.flat().join(',')}};
+  scene_formation=10;encounter_counts[0]=1;encounter_counts[1]=5;menu_enabled=2;
+  memcpy(page+32,icons,120);
+  if(FF3_MENU_DIGITS!=6||!menu_plan(page,0)||dense_count!=20)return 8;
+  if(memcmp(page+120,icons+96,8)||memcmp(page+128,dense_initial,32))return 9;
+  if(fwrite(dense_initial,1,32,out)!=32||fwrite(dense_records,1,120,out)!=120)return 10;
+  scene_formation=0;encounter_counts[0]=2;encounter_counts[1]=0;
+ }
  while(fread(&menu_enabled,1,1,in)==1){
   if(fread(&n,1,1,in)!=1||n>32||fread(objects,4,n,in)!=n)return 2;
   dense_state=0;
@@ -146,8 +167,15 @@ int main(void){
    Buffer.from([mode,objects.length,...objects.flat()]))));
   run(path.join(dir,exe),[]);
   const plans=await fs.readFile(path.join(dir,'plans.bin'));
-  assert.equal(plans.length,cases.length*180+2*140);
-  let at=0;
+  assert.equal(plans.length,cases.length*180+2*140+152);
+  // Six targets reserve six numeral slots. Two enemy fragments are
+  // resident and all other OBJ must meet the menu HBlank deadlines.
+  const initial=plans.subarray(0,32),changes=plans.subarray(32,152);
+  const expected=[...cave.slice(0,24),...cave.slice(26)];
+  assert.equal(denseSchedule(initial,changes,20,3).logical,28);
+  const projected=expected.map((_,k)=>k<8?initial.subarray(k*4,k*4+4):changes.subarray((k-8)*6+2,(k-8)*6+6));
+  assert.deepEqual(projected.map(o=>o.toString('hex')).sort(),expected.map(o=>Buffer.from(o).toString('hex')).sort());
+  let at=152;
   for(const [i,{mode,objects}] of cases.entries()){
    if(i<2){
     // Only the last two residuals still use timed slots. The other

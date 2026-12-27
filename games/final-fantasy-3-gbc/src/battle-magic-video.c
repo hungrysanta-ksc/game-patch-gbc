@@ -67,6 +67,19 @@ static void request(uint8_t page){next_page=page;party_pending=1;}
 static void complete(void){while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 static void publish(uint8_t page){request(page);complete();}
 static void sound(uint8_t v){while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=v&127;native_request=v==255?8:7;}
+#ifdef FF3_PAIRED
+/* Formation 8 needs two seam palettes throughout B68D. A four-actor
+ * party with three colors has at least two unique users. Prefer an
+ * isolated row away from the y=40 enemy fragments. */
+static uint8_t seam_policy(void){
+ uint8_t counts[3]={0,0,0},i,p;const uint8_t*row=animation_base+32;
+ for(i=0;i<4;i++,row+=24){p=row[3]&7;if(p<3)counts[p]++;}
+ if(counts[0]&&counts[1]&&counts[2]){
+  for(i=0;i<4;i++){p=animation_base[35+((i+2)&3)*24]&7;if(p<3&&counts[p]==1)return 4+p;}
+ }
+ return 7; /* No third color. Keep the same blank-half alignment. */
+}
+#endif
 static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0;int16_t y,end;
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
  effect_keep_head=1;
@@ -83,6 +96,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
   * The B7B5 priority split must survive the side swap and its restoration.
   * Inspect residuals before freeze compacts away the slot boundary. */
  if((picture.enemy||magic_reflect_mask||!(animation_state.flags&128))&&(animation_state.types[6]!=255||animation_state.types[7]!=255))effect_keep_head=2;
+#endif
+#ifdef FF3_PAIRED
+ {extern volatile uint16_t scene_formation;
+  if(scene_formation==8&&effect_keep_head==1)effect_keep_head=seam_policy();
+ }
 #endif
  /* Slots 32..39 extend the enemy BG, not the party. Keep the
   * boundary across freeze's stable compaction and native pairing. */
@@ -105,7 +123,7 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
   /* Stable compaction leaves 1..3 columns in a prone row. Pair
    * by actual geometry, never across the enemy residual boundary. */
   below=0;
-  if(effect_keep_head==2&&!(q[3]&8)&&q[2]<74){
+  if((effect_keep_head==2||effect_keep_head>=4)&&!(q[3]&8)&&q[2]<74){
    for(step=1;step<=3&&i+step<40-residual;step++){
     uint8_t*b=q+4*step;
     if(b[0]==q[0]+8&&b[1]==q[1]&&b[2]<74&&!(b[3]&8)&&!((q[3]^b[3])&7)){
@@ -117,7 +135,10 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
    orient(tile,q[3]);
    read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
    orient(tile+16,below[3]);
-  }else if(effect_keep_head==2&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16)){
+  }else if(((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16))||
+      (effect_keep_head>=4&&i>=40-residual&&i<39&&q[0]==16+40)){
+   /* Keep at most two of the three y=40 residuals above the seam,
+    * one below. Only the blank half moves, never a source pixel. */
    /* Unpaired head and feet at y=10 and 26. Put both blank halves
     * above their ink. Otherwise the two slots overlap at y=24..25
     * with two enemy residuals and five returning magic cells. */
