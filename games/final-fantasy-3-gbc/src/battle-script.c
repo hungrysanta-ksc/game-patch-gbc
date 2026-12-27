@@ -7,6 +7,9 @@ typedef char script_abi[(sizeof(Ff3ActionScript)==29)?1:-1];
 static uint8_t type(uint8_t id){uint8_t v=ff3_script_types[id>>1];return id&1?v&15:v>>4;}
 static uint8_t variable_message(const Ff3ActionScript*s,uint8_t id){
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+ if(s->script==1&&(id==63||id==41))return 1;
+#endif
  return s->script==2&&s->result==64&&(id==45||id==46||id==64||id==41);
 #else
  (void)s;(void)id;return 0;

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {commandCase,coverCase,sourceCommand,sourceEnd,sourceDeath,sourceEndAnimation,sourceFieldDamage} from '../tools/battle-command-source.mjs';
+import {commandCase,coverCase,commitCommandLoadout,sourceCommand,sourceEnd,sourceDeath,sourceEndAnimation,sourceFieldDamage} from '../tools/battle-command-source.mjs';
 import {fightSeed} from '../tools/battle-fight-source.mjs';
 import {R,sourceResult,resultSeed} from '../tools/battle-result-source.mjs';
 test('actual 9DE4 fight dispatcher produces hit count, lethal message, and staged death before graphics removal',async()=>{
@@ -16,6 +16,22 @@ test('defeat waits for A and skips rewards/party export/row undo; it never reque
 });
 test('0179 loss is an event continuation, while low-byte-only 0079 still restarts',async()=>{
  const {data}=await input();for(const id of [0x79,0x179]){const e=sourceEnd(data,id,128,8);assert.equal(e[2].waitA,+(id===0x79));assert.equal(e.at(-1).request,id===0x179?9:10);assert.equal(e.at(-1).result,id===0x179?0:128);}
+});
+test('9DE4 dispatches row changes after status gates and 88A4 undoes only the temporary battle orientation',async()=>{
+ const {data}=await input();
+ for(let a=0;a<4;a++)for(const cmd of [2,3])for(const back of [0,1])for(const status of [0,64,128]){
+  const row=commandCase(fightSeed({actor:a}),cmd),at=64*a,save=Buffer.alloc(1024);
+  row.s[at+47]=row.s[at+48]=0;row.s[at+1]=status;
+  row.s[at+51]=0xa0|(3-cmd);row.loadout=Buffer.alloc(128);row.loadout[79]=0xf0|(3-cmd);
+  save[527+at]=row.loadout[79]^back;
+  const {s,call,ok,loadout}=sourceCommand(data,row),change=Number(!status);
+  assert.equal(ok,1);assert.equal(call[0],change?cmd:0);assert.equal(call[6],change?cmd+0x39:255);
+  if(change)assert.deepEqual([...call.subarray(1,6)],[a,255,0,128>>a,128>>a]);
+  assert.equal(s[at+51],row.s[at+51]^change);assert.equal(loadout[79],row.loadout[79]^change);
+  const after=commitCommandLoadout(save,loadout,a,call[0]);
+  assert.equal(after[527+at],save[527+at]^change);
+  for(let i=0;i<4;i++)if(i!==a)assert.equal(after[527+i*64],save[527+i*64]);
+ }
 });
 test('9F87 supplies the self target and action name for run and Thief escape',async()=>{
  const {data}=await input();

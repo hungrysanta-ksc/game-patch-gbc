@@ -2,6 +2,7 @@
 // the exact same cartridge, not merely two executables of equal size.
 import fs from 'node:fs/promises';
 import {input,ROOT,hash,check} from './source.mjs';
+import {jobProof} from './battle-job-proof.mjs';
 import {bindPair,pairedPages} from './world-source.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyProfilePool,checkSweep} from './verify-profile-pool.mjs';
@@ -72,7 +73,8 @@ if(process.argv.includes('--crossings'))for(const world of [2,3]){
   t.step===!!(i%2)&&t.spans.every(n=>n>0))&&trips[2].y===trips[0].y+1,'Incomplete round trip '+world);
  crossings.push(q);
 }
-const report={romSha256,stats,pool,sweep,replacements,crossings,remaining,freeBanks,hostPagesUsed:[...pages],runs,
+const jobs=process.argv.includes('--jobs')?jobProof(await json('jobs-matrix'),romSha256):undefined;
+const report={romSha256,stats,pool,sweep,replacements,crossings,jobs,remaining,freeBanks,hostPagesUsed:[...pages],runs,
  scope:'Two regional routes. Separate flight saves and recovery boots are counted independently. Coverage excludes full-game fit.'};
 await fs.writeFile(base+'/paired-verification.json',JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

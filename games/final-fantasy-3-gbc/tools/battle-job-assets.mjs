@@ -1,0 +1,45 @@
+import fs from 'node:fs/promises';
+import {check} from './source.mjs';
+import {addTextAssets,fontMap,glyphFor,parseTsv} from './korean-text.mjs';
+import {originalActionFlow} from './battle-action-source.mjs';
+import {offset} from './render-budget-source.mjs';
+
+// $0518..051f and $0668..066e are *not* in the translation's order.
+// Keep the sparse job page separate from region/actor names (bank 43).
+export async function jobText(rom,config){
+ const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
+ const font=fontMap(await fs.readFile(config.font));
+ const labels=parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'));
+ const label=n=>labels.get('MSG_SYSTEM_'+String(n).padStart(3,'0'));
+ const ids=[255,128,129,130,131,132,133,134,135,136,137,199];
+ const rows=[],keys=Array(88).fill(255),items=Array(256).fill(255);
+ function add(table,id,s,icon){
+  const chars=[...s].map(ch=>glyphFor(ch,font));
+  if(icon)chars.unshift(icon);
+  check(chars.length<=13&&chars.reduce((w,c)=>w+(c===255?3:8),0)<=97,'Job label width '+id);
+  table[id]=rows.length;
+  rows.push([chars.length,...chars.map(c=>{if(!ids.includes(c))ids.push(c);return ids.indexOf(c);})]);
+ }
+ for(const [id,s] of Object.entries({
+  47:'힘을 과하게 모아 자폭!',49:'모두 기합이 들었다!',50:'적이 겁을 먹었다!',53:label(30),
+  66:'하프가 없어 못 부른다!',67:label(45),
+  72:label(39),73:'지진에 약함',74:label(40),75:label(36),76:label(35),77:label(34),78:'암흑검에 약함',
+  80:label(71),81:label(78),82:label(72),83:label(75),84:label(73),85:label(74),86:label(76),87:'눈사태'
+ }))add(keys,id,s);
+ const bindings=JSON.parse(await fs.readFile(config.itemNames));
+ for(let row=0;row<32;row++)for(let slot=0;slot<4;slot++){
+  const id=rom[offset(0x10,0x9b80)+8*row+slot];
+  if(!id||items[id]!==255)continue;
+  const e=bindings.entries[id],entry=text.analysis.entries[0x400+id];
+  check(e?.id===id&&e.reviewed&&e.sourceSha256===entry.sha256,'Steal item '+id);
+  const icon=entry.raw[0];
+  add(items,id,e.ko+' 획득!',icon>=0x60&&icon<0x80?icon:0);
+ }
+ check(ids.length<=248,'Job glyph page overflow '+ids.length);
+ const menu=originalActionFlow(rom,{enemy:false}).menuTiles;
+ const tiles=Buffer.concat(ids.slice(12).map(id=>(id>=256?text.glyphs:menu).subarray(id*16,id*16+16)));
+ check(tiles.length===(ids.length-12)*16,'Missing job glyph');
+ return 'const uint8_t job_glyphs[]={'+[...tiles]+'};\n'+
+  'static const uint8_t job_keys[]={'+keys+'},job_items[]={'+items+'};\n'+
+  'static const uint8_t job_text[][14]={'+rows.map(r=>'{'+r+'}').join(',')+'};\n';
+}

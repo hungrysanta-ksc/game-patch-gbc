@@ -7,7 +7,7 @@ import {R,resultSeed} from './battle-result-source.mjs';
 const sid=i=>i<4?i:128+i-4;
 const commandBase=new WeakMap();
 export function commandLoadout(canonical,s,a){if(a>=4)return undefined;const b=Buffer.concat([canonical.subarray(256+a*64,320+a*64),canonical.subarray(512+a*64,576+a*64)]);b[79]=(b[79]&254)|(s[a*64+51]&1);return b;}
-export function commitCommandLoadout(canonical,loadout,a){const next=Buffer.from(canonical);if(loadout&&a<4){loadout.copy(next,256+a*64,0,64);loadout.copy(next,512+a*64,64);next[527+a*64]=(next[527+a*64]&254)|(canonical[527+a*64]&1);}return next;}
+export function commitCommandLoadout(canonical,loadout,a,effect=0){const next=Buffer.from(canonical);if(loadout&&a<4){loadout.copy(next,256+a*64,0,64);loadout.copy(next,512+a*64,64);next[527+a*64]=(next[527+a*64]&254)|((canonical[527+a*64]&1)^Number(effect===2||effect===3));}return next;}
 export function commandCase(f=fightSeed(),command=4){
  const s=resultSeed(),a=f[44]&128?4+(f[44]&7):f[44]&7,t=f[108]&128?4+(f[108]&7):f[108]&7;
  s.set(f.subarray(0,64),a*64);s.set(f.subarray(64,128),t*64);s[R.actor]=a;s[R.target]=t<4?0:128;s[a*64+46]=command;s[a*64+47]=128>>(sid(t)&7);s[a*64+48]=s[R.target];s[R.flags]=f[135];
@@ -17,9 +17,9 @@ export function validCommand(s,f,loadout){const a=s[R.actor],r=s.subarray(a*64,a
  if(a>=12||s[R.result]||(r[44]&135)!==sid(a))return false;
  if((r[1]&192)||(r[2]&192))return true;
  if(!cmd&&!(r[44]&24))return !(r[48]&127)&&!(mask&(mask-1))&&(!mask||(r[48]&128)||!(mask&15));
- if((r[44]&24)||(r[2]&1)||![4,5,6,7].includes(cmd)||(a>=4&&[5,7].includes(cmd)))return false;
+ if((r[44]&24)||(r[2]&1)||![2,3,4,5,6,7].includes(cmd)||(a>=4&&[2,3,5,7].includes(cmd)))return false;
  if(cmd===6&&a<4&&s.subarray(R.types,R.types+8).every(x=>x===255))return false;
- if(a<4&&[5,6,7].includes(cmd)&&!mask)return true; // 9F87 fills both target bytes.
+ if(a<4&&[2,3,5,6,7].includes(cmd)&&!mask)return true; // 9F87 fills both target bytes.
  if(!mask||(mask&(mask-1))||(r[48]&127))return false;let slot=0;while(!(mask&(128>>slot)))slot++;if(!(r[48]&128)&&slot>=4)return false;
  const t=slot+(r[48]&128?4:0),p=s.subarray(t*64,t*64+64);
  if(cmd!==4)return true;

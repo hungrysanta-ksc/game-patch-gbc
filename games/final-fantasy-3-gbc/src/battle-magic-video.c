@@ -155,6 +155,16 @@ static uint8_t release(void){if(pool_bytes&&!ff3_resident_effect_copy(0x8000,poo
  magic_tall=0;memcpy(text_staging,old_palette,8);ff3_text_palette_range(0,3,1,text_staging);if(!ff3_effect_release(1))return 0;effect_keep_head=0;
  return 1;
 }
+#ifdef FF3_PAIRED
+/* B9E6 shares the ordinary magic OBJ pairing lease. The particle owner
+ * stages its own unaligned patterns after borrow has protected the BG. */
+uint8_t ff3_landslide_lease(uint8_t bytes) BANKED {
+ if(!bytes)return release();
+ picture.enemy=1;magic_reflect_mask=0;patterns=0;bank=49;pool_bytes=0;
+ if(!borrow())return 0;
+ pool_bytes=bytes;return retained+1;
+}
+#endif
 static uint8_t prepare_source(void){uint8_t decoded[2];
  magic_prepare_stage=1;prepared_page=party_page^1;future_sequence=sequence;future_picture=picture;
  prepared_kind=ff3_magic_next(&future_sequence,decoded);if(prepared_kind==255)return 0;
@@ -443,7 +453,11 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
   /* Item and enemy ordinary bodies share B68D, not the precast. */
 #ifdef FF3_SCENE_LAYOUT
   if(animation_state.item&&(animation_state.flags&192)==64&&
-     ((animation_state.magic==2&&animation_state.spell==7)||(animation_state.magic==1&&animation_state.spell==22)))
+     (
+#ifdef FF3_PAIRED
+      (animation_state.magic==14&&animation_state.spell==80)||(animation_state.magic==3&&animation_state.spell==87)||
+#endif
+      (animation_state.magic==2&&animation_state.spell==7)||(animation_state.magic==1&&animation_state.spell==22)))
    return ff3_item_pose_video(1);
   picture.enemy=!!(animation_state.flags&64);
   if(!(animation_state.flags&128)&&!animation_state.item&&animation_state.spell>=56)return 2;

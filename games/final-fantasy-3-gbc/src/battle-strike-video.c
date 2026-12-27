@@ -414,10 +414,25 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
 #ifdef FF3_SCENE_LAYOUT
   if(animation_state.summon){phase=19;frame=0;goto pending;}
   if(animation_state.magic==1){phase=18;goto pending;}
+#ifdef FF3_PAIRED
+  /* B9C2 calls 8C8D directly. No debris load or palette ownership. */
+  if(animation_state.magic==14){if(animation_state.hit){phase=15;frame=0;}goto pending;}
+#endif
+#ifdef FF3_PAIRED
+  if(animation_state.magic==3){phase=animation_state.hit?21:18;frame=0;goto pending;}
+#endif
   if(animation_state.magic==2){if(animation_state.hit)phase=14;goto pending;}
 #endif
  }
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+ if(phase==21){
+  uint8_t ff3_landslide(uint8_t t) BANKED;
+  i=ff3_landslide(frame++);if(!i){strike_error=9;goto fault;}
+  if(i==2)phase=12;
+  goto pending;
+ }
+#endif
  if(phase==20){
   i=ff3_summon_tail(frame++);if(!i)goto fault;
   if(i==2){phase=0;party_work=0;return 1;}goto pending;
@@ -459,7 +474,12 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    if(frame==17||!(i&63))ff3_motion_rng_copy(battle_rng_cursor.variant,i&192,battle_workspace.map);
    if(frame<80)quake_next=battle_workspace.map[i&63]&3;
   }
-  if(frame==81)phase=16;
+  if(frame==81){
+#ifdef FF3_PAIRED
+   if(animation_state.magic==14)phase=12;else
+#endif
+   phase=16;
+  }
   goto pending;
  }
  if(phase==16){

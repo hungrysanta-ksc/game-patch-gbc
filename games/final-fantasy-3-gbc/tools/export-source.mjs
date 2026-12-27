@@ -197,6 +197,30 @@ files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartri
 files.push('src/encounter-index.h','src/battle-profile.c','src/battle-profile.h','tools/profile-pool.mjs','tools/death-pool.mjs');
 files.push('tools/verify-profile-pool.mjs','tools/verify-profile-sweep.mjs','tests/profile-pool.test.mjs','tests/death-pool.test.mjs','tests/verify-profile-pool.test.mjs','docs/profile-pool.md');
 files.push('tools/world-boundary-source.mjs','tools/world-crossing-pixels.mjs','tools/verify-world-crossing.mjs','tests/world-boundary.test.mjs','docs/world-crossing.md');
+files.push(
+ 'docs/battle-live-jobs.md',
+ 'src/battle-job-video.c',
+ 'src/battle-job.c',
+ 'src/battle-job.h',
+ 'src/battle-jump-video.inc',
+ 'src/battle-landslide.c',
+ 'src/battle-row-select.inc',
+ 'src/battle-terrain-job.c',
+ 'src/battle-terrain-job.h',
+ 'tests/battle-job-input.test.mjs',
+ 'tests/battle-job-video.test.mjs',
+ 'tests/battle-job.test.mjs',
+ 'tests/battle-landslide.test.mjs',
+ 'tests/battle-terrain-job.test.mjs',
+ 'tools/battle-job-assets.mjs',
+ 'tools/battle-job-proof.mjs',
+ 'tools/battle-job-source.mjs',
+ 'tools/battle-job-video-assets.mjs',
+ 'tools/battle-jump-assets.mjs',
+ 'tools/battle-landslide.mjs',
+ 'tools/battle-terrain-job-source.mjs',
+ 'tools/verify-job-route.mjs'
+);
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);

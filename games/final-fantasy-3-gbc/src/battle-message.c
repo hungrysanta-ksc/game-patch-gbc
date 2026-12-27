@@ -3,6 +3,12 @@
 #include "battle-message.h"
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-victory.h"
+#ifdef FF3_PAIRED
+#include <stddef.h>
+#include "memory.h"
+#include "battle-fight.h"
+#include "battle-job-text.h"
+#endif
 #include "battle-end.h"
 #endif
 #include "battle-live-ui.h"
@@ -69,6 +75,9 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  }else if(op==8){if(v==255)goto done;packet[1]=3;id=0x100+(uint8_t)(v+12);
  }else if(op==9){if(v==255)goto done;if(v>=144)goto invalid;ff3_party_copy(43,live_ui_message_types+(v>>1),&t,1);t=v&1?t&15:t>>4;if(t>1){
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+   if(!(message_input[4]==1&&(v==63||v==41)))
+#endif
    if(FF3_VICTORY->message!=v||!((t==3&&(v==45||v==46||v==64))||(t==4&&v==41))){message_error=2;goto done;}
 #else
    message_error=2;goto done;
@@ -80,10 +89,29 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
  if(party!=255){memcpy(packet+3,message_names+party*6,6);n=6;
   if(op==15){decimal(message_input[5]|((uint16_t)message_input[6]<<8),digits);memcpy(packet+9,digits+1,4);packet[13]=LIVE_MESSAGE_SLASH;decimal(message_input[7]|((uint16_t)message_input[8]<<8),digits);memcpy(packet+14,digits+1,4);n=15;}
 #ifdef FF3_WORLD
- }else if(id==0x627){
-  /* 9205 action 40 uses the same regional glyphs as command 07. */
-  ff3_party_copy(43,live_ui_menu_labels+7*5,packet+2,5);
+ }else if(op==6&&(id==0x627||id==0x628||(id>=0x62b&&id<=0x632))){
+  /* $0629 is Miss, not the automatic landing action. */
+  ff3_party_copy(43,live_ui_menu_labels+(id-0x620)*5,packet+2,5);
   n=packet[2];if(!n||n>4)goto invalid;
+#endif
+#ifdef FF3_PAIRED
+ }else if(op==9&&message_input[4]==1&&(v==41||v==63)){
+  /* $7E93+10 belongs to the resolved action, not victory's drop. */
+  if(!ff3_wram_copy(5,832+offsetof(Ff3Fight,messages)+10,record,4,0))goto invalid;
+  if(v==41){
+   i=job_items[record[0]];if(i==255)goto invalid;
+   n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
+  }else{
+   for(t=0;t<4;t+=2){
+    if(t)packet[3+n++]=LIVE_MESSAGE_SLASH;
+    decimal(record[t]|((uint16_t)record[t+1]<<8),digits);
+    for(i=0;!digits[i];i++);
+    memcpy(packet+3+n,digits+i,5-i);n+=5-i;
+   }
+  }
+ }else if((op==6&&id>=0x518&&id<=0x51f)||(op==9&&v<80&&job_keys[v]!=255)){
+  i=job_keys[op==6?id-0x518+80:v];if(i==255)goto invalid;
+  n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
 #endif
  }else if(id!=65535){
   if(!lookup(id,record)){message_error=3;goto done;}n=record[4];at=record[2]|((uint16_t)record[3]<<8);
