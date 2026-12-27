@@ -10,7 +10,7 @@ import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 
 const [a,one,b,three]=process.argv.slice(2),{local,data}=await input();
 const {bytes,symbols:all}=await bindPair(data,await fs.readFile(a),+one,await fs.readFile(b),+three);
-const dir=ROOT+'/build/scene-paired',runner=ROOT+'/build/division-runner';
+const dir=ROOT+'/build/scene-paired',runner=ROOT+'/build/division-route-runner';
 const romSha256=hash(bytes),symbolEntries=Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535);
 const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
@@ -32,13 +32,29 @@ import {pairedCatalog} from './encounter-catalog.mjs';
 const cave=worldSlot(data,await fs.readFile(a),+one),surface=worldSlot(data,await fs.readFile(b),+three);
 const table=selectionTables(data).tables.ff3_job_commands;
 const catalog=pairedCatalog(data);
-const maps=process.argv.find(x=>x.startsWith('--maps='))?.slice(7).split(',').map(Number)??[137,143,145,170,173];
+import {sourceJobChange,sourceUnequip,sourceMenuClear} from './field-jobs-source.mjs';
+import {divisionRoute,auditDivisionWalk,auditDetached,auditLandings} from './division-route.mjs';
+const walking=process.argv.includes('--walk'),isolate=process.argv.includes('--isolate');
+const detached=process.argv.includes('--unused');
+check(!isolate||walking,'Route required');
+const maps=process.argv.find(x=>x.startsWith('--maps='))?.slice(7).split(',').map(Number)??(detached?[174]:walking?(isolate?[137,164]:[164]):[137,143,145,170,173]);
 // Optional controlled table coverage. The standard walks never write F7.
 const requested=Number(process.argv.find(x=>x.startsWith('--formation='))?.slice(12));
 const replace=process.argv.includes('--replace');
+// Controlled 87BE entry for the cross-species trial only. Never
+// flip a loaded map or overwrite an in-progress battle RNG cursor.
+const divisionSeed=process.argv.includes('--back')?46:undefined;
+if(divisionSeed!==undefined)check(replace,'Back attack needs the 318 reuse trial');
 const report=[];
 for(const id of maps){
- const state=Buffer.from(surface.state);
+ let state=Buffer.from(surface.state);
+ if(walking&&id===164){
+  // The leader lacks a Run command. Apply the save's own unlocked
+  // Thief job and pay its real cost via the NES menu before sealing.
+  const t=sourceJobChange(data,sourceUnequip(data,state,0).state,0,8);
+  check(t.check===112&&t.state[256]===8,'Thief for Escape');
+  state=sourceMenuClear(data,t.state);
+ }
  let divisionCounter;
  if(requested){
   check(requested>=314&&requested<=321,'Split fixture range');
@@ -51,19 +67,30 @@ for(const id of maps){
   check(divisionCounter!==undefined,'Formation not in group');
  }
  if(replace)check(requested===318,'Cross-species fixture');
- const plan=Array.from({length:4},(_,i)=>{
+ const plan=walking||detached?null:Array.from({length:4},(_,i)=>{
   const job=state[256+i*64],command=[0,2].includes(i)?5:4;
   const slot=table.subarray(job*4,job*4+4).indexOf(command);
   check(slot>=0,'Command row');
-  return {job,slot,command,fightTarget:replace&&i===1?'U':undefined};
+  return {job,slot,command,fightTarget:replace&&i===(divisionSeed===undefined?1:3)?'U':undefined};
  });
- const seed=sourceSeal(data,state,[3,0,212-7,95-7]);
+ const [x,y]=id===164?[45,64]:[212,95];
+ const seed=sourceSeal(data,state,[3,0,x-7,y-7]);
  check(sourceValid(data,seed,3),'AE97 battery');
- const out=dir+'/division/'+romSha256.slice(0,16)+'/'+id+(requested?'-'+requested:'')+(replace?'-reuse':''),rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
+ const out=dir+'/division/'+romSha256.slice(0,16)+'/'+(detached?'unused-':isolate?'travel-':walking?'route-':'')+id+(requested?'-'+requested:'')+(replace?'-reuse':'')+(divisionSeed!==undefined?'-back':''),rom=out+'/ff3-pair-'+romSha256.slice(0,12)+'.gbc';
  const config=out+'/boot.json',output=out+'/result.json';
  const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-division-');
- const spec={divisionMap:id,divisionCounter,divisionReuse:replace,worldBoot:0,paired:true,ordinary:-1,jobRoute:plan,roundOnly:true,inside:id===170?'UD'.repeat(64):id===137?'DU'.repeat(64):'D'+'DU'.repeat(64),
+ const spec={divisionSeed,divisionMap:id,divisionCounter,divisionReuse:replace,worldBoot:0,paired:true,ordinary:-1,jobRoute:plan,roundOnly:true,inside:id===170?'UD'.repeat(64):id===137?'DU'.repeat(64):'D'+'DU'.repeat(64),
   reinforce:false,wait:0,journey:'amon',dll,home,rom,symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
+ if(walking){
+  check(!requested&&!replace&&[137,164].includes(id),'World entrance');
+  for(const k of ['divisionMap','jobRoute','ordinary','roundOnly','inside'])delete spec[k];
+  Object.assign(spec,{divisionWalkOnly:isolate,worldBoot:1,divisionRoute:divisionRoute(data,id),ascent:true,towerBattles:false,jobThird:[...table].filter((_,i)=>i%4===2)});
+ }
+ if(detached){
+  check(!walking&&!requested&&!replace&&id===174,'Detached probe');
+  for(const k of ['jobRoute','ordinary','roundOnly','inside'])delete spec[k];
+  Object.assign(spec,{worldBoot:1,unusedDoor:[6,59]});
+ }
  if(!reuse){
   await fs.mkdir(out,{recursive:true});await fs.writeFile(rom,bytes);
   const disk=Buffer.alloc(32768,255);cave.state.copy(disk);seed.copy(disk,2048);
@@ -72,8 +99,17 @@ for(const id of maps){
   await run([runner+'/VerifyDungeon.dll',config]);
  }
  const q=await read(output);
- check(JSON.stringify(await read(config))===JSON.stringify(spec)&&(await fs.readFile(rom)).equals(bytes)&&q.done&&q.boots===1&&q.stack.untouched&&q.romSha256===romSha256&&q.entries.length===1,'Interrupted or stale run');
+ check(JSON.stringify(await read(config))===JSON.stringify(spec)&&(await fs.readFile(rom)).equals(bytes)&&q.done&&q.boots===1&&q.stack.untouched&&q.romSha256===romSha256&&(walking||detached||q.entries.length===1),'Interrupted or stale run');
+ if(walking||detached){
+  const sound=await auditJourneyAudio(data,dir,q,await fs.readFile(output+'.audit.log','utf8'));
+  const route=detached?auditDetached(data,q):auditDivisionWalk(data,catalog,spec,q);
+  const pixels=await auditLandings(data,surface.region,q);
+  report.push({id,...route,pixels,frames:q.frames,stack:q.stack.untouched,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length});
+  console.log(JSON.stringify(report.at(-1)));
+  continue;
+ }
  const entry=q.entries[0],{formation,type}=entry,back=type===136;
+ if(divisionSeed!==undefined)check(back&&entry.seed===divisionSeed,'Source-selected rear attack');
  if(requested)check(formation===requested,'Wrong F7 fixture');
  const source=encounterEntryOriginal(data,formation,entry.seed,buf(entry.party));
  const room=catalog.maps.find(m=>m.map===id&&m.world===3),group=catalog.groups.find(g=>g.id===room.group&&g.page===256);
@@ -112,4 +148,4 @@ for(const id of maps){
  report.push({id,formation,divisionCounter,replace,counts:source.counts,type,frames:q.frames,stack:q.stack.untouched,changes,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length});
  console.log(JSON.stringify(report.at(-1)));
 }
-await fs.writeFile(dir+'/division/'+romSha256.slice(0,16)+'/report-'+maps.join('-')+(requested?'-'+requested:'')+(replace?'-reuse':'')+'.json',JSON.stringify({romSha256,report},null,2));
+await fs.writeFile(dir+'/division/'+romSha256.slice(0,16)+'/report-'+(detached?'unused-':isolate?'travel-':walking?'walk-':'')+maps.join('-')+(requested?'-'+requested:'')+(replace?'-reuse':'')+(divisionSeed!==undefined?'-back':'')+'.json',JSON.stringify({romSha256,report},null,2));
