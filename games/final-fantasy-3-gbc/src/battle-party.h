@@ -15,6 +15,8 @@ typedef struct {
 enum { FF3_PARTY_SELECT,FF3_PARTY_READY,FF3_PARTY_AUTO,FF3_PARTY_RETURN_ITEM,FF3_PARTY_CALLER };
 void ff3_party_enter(Ff3Party *s) FF3_PARTY_CALL;
 void ff3_party_previous(Ff3Party *s) FF3_PARTY_CALL;
+/* $80A8 after final reservations, before $9777. Exactly 16 counters. */
+void ff3_party_count_slots(uint8_t *uses,const uint8_t *slots) FF3_PARTY_CALL;
 void ff3_party_pick(Ff3Party *s,uint8_t slot,uint8_t command) FF3_PARTY_CALL;
 uint8_t ff3_party_accept(Ff3Party *s,uint8_t command,uint8_t mask,uint8_t flags) FF3_PARTY_CALL;
 #endif

@@ -1,6 +1,6 @@
 // Offline maker report. Read only the supported local input and both verified
 // regional links. No generated scene payload or translation is embedded.
-import {jobBanks,jobProof,jobStatusProof} from './battle-job-proof.mjs';
+import {jobBanks,jobProof,jobStatusProof,jobGrowthProof} from './battle-job-proof.mjs';
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {ROOT,check,input,hash} from './source.mjs';
@@ -102,8 +102,16 @@ function browser(){
   if(paired.jobStatus){
    const q=paired.jobStatus;
    line(m,'명령 확정 후 상태 변화',q.cases+'회 · 피격 결과를 지정한 실험 · '+fmt(q.frames)+'프레임 · 효과음 '+fmt(q.effects)+'회');
-   line(m,'명령 처리 뱅크 여유',paired.jobBanks.map(i=>i+'번 '+fmt(paired.remaining[i])+' B').join(' · '));
    line(m,'상태 변화 중 자원 사용','캡처 최대 OBJ '+q.sampledObjects+'/40 · 한 줄 '+q.sampledLine+'/10 · 최소 스택 여유 '+q.minStack+' B');
+  }
+  if(paired.jobStatus||paired.jobGrowth)line(m,'명령 처리 뱅크 여유',paired.jobBanks.map(i=>i+'번 '+fmt(paired.remaining[i])+' B').join(' · '));
+  if(paired.jobGrowth){
+   const q=paired.jobGrowth,names={terrain:'지형과 상한','row-charge':'진열 변경과 모으기',jump:'점프와 착지',steal:'훔치기 실패',bag:'훔치기 성공'};
+   line(m,'숙련도 정산과 저장 후 재부팅',q.cases+'회 · 성장 직전으로 설정한 사본 · '+fmt(q.frames)+'프레임 · 효과음 '+fmt(q.effects)+'회 · 최소 스택 여유 '+q.minStack+' B');
+   line(m,'표 읽는 법','숙련도 (누적점) 변경 전 → 변경 후 · 도주 '+q.escapes+'회는 별도 경로에서 성장 없음 확인');
+   table(m,['시험 전투','턴','1번','2번','3번','4번'],q.details.map(d=>[
+    names[d.id],d.turns,...d.before.map(([lv,p],i)=>lv+' ('+p+') → '+d.after[i][0]+' ('+d.after[i][1]+')')
+   ]));
   }
   line(m,'복원 대조',fmt(pool.targets)+'개 표적 · '+fmt(pool.flashSlots)+'개 피격 위치 · '+fmt(pool.deathCells)+'개 사망 셀');
   line(m,'잔여 공간','고정 ROM '+fmt(paired.stats.fixedRomFree)+' B · 전투 WRAM 끝 '+paired.stats.fixedWramFree+' B · 필드 복귀 '+paired.stats.suspensionFree+' B');
@@ -287,13 +295,20 @@ export async function auditCartridge(rom,{paired=false}={}){
    const jobs=jobProof(JSON.parse(await fs.readFile(dir+'/jobs-matrix.json','utf8')),proof.romSha256);
    check(JSON.stringify(jobs)===JSON.stringify(proof.jobs),'Stale job battle report');
   }
-  if(proof.jobStatus){
+  if(proof.jobGrowth||proof.jobStatus){
    for(const i of jobBanks)check(proof.remaining[i]>=0&&proof.remaining[i]<16384&&
     proof.remaining[i]===16384-linked.symbols['l__CODE_'+i],'Recheck job bank '+i);
+  }
+  if(proof.jobGrowth){
+   const read=async path=>JSON.parse(await fs.readFile(dir+'/'+path+'.json','utf8'));
+   const growth=jobGrowthProof(await read('jobs-growth'),proof.romSha256,rom,await read('flee-0-0/verified'));
+   check(JSON.stringify(growth)===JSON.stringify(proof.jobGrowth),'Stale growth report');
+  }
+  if(proof.jobStatus){
    const statuses=jobStatusProof(JSON.parse(await fs.readFile(dir+'/jobs-status.json','utf8')),proof.romSha256);
    check(JSON.stringify(statuses)===JSON.stringify(proof.jobStatus),'Stale job status report');
   }
-  report.paired={stats,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
+  report.paired={stats,jobBanks,remaining:proof.remaining,jobs:proof.jobs,jobStatus:proof.jobStatus,jobGrowth:proof.jobGrowth,crossings:proof.crossings,pool:proof.pool,sweep:proof.sweep,replacements:proof.replacements,emptyBanks:proof.freeBanks.length,runs:proof.runs,romSha256:proof.romSha256};
  }
  const dest=ROOT+'/build/maker';
  await fs.mkdir(dest,{recursive:true});

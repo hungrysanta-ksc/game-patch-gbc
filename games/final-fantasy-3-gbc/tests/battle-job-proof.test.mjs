@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {jobStatusProof} from '../tools/battle-job-proof.mjs';
+import {offset} from '../tools/render-budget-source.mjs';
+import {jobStatusProof,jobGrowthProof} from '../tools/battle-job-proof.mjs';
 
 function sample(){
  const cases=[['dead-row',2,0],['stone-steal',14,0],['sleep-charge',15,1],
@@ -29,5 +30,53 @@ test('paired capacity rejects stale or duplicated interruptions, dropped actions
   rows=>rows[4].sampledLine=11,rows=>rows[0].timerSpreadMs=0.5
  ]){
   const proof=sample();breakRun(proof.results);assert.throws(()=>jobStatusProof(proof,'same'));
+ }
+});
+
+function growthSample(){
+ const rom=Buffer.alloc(524304);
+ rom[offset(0x39,0xbb1a)+4]=0x55; // four points in each column
+ const results=['terrain','row-charge','jump','steal','bag'].map(id=>{
+  const uses=[1,0,0,0,0,2,0,0,1,0,0,0,1,0,0,0];
+  const growth={id,fullState:true,resumed:true,turns:2,uses,eligible:[true,true,false,true],
+   before:[[1,0],[9,99],[12,99],[99,99]],after:[[1,4],[10,0],[12,99],[99,0]],
+   skills:[1],notices:4,noticePixels:92160,resumeFrames:100,resumeEffects:1,resumeApuWrites:50,
+   resumeStack:123,resumeSpreadMs:0.31};
+  const actions=[0,1,2,3].map(actor=>({actor,job:0,serial:actor+1,command:4,slot:0}));
+  if(id==='terrain')Object.assign(actions[1],{command:11,terrainSpell:80});
+  if(id==='row-charge'){
+   Object.assign(actions[0],{command:3,slot:5,steps:8});
+   Object.assign(actions[1],{command:15,slot:1});
+  }
+  if(id==='jump')Object.assign(actions[0],{command:8,landing:5});
+  if(id==='bag'){
+   growth.before[1]=[98,99];growth.after[1]=[99,0];
+   growth.before[2]=[98,99];growth.after[2]=[98,99];
+   Object.assign(actions[1],{command:14,stolen:0});
+  }
+  if(id==='steal'||id==='bag'){
+   growth.stolen=id==='bag'?166:0;
+   Object.assign(actions[2],{command:14,stolen:growth.stolen});
+  }
+  return {...sample().results[0],controlled:undefined,roundOnly:false,editedSlot:true,actions,growth};
+ });
+ const flight=[0,1].map(pass=>({pass,world:0,romSha256:'same',frames:40,effects:2,apuWrites:222,timerSpreadMs:0.28,
+  encounters:[35,35,36],escapes:[0,1].map(()=>({formation:35,frames:48}))}));
+ return [{verified:true,romSha256:'same',results},'same',rom,flight];
+}
+test('paired growth rejects stale, incomplete, duplicate and miscalculated victories or escapes',()=>{
+ const result=jobGrowthProof(...growthSample());
+ assert.equal(result.cases,5);assert.equal(result.frames,600);assert.equal(result.escapes,2);
+ assert.equal(result.maxSpread,0.31);assert.equal(result.minStack,35);
+ for(const damage of [
+  rows=>rows.pop(),rows=>rows[1]=rows[0],rows=>rows[2].romSha256='stale',
+  rows=>rows[0].growth.after[3][1]=99,rows=>rows[0].growth.eligible[2]=true,
+  rows=>rows[1].growth.uses[5]=1,rows=>rows[1].actions[0].slot=1,rows=>rows[2].actions[0].landing=0,
+  rows=>rows[3].growth.stolen=166,rows=>rows[4].actions[2].stolen=0,rows=>rows[4].growth.skills=[],rows=>rows[4].actions[1].stolen=166,
+  rows=>rows[2].growth.resumed=false,rows=>rows[1].growth.noticePixels--,rows=>rows[1].growth.fullState=false,
+  rows=>rows[0].growth.resumeEffects=0,rows=>rows[0].growth.resumeSpreadMs=0.5,
+  (_,flight)=>flight[0].escapes.pop(),(_,flight)=>flight[1].romSha256='stale'
+ ]){
+  const args=growthSample();damage(args[0].results,args[3]);assert.throws(()=>jobGrowthProof(...args));
  }
 });
