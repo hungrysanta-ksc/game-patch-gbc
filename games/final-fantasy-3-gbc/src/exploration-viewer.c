@@ -39,7 +39,16 @@ BANKED
   /* F7 saved its next instruction before entering the battle. */
   if(scene_mode==3){field.trigger=0;field.error=0;scene_rng_ready=2;}
 #ifdef FF3_WORLD
-  if(story_world){if(!ff3_world_restore()){scene_fault=4;return;}}else
+  if(scene_result&128){
+   /* The battle overlay was discarded, so rebuild field-only bindings. */
+   memset((void*)0xd7f0,0xa7,16);memset((void*)0xd940,0xa7,16);
+   memset((void*)0xdb60,0xa7,16);memset((void*)0xdca0,0xa7,16);
+   memcpy(dialogue_name_state,dialogue_names,sizeof(dialogue_name_state));
+   text_context.state=ff3_game_state;text_context.names=dialogue_name_state;text_context.item=0xa6;
+   memset(shadow_OAM,0,160);memset(field_oam,0,160);
+   if(!ff3_story_resume()||!ff3_field_render(1)){scene_fault=9;return;}
+   scene_result=0;
+  }else if(story_world){if(!ff3_world_restore()){scene_fault=4;return;}}else
 #endif
   if(!ff3_field_restore_display()){scene_fault=4;return;}
   ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;

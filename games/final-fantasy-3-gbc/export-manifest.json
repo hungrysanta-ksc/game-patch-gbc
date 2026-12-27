@@ -88,8 +88,8 @@
     },
     {
       "path": "src/story-world.inc",
-      "bytes": 20153,
-      "sha256": "38c7e1e7b77462e885f83a54a08d51de3a20a9b38a153c51f3d6c65c1c405fb5",
+      "bytes": 20392,
+      "sha256": "5321d40ab28047c343ef5bb264019fb7f467561d9bc033a70342a9798c65713c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -718,8 +718,8 @@
     },
     {
       "path": "src/battle-defeat-video.c",
-      "bytes": 9011,
-      "sha256": "687a9f9cda80dd3d1edddab1d0ae49baa3495692d67582fe4dd90dbb83ac74d0",
+      "bytes": 9340,
+      "sha256": "540827ca507bbcb8370f5d595eafec8203180c7f617ad39fb1bcf4dcb6d71b03",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -730,8 +730,8 @@
     },
     {
       "path": "tools/battle-restart-source.mjs",
-      "bytes": 4696,
-      "sha256": "c6c76a2a584061ed88c0a781aaefea1640a4f44aca2f2cc7019d2d805a63eeeb",
+      "bytes": 7093,
+      "sha256": "c98cb17d43ca7ad8ca5f67b6da72b4616b2dab73ce7ff5d292cac6f002d0f436",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -760,8 +760,8 @@
     },
     {
       "path": "docs/battle-party-defeat.md",
-      "bytes": 7033,
-      "sha256": "0ebb592c818dbe65d5fba6f3ea384d3665b76407cc1fef2d293fe3aaf5fee242",
+      "bytes": 10031,
+      "sha256": "0f1165b7058aea2fdd1333fe7a47d6cc12ceb033fb161a0cc82d2f356e71d081",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -808,8 +808,8 @@
     },
     {
       "path": "src/scene-loop.c",
-      "bytes": 1563,
-      "sha256": "500b141c959e2fb83b3694ff21d704dc65daa47b5ed1ca7c10fadf9180d71f9b",
+      "bytes": 1731,
+      "sha256": "248a9bce4b301bd5f45bfefc98de7c4b7f5cf952041e2c9ebc413a70e4cf554f",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -868,8 +868,8 @@
     },
     {
       "path": "src/scene-memory.c",
-      "bytes": 2455,
-      "sha256": "789df90de9e2df9396862034a99fc4524a0bc07675c716dbf83bcc57d13f72a2",
+      "bytes": 2644,
+      "sha256": "3b53f98f54d96e382568a665c18deae1433330ca4cb1788cc7e6ef7af8ae03f3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3838,8 +3838,8 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "bytes": 10546,
-      "sha256": "171717a1a8a8b75c444371e327c74d4fdb3ceb9aaad6f23f0ddcac3674f6ae53",
+      "bytes": 11098,
+      "sha256": "2be5526fe6268d8a22569333be6d5861918c1050526b47e0c88a5dc72e6be7d7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4120,8 +4120,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 32129,
-      "sha256": "a153a1981f328d529fca53446257321f4911c1cdfb41fe16db43e2645546bbef",
+      "bytes": 32215,
+      "sha256": "d9382e817544e446e92acae8b5a14588f09d6870b379bbfe78250fef51b4b634",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4798,8 +4798,8 @@
     },
     {
       "path": "tools/scene-resource-contract.mjs",
-      "bytes": 18468,
-      "sha256": "1664ac2f44faee95ddaad4c38b8bf5b109ae1aabfe5b4c34d3788c90db077e7b",
+      "bytes": 18585,
+      "sha256": "843625020267d3539537e22099f27bd8c467cd7545990ea9da44d798294bf1ed",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4816,8 +4816,8 @@
     },
     {
       "path": "spec/scene-resource-sources.json",
-      "bytes": 44253,
-      "sha256": "041e99473baea802cdd65fd978d356b9a4e6c7e6d0a938a861b52ac009ae0114",
+      "bytes": 44406,
+      "sha256": "9d61a79208238c38fb7cdeaaee517c715fb3f29ba406e1d336397833732dce66",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4996,8 +4996,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 165365,
-      "sha256": "00564f350f5459899f4675110559d320e0d8784a3d1da82f141d3456ceb7b7a0",
+      "bytes": 167211,
+      "sha256": "3d9c8e044ccdd004f2e3e78644c0402ab0f121f2f1f9a9e79a000f5f1819111a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5980,14 +5980,32 @@
     },
     {
       "path": "docs/division.ko.md",
-      "bytes": 10514,
-      "sha256": "44d27baac7605ef9be45c69e78e4c087d62ef8fb9e7b9f5d23099bd9d8b22176",
+      "bytes": 12836,
+      "sha256": "4c0bed45c24143f9ed8ace4063396ee71847c20f0eecb914440ef1d1b85a5682",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/division-assets.mjs",
       "bytes": 1929,
       "sha256": "de076a86ac76ccf0665d0c6c9d91ebe711daed1d7500a680ff09cf647562cfa1",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "src/restart-load.inc",
+      "bytes": 5270,
+      "sha256": "8a724f60536c28cf39f0f7aa31eb8a72f6e9f36276087ccf0108e6011c826c20",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/verify-restart.mjs",
+      "bytes": 4940,
+      "sha256": "6ea7415446e87fcf51ebce5bd21e5f15d5caf71461aa74a162304fe994dde406",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tests/restart-load.test.mjs",
+      "bytes": 1970,
+      "sha256": "725ea65e91c739e0afedb559fdae114fa96e3ba3380cc3dbf4a1433776ee8393",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6004,8 +6022,8 @@
     },
     {
       "path": "tools/verify-division.mjs",
-      "bytes": 10602,
-      "sha256": "039931ea258422c17410a0572da0c1f7cee989bc4fe2bb9314a0f74760bd78ea",
+      "bytes": 12948,
+      "sha256": "0f18422589b38f1f8351228f0a0081de21b292cbf332219ef9cc43acae1a5a60",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

@@ -78,21 +78,32 @@ static void fade_prepare(void){uint8_t step,i,n,*p;uint16_t v,out;
 static void fade_step(uint8_t step){uint8_t bg;
  for(bg=0;bg<2;bg++){memcpy(text_staging,fade_palettes+(uint16_t)(step-1)*128+bg*64,64);ff3_text_palette_range(bg,0,8,text_staging);ff3_native_service();}
 }
+#ifdef FF3_WORLD
+#include "restart-load.inc"
+#endif
 static void restart(void){uint8_t i,row,rows,page=party_page^1,*out=page?party_oam1:party_oam0;uint16_t count;
  /* C058 -> C000 -> C0C3: abandon the suspended map; soft restart skips
   * developer/prophecy and opens B9F6's three-slot/new-game menu. */
  ff3_terrain_shutdown();memset(page?party_oam1:party_oam0,0,160);next_page=page;party_pending=1;
  while(party_pending){ff3_native_service();__asm halt __endasm;}
  if(!ff3_scene_field_discard()){defeat_error=4;return;}effect_freeze_cache_valid=resident_effect_clone_valid=0;
+#ifdef FF3_WORLD
+ load_previews();if(defeat_error)return;
+#else
  /* Do not misrepresent a valid existing save as an empty slot. Its preview
   * and load consumer are not supplied by this blank-SRAM screen boundary. */
  for(i=1;i<=3;i++){if(ff3_save_read(i,(uint8_t*)0xd000)){defeat_error=5;return;}ff3_native_service();}
+#endif
  ff3_scene_song(1);
  ff3_text_rom_copy(0,0x8000,126,restart_tiles,RESTART_TILE_BYTES);
  /* Contiguous map rows share a transfer, like the source window buffer.
   * Every native transfer keeps the DMA's 16-byte alignment contract. */
  for(row=0;row<18;row+=8){rows=row<16?8:2;count=(uint16_t)rows*32;memset(text_staging,0,count);
+#ifdef FF3_WORLD
+  for(i=0;i<rows;i++)memcpy(text_staging+(uint16_t)i*32,load_ui->map+(uint16_t)(row+i)*20,20);
+#else
   for(i=0;i<rows;i++)ff3_party_copy(126,restart_map+(uint16_t)(row+i)*20,text_staging+(uint16_t)i*32,20);
+#endif
   ff3_text_copy(0,0x9800+(uint16_t)row*32,text_staging,count);ff3_native_service();memset(text_staging,0,count);ff3_text_copy(1,0x9800+(uint16_t)row*32,text_staging,count);ff3_native_service();
  }
  ff3_text_rom_copy(0,0x8dc0,126,restart_cursor_tiles,RESTART_CURSOR_BYTES*4);
@@ -107,6 +118,9 @@ static void restart(void){uint8_t i,row,rows,page=party_page^1,*out=page?party_o
   * Save-slot selection/new-game field startup has a separate consumer. */
 }
 void ff3_defeat_video(void) BANKED {uint8_t r[4];
+#ifdef FF3_WORLD
+ if(!defeat_error&&defeat_phase==5){load_tick();return;}
+#endif
  if(defeat_error||defeat_phase==5)return;
  if(!defeat_phase){
   if(!ff3_wram_copy(5,816,r,4,0)){defeat_error=1;return;}

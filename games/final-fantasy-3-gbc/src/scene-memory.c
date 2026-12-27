@@ -23,6 +23,12 @@ static uint8_t copy(uint16_t address,uint16_t offset,uint16_t count,uint8_t writ
  }return 1;
 }
 uint8_t ff3_scene_field_begin(void) BANKED {
+#ifdef FF3_WORLD
+ extern volatile uint8_t scene_phase;
+ if(scene_phase==5&&scene_arena_owner==FF3_VIDEO_BATTLE&&!saved_field&&idle()){
+  scene_arena_owner=0;ff3_native_service();
+ }
+#endif
  if(scene_arena_owner||saved_field||!idle())return 0;
  /* The snapshot copies the entire overlay, including unused gaps.
   * Initialize it before its first field owner, never on restore. */

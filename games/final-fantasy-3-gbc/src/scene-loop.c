@@ -31,6 +31,12 @@ void ff3_scene_run(void) BANKED {
   if(!ff3_scene_battle_begin()){scene_fault=2;return;}
   if(scene_mode==3&&!ff3_encounter_prepare()){scene_fault=5;return;}
   battle_legacy_main();if(scene_fault)return;
+#ifdef FF3_WORLD
+  if(scene_phase==5){
+   if(!(scene_result&128)||!ff3_scene_field_begin()){scene_fault=3;return;}
+   scene_phase=4;scene_cycles++;continue;
+  }
+#endif
   scene_phase=4;
   if(!ff3_scene_field_restore()){scene_fault=3;return;}
   scene_cycles++;
