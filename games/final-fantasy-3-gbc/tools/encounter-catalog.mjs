@@ -22,7 +22,7 @@ const at=(b,c)=>16+b*8192+(c&8191);
 export const towerMaps=[187,188,189,190,191,192,193,195,196];
 // E2AF takes the southern stair on 231 to 232. The type-zero
 // return at the landing pops the parent position through E2BC.
-export const eurekaMaps=[231,232];
+export const eurekaMaps=[231,232,233,234,235,236];
 export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151,...towerMaps,156,...eurekaMaps].map(id=>256+id)];
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.

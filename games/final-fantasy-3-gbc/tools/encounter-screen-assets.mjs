@@ -54,6 +54,27 @@ export async function sharedNumberSeeds(gen,source){
  await fs.writeFile(gen+'/number-seeds.h','static const uint8_t number_seeds[]={'+indices+'};\n');
  return source.replace(table,'const uint8_t effect_seeds[]={'+packed.join()+'};');
 }
+// 33/A7A5 selects by spatial layout, then actor and physical target.
+// Use the full projected rows as the key so mirrored or shifted views
+// only share a block when every angle and both contact points agree.
+async function strikeLayouts(gen,parts,count){
+ const tables=parts.map(s=>Buffer.from(s.split('{')[1].split('}')[0].split(',').map(Number)));
+ check(tables.every(t=>t.length===count*32)&&count<=256,'Strike layout extents');
+ const unique=[],index=[];
+ for(let i=0;i<count;i++){
+  const row=Buffer.concat(tables.map(t=>t.subarray(i*32,i*32+32)));
+  let n=unique.findIndex(u=>u.equals(row));
+  if(n<0)n=unique.push(row)-1;
+  index.push(n);
+ }
+ check(unique.length*96<=16384,'Strike layout bank 29');
+ await fs.writeFile(gen+'/strike-layouts.h','static const uint8_t strike_layouts[]={'+index+'};\n');
+ return parts.map((s,k)=>{
+  const packed=Buffer.concat(unique.map(row=>row.subarray(k*32,k*32+32)));
+  check(Buffer.concat(index.map(i=>packed.subarray(i*32,i*32+32))).equals(tables[k]),'Exact strike layout '+k);
+  return s.slice(0,s.indexOf('{')+1)+packed.join()+'};';
+ }).join('\n');
+}
 export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
@@ -170,7 +191,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   packed[page]+=bytes+pad;
   // Keep ROM0, world save bindings (190..194) and effects (230..233)
   // separate. Only use the spare switchable pages after 255.
-  const bank=page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37]:[])][page-66];
+  const bank=page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=16384,'Bank-local encounter page '+bank);
@@ -259,7 +280,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   if(journey&&file==='strike54'){
    const parts=s.match(worldRoute?/const uint8_t strike_(angles|arrow_centers|impact_centers)\[\]=\{[0-9,]*\};/g:/const uint8_t strike_angles\[\]=\{[0-9,]*\};/g);
    check(parts.length===(worldRoute?3:1),'Banked strike lookup tables');
-   const angles=parts.join('\n'),dest=gen+'/angles.c';
+   const angles=worldRoute?await strikeLayouts(gen,parts,4+profiles.length):parts.join('\n'),dest=gen+'/angles.c';
    for(const part of parts)s=s.replace(part,'');
    await fs.writeFile(dest,'#pragma bank 29\n#include <stdint.h>\n'+angles);generated.push(dest);
   }

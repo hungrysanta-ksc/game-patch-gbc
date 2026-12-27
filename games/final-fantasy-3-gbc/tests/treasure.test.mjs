@@ -41,7 +41,7 @@ test('E917 consumes every cell in the registered dungeon routes using the correc
    s=ref.state;n++;
   }
  }
- assert.equal(n,81);
+ assert.equal(n,97);
  assert.deepEqual(traps,[[238,113]]);
 });
 
