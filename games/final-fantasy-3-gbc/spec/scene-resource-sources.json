@@ -193,22 +193,22 @@
     },
     {
       "path": "src/battle-defeat-video.c",
-      "sha256": "6e54bca8bbb994c4b9accd4bbbff4fe196df2624d3fb83da1c4a966bdfe088e7",
+      "sha256": "687a9f9cda80dd3d1edddab1d0ae49baa3495692d67582fe4dd90dbb83ac74d0",
       "sites": [
         {
-          "line": 31,
+          "line": 32,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 32,
+          "line": 33,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 40,
+          "line": 41,
           "text": "static uint8_t read_party(void){uint8_t i;for(i=0;i<4;i++){if(!ff3_wram_copy(5,(uint16_t)i*64,(uint8_t*)0xd600+(uint16_t)i*64,64,0))return 0;ff3_native_service();}return 1;}"
         },
         {
-          "line": 97,
+          "line": 112,
           "text": "if(!ff3_wram_copy(5,816,r,4,0)){defeat_error=1;return;}"
         }
       ]
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "9c42d180f2e0e7ef9ac679a481c992c5a84c74c300c20eca8afbf3a0c6a5daef",
+      "sha256": "80d362c82e72ff88916f5b02b9ac75429aa7e38387fc5d1b52eba4375fcb0b73",
       "sites": [
         {
           "line": 84,

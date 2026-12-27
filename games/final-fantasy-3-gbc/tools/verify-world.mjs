@@ -31,9 +31,9 @@ check(!(limits&&single),'Choose one job test');
 const pairIndex=process.argv.indexOf('--paired'),paired=pairIndex!==-1;
 if(paired){
  const flags=process.argv.slice(4);flags.splice(pairIndex-4,3);
- const valid=['--battle','--tower-replace-upper','--tower-replace-lower'];
+ const valid=['--battle','--flee','--tower-replace-upper','--tower-replace-lower'];
  check(pairIndex>=4&&flags.filter(v=>valid.includes(v)).length===1&&flags.every(v=>valid.includes(v)||['--built','--reuse'].includes(v)||/^--wait=\d+$/.test(v)),
-  'Use --paired <second NES battery> <second slot> and one battle or replacement route');
+  'Use --paired <second NES battery> <second slot> and one battle, escape or replacement route');
 }
 const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
@@ -1060,13 +1060,16 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
   }else check(rewards.gil===0&&rewards.xp.every(x=>x===0),'No duplicate rewards');
  }else if(!pass&&(fight||floor)){
   if(paired){
-   verifyWalk(id,inside+(r.world?'D':'U'));
+   if(flee){
+    verifyWalk(id,stairs[0]+stairs[2]+'U');
+    verifyWalk(108,stairs[1]);
+   }else verifyWalk(id,inside+(r.world?'D':'U'));
    const rolls=actual.commands.filter(s=>buf(s.after)[10]===32);
    check(rolls.length===actual.entries.length,'One battle per successful BDB9 roll');
    for(const [i,entry] of actual.entries.entries()){
     const step=buf(rolls[i].after),original=encounterEntryOriginal(data,entry.formation,entry.seed,buf(entry.party));
     const profile=catalog.profiles.find(p=>p.profile===entry.profile);
-    check(step[23]===r.world&&step[24]===id&&entry.formation===step[77]+(r.world?256:0)&&
+    check(step[23]===r.world&&(step[24]===id||(flee&&step[24]===108))&&entry.formation===step[77]+(r.world?256:0)&&
      entry.terrain===sourceCatalog.terrainByFormation[entry.formation]&&entry.type===original.type&&
      buf(entry.counts).equals(Buffer.from(original.counts))&&profile?.key.join()===[entry.formation,...original.counts,+(original.type===136)].join(),
      'Paired region, roll and battle layout '+i);
@@ -1107,8 +1110,14 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    for(const [i,exit] of exits.entries()){
     const entry=actual.entries[i];
     check(exit.formation===entry.formation&&[2,64].includes(exit.result),'Exit outcome and matching formation');
-    if(exit.result===2)for(const off of [28,259,323,387,451])
-     check(buf(entry.party).readUIntLE(off,3)===buf(exit.party).readUIntLE(off,3),'No escape reward');
+    if(exit.result===2){
+     const before=buf(entry.party),after=buf(exit.party);
+     check(before.subarray(27,31).equals(after.subarray(27,31)),'No CP or gil on escape');
+     for(let p=256;p<512;p+=64){
+      check(before.readUIntLE(p+3,3)===after.readUIntLE(p+3,3)&&before[p+1]===after[p+1],'No growth on escape');
+      check(before.readUInt16LE(p+16)===after.readUInt16LE(p+16),'No job rank or points on escape');
+     }
+    }
    }
    if(flee)check(exits[0].formation===35&&exits[0].result===2&&exits.at(-1).party===returned.state,'Escape 35 and resume exploration');
    if(fire){

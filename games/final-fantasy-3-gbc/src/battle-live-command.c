@@ -360,7 +360,7 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
   if(i==FF3_COLLECTION_CONFIRMED&&!(battle_result->first&128)){
    uint8_t*uses=battle_workspace.map+600;
    if(!transfer(1446,prior,4,0)||!transfer(FF3_COMMAND_USES,uses,16,0))goto memory_error;
-   for(i=0;i<4;i++)if(prior[i]<4)uses[i*4+prior[i]]++;
+   ff3_party_count_slots(uses,prior);
    if(!transfer(FF3_COMMAND_USES,uses,16,1))goto memory_error;
   }
   memset(turn,0,sizeof(*turn));for(i=0;i<4;i++)turn->agility[i]=ff3_game_state[280+(uint16_t)i*64];

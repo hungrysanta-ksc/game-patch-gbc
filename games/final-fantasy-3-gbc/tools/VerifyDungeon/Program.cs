@@ -392,6 +392,8 @@ class Program {
     entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
+    bool growthCheck=jobProbe&&c.TryGetProperty("jobGrowth",out _);
+    if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
     if(jobProbe)JobRound(jobPlan);
     // Isolated hit-result fixtures. Use the last enemy's existing attack
     // before slot 0. Do not edit initiative, RNG or the selected target.
@@ -524,15 +526,15 @@ class Program {
       towerSerial=Num("command_serial",2);
       Note("tower-spell-"+cycle+"-"+towerSerial);
      }
-     if(boss&&Num("scene_phase")==3){
+     if((boss||growthCheck)&&Num("scene_phase")==3){
       uint turn=Num("turn_phase");
       if(turn==2&&lastTurn!=2&&(Core.GetMemoryValue(39,0x5000+818)&128)==0)journeyTurns.Add(Mem(39,0x5000+1446,4));
       lastTurn=turn;
       if(Num("command_phase")==3){
-       Keys("");Assert(Core.GetMemoryValue(39,0x5000+816)==64,"Boss victory "+Status());
+       Keys("");Assert(Core.GetMemoryValue(39,0x5000+816)==64,"Expected victory "+Status());
        FinishVictory(cycle+1);journeyBoss=false;
-       Assert(Num("scene_result")==64&&Num("scene_rng_ready")==2,"Boss restore");
-       VictoryShot("returned");Note("boss-return");return;
+       Assert(Num("scene_result")==64&&Num("scene_rng_ready")==2,"Victory restore");
+       VictoryShot("returned");Note(boss?"boss-return":"return");return;
       }
      }
      if(Num("scene_phase")==5&&c.TryGetProperty("fireLoss",out var lost)&&lost.GetBoolean()){
@@ -557,7 +559,9 @@ class Program {
       }
      }
      bool run=escaping&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
-     byte push=(byte)(i%10<5?1:0);
+     // Controlled status rounds use JobButton for every selection. A pulse
+     // carried into the next menu can open Fight before the first Guard.
+     byte push=(byte)(!inject&&i%10<5?1:0);
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
      // The two equipped fighters have Guard as their second command.
      // Wait for a natural B936 or Breakga roll, then let the party attack normally.

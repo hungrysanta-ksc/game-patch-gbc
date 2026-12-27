@@ -1,6 +1,7 @@
 import {auditStory} from './story-field-audit.mjs';
 import {check} from './source.mjs';
 import {victoryReference} from './battle-victory-source.mjs';
+import {jobLeaveReference} from './battle-job-leave-source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
 import {eventEncounterCatalog} from './encounter-catalog.mjs';
@@ -31,14 +32,9 @@ export async function auditVictory(data,actual,read,save,mapAssets,fieldEntry){
   check((await read(s)).equals(screen(s.screen)),'Published notice '+i);
   await save(s.label,s);
  }
- const c=battleCpu(data,0x1a);c.m.set(v.state,0x6000);c.m.set(records.subarray(0,256),0x7575);
- c.m.set([0,0x61,0,0x62,0x75,0x75],0x57);c.call(0x8315);
- const inv=battleCpu(data,0x18);
- for(let i=0;i<32;i++){inv.m[0x60c0+i*2]=v.state[192+i];inv.m[0x60c1+i*2]=v.state[224+i];}
- inv.call(0xbebf);
- for(let i=0;i<32;i++){c.m[0x60c0+i]=inv.m[0x60c0+i*2];c.m[0x60e0+i]=inv.m[0x60c1+i*2];}
+ const leave=jobLeaveReference(data,{state:v.state,records,battle:entry.formation});
  const state=buf(returned.state);
- check(state.equals(c.m.subarray(0x6000,0x6400)),'8315 + BEBF full persistent state '+[...state].flatMap((v,i)=>v===c.m[0x6000+i]?[]:[i]));
+ check(leave.updated===4&&state.equals(leave.state),'8306 + BEBF full persistent state '+[...state].flatMap((v,i)=>v===leave.state[i]?[]:[i]));
  check(buf(notices.at(-1).rng).subarray(1).equals(v.counter),'Last notice RNG');
  const {m}=initializedBattle(data,{formation:3,back:false,rows:[0,0,0,0],terrain:0});
  const poses=[];

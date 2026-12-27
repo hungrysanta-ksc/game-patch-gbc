@@ -5,6 +5,7 @@
 #include "battle-end.h"
 #include "battle-victory.h"
 #include "battle-ailment.h"
+#include "battle-equipment.h"
 #include "battle-live-command.h"
 #include "battle-script-video.h"
 #include "battle-live-ui.h"
@@ -38,6 +39,20 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 static void frame(void){uint16_t before=sys_time;while(sys_time==before){ff3_native_service();__asm halt __endasm;}}
 static uint8_t ack(void){if(!ff3_end_ack(end,end->ticket)){defeat_error=2;return 0;}return 1;}
 static uint8_t read_party(void){uint8_t i;for(i=0;i<4;i++){if(!ff3_wram_copy(5,(uint16_t)i*64,(uint8_t*)0xd600+(uint16_t)i*64,64,0))return 0;ff3_native_service();}return 1;}
+/* 34/8306 calls 31/AA16 for the whole party AFTER reward growth, before
+ * 8315 copies only permanent status, current HP and remaining MP. Rebuild
+ * the field stats from the new levels and actual equipment. Temporary
+ * boosts, charge and jump stay in the expiring D600 battle copy. */
+static void settle_party(uint8_t*records){uint16_t off;
+ for(off=0;off<256;off+=64){
+  ff3_equipment_update(ff3_game_state+256+off,ff3_game_state+512+off,records+off);
+  ff3_native_service();
+ }
+ for(off=0;off<256;off+=64){
+  ff3_ailment_leave(records+off,ff3_game_state+256+off);
+  ff3_native_service();
+ }
+}
 static void consolidate(void){uint8_t i,id,n;uint16_t k;
  /* 31/BEBF, same 8-bit ADC and descending ID order. Canonical GBC bag
   * stays deinterlaced, so no redundant 3D/BC12 / BC2D representation copy. */
@@ -119,14 +134,9 @@ void ff3_defeat_video(void) BANKED {uint8_t r[4];
   if(!ack())goto done;
  }
  if(end->request==FF3_END_PARTY){
-  uint8_t i;
-  /* 811C -> 8163, including Chocobo escape. 8315 copies only
-   * persistent status, current HP and the eight remaining MP bytes. */
+  /* 811C -> 8163, including Chocobo escape. Defeat skips this request. */
   if(!read_party()){defeat_error=1;goto done;}
-  for(i=0;i<4;i++){
-   ff3_ailment_leave((uint8_t*)0xd600+(uint16_t)i*64,ff3_game_state+256+(uint16_t)i*64);
-   ff3_native_service();
-  }
+  settle_party((uint8_t*)0xd600);
   if(!ack())goto done;
  }
  /* Back attack inverted the temporary battle row on entry, and

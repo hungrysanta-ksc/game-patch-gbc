@@ -26,6 +26,17 @@ void ff3_party_previous(Ff3Party *s) FF3_PARTY_CALL {uint8_t original=s->actor,i
  s->actor=original;
 }
 void ff3_party_pick(Ff3Party *s,uint8_t slot,uint8_t command) FF3_PARTY_CALL {if(s->actor<4){s->slot[s->actor]=slot;s->command[s->actor]=command;}}
+/* $99D4 stores the hidden advance/retreat slots too. $8271 uses
+ * actor*4+slot, so 4 and 5 feed the NEXT actor's first two weights.
+ * The fourth row's $7900/01 are NES graphics scratch, never read by
+ * $BDD1. Do not alias our adjacent WRAM5 item pattern cache. */
+void ff3_party_count_slots(uint8_t *uses,const uint8_t *slots) FF3_PARTY_CALL {
+ uint8_t i,n;
+ for(i=0;i<4;i++)if(slots[i]<6){
+  n=i*4+slots[i];
+  if(n<16)uses[n]++;
+ }
+}
 /* 35/A853..A86C, A877, A8AB/A8B5 and AA56. This reserves an action; it does
  * not apply damage, defense, escape RNG, or consume any item. */
 uint8_t ff3_party_accept(Ff3Party *s,uint8_t command,uint8_t mask,uint8_t flags) FF3_PARTY_CALL {uint8_t i=s->actor*3;if(s->actor>=4)return 0;
