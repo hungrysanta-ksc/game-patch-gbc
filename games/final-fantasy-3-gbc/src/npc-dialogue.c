@@ -77,10 +77,18 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
    }else if(!supported(op)&&op!=0xc3&&op!=0xf5&&op!=0xf8&&!(npc_event==71&&op==0xf4))return fail(32);
-  }else if(table==0x830&&world==3&&field.map==187&&npc_event==105){
-   if(op!=0xe7&&op!=0xe2&&op!=0xfe&&op!=0xf8&&op!=0xf5&&op!=9)return fail(32);
+  }else if(table==0x880&&world==3&&((field.map==203&&npc_event==95)||
+          ((field.map==74||field.map==75)&&npc_event==94)||(field.map==231&&npc_event==108))){
+   /* Event 5F spans 184 operations. Keep the audio producer running
+    * during validation, before the first stop-music opcode is executed. */
+   ff3_native_service();
+   if(!supported(op)&&!(op>=0xc0&&op<=0xc9)&&op!=0xd1&&op!=0xe2&&op!=0xef&&op!=0xf8&&op!=0xfa&&op!=0xfd)return fail(32);
+  }else if(table==0x830&&world==3&&(npc_event==105||npc_event==183)){
+   if(op!=0x19&&op!=0xe7&&op!=0xe2&&op!=0xfe&&op!=0xf8&&op!=0xf5&&op!=9)return fail(32);
   }else if(table==0x880&&!world&&field.map==149&&id==47&&npc_event==188){
    if(op!=0xf2&&op!=0xf8&&op!=0xef&&op!=0xf9)return fail(32);
+  }else if(table==0x830&&world==3&&npc_event==103){
+   if(op!=0xd1&&op!=0xfe&&op!=0xf1)return fail(32);
   }else if(!world&&(field.map==109||field.map==110)&&id==2&&npc_event==113){
    if(op!=0xd0&&op!=0xd6&&op!=0xd7&&op!=0xf8)return fail(32);
   }else if((world==3&&field.map==219&&id==138&&(npc_event==93||npc_event==197))||
@@ -119,8 +127,10 @@ uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
 uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
- if(field.world!=3||field.map!=187||field.slot||npc!=4||object_part1[0]!=npc||
-    item<0x98||item>=0xb0)return 0;
+ if(field.world!=3||item<0x98||item>=0xb0)return 0;
+ if((field.map==187||field.map==156)?(field.slot||npc!=4):
+    ((field.map!=74&&field.map!=75)||field.slot!=16||npc!=152))return 0;
+ if(object_part1[field.slot]!=npc)return 0;
  return start_record(3,item-0x98,state,0x830);
 }
 uint8_t ff3_npc_trigger(uint8_t world,uint8_t id,uint8_t *state) BANKED {
@@ -192,6 +202,15 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  if(op==0xf8){ff3_event_audio(arg);return 1;}
 #ifdef FF3_WORLD
+ /* D261 advances once. Map changes preserve this interpreter and its
+  * repeat state, including during the five visits in event 5F. */
+ if(npc_world==3&&(npc_event==94||npc_event==95||npc_event==108)){
+  if(op>=192&&op<=199){ff3_story_player(op);return !field.error;}
+  if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
+  if(op==250){story_destination=arg;story_transition=128;return 1;}
+  if(op==253){story_transition=64;return 1;}
+  if(op==0xef&&arg==13){ff3_fire_warp();return !field.error;}
+ }
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  if(!npc_world&&field.map==149&&npc_event==188){

@@ -29,8 +29,10 @@ const {data,local}=await input();
 const batteryInput=await fs.readFile(process.argv[2]),probes=process.argv.includes('--vehicles');
 const growth=process.argv.includes('--fire-growth'),fireLoss=process.argv.includes('--fire-loss');
 check([growth,fireLoss,process.argv.includes('--fire')].filter(Boolean).length<=1,'Choose one fire room route');
-const tower=process.argv.includes('--tower');
-const {up:[towerPath],out:towerReturn}=tower?towerPaths(data):{up:[]};
+const denied=process.argv.includes('--eureka-denied'),eureka=denied||process.argv.includes('--eureka'),climb=process.argv.includes('--climb'),tower=eureka||climb||process.argv.includes('--tower');
+const {up,out:towerReturn}=tower?towerPaths(data):{up:[]},towerPath=up[0];
+const ascent=climb?up.slice(1).map((path,i)=>({map:[188,189,193,192,190,191,195,196][i],path})):undefined;
+check(!climb||!eureka,'Choose one mirror route');
 const northKit=process.argv.includes('--north-kit');
 const northJobs=northKit||process.argv.includes('--north-jobs'),northGate=northJobs||process.argv.includes('--north-chests');
 const chests=northGate||process.argv.includes('--labyrinth-chests'),labyrinth=chests||process.argv.includes('--labyrinth');
@@ -40,6 +42,8 @@ if(chests||tower){
  const slot=Number(process.argv[3]),s=batteryInput.subarray(slot*1024,(slot+1)*1024);
  check(slot===3&&sourceValid(data,s,slot)&&s[8]===3,'Northern routes require surface slot 3');
  if(!tower)s[109]|=6;
+ // Separate negative probe only. Preserve the same key and visible gate.
+ if(denied)s[33]&=~8;
  // A short, independent return-trip test begins at the original north
  // exit. The long route keeps the actual southern save coordinates.
  const exit=data[0x4010+442*16+11]&63;
@@ -163,7 +167,7 @@ const wait=Number(process.argv.find(v=>v.startsWith('--wait='))?.slice(7)??0);
 check(!(west||terrain7||reinforce)||r.world===3,'Surface route');
 check(!outside||!reinforce,'Choose a single verification route');
 const fight=outside||reinforce||process.argv.includes('--battle');
-const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
+const dir=ROOT+'/build/'+(r.world?'scene-surface':'scene-world'),runner=ROOT+'/build/world-runner'+(eureka?'-eureka':climb?'-ascent-verified':tower?'-tower':spells?'-spells-'+r.world:kit?'-kit':single?'-single':limits?'-limits':jobs?'-jobs':northKit?'-north-kit':northJobs?'-north-jobs':northGate?'-north':labyrinth?'-labyrinth-through':probes?'-vehicles':growth?'-growth':fireLoss?'-loss':fire?'-crystal':flee?'-cave':''),out=dir+(denied?'/eureka-denied-':eureka?'/eureka-':climb?'/ascent-verified-':tower?'/tower-':spells?'/spells-':injured?'/kit-injured-':kit?'/kit-':single?'/single-':limits?'/limits-':jobs?'/jobs-':northKit?'/north-kit-':northJobs?'/north-jobs-':northGate?'/north-':labyrinth?(chests?'/labyrinth-chests-':'/labyrinth-checked-')+wait+'-':flee?'/flee-'+wait+'-':fire?(growth?'/fire-growth-':fireLoss?'/fire-loss-':'/fire-')+wait+'-':maze?'/maze-'+wait+'-':passage?'/passage-'+wait+'-':deep?'/deep-'+wait+'-':titan?'/titan-':earth?'/earth-':probes?'/probes-':longFlight?'/flight-':ride?'/ride-':floor?(wait?'/stairs-'+wait+'-':'/floor-'):terrain7?'/terrain7-':west?'/west-':outside?'/outside-':reinforce?'/reinforce-'+wait+'-':fight?'/route-':'/walk-')+r.world;
 await fs.mkdir(out,{recursive:true});
 // Each process reboots the same cartridge three times. A concurrent route
 // must never replace that file between the battery save and resume.
@@ -241,7 +245,7 @@ for(let worldBoot=0;worldBoot<(tower||(spells&&!r.world)||single||limits?1:jobs|
   // Corrupt only this isolated test cartridge after two verified generations.
   const test=await fs.readFile(path);test[(slot-1)*1024+256]^=1;await fs.writeFile(path,test);
  }
- await fs.writeFile(config,JSON.stringify({worldBoot,towerPath,towerReturn,jobs,spells,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
+ await fs.writeFile(config,JSON.stringify({worldBoot,eureka,denied,jobThird:climb?[...linked('live_menu_jobs',22*4)].filter((_,i)=>i%4===2):undefined,ascent,towerPath,towerReturn,jobs,spells,kit,injured,limits,single,northGate,northJobs,northKit,ride,longFlight,deep,run:flee,fire,fireLoss,maze,labyrinth,chests,passage,earth,titan,stairs,inside,outside,wait,reinforce,journey:r.world?'amon':'hein',dll:local.mesenCore,home,rom,symbols,romSha256,auditPath,audit,output}));
  await run([runner+'/VerifyDungeon.dll',config]);
  if(!tower&&!passage&&!fireLoss&&!limits&&(!spells||r.world))await fs.copyFile(path,output+'.srm');
 }
@@ -394,7 +398,7 @@ const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verif
 // Check the linked, relocated assets, including the rear formation for
 // every size. A missing hand or clipped 4-digit anchor is a build failure.
 const catalog=JSON.parse(await fs.readFile(dir+'/encounter-resources.json'));
-const linked=(name,n)=>{
+function linked(name,n){
  const addr=all['_'+name],at=(addr>>>16)*16384+(addr&16383);
  check(addr&&(addr&16383)+n<=16384,'Bank-local '+name);
  return bytes.subarray(at,at+n);
@@ -498,21 +502,75 @@ for(let pass=0;pass<(tower||passage||fireLoss?1:2);pass++){
    return buf(q.state);
   };
   shot('north-door',185,16,5);
-  check(xy(get('north-exit')).join()==='196,45'&&xy(get('tower-out')).join()==='196,44','E2CE surface exits');
+  check(xy(get('north-exit')).join()==='196,45'&&(climb||eureka||xy(get('tower-out')).join()==='196,44'),'E2CE surface exits');
   const entrance=shot('tower-entrance',187,15,27);
+  if(eureka){
+   const gate=shot('eureka-gate',74,14,18),after=Buffer.from(gate);
+   check((gate[179]&1)&&gate[206]===157&&gate[238]===1&&buf(get('eureka-gate').part1)[16]===152,'Closed Eureka mirror');
+   if(denied){
+    check(!(gate[33]&8)&&gate.equals(shot('eureka-denied',74,14,13))&&buf(get('eureka-denied').part1)[16]===152,'Event 103 preserves gate and key');
+    const steps=verifyWalk(187,'U'.repeat(10))+verifyWalk(74,'U'.repeat(5));
+    const {bus,requests,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+    const pixels=await auditPictures();
+    report.push({pass,steps,denied,pixels,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+    continue;
+   }
+   check(gate[33]&8,'Eureka condition 0B');
+   after[179]&=254;after[206]=after[238]=0;
+   check(after.equals(shot('eureka-open',74,14,13))&&!buf(get('eureka-open').part1)[16],'19/F5/E7 remove only the gate and its key');
+   after[47]|=64;
+   for(const [label,id,x,y] of [['eureka-in',231,15,5],['eureka-back',75,14,10],['eureka-tower',156,15,18],['eureka-again',74,14,18]])
+    check(after.equals(shot(label,id,x,y)),'F2 7E persists through '+label);
+   check(!buf(get('eureka-again').part1)[16]&&after[205]===163,'No duplicate key or tower unlock');
+   const steps=verifyWalk(187,'U'.repeat(10))+verifyWalk(74,'U'.repeat(8))+verifyWalk(75,'D'.repeat(10))+verifyWalk(156,'U');
+   const {bus,requests,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
+   check(requests.filter(q=>q.op===7&&q.arg===92).length===7,'Key plus three pulses per crossing');
+   check(requests.filter(q=>q.op===2&&[48,39].includes(q.arg)).map(q=>q.arg).join()==='48,39,48','Eureka songs');
+   const pixels=await auditPictures();
+   report.push({pass,steps,pixels,frames:actual.frames,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+   continue;
+  }
   const locked=shot('tower-lock',187,15,4),unlocked=shot('unlocked',187,15,4);
   check(entrance[196]===176&&locked[228]===entrance[228]&&locked[205]===163&&locked[237]===1&&(locked[160]&16),'No escape consumption, sealed key');
   const after=Buffer.from(locked);after[205]=after[237]=0;after[160]&=239;
   check(after.equals(unlocked)&&after.equals(shot('tower-second',188,15,5)),'E7/F5 and stair');
-  const parent=shot('tower-parent',187,15,3);
-  check(!parent[205]&&!(parent[160]&16)&&!buf(get('tower-parent').part1)[0],'Retain seal removal on pop');
-  const steps=verifyWalk(187,towerPath+towerReturn)+verifyWalk(188,'UD');
+  let steps;
+  if(climb){
+   let party=entrance;
+   for(const actor of [0,1]){
+    const off=sourceUnequip(data,party,actor),job=sourceJobChange(data,off.state,actor,8);
+    check(off.result===0x6e&&job.check===0x70,'Thief job '+actor);
+    party=job.state;
+   }
+   check(party.equals(buf(get('expedition').state)),'Thief loadouts and capacity');
+   steps=verifyWalk(187,towerPath);
+   for(const [i,f] of ascent.entries()){
+    steps+=verifyWalk(f.map,f.path);
+    const id=ascent[i+1]?.map??203,p=g.properties[id+256];
+    shot('above-'+f.map,id,p[0]&31,p[1]&31);
+   }
+   steps+=verifyWalk(203,'UUUUUULLUUUURRUU');
+   shot('mirror-front',203,9,8);shot('mirror-end',204,7,28);
+   check(actual.shots.filter(q=>q.label.startsWith('mirror-text-')).map(q=>q.label.slice(12)).join()==='68,69,70,71,72,73,74,75,76,149,77,78','Mirror F1 order');
+  }else{
+   const parent=shot('tower-parent',187,15,3);
+   check(!parent[205]&&!(parent[160]&16)&&!buf(get('tower-parent').part1)[0],'Retain seal removal on pop');
+   steps=verifyWalk(187,towerPath+towerReturn)+verifyWalk(188,'UD');
+  }
   const rolls=actual.commands.map(s=>buf(s.after)).filter(a=>a[10]===32).map(a=>256+a[77]);
   check(rolls.length>0&&rolls.join()===actual.entries.map(e=>e.formation).join()&&actual.entries.every(e=>e.terrain===79),'Tower random formations');
   const {bus,requests,timerSpreadMs}=await auditJourneyAudio(data,dir,actual,log);
   for(const [op,arg] of [[2,g.properties[443][10]],[7,92],[7,3],[7,19],[7,20]])check(requests.some(q=>q.op===op&&q.arg===arg),'Tower audio '+arg);
+  const restored=actual.shots.filter(s=>s.label==='return');
+  check(restored.length===rolls.length&&restored.every((s,i)=>s.formation===rolls[i]&&[2,64].includes(s.result)),'Return after each encounter');
+  const escapes=auditFlee(data,log);
+  check(escapes.map(e=>e.formation).join()===restored.filter(s=>s.result===2).map(s=>s.formation).join(),'Escape picture order');
+  if(climb){
+   const songs=requests.filter(q=>q.op===2).map(q=>q.arg);
+   check(songs.slice(-13).join()==='61,5,5,31,31,36,36,5,5,6,6,37,37','Mirror F8 and E8CE songs');
+  }
   const pixels=await auditPictures();
-  report.push({pass,targets,steps,encounters:rolls,frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
+  report.push({pass,targets,steps,encounters:rolls,escapes:escapes.length,frames:actual.frames,pixels,timerSpreadMs,apuWrites:bus[6],effects:requests.filter(q=>q.op===7).length,bus});
   continue;
  }
  if(northGate){

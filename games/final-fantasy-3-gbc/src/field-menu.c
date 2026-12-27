@@ -456,7 +456,7 @@ void ff3_field_menu(uint8_t pressed) BANKED {
    * The picker never reorders, equips or consumes an item itself. */
   if(!(pressed&J_START)){
    ff3_field_front();
-   if(!ff3_field_talk()||object_part1[field.slot]!=4)return;
+   if(!ff3_field_talk()||(object_part1[field.slot]!=4&&object_part1[field.slot]!=152))return;
    focus=object_part1[field.slot];
   }
   ff3_field_flush();ff3_event_audio(0x97);

@@ -69,7 +69,12 @@ uint8_t ff3_story_step_trigger(void) BANKED {
   if(i==sizeof(fire_steps)/sizeof(fire_steps[0]))return 0;
   site=fire_steps[i];
  }
- else return 0;
+ else if(field.world==3){
+  for(i=0;i<sizeof(mirror_steps)/sizeof(mirror_steps[0]);i++)
+   if(field.map==mirror_steps[i][0])break;
+  if(i==sizeof(mirror_steps)/sizeof(mirror_steps[0]))return 0;
+  site=mirror_steps[i]+1;
+ }else return 0;
  if(field.target_x!=site[0]||field.target_y!=site[1])return 0;
  if(npc_active)return npc_event==site[3]?1:0;
  if(!ff3_npc_trigger(field.world,site[2],ff3_game_state))return 0;

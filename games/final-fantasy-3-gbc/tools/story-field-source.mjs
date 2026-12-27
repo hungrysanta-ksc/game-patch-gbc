@@ -73,7 +73,7 @@ export function towerPaths(rom){
 // Two identical doors can address different 0700 entries (E2AF).
 export function worldDoors(rom){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
- for(const index of dungeonMaps){
+ for(const index of [...dungeonMaps,330,331]){
   const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
   c.banks=[58,59,62,63];m.set(t,0x7400);m.set(p,0x780);m.fill(255,0x6040,0x6080);m[0x78]=index>=256?3:0;
   c.call(0x918a);
@@ -88,6 +88,30 @@ export function worldDoors(rom){
   }
  }
  return doors;
+}
+// Event-only submaps are not random encounter sources. Follow FA, including
+// the legitimate map zero operand, through the original D219 stream.
+export function mirrorRooms(rom){
+ const {groups:g}=makeMapAssets(rom,{verify:false}),steps=[],maps=new Set([74,75,156,203]);
+ for(const [map,event] of [[74,94],[75,94],[203,95],[231,108]]){
+  const id=map+256,p=g.properties[id],c=stateCpu(rom),m=c.m;
+  c.banks=[58,59,62,63];m[0x78]=3;m.set(p,0x780);
+  m.set(g.layout[g.selection[id][0]],0x7400);c.call(0x918a);
+  const cell=m.subarray(0x7400,0x7800).findIndex(t=>m[0x500+t]===240);
+  const trigger=m[0x720],ptr=rom.readUInt16LE(0x58890+2*trigger);
+  m.set(rom.subarray(0x50010+ptr,0x50010+ptr+64),0x7b00);
+  c.banks=[60,61,62,63];c.call(0x9319);
+  check(cell>=0&&m[0x6c]===event,'Mirror trigger '+map);
+  steps.push([map,cell&31,cell>>5,trigger,event]);
+  for(const {op,operand} of commands(rom,event))if(op===250)maps.add(operand);
+ }
+ const songs=[];
+ for(let i=0;i<8;i++){
+  const p=0x50010+rom.readUInt16LE(0x58880+i*2);
+  check(rom[p]===255||rom[p+1]===255&&rom[p+3]===255,'E8DB single flag or default');
+  songs.push(rom[p]===255?[0,rom[p+1],rom[p+1]]:[rom[p],rom[p+2],rom[p+4]]);
+ }
+ return {steps,maps:[...maps],songs};
 }
 // Verification inputs only. Room 151 starts one step below the south
 // stair. 185 and 186 share the plane, but have different spawn points.
@@ -173,14 +197,17 @@ export function storyHeader(rom,worldRoute=false){
  check(gate[0].op===231&&gate[0].operand===157&&gate.some(q=>q.op===245&&q.operand===152),'B7 Eureka key and NPC switch');
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
- const rows=(worldRoute?[...dungeonMaps,...crystalRooms]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
+ const mirrors=worldRoute?mirrorRooms(rom):null;
+ const rows=(worldRoute?[...dungeonMaps,...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
  if(worldRoute){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
-  return '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
+  return 'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
+   'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
+   '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
   'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
   'static const uint8_t story_move[]={'+[...rom.subarray(0x761da,0x761de)]+'};\n';
  }

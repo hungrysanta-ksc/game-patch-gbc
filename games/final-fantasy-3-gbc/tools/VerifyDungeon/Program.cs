@@ -293,6 +293,15 @@ class Program {
      // a menu row only. A8BC/A954 still own the roll and the outcome.
      bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
      bool escaping=runProbe&&hein&&!boss&&Num("scene_formation",2)==35;
+     if(c.TryGetProperty("ascent",out _)&&!boss&&Num("menu_enabled")==1){
+      uint member=Core.GetMemoryValue(39,0x5000+1440);
+      // Look up Run/ Escape on each live job, including after a change.
+      if(member<4){
+       byte job=Core.GetMemoryValue(7,Addr("ff3_game_state")+256+64*member);
+       byte command=c.GetProperty("jobThird")[job].GetByte();
+       escaping=command==6||command==7;
+      }
+     }
      bool run=escaping&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
      byte push=(byte)(i%10<5?1:0);
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
@@ -360,6 +369,7 @@ class Program {
     }
     Keys("");JourneyFrame();Note("return");
    }
+   Action? recover=null;
    void Walk(byte id,string path){
     Assert(F(24)==id,"Map "+id);Note("map");
     foreach(char direction in path){
@@ -379,7 +389,7 @@ class Program {
      Keys("");
      var after=Bytes("field",size);
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
-     if(F(10)==32||Num("scene_phase")!=1)Battle(false);
+     if(F(10)==32||Num("scene_phase")!=1){Battle(false);recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){Assert(t<600,"Stair "+Status());JourneyFrame();}
      }
@@ -441,14 +451,101 @@ class Program {
     if(c.TryGetProperty("towerPath",out var tower)){
      var path=tower.GetString()!;
      void Input(string keys){foreach(char key in keys)MenuKey(key);}
+     void Mirror(int destination,params int[] maps){
+      int next=0,prior=F(24),last=0;
+      Keys("U");
+      for(int i=0;i<12000;i++){
+       JourneyFrame();
+       if(i==5)Keys("");
+       if(F(24)!=prior){
+        prior=F(24);Assert(next<maps.Length&&maps[next++]==prior,"Mirror map "+prior);
+        File.AppendAllText(Text("output")+".progress","mirror-map "+prior+" "+frames+"\n");
+       }
+       if(Num("text_visible")!=0){
+        int id=(int)Num("npc_text_id",2);
+        if(last!=id){Note("mirror-text-"+id);last=id;}
+        Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(i%24<4?1:0)});
+       }else if(i>5)Keys("");
+       if(F(24)==destination&&F(19)==0&&Num("npc_active")==0&&Num("story_transition")==0){
+        Assert(next==maps.Length,"Mirror route");Idle(20);return;
+       }
+      }
+      throw new Exception("Mirror did not complete "+Status());
+     }
      Walk(255,"D");Snapshot("north-door");
      Walk(185,"U");Snapshot("north-exit");
      Walk(255,"U");Snapshot("tower-entrance");
      Assert(F(24)==187&&Core.GetMemoryValue(7,Addr("object_part1"))==4,"Sealed tower");
      // Slot 4 is the escape item in the unchanged surface save.
+     if(c.GetProperty("eureka").GetBoolean()){
+      Walk(187,"UUUUUUUUUU");Snapshot("eureka-gate");
+      Walk(74,"UUUUU");Press(new Audit.Buttons{Up=1});
+      Assert(F(24)==74&&((F(1)+7)&63)==13,"Eureka barrier");
+      Press(new Audit.Buttons{A=1});Until(()=>Num("text_visible")!=0,"Gate text",180);
+      Assert(Num("npc_text_id",2)==968,"Eureka text");Note("eureka-text");
+      for(int page=0;Num("text_visible")!=0;page++){
+       Assert(page<8,"Eureka pages");Press(new Audit.Buttons{A=1});
+      }
+      Until(()=>F(19)==0,"End gate dialogue",180);
+      var beforeKey=Bytes("ff3_game_state",1024);
+      Input("BBBDDDDDDRA"); // cancel, then offer the tower key
+      Assert(Num("field_menu_phase")==0&&Bytes("ff3_game_state",1024)==beforeKey,"Wrong gate key");
+      Input("BDDDDDDD");Assert(Num("field_menu_pick")==14,"Eureka key");Note("eureka-key");
+      MenuKey('A');
+      if(c.GetProperty("denied").GetBoolean()){
+       Until(()=>Num("text_visible")!=0,"Rejected key text",600);
+       Assert(Num("npc_text_id",2)==235&&Num("npc_event")==103,"F1 EB rejection");
+       for(int page=0;Num("text_visible")!=0;page++){
+        Assert(page<8,"Rejected pages");Press(new Audit.Buttons{A=1});
+       }
+       Until(()=>F(19)==0&&Num("npc_active")==0,"Rejected key end",600);
+       Press(new Audit.Buttons{Up=1});Idle(20);Snapshot("eureka-denied");
+       done=true;return;
+      }
+      Until(()=>F(19)==0&&Num("npc_active")==0,"Gate event",600);Snapshot("eureka-open");
+      Walk(74,"UUU");Mirror(231,73,231);Snapshot("eureka-in");
+      Mirror(75,73,75);Snapshot("eureka-back");
+      Walk(75,"DDDDDDDDDD");Snapshot("eureka-tower");
+      Walk(156,"U");Snapshot("eureka-again");
+      Idle(45);done=true;return;
+     }
      Input("SADDAA");Assert(Num("field_menu_message")==0x78,"Tower escape denied");
      Note("escape-denied");Input("ABBB");
      Assert(Num("field_menu_phase")==0,"Close escape prompt");
+     if(c.TryGetProperty("ascent",out _)){
+      // Use real party commands. Unequip and switch the first two members
+      // to Thief at the entrance. The command still runs in initiative order.
+      foreach(string member in new[]{"","D"}){
+       Input("SDDA"+member+"ADDAABDDDA"+member+"ADDDDAAB");
+       Assert(Num("field_menu_phase")==0,"Close Jobs");
+      }
+      Snapshot("expedition");
+      // Between encounters use the save's Phoenix Downs and Hi-Potions.
+      // A033 owns consumption, including the field RNG advances.
+      recover=()=>{
+       int Read(int offset)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)offset);
+       int Word(int offset)=>Read(offset)+256*Read(offset+1);
+       for(int member=0;member<4;member++){
+        int actor=256+64*member;
+        bool fallen=(Read(actor+2)&128)!=0;
+        if(!fallen&&Word(actor+12)>Word(actor+14)/2)continue;
+        Idle(12);
+        File.AppendAllText(Text("output")+".progress",$"heal {frames} {member} {Word(actor+12)}\n");
+        Input("SADDDDR");
+        void Use(int slot,int item){
+         int left=Read(224+slot);
+         Assert(Num("field_menu_pick")==slot&&Read(192+slot)==item&&left>0,"Medicine "+slot);
+         Input("AA"+new string('D',member)+"A");
+         Assert(Read(224+slot)==left-1,"Consumed medicine");
+        }
+        if(fallen)Use(9,169);
+        MenuKey('D');
+        while(Word(actor+14)-Word(actor+12)>=350)Use(11,167);
+        Input("BB");
+        Assert(Num("field_menu_phase")==0,"Close items");
+       }
+      };
+     }
      Walk(187,path[..^1]);Snapshot("tower-lock");
      Press(new Audit.Buttons{Up=1});Assert(F(24)==187&&F(5)==0,"Closed gate collision");
      Press(new Audit.Buttons{A=1});
@@ -469,6 +566,15 @@ class Program {
      Snapshot("unlocked");
      Assert(Core.GetMemoryValue(7,Addr("object_part1"))==0,"Object 09");
      Walk(187,"U");Snapshot("tower-second");
+     if(c.TryGetProperty("ascent",out var climb)){
+      foreach(var floor in climb.EnumerateArray()){
+       var map=floor.GetProperty("map").GetByte();
+       Walk(map,floor.GetProperty("path").GetString()!);Snapshot("above-"+map);
+      }
+      Walk(203,"UUUUUULLUUUURRUU");Snapshot("mirror-front");
+      Mirror(204,83,203,154,203,155,203,26,203,0,203,204);Snapshot("mirror-end");
+      Idle(45);done=true;return;
+     }
      Walk(188,"UD");Snapshot("tower-parent");
      Walk(187,c.GetProperty("towerReturn").GetString()!);Snapshot("tower-out");
      Idle(45);done=true;return;

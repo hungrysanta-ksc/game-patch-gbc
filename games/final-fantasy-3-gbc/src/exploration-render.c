@@ -185,6 +185,15 @@ void ff3_fire_warp(void) BANKED {
  int16_t dx,dy,tmp;
  const uint8_t *pose,*tail;
  ff3_field_flush();
+ /* The mirror has twelve NPC slots. Wait until the last dragon has
+  * disappeared before borrowing slots 4..10 for the overlapping stars. */
+ if(field.world==3&&field.map==203){
+  for(i=0;i<sizeof(warp_tiles)/256;i++){
+   memcpy(text_staging,warp_tiles+((uint16_t)i<<8),256);
+   ff3_text_copy(1,0x8400u+((uint16_t)i<<8),text_staging,256);
+   ff3_native_service();
+  }
+ }
  field.render_busy=1;
  for(frame=0;frame<112;frame++,radius-=2){
   page=(_shadow_OAM_base==0xc0)?0xdc:0xc0;
@@ -238,7 +247,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
 #ifdef FF3_WORLD
   /* Slots 0..3 are the room's NPCs, 12 is the player. Restore the
    * shared overlap patterns with the field after combat as well. */
-  if(!field.world&&field.map==149){
+  if((!field.world&&field.map==149)||(field.world==3&&(field.map==74||field.map==75||field.map==231))){
    for(i=0;i<sizeof(warp_tiles)/256;i++){
     VBK_REG=1;memcpy((void*)(0x8400u+((uint16_t)i<<8)),warp_tiles+((uint16_t)i<<8),256);VBK_REG=0;
     ff3_native_service();

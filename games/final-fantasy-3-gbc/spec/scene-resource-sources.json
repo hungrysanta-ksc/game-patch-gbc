@@ -372,7 +372,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "82f2e1d37ec66ceb98cba133625886fe03c4d3cfa41fcbcfccc15d8b21e2cbe7",
+      "sha256": "a2bb2fe592a3e74941b364a39871a75a10a082b8eb090ae028701f4902bff162",
       "sites": [
         {
           "line": 17,
@@ -422,7 +422,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "266042525c41ada3a488388eaaf547e695675f85476a6da0f950aa3e85b98bad",
+      "sha256": "4936494d303a30d522afb8d2cc133b61c36c5bb090f48780384279778e50f077",
       "sites": []
     },
     {
@@ -890,7 +890,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "a824dd718f147a7f96e9c7ae6c781701d5376b7bb911ccd7ade1c639f54a743a",
+      "sha256": "b08ce20ffa1ef4490c02e37ad34708e72803e2e7a66d0de7811864780b562ea9",
       "sites": []
     },
     {
@@ -909,7 +909,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "6e88d8d2b4ce0480fdce3bb520eb1f9eb842bb259f6c67aafd47a7e76255e04d",
+      "sha256": "ec8122467068908eac527a07a569f547642ace95493206af78eb3aab9b260a77",
       "sites": [
         {
           "line": 58,
@@ -947,7 +947,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "8b6025cad483cbb2b3864de06159ca7b948b6ad9e448816dddf125f1e66753ad",
+      "sha256": "30832c92ff160dab8dbb125dba39343303859de2982c0f52dcc9cb0c68c5b8e9",
       "sites": [
         {
           "line": 28,
@@ -1231,7 +1231,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "6a750698693c1ec72656e2d79389910a9effb0c879b0c124a9a64ec662e56463",
+      "sha256": "e59fbb82169067377539ad5cda4d9e0f3a2051807d37368798ce83c68ab713d7",
       "sites": [
         {
           "line": 170,
@@ -1245,10 +1245,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "2edf2e1091dfb003a77e05f8ccb4416a4a52bec2b1c6f1c219a940007880d28d",
+      "sha256": "e2a9f2d77f3eba20ee024941f2392450c06f41c4e8ddab7ac0ba16f6f22de0bb",
       "sites": [
         {
-          "line": 274,
+          "line": 279,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
