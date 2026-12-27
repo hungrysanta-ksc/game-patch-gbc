@@ -49,3 +49,19 @@ test('E15C selects death before stone, then toad and mini. 8241 uses member colo
   assert.equal(poses[i>>2][(i&3)*24+2],color);
  }
 });
+
+import {newGameSource} from '../tools/battle-restart-source.mjs';
+import {openingRoom} from '../tools/story-field-source.mjs';
+import {sourceInitialState} from '../tools/state-source.mjs';
+test('BA84 new game and BA94 empty slot initialize the same four members before E1DC',()=>{
+ for(const [row,speed,mask] of [[3,5,7],[0,0,3],[1,7,5],[2,3,6]]){
+  const initial=sourceInitialState(data);initial[16]=speed;
+  assert.deepEqual(newGameSource(data,row,speed,mask),initial);
+ }
+ assert.throws(()=>newGameSource(data,1,6,7),/blank slot/);
+});
+test('E890 resolves the start tile and FA changes the terrain before B70F',()=>{
+ const r=openingRoom(data);
+ assert.deepEqual([r.x,r.y,r.npc,r.event,r.map,r.index,r.formation,r.background],[15,7,23,48,181,44,0,8]);
+ assert.deepEqual([...data.subarray(r.resumeOffset-2,r.resumeOffset+4)],[247,0,252,16,241,8]);
+});

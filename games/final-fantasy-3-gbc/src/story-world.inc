@@ -108,6 +108,10 @@ static void embark(uint8_t terrain){
  * and 5C move the player onto that very tile in their own script. */
 uint8_t ff3_story_step_trigger(void) BANKED {
  const uint8_t *site;uint8_t i;
+#ifdef FF3_PAIRED
+ if(!field.world&&!field.map)site=opening_step;
+ else
+#endif
  if(field.map==CABIN_MAP)site=cabin_ladder;
  else if(field.world==3&&field.map==earth_step[0])site=earth_step+1;
  else if(!field.world&&field.map==FIRE_MAP){
@@ -347,6 +351,7 @@ uint8_t ff3_world_restore(void) BANKED {
  memset(shadow_OAM,0,160);memset(field_oam,0,160);
  return ff3_field_render(1);
 }
+static uint8_t submap(uint8_t id,uint8_t back);
 uint8_t ff3_story_resume(void) BANKED {
  uint8_t header[7],world;
 #ifdef FF3_PAIRED
@@ -359,7 +364,17 @@ uint8_t ff3_story_resume(void) BANKED {
  /* BAC4 returns the selected slot with the live speed override.
   * Cold boot may fall back to the bound image. Restart never does. */
  if(scene_phase==4&&(scene_result&128)){
-  slot=scene_result&3;world_loaded=1;
+  slot=scene_result&3;
+#ifdef FF3_PAIRED
+  if(scene_result&64){
+   /* C0E6 bypasses C859. The working party has no saved checksum. */
+   bind_world(0);world_loaded=story_world=depth=0;story_active=1;
+   memset(counter,0,sizeof(counter));ff3_field_init();field.world=0;
+   if(!submap(0,0)||!ff3_field_restore_display())return 0;
+   return ff3_story_step_trigger()==2;
+  }
+#endif
+  world_loaded=1;
  }else world_loaded=ff3_save_read(slot,ff3_game_state);
  if(world_loaded){
 #ifdef FF3_PAIRED
@@ -383,7 +398,7 @@ uint8_t ff3_story_resume(void) BANKED {
 void ff3_world_menu(uint8_t pressed) BANKED {
  uint8_t p[4],ok;
  if(!world_save){
-  if(!story_world||!(pressed&J_START))return;
+  if(!slot||!story_world||!(pressed&J_START))return;
   ff3_field_flush();
   if(ff3_text_open_source(0x14c))world_save=1;
   return;

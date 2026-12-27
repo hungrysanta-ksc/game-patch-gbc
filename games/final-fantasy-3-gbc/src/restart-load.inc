@@ -1,4 +1,4 @@
-/* Post-FA5B only. D000..D3FF is the one-slot AE97 staging buffer.
+/* Cold menu or post-FA5B. D000..D3FF is the one-slot AE97 staging buffer.
  * Party metadata and one 5x5-tile strip replace retired battle scratch.
  * The end ticket at D800 and audio/transfer state stay live. */
 typedef struct {
@@ -69,12 +69,12 @@ static void load_previews(void){
   if(ff3_save_read(i+1,slot_image))preview(i);
   if(defeat_error)return;
  }
- if(u->valid){
-  ff3_party_copy(126,slot_pal,text_staging,32);ff3_text_palette_range(0,0,4,text_staging);
-  u->map[38]=185;
-  ff3_party_copy(126,slot_speed+80,text_staging,16);ff3_text_copy(0,0x8b90,text_staging,16);
- }
- u->keys=joypad();
+ ff3_party_copy(126,slot_pal,text_staging,32);ff3_text_palette_range(0,0,4,text_staging);
+ u->map[38]=185;
+ ff3_party_copy(126,slot_speed+80,text_staging,16);ff3_text_copy(0,0x8b90,text_staging,16);
+ /* A used to advance defeat can still be down during VRAM uploads.
+  * Arm confirmation only after a release on the visible menu. */
+ u->keys=J_A;
 }
 static void load_cursor(void){
  LoadMenu *u=load_ui;uint8_t row=u->selection,page=party_page^1,i,j,*out=page?party_oam1:party_oam0;
@@ -101,7 +101,7 @@ static void load_sound(uint8_t id){
 }
 static void load_tick(void){
  LoadMenu *u=load_ui;uint8_t k,d,hit,n;
- frame();if(party_pending||!u->valid)return;
+ frame();if(party_pending)return;
  k=joypad();d=(k&3)|((k&4)<<1)|((k&8)>>1);hit=k&~u->keys;u->keys=k;
  if(!d)u->held=u->delay=0;
  else if(d==u->held){if(++u->delay>=16)u->held=0;}
@@ -115,12 +115,22 @@ static void load_tick(void){
   load_cursor();
  }
  n=u->selection;
- if((hit&J_A)&&(u->valid&(1<<n))){
+ if(!(hit&J_A))return;
+ if(u->valid&(1<<n)){
   load_sound(5);
-  /* BA96..BAC4. Read again on confirmation. Never reuse the last
-   * preview, nor restore the defeated field's continuation. */
+  /* BA96..BAC4 read again on confirmation, never use the last preview. */
   if(!ff3_save_read(n+1,ff3_game_state)){defeat_error=5;return;}
-  ff3_game_state[16]=u->speed[n];
-  scene_result=128|(n+1);scene_event_resume=0;command_phase=command_request=turn_request=0;scene_request=2;
+  ff3_game_state[16]=u->speed[n];scene_result=128|(n+1);
+ }else{
+#ifdef FF3_PAIRED
+  /* BA84 and BA94 both branch to BAC6. No SRAM write. Avoid binding
+   * a new game to an occupied slot until save-slot choice exists. */
+  load_sound(5);ff3_state_init(ff3_game_state);ff3_game_state[16]=u->speed[3];
+  if(n==3)for(n=0;n<3&&(u->valid&(1<<n));n++){}
+  scene_result=0xc0|(n==3?0:n+1);
+#else
+  return;
+#endif
  }
+ scene_event_resume=0;command_phase=command_request=turn_request=0;scene_request=2;
 }

@@ -1,0 +1,97 @@
+import fs from 'node:fs/promises';
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+import {input,ROOT,hash,check} from './source.mjs';
+import {campaign} from './world-source.mjs';
+import {auditJourneyAudio} from './journey-audio.mjs';
+import {auditLandings} from './division-route.mjs';
+import {stateCpu} from './state-source.mjs';
+import {decodeEvent} from './registry-core.mjs';
+import {openingRoom} from './story-field-source.mjs';
+import {newGameSource} from './battle-restart-source.mjs';
+const {local,data}=await input();
+const {bytes,symbols:all,region,file}=await campaign(data,{write:true});
+const dir=ROOT+'/build/scene-paired',runner=ROOT+'/build/campaign-runner';
+const romSha256=hash(bytes),symbolEntries=Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535);
+const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
+const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
+const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
+const run=async args=>{
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:300000});console.log(x.stdout);}
+ catch(e){console.error(e.stdout,e.stderr);throw e;}
+};
+if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
+const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
+const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
+const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
+const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+
+const opening=Number(process.argv.includes('--empty'));
+const out=dir+'/campaign-'+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
+const spec={opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+ symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
+if(!reuse){
+ await fs.mkdir(out,{recursive:true});
+ await fs.writeFile(config,JSON.stringify(spec));
+ await run([runner+'/VerifyDungeon.dll',config]);
+}
+const q=await read(output);
+check(JSON.stringify(await read(config))===JSON.stringify(spec)&&q.home===home&&q.romSha256===romSha256&&
+ q.done&&q.boots===1&&q.stack.untouched>0,'Fresh uninterrupted boot');
+const sound=await auditJourneyAudio(data,dir,q,await fs.readFile(output+'.audit.log','utf8'));
+const scene=label=>q.storyShots.find(s=>s.label===label);
+const initial=scene('start-menu').screen,selected=scene('speed').screen;
+check(buf(initial.oam)[0]===21&&buf(selected.oam)[0]===(opening?40:21)&&
+ !buf(initial.vram).subarray(0xb90,0xba0).equals(buf(selected.vram).subarray(0xb90,0xba0)),'BB04 cursor and BB90 speed');
+const start=newGameSource(data,opening?0:3,6);
+check(buf(scene('spawn').state).equals(start),'8E76 plus selected message speed');
+const lines=q.storyShots.filter(s=>s.label.startsWith('line-'));
+check([...new Set(lines.map(s=>s.text))].join()==='6,7,8','F1 dialogue order');
+check(q.entries.length===1&&q.entries[0].formation===0&&q.entries[0].terrain===8&&
+ q.shots.find(s=>s.label==='return').result===64,'B70F battle and victory');
+const entry=openingRoom(data);
+const battle=(await read(dir+'/encounter-resources.json')).events.find(e=>e.event===entry.event);
+const songs=sound.requests.filter(r=>r.op===2).map(r=>r.arg),caveSong=data[0x401a+entry.map*16];
+check(songs.join()===[1,data[0x401a],caveSong,battle.song,7,caveSong].join(),'Menu, fall, cave, encounter, victory and return');
+const {commands}=decodeEvent(data,data.readUInt16LE(0x58610+entry.event*2));
+const c=stateCpu(data),m=c.m;c.banks[1]=59;m.set(start,0x6000);
+const pos=s=>[buf(s.field)[24],...Array.from(buf(s.field).subarray(0,2),v=>(v+7)&63)];
+let map=0,x=entry.x,y=entry.y,previous=0,won=false;
+const queue=[],path=[[map,x,y]];
+for(const {op,operand} of commands){
+ if(op===242){c.y=operand;c.call(0xb983);}
+ if(op===248){m[0x71]=operand;c.call(0xb71c);queue.push(m[0x7f49]&127);}
+ if(op===250){
+  map=operand;x=data[0x4010+16*map]&31;y=data[0x4011+16*map]&31;
+  queue.push(19);
+ }
+ if(op===208)queue.push(data[0x76010+0x158f+1]&127);
+ if(op===247){
+  check(q.entries[0].formation===operand&&buf(q.entries[0].party).equals(m.subarray(0x6000,0x6400)),'F7 operand and active party');
+  won=true;
+ }
+ if(op===241){
+  const s=lines.find(t=>t.text===operand);
+  check(s&&pos(s).join()===[map,x,y].join()&&s.after===won,'Player at F1 '+operand);
+  check(buf(s.state)[47]===m[0x602f],'Pre-battle F2 switch');
+ }
+ const movement=op===254?previous:op;
+ if(movement>=192&&movement<196){
+  const d=data[0x761da+(movement&3)],n=op===254?operand-1:1;
+  x+=n*((d===1)-(d===2));y+=n*((d===4)-(d===8));
+ }
+ if(op===250||movement>=192&&movement<196)path.push([map,x,y]);
+ previous=op;
+}
+const steps=q.roundShots.map(s=>[s.map,s.x,s.y].join()).filter((v,i,a)=>!i||a[i-1]!==v);
+check(steps.join('|')===path.map(p=>p.join()).join('|'),'Script movement through FA and F7');
+const effects=sound.requests.filter(r=>r.op===7).map(r=>r.arg);
+check(effects.join(',').includes(queue.join(',')),'Fall, stair and B58F sounds '+effects.slice(0,12));
+const final=buf(scene('free').state);
+check([32,37,47].every(i=>final[i]===m[0x6000+i]),'B983 switches');
+check(pos(scene('free')).join()===[map,x,y].join()&&pos(scene('moved')).join()===[map,x,y-1].join(),'Released map and first step');
+const pixels=await auditLandings(data,region,{home,storyShots:[scene('spawn'),scene('free'),scene('moved')]});
+const report={romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
+ counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
+console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

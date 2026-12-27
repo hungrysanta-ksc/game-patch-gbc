@@ -168,7 +168,7 @@ export async function auditLandings(data,r,q){
    const cells=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
    Object.assign(groups,{properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[cells],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]});
   }
-  const map=s.world?0:256+unpack(s.field)[24],paletteBytes=Buffer.concat([r.player,r.vehiclePalette]);
+  const map=s.world?0:(unpack(s.field)[23]?256:0)+unpack(s.field)[24],paletteBytes=Buffer.concat([r.player,r.vehiclePalette]);
   const render=page=>fieldPixels(data,{groups,world:s.world?r:null},{exploration:{map,paletteBytes}},{...s,...s.screen,...page});
   const actual=screenshotRgb(await fs.readFile(dir+files[s.shot]));
   // Validate the live hardware state unconditionally. A previous pose

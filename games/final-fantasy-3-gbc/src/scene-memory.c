@@ -37,8 +37,16 @@ uint8_t ff3_scene_field_begin(void) BANKED {
 }
 uint8_t ff3_scene_battle_begin(void) BANKED {
  if(scene_arena_owner!=FF3_VIDEO_FIELD||saved_field||!idle())return 0;
- if(!copy(FF3_SCENE_ARENA,0,FF3_FIELD_DATA_BYTES,1)||!copy(0xd000,FF3_FIELD_DATA_BYTES,3072,1))return 0;
- saved_field=1;memset((void*)FF3_SCENE_ARENA,0,FF3_BATTLE_DATA_BYTES);scene_arena_owner=FF3_VIDEO_BATTLE;return 1;
+#ifdef FF3_PAIRED
+ extern volatile uint8_t scene_request;
+ /* No suspended map at C0C6 on power-up. */
+ if(scene_request!=5)
+#endif
+ {
+  if(!copy(FF3_SCENE_ARENA,0,FF3_FIELD_DATA_BYTES,1)||!copy(0xd000,FF3_FIELD_DATA_BYTES,3072,1))return 0;
+  saved_field=1;
+ }
+ memset((void*)FF3_SCENE_ARENA,0,FF3_BATTLE_DATA_BYTES);scene_arena_owner=FF3_VIDEO_BATTLE;return 1;
 }
 uint8_t ff3_scene_field_restore(void) BANKED {
  if(scene_arena_owner!=FF3_VIDEO_BATTLE||!saved_field||!idle())return 0;

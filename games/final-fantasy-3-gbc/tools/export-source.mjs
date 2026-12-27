@@ -270,6 +270,7 @@ files.push(
  'tools/division-assets.mjs',
  'src/restart-load.inc',
  'tools/verify-restart.mjs',
+ 'tools/verify-opening.mjs',
  'tests/restart-load.test.mjs',
  'tools/division-route.mjs',
  'tests/division-route.test.mjs',

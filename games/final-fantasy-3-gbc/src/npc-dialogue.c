@@ -50,6 +50,9 @@ uint8_t ff3_npc_select(uint8_t world,uint8_t id,uint8_t *state) BANKED {
 }
 static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t table){
  uint8_t p[2],op,arg;uint16_t scan;
+#ifdef FF3_PAIRED
+ uint8_t destination=field.map;
+#endif
  ff3_text_close();if(!select_record(world,id,state,table))return 0;
  if(!npc_event)return 1; /* E9DD: event zero means no event. */
  if(npc_event>=254||!read(0x600+(uint16_t)npc_event*2,p,2))return fail(31);
@@ -69,6 +72,16 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_EXPLORATION
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+  if(table==0x880&&!world&&!field.map&&npc_event==48){
+   if(op==0xf7){
+    /* The FA operand, not the trigger map, owns the F7 background. */
+    story_site=ff3_encounter_site(0,destination,id,npc_event,scan+1);
+    if(!story_site)return fail(35);
+   }else if(!supported(op)&&(op<192||op>199)&&op!=0xd0&&op!=0xfa&&op!=0xf8)return fail(32);
+   if(!(scan&15))ff3_native_service();
+  }else
+#endif
   if(table==0x880&&((world==3&&field.map==219&&id==62&&npc_event==92)||
                     (!world&&field.map==149&&id==43&&npc_event==71))){
    /* Both rooms use a tile selector. Validate the advanced F7 PC
@@ -110,6 +123,9 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #endif
   if(!read(scan++,&arg,1))return 0;if(op==240&&arg>=32)return fail(31);
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+  if(op==0xfa)destination=arg;
+#endif
   if(npc_event==188&&((op==0xef&&arg!=13)||(op==0xf9&&arg>=64)))return fail(32);
 #endif
  }

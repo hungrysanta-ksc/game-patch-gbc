@@ -98,3 +98,16 @@ export async function restartAssets(rom,config,gen){
  const file=gen+'/restart126.c';await fs.writeFile(file,'#pragma bank 126\n#include <stdint.h>\n'+Object.entries(arrays).map(([n,b])=>'const uint8_t '+n+'[]={'+[...b]+'};').join('\n'));
  await fs.writeFile(gen+'/../restart-source.json',JSON.stringify({source:s.source,scope:s.scope,windows:s.windows,strings:s.strings,instructions:s.instructions,ppuSha256:hash(s.ppu),rects,tiles:tiles.length,cursor:[...s.oam.subarray(0,cursor.length)]},null,2));return file;
 }
+
+// The fixed-name policy skips only the B895 name editor. Run the actual
+// BA84/BA94 fork, BACB initializer, speed store and carry consumer.
+export function newGameSource(rom,row,speed,valid=0){
+ check(row>=0&&row<=3&&!(row<3&&(valid&(4>>row))),'Expected new game or blank slot');
+ const {c}=presentationMachine(rom),m=c.m;
+ c.banks=[60,61,62,63];m.fill(0xa5,0x6000,0x6400);
+ m[0x78f0]=row*4;m[98]=valid;m[8]=speed;
+ segment(c,0xba7f,0xbad8);segment(c,0xbadb,0xbadc);
+ segment(c,0xc0c9,0xc0ea);
+ check(!m[0x78]&&!m[0x48]&&!m[0x42]&&m[0x27]===m[0x6009]&&m[0x28]===m[0x600a],'C0E6 local map boot');
+ return Buffer.from(m.subarray(0x6000,0x6400));
+}

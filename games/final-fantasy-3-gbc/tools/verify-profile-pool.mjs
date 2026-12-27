@@ -225,7 +225,7 @@ export function verifyProfilePool(paired,regions){
  }
  for(const p of paired.linked.profiles){
   const key=p.key.join(),before=reference.get(key),after=actual.read(p);
-  if(p.key[0]>=312&&p.key[0]<=321){
+  if(p.key[0]===0||p.key[0]===1||(p.key[0]>=312&&p.key[0]<=321)){
    check(!before&&after.tail.subarray(51,59).join()===p.types.join(),'Additional layout '+key);
    if(p.key[0]>=314)check(after.objects.length%100===0&&after.death_cells.length===6000&&after.death_meta[4]===252,'Split plane '+key);
   }else{
@@ -254,7 +254,7 @@ export function verifyProfilePool(paired,regions){
   reference.delete(key);
  }
  const profiles=paired.keys.length;
- check(!reference.size&&profiles===338&&paired.stats.formations===61&&targets===1132&&highIds===86&&
+ check(!reference.size&&profiles===352&&paired.stats.formations===63&&targets===1174&&highIds===100&&
   replacements===2&&flashSlots===812&&deathCells===21052,'Incomplete paired profile coverage');
  const totals={};
  for(const k of ['profileBytes','deathBytes','stampBytes'])totals[k]=regions.reduce((n,r)=>n+r.stats[k],0);

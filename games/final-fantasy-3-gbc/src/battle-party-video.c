@@ -418,6 +418,14 @@ BANKED
  ff3_terrain_init();
 #endif
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+ if(scene_request==5){
+  extern void ff3_start_menu(void) BANKED;
+  party_pause=1;ff3_start_menu();
+  if(defeat_error||!ff3_party_video_suspend())scene_fault=12;
+  scene_request=0;return;
+ }
+#endif
  if(scene_mode){party_pause=1;party_profile=scene_profile;party_request=1;scene_phase=3;}
 #ifdef FF3_ROUTE
  party_pause=0;

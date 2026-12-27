@@ -317,7 +317,9 @@ void ff3_native_begin(void) NONBANKED {uint8_t i;NR52_REG=128;NR50_REG=0x77;NR51
 scene_audio_boots++;
 /* Legacy diagnostics choose their startup schedule by active display owner.
  * Compile-time field support does not make a battle boot a silent field boot. */
-start(scene_video_owner!=FF3_VIDEO_FIELD);
+/* The cold save menu starts before either video owner attaches.
+ * A live route must never run the standalone diagnostic sound plan. */
+start(scene_mode!=3&&scene_video_owner!=FF3_VIDEO_FIELD);
 #elif defined(FF3_EXPLORATION)
 start(0);
 #else
