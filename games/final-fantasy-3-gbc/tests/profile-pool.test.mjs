@@ -31,7 +31,7 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- const patterns=Buffer.alloc(8193*16);
- for(let i=0;i<8193;i++)patterns.writeUInt16LE(i,16*i);
+ const patterns=Buffer.alloc(9217*16);
+ for(let i=0;i<9217;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
 });

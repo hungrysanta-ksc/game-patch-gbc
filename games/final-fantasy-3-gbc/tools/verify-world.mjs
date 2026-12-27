@@ -485,8 +485,8 @@ for(const [i,p] of records.entries()){
 }
 const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
 if(paired){
- check(catalog.profiles.length===276&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===7,'Paired coordinate owners');
- for(const [file,name,bytes] of [['strike-centers','strike_centers',32*280],['live-menu-anchors','effect_anchors',16*280],['live-menu-anchors','live_menu_anchors',24*276]]){
+ check(catalog.profiles.length===338&&all._strike_centers>>>16===31&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===7,'Paired coordinate owners');
+ for(const [file,name,bytes] of [['strike-centers','strike_centers',32*342],['live-menu-anchors','effect_anchors',16*342],['live-menu-anchors','live_menu_anchors',24*338]]){
   const text=await fs.readFile(dir+'/generated/'+file+'.c','utf8');
   const expected=Buffer.from(text.split(name+'[]={')[1].split('}')[0].split(',').map(Number));
   check(expected.length===bytes&&linked(name,bytes).equals(expected),'Paired coordinate bytes '+name);
@@ -517,7 +517,7 @@ if(paired){
     for(let n=range>>4;n<=(range&15);n++)visit([...counts,n]);
     return;
    }
-   const slots=formation===327||formation===340?6:counts.reduce((a,b)=>a+b,0);
+   const slots=formation===327||formation===340||formation>=314&&formation<=321?6:counts.reduce((a,b)=>a+b,0);
    for(const back of [0,1]){
     expectedKeys.add([formation,...counts,back].join());expectedTargets+=slots;
    }

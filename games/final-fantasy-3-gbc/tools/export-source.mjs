@@ -266,6 +266,10 @@ files.push(
 files.push(
  'docs/mixed-magic.md',
  'docs/enemy-specials.ko.md',
+ 'docs/division.ko.md',
+ 'tools/division-assets.mjs',
+ 'tools/verify-division.mjs',
+ 'tools/verify-division-planes.mjs',
  'tests/mixed-magic-ai.test.mjs',
  'tests/mixed-magic-effects.test.mjs',
  'tests/mixed-magic-proof.test.mjs',

@@ -4,7 +4,7 @@
 import {reinforcementPlane} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {cgbPalette} from './field-source.mjs';
-import {residentEnemy,enemyOffset,storyPlacement,sourceRow,rowOffset} from './battle-resident-bg.mjs';
+import {divides,divisionAxis,residentEnemy,enemyOffset,storyPlacement,sourceRow,rowOffset} from './battle-resident-bg.mjs';
 import {check,hash} from './source.mjs';
 
 export function deathMachine(rom,options={}){
@@ -14,15 +14,19 @@ export function deathMachine(rom,options={}){
  // the resident 61..63 black-mask glyphs; command-entry CHR is not that set.
  const c=m.c;c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=13;m.call(0xbf1e);
  c.banks=[0x2e,0x2f,0x3e,0x3f];c.m[0x7cf6]=0x17;
- if(o.reserve)reinforcementPlane(m,o.replaced);
+ if(o.reserve)reinforcementPlane(m,o.replaced,divides(o.formation)?o.divisionType??0:undefined);
  const p={...o,frames:[],initialPpu:Buffer.from(m.ppu.bytes),bgPalette:cgbPalette(c.m.subarray(0x7cf7,0x7d07))};
  p.enemyXOffset=enemyOffset(f.layout,f.counts,o.back,o.formation);
- const {dy,bottom=dy,gap,columns}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;p.columns=columns;if(dy||bottom)p.enemyYOffsets=[dy,bottom];
+ const {dy,bottom=dy,gap,columns}=storyPlacement(o.formation,f.counts,o.back);p.gap=gap;p.columns=divides(o.formation)?'division':columns;if(dy||bottom)p.enemyYOffsets=[dy,bottom];
  if(o.formation===0)p.enemyYOffsets=[-4,-6];
  return {m,f,p};
 }
 export function sourceCoordinate(p,x,y){
  if(p.formation===348&&y>=42)x+=p.back?4:-4;
+ if(p.columns==='division'){
+  const u=p.back?159-x:x;
+  return u>=120?[-1,0]:[p.back?239-divisionAxis(u):16+divisionAxis(u),48+divisionAxis(y)];
+ }
  if(p.columns){
   const [edge,width,gap]=p.columns,z=p.back?159-x:x;
   for(let i=0;i<2;i++){
@@ -47,15 +51,23 @@ export function deathOwnership(rom,options={}){
   c.m.set(types,0x7da7);c.m[0x7dca]=128>>slot;m.call(0xbaa2);m.call(0xbb13);m.call(0xa247);
   maps.push(Buffer.from(c.m.subarray(0x7900,0x7b00)));
  }
+ const split=p.columns==='division';
  const owner=Buffer.alloc(160*88),sourceY=Buffer.alloc(160*88),base=residentEnemy(p,options.patternSeed);
  for(let y=0;y<84;y++)for(let x=0;x<160;x++){
-  const [sx,sy]=sourceCoordinate(p,x,y);if(sx<0||!index(p.initialPpu,sx,sy))continue;
-  const yy=y+rowOffset(p,x,y),at=yy*160+x,key=((sy-40)>>3)*32+(sx>>3);
+  const [sx,sy]=sourceCoordinate(p,x,y);if(sx<0||(split?y>=80:!index(p.initialPpu,sx,sy)))continue;
+  const yy=y+(split?8:rowOffset(p,x,y)),at=yy*160+x,key=((sy-40)>>3)*32+(sx>>3);
   const slots=maps.flatMap((map,i)=>types[i]!==255&&map[key]===0?[i]:[]);
+  // A247 also clears transparent tiles. The geometric owner includes
+  // them so a wider replacement cannot leave stale dots behind.
+  if(split){
+   const slot=2*Math.floor((p.back?159-x:x)/40)+Math.floor(y/40);
+   if(index(p.initialPpu,sx,sy))check(slots.length===1&&slots[0]===slot,'Split A247 cell');
+   slots.splice(0,slots.length,slot);
+  }
   check(slots.length===1,'Exactly one source enemy owns a colored pixel '+JSON.stringify({options,x,y,sx,sy,slots}));
   check(!owner[at],'Source-to-native placement collision');owner[at]=128>>slots[0];sourceY[at]=sy;
  }
- for(let y=0;y<88;y++)for(let x=0;x<160;x++)check(!!owner[y*160+x]===!!base.words[y*448+x],'Ownership covers every visible enemy dot');
+ for(let y=0;y<88;y++)for(let x=0;x<160;x++)check((split&& !base.words[y*448+x])||!!owner[y*160+x]===!!base.words[y*448+x],'Ownership covers every visible enemy dot');
  const glyphs=Buffer.from(m.ppu.bytes.subarray(0x1610,0x1640));
  return {p,types,owner,sourceY,glyphs,base,maps,sha256:hash(Buffer.concat([owner,sourceY,glyphs]))};
 }
@@ -124,6 +136,15 @@ export function deathStamps(back,glyphs,enemyXOffset=0,gap=0,columns){
 }
 export function deathCapacity(a,frames){
  const cells=deathCells(a),stamps=deathStamps(a.p.back,a.glyphs,a.p.enemyXOffset,a.p.gap,a.p.columns),slots=[...a.types.keys()].filter(i=>a.types[i]!==255);
+ if(a.p.columns==='division'){
+  // Worst case over *all* silhouettes. At most one partial tile
+  // per cell, and 00/FF alone cannot require a new tile.
+  const costs=frames.map(frame=>cells.filter(c=>{
+   const rows=c.parts[0].sy.map(sy=>stamps[(frame[65+((sy-48)>>3)]*8+(sy&7))*20+c.x]);
+   return rows.some(v=>v!==255)&&rows.some(v=>v!==0);
+  }).length);
+  return {peak:Math.max(...costs),flashBound:0,combinations:729,pictures:frames.length};
+ }
  const lower=a.p.formation===348?deathStamps(a.p.back,a.glyphs,a.p.back?-12:12):stamps;
  const combinations=Array.from({length:3**slots.length},(_,n)=>{const b=Array(8).fill(0);for(const slot of slots){b[slot]=n%3;n=n/3|0;}return b;});
  let peak=0,witness;

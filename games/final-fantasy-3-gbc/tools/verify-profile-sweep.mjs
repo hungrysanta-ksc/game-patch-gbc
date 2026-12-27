@@ -22,15 +22,26 @@ for(const region of ['world','surface']){
   references.set(key.join(),flat.parts[i]);
  }
 }
+// The older regional links stop at the two original routes. Decode
+// additional entries from the NES before comparing the linked GBC LCD.
+const {deathMachine}=await import('./battle-death-resources.mjs');
+const {residentEnemy}=await import('./battle-resident-bg.mjs');
 for(const p of catalog.profiles){
+ const terrain=catalog.bounds.find(b=>b[0]+256*b[14]===p.key[0])[15];
+ if(p.key[0]>=312&&p.key[0]<=321){
+  const {p:source}=deathMachine(data,{terrain,formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});
+  const bg=residentEnemy(source);
+  const raw=await fs.readFile(dir+'/generated/raw/encounter'+p.profile+'.chr');
+  check(raw.subarray(0,bg.patterns.length).equals(bg.patterns),'Unmodified entry prefix');
+  references.set(p.key.join(),{patterns:raw,maps:bg.maps,objects:bg.residual,palette:bg.palette});
+ }
  const ref=references.get(p.key.join()),id=p.key[0];
  check(p.profile===4+fixtures.length&&ref&&hash(ref.patterns)===p.patternsSha256&&hash(ref.maps)===p.mapsSha256,'Unknown layout '+p.profile);
  const raw=await fs.readFile(dir+'/generated/raw/encounter'+p.profile+'.chr');
  check(raw.equals(ref.patterns),'Raw chr differs from regional link '+p.profile);
- const terrain=catalog.bounds.find(b=>b[0]+256*b[14]===id)[15];
  fixtures.push({id,profile:p.profile,bytes:raw.length,terrain,counts:Buffer.from(p.key.slice(1,5)).toString('hex')});
 }
-check(fixtures.length===276&&new Set(catalog.profiles.map(p=>p.key.join())).size===references.size,'Incomplete display sweep');
+check(fixtures.length===338&&new Set(catalog.profiles.map(p=>p.key.join())).size===references.size,'Incomplete display sweep');
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),reuse=process.argv.includes('--reuse');
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
@@ -50,7 +61,7 @@ check(hash(await fs.readFile(rom))===romSha256,'Sweep cartridge mismatch');
 const jobs=[];
 for(const world of [0,3]){
  const list=fixtures.filter(f=>(f.id>=256)===!!world);
- check(list.length===(world?184:92),'Expected complete world page');
+ check(list.length===(world?246:92),'Expected complete world page');
  for(let i=0;i<list.length;i+=46)jobs.push({world,profileSweep:list.slice(i,i+46)});
 }
 function checkPicture(q,f){
@@ -99,7 +110,7 @@ const results=await Promise.allSettled(jobs.map(verify));
 const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
 if(errors.length)throw new AggregateError(errors,'Display sweep failed');
 const batches=results.map(r=>r.value),seen=batches.flatMap(b=>b.profiles);
-check(new Set(seen).size===276&&seen.includes(255)&&seen.includes(256),'Incomplete paired placements');
+check(new Set(seen).size===338&&seen.includes(255)&&seen.includes(256),'Incomplete paired placements');
 const sum=k=>batches.reduce((s,b)=>s+b[k],0);
 const report={romSha256,dllSha256,runnerSha256,profiles:seen.length,highIds:seen.filter(n=>n>=256).length,frames:sum('frames'),
  effects:sum('effects'),apuWrites:sum('apuWrites'),maxSpreadMs:Math.max(...batches.map(b=>b.timerSpreadMs)),residuals:sum('residuals'),

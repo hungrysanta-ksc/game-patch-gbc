@@ -4,7 +4,7 @@ import {decodeEvent} from './registry-core.mjs';
 import {segment,stateCpu} from './state-source.mjs';
 import {convertTiles,makeMapAssets} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
-import {eventEncounterCatalog,dungeonMaps,crystalRooms} from './encounter-catalog.mjs';
+import {eventEncounterCatalog,dungeonMaps,crystalRooms,divisionMaps} from './encounter-catalog.mjs';
 
 const commands=(rom,id)=>decodeEvent(rom,rom.readUInt16LE(0x58610+id*2)).commands;
 export function storySites(rom){
@@ -71,14 +71,14 @@ export function towerPaths(rom){
 }
 // 918D scans the actual decompressed layout, not a tile-type dictionary.
 // Two identical doors can address different 0700 entries (E2AF).
-export function worldDoors(rom){
+export function worldDoors(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
- for(const index of [...dungeonMaps,330,331]){
+ for(const index of [...dungeonMaps,330,331,...(paired?divisionMaps.map(i=>256+i):[])]){
   const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
   c.banks=[58,59,62,63];m.set(t,0x7400);m.set(p,0x780);m.fill(255,0x6040,0x6080);m[0x78]=index>=256?3:0;
   c.call(0x918a);
   // E2BC can only restore the parent through a type-zero exit.
-  if(index>=256&&index<256+188){
+  if(index>=256&&index<256+188&&!divisionMaps.includes(index-256)){
    const collision=g.collision[p[0]>>5];
    check(!t.some(n=>(collision[2*n]&128)&&!collision[2*n+1]),'Maze requires retained parent frames');
   }
@@ -191,14 +191,14 @@ export function fireRoom(rom){
   commands(rom,188).map(c=>c.op).join()==='242,248,239,249,255','Fire room warp');
  return r;
 }
-export function storyHeader(rom,worldRoute=false){
+export function storyHeader(rom,worldRoute=false,paired=false){
  const a=storySites(rom),exit=worldExit(rom),hide=commands(rom,72).filter(q=>q.op===245).map(q=>q.operand);
  const gate=commands(rom,183);
  check(gate[0].op===231&&gate[0].operand===157&&gate.some(q=>q.op===245&&q.operand===152),'B7 Eureka key and NPC switch');
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
  const mirrors=worldRoute?mirrorRooms(rom):null;
- const rows=(worldRoute?[...dungeonMaps,...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
+ const rows=(worldRoute?[...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
@@ -208,7 +208,7 @@ export function storyHeader(rom,worldRoute=false){
   return 'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
    'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
    '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
-  'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
+  'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom,paired).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+
   'static const uint8_t story_move[]={'+[...rom.subarray(0x761da,0x761de)]+'};\n';
  }
  check(rows[2][3]===a[1].map&&rows[3][3]===a[1].map,'Both Eureka entrances lead to the same room');

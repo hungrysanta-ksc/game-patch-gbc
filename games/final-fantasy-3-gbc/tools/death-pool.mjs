@@ -82,7 +82,12 @@ export class DeathPool{
  }
 
  finish(){
-  for(const [bank,edges] of this.stampBanks)this.put(bank,'death_edges_'+bank,Buffer.concat(edges.entries));
+  // Party CHR follows these arrays in banks 17..19. Keep the ROM
+  // DMA source aligned even with an odd number of eight-byte edges.
+  for(const [bank,edges] of this.stampBanks){
+   const bytes=edges.entries.length*8;
+   this.put(bank,'death_edges_'+bank,Buffer.concat(edges.entries,bytes+(bytes&8)));
+  }
   for(let i=0;i<this.single.entries.length;i+=1024)this.put(172+i/1024,'death_mask_'+i/1024,Buffer.concat(this.single.entries.slice(i,i+1024)));
   if(this.dual.entries.length)this.put(180,'death_duals',Buffer.concat(this.dual.entries));
   this.put(181,'death_limits',Buffer.concat(this.limits.entries));

@@ -12,7 +12,8 @@ import {check,hash} from './source.mjs';
 import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
 import {statusVideoOracle} from './battle-status-video.mjs';
-import {residentEnemy,enemyOffset,storyPlacement,columnShift} from './battle-resident-bg.mjs';
+import {divisionAssets} from './division-assets.mjs';
+import {divides,divisionAxis,residentEnemy,enemyOffset,storyPlacement,columnShift} from './battle-resident-bg.mjs';
 import {slashPlan,summonProgram} from './summon-program.mjs';
 import {hitFlashAssets} from './battle-hit-assets.mjs';
 import {terrainAssets} from './battle-terrain.mjs';
@@ -92,7 +93,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268||[339,342,385,386,387,494].includes(formation)),'Registered source placement');
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===82||formation===44||formation===328||formation===268||[312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
    for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===82,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
@@ -131,6 +132,10 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const pair=p.reserve&&p.formation===340&&p.counts[0]===2;
   const prefix=pair?singles[+p.back].patterns:undefined;
   const bg=residentEnemy(p,prefix),hit=hitFlashAssets(rom,p,bg);
+  if(paired&&divides(p.formation)){
+   p.reserve=true;
+   divisionAssets(rom,p,bg,hit);
+  }
   if(p.formation===82){
    check(bg.patterns.length<=2048&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
    const b=risingBoss(rom,p,bg);rising.push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
@@ -197,7 +202,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   packed[page]+=bytes+pad;
   // Keep ROM0, world save bindings (190..194) and effects (230..233)
   // separate. Only use the spare switchable pages after 255.
-  const bank=paired?(page<20?152+page:234+page-20):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<15?157+page:234+page-15):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=16384,'Bank-local encounter page '+bank);
@@ -263,7 +268,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   const path=gen+'/world-extra.c';
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
-  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
+  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t division_rows[]={'+Array.from({length:80},(_,i)=>(8+divisionAxis(i))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
  let poolStats;
  if(paired){

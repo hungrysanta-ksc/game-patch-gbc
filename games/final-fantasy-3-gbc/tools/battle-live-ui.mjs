@@ -141,7 +141,8 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   if(worldRoute)for(const [id,label] of [[31,31],[32,32],[33,33],[34,34],[35,35],[62,62],
    [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[209,202],[217,212],
    [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167],
-   [173,177],[175,170],[176,171],[177,172],[178,173],[218,213],[181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190]]){
+   [173,177],[175,170],[176,171],[177,172],[178,173],[218,213],[181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190],
+   [136,134],[137,135],[138,136],[139,137],[140,138],[142,148],[143,149],[144,150],[145,151],[146,152],[147,153],[148,154]]){
    if(pairedMonsters?!pairedMonsters.has(id):region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+label);
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
@@ -251,7 +252,13 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    special.set(+cmd,[...term].map(ch=>regional(glyphFor(ch,font))));
   }
  }
- check(nameGlyphs.length<=128&&(!worldRoute||ids.length>128+nameGlyphs.length),'Regional type names fit window codes '+nameGlyphs.length+'/'+ids.length);
+ // Both namespaces share the 8-bit extent and advances. Pad only the
+ // unsourced suffix with existing 8px glyphs. 255 remains the terminator.
+ if(pairedMonsters)for(const g of nameGlyphs){
+  if(ids.length>=128+nameGlyphs.length)break;
+  if(!ids.includes(g))ids.push(g);
+ }
+ check(ids.length<256&&nameGlyphs.length<=127&&(!worldRoute||ids.length>=128+nameGlyphs.length),'Regional type names fit window codes '+nameGlyphs.length+'/'+ids.length);
  const glyphs=Buffer.concat([...ids,...nameGlyphs].map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
  const advances=Buffer.from(ids.map(id=>id===255?3:8));
  const seed=Buffer.from(profiles[0].ui.hp.flatMap(r=>[...r.name,...Array(6-r.name.length).fill(255),...r.value].map(index)));
