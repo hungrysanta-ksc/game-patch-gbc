@@ -947,10 +947,10 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "7172036c2fc14ccd5ca1240d506fe78258744775006aa8ca9bdc884cf9180fc3",
+      "sha256": "567ddfcc5ac7df6f470a2086d83903abbe532ce1717c67ac9cb37dc1172419a3",
       "sites": [
         {
-          "line": 26,
+          "line": 27,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1231,8 +1231,27 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "8772b379c23231b437570d157d1161585ec3dcff57632ef6dee78bfb8ae42047",
-      "sites": []
+      "sha256": "6a750698693c1ec72656e2d79389910a9effb0c879b0c124a9a64ec662e56463",
+      "sites": [
+        {
+          "line": 170,
+          "text": "if(depth>=45||!ff3_wram_copy(2,512+depth*3,&parent,3,1))return 0;"
+        },
+        {
+          "line": 177,
+          "text": "if(!ff3_wram_copy(2,512+depth*3,&parent,3,0))return 0;"
+        }
+      ]
+    },
+    {
+      "path": "src/story-world.inc",
+      "sha256": "2edf2e1091dfb003a77e05f8ccb4416a4a52bec2b1c6f1c219a940007880d28d",
+      "sites": [
+        {
+          "line": 274,
+          "text": "extern uint8_t __at(0xda60) text_lookup[256];"
+        }
+      ]
     },
     {
       "path": "src/text-vblank.c",

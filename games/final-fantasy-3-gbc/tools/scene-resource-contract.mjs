@@ -23,6 +23,7 @@ export const storageClaims=[
  claim('live-enemy-residuals',6,0,192,['scene-layout'],'src/battle-death-video.c'),
  claim('live-stone-residuals',6,1056,1312,['scene-layout'],'src/battle-live-stone.c'),
  claim('live-cell-directory',6,192,1056,['scene-layout'],'src/battle-cell-pool.c'),
+ claim('field-parent-rooms',2,512,647,['scene-layout'],'src/story-field.c'),
  claim('audio-snapshots',2,0,464,['common'],'src/audio-native.c'),
  claim('effect-map-backup',3,0,1152,['effects','scene-layout'],'src/battle-effect-freeze.c'),
  claim('effect-oam-backup',3,1152,1312,['effects','scene-layout'],'src/battle-effect-freeze.c'),
@@ -65,7 +66,7 @@ export function diagnosticStorage(){return Array.from({length:6},(_,i)=>({bank:i
 // Sources touching absolute placement, banked storage, or scene ownership are
 // pinned for review. A new allocator or a changed indirect offset formula must
 // not silently inherit this contract. This is deliberately not a C parser.
-const ownerSources=['src/audio-native-irq.inc','src/battle-dense-oam.c','src/battle-status-video.c','src/battle-live-stone.c','src/field-objects.c','src/platform.c','src/game-state.c','src/battle-live-ui.c','src/battle-workspace.h','src/battle-encounter.c','src/scene-video.c','src/scene-loop.c','src/story-field.c','src/field-restore.c','src/exploration-render.c'];
+const ownerSources=['src/audio-native-irq.inc','src/battle-dense-oam.c','src/battle-status-video.c','src/battle-live-stone.c','src/field-objects.c','src/platform.c','src/game-state.c','src/battle-live-ui.c','src/battle-workspace.h','src/battle-encounter.c','src/scene-video.c','src/scene-loop.c','src/story-field.c','src/story-world.inc','src/field-menu.c','src/field-restore.c','src/exploration-render.c'];
 const placement=/__at\s*\(|ff3_wram_copy\s*\(|SVBK_REG|add_VBL\s*\(|remove_VBL\s*\(/;
 export async function resourceSourceInventory(root=ROOT){
  const files=[],out=[];

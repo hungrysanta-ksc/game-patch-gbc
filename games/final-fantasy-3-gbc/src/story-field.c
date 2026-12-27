@@ -15,7 +15,16 @@ void ff3_native_service(void) NONBANKED;
 volatile uint8_t story_active,story_world,story_transition,story_revision;
 uint8_t story_site,story_destination,story_world_x,story_world_y;
 typedef struct {uint8_t map,x,y;} Parent;
+#ifdef FF3_WORLD
+#include "memory.h"
+/* E2A1 pushes five bytes per room. Keep all 45 reachable frames
+ * across battles in WRAM2 after the two audio snapshots. */
+static Parent parent;
+#define RETURN_FRAME parent
+#else
 static Parent parents[4];
+#define RETURN_FRAME parents[depth]
+#endif
 static uint8_t depth;
 static const uint8_t *find_map(uint8_t world,uint8_t id){
  uint8_t i;
@@ -108,7 +117,7 @@ static uint8_t submap(uint8_t id,uint8_t back){
  memset(object_part2,0,192);
  if(!ff3_objects_init(world,p[4],ff3_game_state+128))return 0;
  ff3_native_service();field.map=id;field.rate=row[2];
- if(back)position(parents[depth].x,parents[depth].y);else position(p[0]&31,p[1]&31);
+ if(back)position(RETURN_FRAME.x,RETURN_FRAME.y);else position(p[0]&31,p[1]&31);
  return 1;
 }
 #ifndef FF3_WORLD
@@ -133,11 +142,18 @@ static uint8_t overworld(void){
 #endif
 uint8_t ff3_story_change(void) BANKED {
  uint8_t op=story_transition;
+#ifdef FF3_WORLD
+ /* Release the menu window before the scene video owner can detach. */
+ if(op==32||op==33){HIDE_SPRITES;ff3_text_video(0);}
+#endif
  if(!ff3_field_video_suspend())return 0;
- ff3_event_audio(op==128?0x93:0x94);
+ if(op!=32&&op!=33)ff3_event_audio(op==128?0x93:0x94);
  DISPLAY_OFF;HIDE_WIN;_shadow_OAM_base=0;
 #ifdef FF3_WORLD
- if(story_world&&op==128){
+ if(op==33)op=64; /* 958C already requested the escape sound */
+ if(story_world&&op==32){
+  world_video();if(!ff3_field_render(1))return 0;
+ }else if(story_world&&op==128){
   story_world=0;
   if(!submap(story_destination,0)||!ff3_field_restore_display())return 0;
  }else if(!depth&&op==64){if(!overworld())return 0;}
@@ -146,24 +162,27 @@ uint8_t ff3_story_change(void) BANKED {
  if(op==192){if(!overworld())return 0;}
  else{
   if(op==128){
-   if(depth>=4){
-#ifdef FF3_WORLD
-    /* E299 checks stack space before E2A1 pushes a new frame.
-     * Paired maze stairs have no parent exits (checked at build time).
-     * Older frames cannot be popped even after a crystal detour. */
-    if(field.world==3)depth=0;
-    else
+#ifndef FF3_WORLD
+   if(depth>=4)return 0;
 #endif
-    return 0;
-   }
-   parents[depth].map=field.map;parents[depth].x=(field.x+7)&63;parents[depth].y=(field.y+7)&63;depth++;
-  }else if(op==64){if(!depth)return 0;depth--;}
-  if(!submap(op==64?parents[depth].map:story_destination,op==64)||!ff3_field_restore_display())return 0;
+   RETURN_FRAME.map=field.map;RETURN_FRAME.x=(field.x+7)&63;RETURN_FRAME.y=(field.y+7)&63;
+#ifdef FF3_WORLD
+   if(depth>=45||!ff3_wram_copy(2,512+depth*3,&parent,3,1))return 0;
+#endif
+   depth++;
+  }else if(op==64){
+   if(!depth)return 0;
+   depth--;
+#ifdef FF3_WORLD
+   if(!ff3_wram_copy(2,512+depth*3,&parent,3,0))return 0;
+#endif
+  }
+  if(!submap(op==64?RETURN_FRAME.map:story_destination,op==64)||!ff3_field_restore_display())return 0;
  }
  ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
- ff3_scene_song(map_workspace.properties[10]);
+ if(op!=32)ff3_scene_song(map_workspace.properties[10]);
 #ifdef FF3_WORLD
- if(story_world)ff3_event_audio(world_sound);
+ if(story_world&&op!=32)ff3_event_audio(world_sound);
 #else
  if(story_world)ff3_event_audio(255);
 #endif
@@ -193,7 +212,7 @@ uint8_t ff3_story_stairs(void) BANKED {
  if(!field.property&&depth)field.trigger=64;
  else if((field.property==64||field.property==80)&&find_map(field.world,destination)){
 #ifdef FF3_WORLD
-  if(depth>=4&&field.world!=3)return 0;
+  if(depth>=45)return 0;
 #endif
   if(field.property==80){
    ff3_event_audio(0x83);

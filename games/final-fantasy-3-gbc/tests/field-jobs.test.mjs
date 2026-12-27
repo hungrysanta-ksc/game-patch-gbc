@@ -10,7 +10,8 @@ import {sourceInitialState,stateCpu,stateAssets} from '../tools/state-source.mjs
 import {equipmentProperties} from '../tools/battle-equipment-source.mjs';
 import {rewardTables} from '../tools/battle-victory-source.mjs';
 import {livePartyOriginal} from '../tools/live-party-source.mjs';
-import {fieldJobAssets,sourceEquip,sourceMedicine,sourceJobChange,sourceUnequip} from '../tools/field-jobs-source.mjs';
+import {sourceSpellEligibility} from '../tools/battle-item-use-source.mjs';
+import {sourceFieldScroll,sourceFieldCast,fieldJobAssets,sourceEquip,sourceMedicine,sourceJobChange,sourceUnequip} from '../tools/field-jobs-source.mjs';
 
 test('014A list, 9698 OAM, menu cache and 91A3 cursor wrap at every reachable unlock',async()=>{
  const {data,local}=await input();
@@ -140,6 +141,16 @@ int main(void){
    result[1]=ff3_field_medicine(s,a,17,&rng);
    result[2]=rng.index;result[3]=rng.direction;
   }
+  else if(args[0]==4){
+   FF3FieldRng rng={s[0],s[1]};
+   result[1]=ff3_field_cast(s,a,j,args[3],&rng);
+   result[2]=rng.index;result[3]=rng.direction;
+  }
+  else if(args[0]==5)ff3_field_book(s+256+64*a,result);
+  else if(args[0]==6)result[1]=ff3_field_allowed(s+256+64*a,j,args[3],j==254);
+  else if(args[0]==7)result[1]=ff3_field_learn(s,a,17);
+  else if(args[0]==8)result[1]=ff3_field_unlearn(s,a,j);
+  else if(args[0]==9)result[1]=ff3_field_exchange(s+256+64*a,s+256+64*j);
   else if(args[0])result[1]=ff3_jobs_unequip(s,a,j);
   else if((result[0]=ff3_jobs_open(s,a))!=0){
    if(result[0]!=ff3_jobs_count(s)||result[0]>22)return 3;
@@ -220,6 +231,67 @@ int main(void){
    s.writeUInt16LE(v*3,c+12);s.writeUInt16LE(800,c+14);
    const idx=v===0?255:v,dir=v&1?128:0;
    compare(s,[3,a,idx,dir],sourceMedicine(data,s,a,17,idx,dir));
+  }
+  const fieldIds=[204,210,211,216,218,224,225,238,239,240,246,247,252,253,254];
+  for(const id of fieldIds.filter(i=>![216,239,254].includes(i))){
+   for(let v=0;v<128;v++)for(let target=0;target<([204,211].includes(id)?4:5);target++){
+    const a=v&3,s=seed(a,20,v%99);
+    s[0]=v*17;s[1]=v&1?128:0;
+    for(let k=0;k<4;k++){
+     const c=256+64*k;
+     s[c+2]=k===a?0:(v*23+37*k)&255;
+     s.writeUInt16LE(s[c+2]&128?0:5*v,c+12);s.writeUInt16LE(3000,c+14);
+     s[c+27]=v%100;s.fill(19,c+48,c+64);
+    }
+    compare(s,[4,a,id,target],sourceFieldCast(data,s,a,id,target,s[0],s[1]));
+   }
+  }
+  for(let j=0;j<22;j++)for(let id=200;id<=255;id++){
+   const a=j%4,s=seed(a,j,32),c=256+64*a;
+   s[c+2]=0;s.fill(10,c+48,c+64);s.fill(127,c+263,c+271);
+   const ok=fieldIds.includes(id)&&sourceSpellEligibility(data,id-200,j);
+   compare(s,[6,a,id,0],{state:s,result:+!!ok});
+   if(ok){
+    const deny=[246,247].includes(id)?119:[216,239].includes(id)?120:1;
+    compare(s,[6,a,id,96],{state:s,result:deny});
+    compare(s,[6,a,id,128],{state:s,result:121});
+   }
+  }
+  for(let value=0;value<128;value++){
+   const s=seed(2,3,22),cpu=stateCpu(data);
+   s.fill(value,647,655);cpu.m.set(s,0x6000);cpu.m[127]=128;cpu.call(0xa2b4);
+   cases.push(Buffer.from([5,2,0,0]),s);
+   answers.push(Buffer.concat([cpu.m.subarray(0x7c00,0x7c18),s]));
+  }
+  for(let id=200;id<=255;id++){
+   const s=seed(1,3,22),k=583+7-Math.floor((id-200)/7),bit=1<<((id-200)%7);
+   s[209]=id;s[241]=1;s[k]=0;
+   const learned=sourceFieldScroll(data,s,1,17);
+   assert.equal(learned.result,1);compare(s,[7,1,id,0],learned);
+   for(const qty of [0,23,99,255]){
+    const back=Buffer.from(learned.state);
+    if(qty===255){back.fill(1,192,224);back.fill(1,224,256);}
+    else if(qty){back[223]=id;back[255]=qty;}
+    compare(back,[8,1,id,0],sourceFieldScroll(data,back,1,17,id));
+   }
+   for(const mask of [bit,bit<8?56:7]){
+    const blocked=Buffer.from(s);blocked[k]=mask;
+    compare(blocked,[7,1,id,0],sourceFieldScroll(data,blocked,1,17));
+   }
+  }
+  for(let status=0;status<256;status++){
+   const s=seed(1,6,32);s[386]=status;s.fill(3,583,591);s.fill(16,647,655);
+   const cpu=stateCpu(data);cpu.m.set(s,0x6000);cpu.m[127]=128;cpu.m[10]=64;
+   cpu.pc=0x96fb;
+   for(let i=0;i<200&&!([0x9701,0x970b].includes(cpu.pc));i++)cpu.step();
+   const ok=cpu.pc===0x970b;
+   assert.ok(ok||cpu.pc===0x9701);
+   if(ok){
+    cpu.y=64;cpu.pc=0x9716;
+    for(let i=0;i<200&&cpu.pc!==0x9730;i++)cpu.step();
+    assert.equal(cpu.pc,0x9730);
+   }
+   compare(s,[9,1,2,0],{state:cpu.m.subarray(0x6000,0x6400),result:+ok});
   }
   await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(cases));
   run(path.join(dir,exe),[]);

@@ -30,13 +30,15 @@ export function fieldJobAssets(rom){
  }));
  // D142 -> F806 -> B8FD. Resolve the indirection in ROM once per
  // item. Keep all three bytes, including the high jobs and armour.
- const gear=read(0x30,0x9400,152*8,'35/B8FD'),types=read(0,0x8900,256,'3F/FD8B');
- const masks=Buffer.from(Array.from({length:152*3},(_,i)=>{
+ const gear=read(0x30,0x9400,208*8,'35/B8FD'),types=read(0,0x8900,256,'3F/FD8B');
+ const masks=Buffer.from(Array.from({length:208*3},(_,i)=>{
   const row=gear[(i/3|0)*8+7]&127;
   return types[(row*3+2-i%3)&255];
  }));
  const pairs=read(60,0x9d4b,16,'3C/9CED');
- const header=Object.entries({field_masks:masks,field_pairs:pairs,job_base:base,job_mp:mp,job_counts:counts,job_growth:growth})
+ const bit=read(61,0xa20c,56,'3D/A2B4'),level=read(61,0xa244,56,'3C/982A');
+ check(bit.every((m,i)=>m===1<<(i%7)&&level[i]===7-Math.floor(i/7)),'Unexpected field book layout');
+ const header=Object.entries({spell_bit:bit,spell_level:level,field_masks:masks,field_pairs:pairs,job_base:base,job_mp:mp,job_counts:counts,job_growth:growth})
   .map(([name,bytes])=>'static const uint8_t '+name+'[]={'+[...bytes]+'};\n').join('');
  return {header,provenance:ranges};
 }
@@ -65,6 +67,38 @@ export function sourceMedicine(rom,state,actor,bag,index,direction,flags=0){
   c.step();
  }
  throw Error('A033 medicine budget');
+}
+
+// Enter after A6E7, with the actual 79F0 cursor byte and 7C00 spell.
+export function sourceFieldCast(rom,state,actor,id,target,index,direction){
+ const c=menuCpu(rom,state,target&3);
+ c.m[10]=actor*64;c.m[0x79f0]=target*4;c.m[0x7c00]=id;c.m[0x8f]=0;
+ c.m[245]=index;c.m[246]=direction;c.call(0x99eb);
+ const after=snapshot(c);
+ return {state:after,result:+!after.equals(state),rng:[c.m[245],c.m[246]]};
+}
+
+// A15F after A715 confirmed, or 9897 before the message opens.
+// Commit the temporary list at the native A1C9 boundary.
+export function sourceFieldScroll(rom,state,actor,bag,remove=0){
+ const c=menuCpu(rom,state,actor);
+ if(remove){
+  c.call(0xa2b4);
+  const slot=c.m.subarray(0x7c00,0x7c18).indexOf(remove);
+  check(slot>=0,'Unlearn a known spell');
+  c.m[0x8f]=slot;c.pc=0x9897;
+ }else{
+  c.m[0x63]=bag;c.m[0x8c]=state[192+bag];c.pc=0xa170;
+ }
+ for(let n=0;n<24000;n++){
+  if(c.pc===0x98bb||c.pc===0xa17c||c.pc===0xa188||c.pc===0xa196){
+   const result=c.pc===0xa196?1:c.a;
+   if(remove)c.call(0xa1c9);
+   return {state:snapshot(c),result};
+  }
+  c.step();
+ }
+ throw Error('A15F/9897 spell inventory budget');
 }
 
 function menuCpu(rom,state,actor){
