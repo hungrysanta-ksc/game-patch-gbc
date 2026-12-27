@@ -197,7 +197,7 @@ export function blizzardAssets(rom,tiles){
 }
 export async function liveCommandAssets(rom,gen,profiles){
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
- const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[];
+ const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[],owners=new Map();
  for(const p of profiles){const [formation,...rest]=p.key,counts=rest.slice(0,4),back=!!rest[4];
   const {m}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,partyState:state}),c=m.c;
   const records=Buffer.concat([Buffer.from(c.m.subarray(0x7675,0x7875)),Buffer.from(c.m.subarray(0x7ec4,0x7ecc))]),flags=(c.m[0x7d68]>>7)|((c.m[0x7d68]&64)<<1)|((formation>>8)<<3);
@@ -205,12 +205,22 @@ export async function liveCommandAssets(rom,gen,profiles){
   // a different image simply because its monster ID occurs elsewhere.
   check(Buffer.from(c.m.subarray(0x7da7,0x7daf)).equals(Buffer.from(p.types)),'Enemy property/spatial slot identity');
   for(let i=0;i<8;i++)if(p.types[i]!==255)check((records[i*64+44]&135)===(128|i),'Enemy property slot flags');
-  const bank=profiles.length>72?[121,122,123,30,218,219][Math.floor((p.profile-4)/30)]:121+Math.floor((p.profile-4)/24),name='live_enemy_records'+p.profile;
-  check(Number.isInteger(bank),"Enemy record page capacity");
-  if(!groups.has(bank))groups.set(bank,[]);groups.get(bank).push({name,records});descriptors.push({name,bank,flags});proof.push({profile:p.profile,bank,source:'31/A400,A4F6..A65D',sha256:hash(records)});
+  // A400/A4F6 initialize the same enemy records for many front/back
+  // views. Keep flags per encounter. Only share the immutable 520 bytes
+  // copied into the battle workspace, never mutable AI or HP state.
+  const key=records.toString('hex');
+  if(!owners.has(key)){
+   const bank=profiles.length>72?[121,122,123,30,218,219][Math.floor(owners.size/30)]:121+Math.floor(owners.size/24);
+   check(Number.isInteger(bank),'Enemy record page capacity');
+   const name='live_enemy_records'+p.profile;
+   if(!groups.has(bank))groups.set(bank,[]);
+   groups.get(bank).push({name,records});owners.set(key,{name,bank});
+  }
+  const {name,bank}=owners.get(key);
+  descriptors.push({name,bank,flags});proof.push({profile:p.profile,bank,name,source:'31/A400,A4F6..A65D',sha256:hash(records)});
  }
  const files=[];for(const [bank,rows]of groups){const file=gen+'/live-command'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+rows.map(({name,records})=>'const uint8_t '+name+'[]={'+[...records]+'};').join('\n'));files.push(file);}
- await fs.writeFile(gen+'/live-command-assets.h','#include <stdint.h>\ntypedef struct {const uint8_t *records;uint8_t bank,flags;} LiveCommandAsset;\n#define LIVE_COMMAND_PROFILES '+profiles.length+'\n'+descriptors.map(d=>'extern const uint8_t '+d.name+'[];').join('\n')+'\nstatic const LiveCommandAsset live_command_assets[]={'+descriptors.map(d=>'{'+[d.name,d.bank,d.flags]+'}').join(',')+'};\n');
+ await fs.writeFile(gen+'/live-command-assets.h','#include <stdint.h>\ntypedef struct {const uint8_t *records;uint8_t bank,flags;} LiveCommandAsset;\n#define LIVE_COMMAND_PROFILES '+profiles.length+'\n'+[...owners.values()].map(d=>'extern const uint8_t '+d.name+'[];').join('\n')+'\nstatic const LiveCommandAsset live_command_assets[]={'+descriptors.map(d=>'{'+[d.name,d.bank,d.flags]+'}').join(',')+'};\n');
  // 33/B589, A440. Only patterns 49..54 and OBJ palette 3, no recorded frames.
  const {records}=magicAssets(rom),quake=records[7],spiral=records[22];
  // B385 uses the sine routine through the original RAM bank switch and

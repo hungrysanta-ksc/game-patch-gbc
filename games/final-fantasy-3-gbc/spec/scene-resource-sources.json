@@ -532,30 +532,30 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "5779daac871833f37c1352cf08f4454ba5810703fc28569e6e2d753a14a84af3",
+      "sha256": "2b3772811b1f0f70886229d2a9f01ec622842e7a0e929e93b90061647f3fb0bc",
       "sites": [
         {
-          "line": 56,
+          "line": 62,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 57,
+          "line": 63,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 58,
+          "line": 64,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 59,
+          "line": 65,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 60,
+          "line": 66,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 147,
+          "line": 153,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]

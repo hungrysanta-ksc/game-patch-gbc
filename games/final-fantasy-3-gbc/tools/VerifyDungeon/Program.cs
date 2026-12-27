@@ -507,6 +507,39 @@ class Program {
     if(c.TryGetProperty("towerPath",out var tower)){
      var path=tower.GetString()!;
      void Input(string keys){foreach(char key in keys)MenuKey(key);}
+      // Between encounters use the save's Phoenix Downs and Hi-Potions.
+      // A033 owns consumption, including the field RNG advances.
+      void Recover(){
+       int Read(int offset)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)offset);
+       int Word(int offset)=>Read(offset)+256*Read(offset+1);
+       for(int member=0;member<4;member++){
+        int actor=256+64*member;
+        bool fallen=(Read(actor+2)&128)!=0;
+        bool stone=(Read(actor+2)&64)!=0;
+        if(!fallen&&!stone&&Word(actor+12)>Word(actor+14)/2)continue;
+        Idle(12);
+        File.AppendAllText(Text("output")+".progress",$"heal {frames} {member} {Word(actor+12)}\n");
+        Input("SADDDD"+(stone?"":"R"));
+        void Use(int slot,int item){
+         int left=Read(224+slot);
+         Assert(Num("field_menu_pick")==slot&&Read(192+slot)==item&&left>0,"Medicine "+slot);
+         Input("AA"+new string('D',member)+"A");
+         Assert(Read(224+slot)==left-1,"Consumed medicine");
+        }
+        if(stone){Use(8,170);MenuKey('R');}
+        if(fallen)Use(9,169);
+        // Reviving at one HP otherwise costs six to eight Hi-Potions.
+        // Use the save's three Elixirs first on the long fighting route.
+        if((towerRoute||c.TryGetProperty("eurekaWalk",out _))&&fallen&&Read(202)==168&&Read(234)>0){
+         MenuKey('L');MenuKey('D');Use(10,168);
+        }else{
+         MenuKey('D');
+         while(Word(actor+14)-Word(actor+12)>=350)Use(11,167);
+        }
+        Input("BB");
+        Assert(Num("field_menu_phase")==0,"Close items");
+       }
+      }
      void Mirror(int destination,params int[] maps){
       int next=0,prior=F(24),last=0;
       Keys("U");
@@ -562,7 +595,15 @@ class Program {
       Walk(74,"UUU");Mirror(231,73,231);Snapshot("eureka-in");
       if(c.TryGetProperty("eurekaWalk",out var eurekaRoute)){
        Walk(231,eurekaRoute.GetProperty("down").GetString()!);Snapshot("eureka-lower");
-       Walk(232,eurekaRoute.GetProperty("lower").GetString()!);Snapshot("eureka-turn");
+       byte branch=eurekaRoute.GetProperty("branch").GetByte();
+       if(branch>=235)recover=Recover;
+       Walk(232,eurekaRoute.GetProperty("lower").GetString()!);
+       if(branch!=0){
+        Snapshot("branch-in");
+        Walk(branch,eurekaRoute.GetProperty("explore").GetString()!);Snapshot("branch-turn");
+        Walk(branch,eurekaRoute.GetProperty("leave").GetString()!);
+       }
+       Snapshot("eureka-turn");
        if(eurekaRoute.GetProperty("trap").GetBoolean()){
         // The chest at (2,19) issues F5A1 directly after item receipt.
         // Preserve the original chest switch and bag from the save.
@@ -602,39 +643,7 @@ class Program {
        Assert(Num("field_menu_phase")==0,"Close Jobs");
       }
       Snapshot("expedition");
-      // Between encounters use the save's Phoenix Downs and Hi-Potions.
-      // A033 owns consumption, including the field RNG advances.
-      recover=()=>{
-       int Read(int offset)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)offset);
-       int Word(int offset)=>Read(offset)+256*Read(offset+1);
-       for(int member=0;member<4;member++){
-        int actor=256+64*member;
-        bool fallen=(Read(actor+2)&128)!=0;
-        bool stone=(Read(actor+2)&64)!=0;
-        if(!fallen&&!stone&&Word(actor+12)>Word(actor+14)/2)continue;
-        Idle(12);
-        File.AppendAllText(Text("output")+".progress",$"heal {frames} {member} {Word(actor+12)}\n");
-        Input("SADDDD"+(stone?"":"R"));
-        void Use(int slot,int item){
-         int left=Read(224+slot);
-         Assert(Num("field_menu_pick")==slot&&Read(192+slot)==item&&left>0,"Medicine "+slot);
-         Input("AA"+new string('D',member)+"A");
-         Assert(Read(224+slot)==left-1,"Consumed medicine");
-        }
-        if(stone){Use(8,170);MenuKey('R');}
-        if(fallen)Use(9,169);
-        // Reviving at one HP otherwise costs six to eight Hi-Potions.
-        // Use the save's three Elixirs first on the long fighting route.
-        if(towerRoute&&fallen&&Read(202)==168&&Read(234)>0){
-         MenuKey('L');MenuKey('D');Use(10,168);
-        }else{
-         MenuKey('D');
-         while(Word(actor+14)-Word(actor+12)>=350)Use(11,167);
-        }
-        Input("BB");
-        Assert(Num("field_menu_phase")==0,"Close items");
-       }
-      };
+      recover=Recover;
      }
      if(c.GetProperty("towerCalls").GetBoolean()){
       foreach(char step in path){Walk(187,step.ToString());if(entries.Count>0)break;}
