@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "affe39e35f02e916b4335b6e9e0614ed8bda07288ffd2f98c8522bec5aaa8b77",
+      "sha256": "4be5b3cf31f32c48c5b30fef5b78b3c33762bb6e128bea7d73c5379815360451",
       "sites": [
         {
           "line": 48,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 198,
+          "line": 202,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 201,
+          "line": 205,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 322,
+          "line": 326,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -215,10 +215,10 @@
     },
     {
       "path": "src/battle-dense-oam.c",
-      "sha256": "53cbdfa2f21ddb6c14dc62b9fe5e22f08bb7acad2ea43580b38c60a4f943b81a",
+      "sha256": "bc9dc848be6f95e306b40a68a50eba131e54e24f9cd747ad30f6cbc40451739a",
       "sites": [
         {
-          "line": 13,
+          "line": 14,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         }
       ]
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "c08049c9215f397fd13066136d65655eddfdddc9a00a029bf4de97db1741fb0f",
+      "sha256": "8447b703875a11068d7ea584560785892305aeae637f9bc5c1375d5823dd0e07",
       "sites": [
         {
           "line": 99,
@@ -442,7 +442,7 @@
     },
     {
       "path": "src/battle-live-menu.h",
-      "sha256": "6925ed6b7d2b802d1c31c6b09e2f369edfc6949ee39e6b29535ca3cd23c8151c",
+      "sha256": "b41c9c8a90593835b417382da419596179477e0b5ac154c88d10b61cf368b036",
       "sites": []
     },
     {
@@ -488,26 +488,26 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "1aadaef0ee9da95458b4b56065d4c7c19b8dce4baf4f11e3282832b72f6d1a55",
+      "sha256": "804822c511169b2c65e48d9f988da13592931fa38b0477ea511687fe3553c942",
       "sites": [
         {
-          "line": 40,
+          "line": 43,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 41,
+          "line": 44,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 42,
+          "line": 45,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 43,
+          "line": 46,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 111,
+          "line": 140,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -648,7 +648,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "f8bd54903f02ab2674830eb7d85aa65325455b1704aba97c320260e217541d21",
+      "sha256": "43c63aaf526054fe87ae2584146c6e3d7b651f188d9aeb0513196601e19b0092",
       "sites": [
         {
           "line": 65,
@@ -678,7 +678,7 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "7b7117a5b5926ae5fc3fc3f8bd89c9f4ddf6cdd616090f6a1e1d7a8c8d15dacc",
+      "sha256": "fff992d93b94e6b8cf7919f3cc1a143166fd0ea4e1966d25fa6396123d340dbf",
       "sites": [
         {
           "line": 20,
@@ -1426,7 +1426,7 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "8a765b96aad5a0c21dc30853b3e12521b6208cad04ede1cf27de2d26b698509d",
+      "sha256": "e602816ef5408ba8cad9e4a11d1430ce21c14d946c9b40251b81d05093be7ada",
       "sites": [
         {
           "line": 497,
@@ -1535,7 +1535,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "7b5588b2e05f1171fc612b851d87271236c21f2681ebd17b3f47b9ef428e3526",
+      "sha256": "6889acfa5b021feefb90e1dba0ef700fb006079708bbe0cca049c0827e2485ce",
       "sites": []
     },
     {

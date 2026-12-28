@@ -86,7 +86,7 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
    if(id>=16384)id-=4096;
    check(!(owners&(owners-1)),'Death single owner');
    raw[at+6]=owners;
-   raw.set(slice(get('death_mask_'+(id<10240?id>>10:10+((id-10240)>>9))),(id&(id<10240?1023:511))*16,16,'Death mask'),at+7);
+   raw.set(slice(get('death_mask_'+(id>=12800?15+((id-12800)>>8):id<10240?id>>10:10+((id-10240)>>9))),(id&(id>=12800?255:id<10240?1023:511))*16,16,'Death mask'),at+7);
   }else{
    const bytes=id<12768?slice(get('death_duals'),(id-12288)*34,34,'Death dual'):
     slice(get('death_duals_extra'),(id-12768)*34,34,'Death dual tail');
@@ -164,7 +164,7 @@ function linkedTables({linked,parts}){
   present(name,124,pointers);
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))===15?7:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[7,182,9,20][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){

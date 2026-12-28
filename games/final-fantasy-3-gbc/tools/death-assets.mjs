@@ -4,12 +4,12 @@ import {deathOwnership,deathCells,deathBounds,deathStamps,deathCapacity} from '.
 import {DeathPool} from './death-pool.mjs';
 import {sourceDeath} from './battle-command-source.mjs';
 // The hardware reader selects the physical bank separately. Its pointer
-// index is the logical mask page, even when the last page lives in bank 7.
+// index is the logical mask page, including the four overflow banks.
 export function maskDirectory(names){
  const pages=[];
  for(const name of names){
   const match=/^death_mask_(\d+)$/.exec(name);
-  check(match&&+match[1]<16&&!pages[+match[1]],'Invalid death mask page '+name);
+  check(match&&+match[1]<19&&!pages[+match[1]],'Invalid death mask page '+name);
   pages[+match[1]]=name;
  }
  check(pages.length&&pages.length===names.length,'Missing death mask page');

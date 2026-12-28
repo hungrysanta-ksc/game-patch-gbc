@@ -310,7 +310,21 @@ static void end_turn(void){uint8_t i,n;
  if(!battle_result->result)battle_result->first&=8;
  if(!transfer(0,battle_result,sizeof(*battle_result),1)){turn_error=7;return;}
  /* Do not publish the result boundary during the final banked write. */
- if(battle_result->result){command_phase=3;turn_phase=7;}else turn_phase=0;
+ if(battle_result->result){command_phase=3;turn_phase=7;}
+ else{
+#ifdef FF3_PAIRED
+  /* A physical hit can clear confusion without a later 0D/0E.
+   * The old B5B8 pose must walk home before 8096 accepts a spell.
+   * The authoritative records have already been written to WRAM5.
+   * Refresh can now borrow D600 without overwriting the result. */
+  for(i=0;i<4;i++)if((party_motion.status[i]&8)&&!(battle_result->records[i][2]&32)){
+   for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],animation_state.status+i*2);
+   if(!ff3_live_party_refresh(animation_state.status)){turn_error=10;return;}
+   break;
+  }
+#endif
+  turn_phase=0;
+ }
 }
 void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4];
  if(!op||turn_error)return;

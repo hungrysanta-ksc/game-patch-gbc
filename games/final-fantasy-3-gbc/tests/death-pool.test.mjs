@@ -10,7 +10,7 @@ test('Death mask pointers use the logical page even when ROM banks wrap',()=>{
  const key=i=>'death_mask_'+i;
  const physical=[15,10,11,12,13,14,0,1,2,3,4,5,6,7,8,9].map(key);
  assert.equal(maskDirectory(physical),'static const uint8_t*const death_masks[]={'+Array.from({length:16},(_,i)=>key(i)).join(',')+'};');
- for(const names of [[],[key(1)],[key(0),key(0)],[key(16)]])assert.throws(()=>maskDirectory(names));
+ for(const names of [[],[key(1)],[key(0),key(0)],[key(19)]])assert.throws(()=>maskDirectory(names));
 });
 
 test('Half pages and mixed mask spill preserve boundary records and stop at capacity',()=>{
@@ -20,7 +20,7 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,13056,16);fill(pool.dual,760,34);
+ fill(pool.single,13824,16);fill(pool.dual,760,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  for(let i=0;i<5;i++){
@@ -29,7 +29,11 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   assert.equal(data.readUInt16LE(0),10240+i*512);
   assert.equal(data.readUInt16LE(8176),10240+i*512+511);
  }
- assert.equal(pages.get(7).death_mask_15.readUInt16LE(255*16),13055);
+ for(const [i,b] of [7,182,9,20].entries()){
+  const data=pages.get(b)['death_mask_'+(15+i)];
+  assert.equal(data.length,4096);
+  assert.equal(data.readUInt16LE(255*16),13055+i*256);
+ }
  assert.equal(pages.get(68).death_duals.length,480*34);
  assert.equal(pages.get(215).death_duals_extra.readUInt16LE(279*34),759);
 });

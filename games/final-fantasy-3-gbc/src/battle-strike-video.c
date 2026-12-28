@@ -278,6 +278,12 @@ static uint8_t precast(void){
   if(!ff3_party_actor_oam(&party_state,actor,animation_source))return 0;
   if(frame<limit)n=pre_charge(white,back);
  }
+#ifdef FF3_PAIRED
+ if(white&&frame>=56&&frame<limit){
+  extern uint8_t ff3_white_grid(uint8_t*,uint8_t,uint8_t) BANKED;
+  if(project(out,0,0,6,back?-16:-80,-33-actor*4)!=6)return 0;
+  n=ff3_white_grid(out,frame-56,back);
+#else
  /* The last four B129 waits retain eight raw stars. Publish their
   * lossless 16x16 composite in the released school page. */
  /* Keep tiles 73 and 88 intact. Transfer two full DMA blocks: the
@@ -292,6 +298,7 @@ static uint8_t precast(void){
    out[n*4+1]=out[1]+(back?-1-j-8*(i&1):j+8*(i&1));
    out[n*4+2]=74+(frame-60)*4+i;out[n*4+3]=back?35:3;
   }
+#endif
  }else if(animation_state.summon){
   n=project(out,0,0,n,back?-16:-80,-33-actor*4);if(n<6||n>10)return 0;
  }else if(!n||project(out,0,0,n,back?-16:-80,-33-actor*4)!=n)return 0;
