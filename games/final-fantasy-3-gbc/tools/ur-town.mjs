@@ -56,12 +56,13 @@ export function shopMasks(rom,shops){
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
-export function urAssets(rom){
+export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
+export function urAssets(rom,maps=urMaps){
  const {groups:g}=makeMapAssets(rom,{verify:false}),shops=[],beds=[];
  check(rom[0x810+19]===114,'Ur world gate');
- for(const map of urMaps){
+ for(const map of maps){
   const p=g.properties[map],t=g.layout[g.selection[map][0]],k=g.collision[p[0]>>5],o=placement(rom,p[4]).data;
-  for(let i=0;i<o.length-1;i+=4)if(o[i]>=224){
+  for(let i=0;i<o.length-1;i+=4)if(o[i]>=227){
    const id=o[i],at=0x50010+rom.readUInt16LE(0x58210+2*id),type=rom[at];
    const list=[];
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
@@ -102,12 +103,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const {shops}=urAssets(rom);
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13],[20,21,23,25,26,27,175,177,178],[187,188,189,190]]){
+ for(const [first,...rooms] of [[8,9,12,13,41],[20,21,23,25,26,27,175,177,178],[187,188,189,190]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -119,7 +120,9 @@ export function townHeader(rom){
  }
  check(colors.length<=256&&fadeRows.length<=1024,'Inn palette capacity');
  const {poses}=kazusAssets(rom),{sand}=vehicleGraphics(rom,Buffer.alloc(1024));
- return 'static const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
+ const inn=0x50010+rom.readUInt16LE(0x58210+224*2);
+ check(rom[inn]===2&&rom[inn+1]===175,'Canaan inn and 8ED0');
+ return '#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
@@ -153,6 +156,22 @@ export function urText(story){
   // the next conversation. Canaan uses one F1 10 message.
   [565,row('E0020_00_019_a_',1,2)],[566,row('E0020_00_019_a_',3,4,5)],
   [567,story.get('N104_C06_019_01_01')],[16,row('E0022_00_036_a_',1,2,3)],
+  // Canaan and the nest. Keep F0 suffixes distinct from F1 IDs.
+  [584,row('E0024_00_043_a_',1,2)],[583,story.get('N002_C00_043_01_01')],
+  [588,story.get('N002_C00_043_02_01')],[586,story.get('E0023_00_043_a_01')],
+  [136,story.get('E0023_00_043_a_02')],[119,story.get('N002_C00_043_02_01')],
+  [590,story.get('N102_C06_036_01_01')],[591,story.get('N102_C06_036_02_01')],
+  [592,story.get('N104_C04_036_03_01')],[593,story.get('N103_C03_038_01_01')],
+  [594,story.get('N103_C01_038_02_01')],[595,story.get('N105_C02_036_04_01')],
+  [596,story.get('N103_C03_036_05_01')],[550,story.get('N102_C06_036_01_01')],
+  [650,story.get('N002_C00_043_01_02')],
+  [597,story.get('E0028_00_166_a_01')],[598,story.get('E0027_00_166_a_01')],
+  [599,story.get('E0028_00_166_a_02')],
+  [600,row('E0029_00_166_a_',1,2,3,4,5).replace('(PC1)<josa(이야,야)>','루네스야')],
+  [601,row('E0029_00_166_a_',6,7)],[602,row('E0029_00_166_a_',8,9)],
+  [166,row('E0029_01_166_a_',1,2,3,4,5)],[167,row('E0029_01_166_a_',6,7)],
+  [168,row('E0029_01_166_a_',8,9)],[180,story.get('E1009_00_999_a_01')],
+  [181,story.get('E1010_00_999_a_01')],
   [546,row('E0011_00_013_a_',1)],[547,row('E0011_00_013_a_',2)],
   [549,story.get('N022_C00_014_01_01')],[555,story.get('N022_C00_016_01_01')],
   [557,story.get('N022_C00_014_04_01')],

@@ -86,6 +86,11 @@ if(paired){
  await fs.writeFile(gen+'/battle-job-text.h',await (await import('./battle-job-assets.mjs')).jobText(data,local.text));
 }
 if(paired)await fs.writeFile(gen+'/boulder-data.h',(await import('./boulder.mjs')).boulderHeader(data));
+if(paired){
+ const flight=gen+'/dragon-flight.c';
+ await fs.writeFile(flight,(await import('./dragon-flight.mjs')).flightHeader(data));
+ generated.push(flight);
+}
 if(paired)await fs.writeFile(gen+'/town.h',(await import('./ur-town.mjs')).townHeader(data));
 if(paired)await fs.writeFile(gen+'/prologue.h',await (await import('./wind-prologue.mjs')).prologueHeader(data,local.text));
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));

@@ -7,6 +7,7 @@ uint8_t ff3_stock(uint8_t n) BANKED;
 uint32_t ff3_purse(void) BANKED;
 uint32_t ff3_quote(uint8_t item,uint8_t count,uint8_t selling) BANKED;
 uint8_t ff3_trade(uint8_t selling,uint8_t index,uint8_t n) BANKED;
+uint8_t ff3_inn_price(void) BANKED;
 static uint8_t units(void){return anchor==2?10:anchor?4:1;}
 static void price(uint8_t x,uint8_t y,uint32_t v){
  static const uint32_t scale[]={1000000,100000,10000,1000,100,10,1};
@@ -42,9 +43,15 @@ static void shop_page(void){
  uint8_t i,k,y,id,n;
  text_transfer_busy=1;cover();
  memset(text_cells,0,320);memset(text_lookup,0,256);text_cache_count=0;tile(255);
- box(0,0,8,3);box(8,0,12,3);label(2,1,332+shop_type-7);
+ box(0,0,8,3);box(8,0,12,3);label(2,1,shop_type==2?350:332+shop_type-7);
  price(10,1,ff3_purse());label(17,1,341);
  box(0,3,20,3);box(0,6,20,3);box(0,9,20,9);
+ if(shop_type==2){
+  if(focus==10){
+   price(1,4,ff3_inn_price());label(9,4,351);
+   label(2,7,31);label(8,7,32);label(2,10,352);
+  }else label(2,4,focus==16?348:353);
+ }else{
  if(phase==SALE){
   price(1,4,ff3_quote(state[192+pick],anchor?state[224+pick]:1,1));label(9,4,346);
  }else if(phase!=WARES||action||focus!=11)label(2,4,332+focus);
@@ -61,6 +68,7 @@ static void shop_page(void){
    if(action){n=state[224+k];number(16,y,n,2);}
    else price(12,y,ff3_quote(id,units(),0));
   }
+ }
  }
  ff3_text_service();upload();point_shop();sync_menu();SHOW_SPRITES;text_transfer_busy=0;
 }
@@ -81,6 +89,25 @@ static void shop_input(uint8_t key){
  uint8_t old=pick,id;
  if(!key){
   if(phase==WARES&&!action&&focus==11&&actor!=(sys_time&16))point_shop();
+  return;
+ }
+ if(shop_type==2){
+  if(key&(J_A|J_B)){
+   ff3_event_audio(0x85);
+   if(focus==10&&!action&&!(key&J_B)){
+    focus=ff3_purse()<ff3_inn_price()?16:12;shop_page();return;
+   }
+   close_menu();
+   if(focus==12&&ff3_npc_start(0,224,state)&&npc_active){
+    uint32_t gil=ff3_purse()-ff3_inn_price();
+    state[28]=gil;state[29]=gil>>8;state[30]=gil>>16;
+    for(id=0;id<4;id++){
+     uint8_t *m=member(id);
+     if(!(m[2]&192)){m[12]=m[14];m[13]=m[15];}
+    }
+    field.mode=3;
+   }
+  }else if(focus==10&&(key&15)){action^=1;point_shop();}
   return;
  }
  if(key&(J_A|J_B)){

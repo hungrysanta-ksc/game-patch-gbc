@@ -72,8 +72,8 @@ export async function readRegion(root,area){
  }
  const profiles=manifest.profiles,pooled=area==='paired',headerText=sources.get('encounter-screen-assets.h');
  if(pooled){
-  check(symbols._ff3_encounter_prepare>>>16===117,'Paired encounter index code bank');
-  checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(117*PAGE,118*PAGE));
+  check(symbols._ff3_encounter_prepare>>>16===11,'Paired encounter index code bank');
+  checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(11*PAGE,12*PAGE));
  }else checkProfileKeys(headerText,profiles);
  const keys=profiles.map(p=>p.key),ids=new Set(keys.map(k=>k[0]));
  const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
@@ -93,9 +93,9 @@ export async function readRegion(root,area){
  for(const p of profiles){
   const {bank,profile}=p,fields={};
   let n=0;
-  // These two switchable pages start with the animation and numeral
-  // kernels. Only their trailing, byte-addressable area holds profiles.
-  const overlap=pooled&&(bank===47||bank===48);
+  // Animation, numerals, bows, hits and the fixed-address summon
+  // programs precede contiguous profile tails on the paired cartridge.
+  const overlap=pooled&&[47,48,57,63,206,209,212].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);

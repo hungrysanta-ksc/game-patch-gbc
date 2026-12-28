@@ -89,7 +89,7 @@ export function fieldPixels(rom,assets,report,s){
  if(s.guest&&s.state){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){
-   check(id<=2,'Supported field guest');
+   check(id<=3,'Supported field guest');
    g.npcGraphics[23+id].copy(gfx,3328);
    if(s.world){
     const cpu=stateCpu(rom);cpu.banks=[58,59,62,63];cpu.m[0x600b]=id;cpu.call(0x9091);

@@ -133,6 +133,10 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  * Keep the completed enemy in VBK1 0..127 for the subsequent hit, spell
  * and death owners. Only the entry and death owners can use
  * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
+#ifdef FF3_PAIRED
+void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
+void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading) BANKED;
+#endif
 static void rise(const Ff3EntryTail*s,uint8_t fading){
  uint8_t back=s->motion.battle_type==0x88,*raw=resident_map+640;
  const uint16_t *index=back?rise_index1:rise_index0;
@@ -143,7 +147,11 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  uint8_t bank=195;
  const uint8_t *source=rise_raw,*colors=rise_pal,*updates=back?rise_updates1:rise_updates0,*tail=back?fall_code1:fall_code0;
 #ifdef FF3_PAIRED
- if((s->graphic&31)==20&&s->chunk<9){
+ if((s->graphic&31)==18&&s->chunk<20){
+  bank=205;source=dragon_rise_raw;colors=dragon_pal;
+  index=back?dragon_index1:dragon_index0;code=back?dragon_rise_code1:dragon_rise_code0;
+  tail=back?dragon_fall_code1:dragon_fall_code0;
+ }else if((s->graphic&31)==20&&s->chunk<9){
   bank=218;source=wind_rise_raw;colors=wind_pal;
   index=back?wind_index1:wind_index0;code=back?wind_rise_code1:wind_rise_code0;
   updates=back?wind_updates1:wind_updates0;tail=back?wind_fall_code1:wind_fall_code0;
@@ -177,6 +185,9 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   size=(uint16_t)count*16;
   if(!fading)memcpy(text_staging,resident_map+3,size);
   r=resident_map+3+size;
+#ifdef FF3_PAIRED
+  if(bank==205)ff3_dragon_rows(back,n,r);else
+#endif
   while(n--){
    dst=text_staging+*r++;k=*r++;tag=*r++;lut=luts+((uint16_t)(tag&127)<<8);
    lo=lut[raw[k]];hi=lut[raw[k+8]];
@@ -203,6 +214,9 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   }
 #endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
+#ifdef FF3_PAIRED
+ if(bank==205)ff3_dragon_map(back,s->chunk,fading);else
+#endif
  for(k=0;k<=s->chunk;k++){
   for(n=*r++;n;n--){
    at=r[0]+(uint16_t)r[1]*32;
@@ -232,7 +246,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==82||scene_formation==77||scene_formation==78){
+  if(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78){
    if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
    if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
     memset(oam+96,0,64);rise(&status_tail,0);return;

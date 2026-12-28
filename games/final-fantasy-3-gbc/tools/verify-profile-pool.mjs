@@ -39,7 +39,7 @@ export function expandProfile(fields,pools){
   for(let i=0;i<refs.length;i+=2){
    const id=refs.readUInt16LE(i),bank=first+(id>>shift),start=(id&((1<<shift)-1))*size;
    const bytes=pools.get(bank);
-   check((first===128?(bank<137||bank>=159&&bank<161):(bank<159||bank>=161&&bank<165)),'Pool bank overflow '+key);
+   check((first===128?(bank<137||bank>=159&&bank<161):(bank<159||bank>=161&&bank<166)),'Pool bank overflow '+key);
    slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
   }
   return restored;

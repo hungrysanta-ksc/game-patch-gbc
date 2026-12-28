@@ -7,10 +7,10 @@ const offset=(bank,cpu)=>16+bank*8192+(cpu&8191);
 export function gbcPoses(bytes,palette=0){const out=Buffer.alloc(bytes.length);for(let at=0;at<bytes.length;at+=8)for(let q=0;q<4;q++){const j=[0,2,1,3][q]*2,a=bytes[at+j+1];out[at+q*2]=bytes[at+j];out[at+q*2+1]=8+palette+(a&1)+((a&64)?32:0)+((a&128)?64:0)+((a&32)?128:0);}return out;}
 // DB58 uses DC1A's direction table with DC6A's palette-2 poses. Indoors
 // 9123 rewrites palette 2 with the room NPC colors. On the world map
-// the two guest colors from 90C8 remain resident instead.
+// the guest colors from 90C8 remain resident instead.
 export function guestArt(rom){
  const at=offset(0x3e,0xdc6a),poses=gbcPoses(rom.subarray(at,at+64));
- const colors=Buffer.concat([1,2].map(id=>{
+ const colors=Buffer.concat([1,2,3].map(id=>{
   const c=stateCpu(rom);c.banks=[58,59,62,63];c.m[0x600b]=id;c.call(0x9091);
   return cgbPalette([...c.m.subarray(0x3d8,0x3dc)]);
  }));
