@@ -38,10 +38,19 @@ export function expandProfile(fields,pools){
   check(refs.length>0&&refs.length%2===0,'Pool references '+key);
   const restored=Buffer.alloc(refs.length/2*size);
   for(let i=0;i<refs.length;i+=2){
-   const id=refs.readUInt16LE(i),bank=first===128?chrBank(id):(first+(id>>shift))&255,start=(id&((1<<shift)-1))*size;
-   const bytes=pools.get(bank);
-   check((first===128?(bank>=128&&bank<137||bank===159||bank===160||bank===165||chrTails.includes(bank)&&start<8192):(bank>=137&&bank<159||bank>=161&&bank<165||bank===31||[207,226,220].includes(bank))),'Pool bank overflow '+key);
-   slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
+   const id=refs.readUInt16LE(i),at=i/2*size;
+   if(first===128){
+    const bank=chrBank(id),start=(id&1023)*16;
+    check(bank>=128&&bank<137||bank===159||bank===160||bank===165||chrTails.includes(bank)&&start<8192,'Pool bank overflow '+key);
+    slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
+   }else if(id&32768){
+    check(id<33024,'Wide ring key');
+    slice(pools.get(156+((id>>7)&1)),(id&127)*112,112,key).copy(restored,at);
+   }else{
+    check(id<19*256,'Compact ring key');
+    const data=slice(pools.get(137+(id>>8)),(id&255)*64,64,key);
+    data.copy(restored,at,0,32);data.copy(restored,at+56,32);restored.fill(8,at+88,at+112);
+   }
   }
   return restored;
  }
@@ -64,7 +73,7 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
  check(cells.length>0&&cells.length%4===0&&bounds.length===16&&stamps.length===1280,'Death extent');
  const raw=Buffer.alloc(cells.length*10);
  for(let i=0;i<cells.length;i+=4){
-  const x=cells[i]%20,y=Math.floor(cells[i]/20),owners=cells[i+1],id=cells.readUInt16LE(i+2);
+  const x=cells[i]%20,y=Math.floor(cells[i]/20),owners=cells[i+1];let id=cells.readUInt16LE(i+2);
   check(y<11&&owners,'Death cell position and ownership');
   const at=i*10,k=y*56+x;
   // Death cells now use the live base plane and its residuals. Recover
@@ -73,7 +82,8 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
   for(let j=0;j+5<=objects.length;j+=5)if(objects.readUInt16LE(j)===x*8&&objects[j+2]===y*8+16){
    raw.set(objects.subarray(j+3,j+5),at+4);break;
   }
-  if(id<12288){
+  if(id<12288||id>=16384){
+   if(id>=16384)id-=4096;
    check(!(owners&(owners-1)),'Death single owner');
    raw[at+6]=owners;
    raw.set(slice(get('death_mask_'+(id<10240?id>>10:10+((id-10240)>>9))),(id&(id<10240?1023:511))*16,16,'Death mask'),at+7);
@@ -137,12 +147,12 @@ function linkedTables({linked,parts}){
  const status=rows('status-video-assets','status_assets','ppppwbb',11);
  const resident=rows('resident-bg-assets','resident_bg_assets','ppppwbb',pooled?199:124);
  const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?199:124);
- const wipe=rows('death-assets','death_assets',pooled?'pppbbbbb':'pppbbbbbbbb',124);
+ const wipe=rows('death-assets','death_assets',pooled?'ppbbbbb':'pppbbbbbbbb',124);
  const views=profiles.length+profiles.filter(p=>p.replacement).length;
  check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
  check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))<10?172:15)+Number(k.slice(11)):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
@@ -152,7 +162,12 @@ function linkedTables({linked,parts}){
    check(bg.join()===['encounter_patterns'+n,base+'maps'+n,base+'objects'+n,'encounter_palette'+n,
     fields.patterns.length,p.key[0]>=314&&p.key[0]<=321?0:Math.floor(fields[prefix+'objects'].length/5),p.bank].join(),'Resident descriptor '+v);
    check(hit.join()===['maps','objects','attributes','normal'].map(k=>base+'hit_'+k+n).concat(p.bank).join(),'Hit descriptor '+v);
-   const row=wipe[v-4];
+   const row=wipe[v-4].slice();
+   if(pooled){
+    const b=row[0].replace('death_cells','death_bounds');
+    check(symbol(b)===symbol(row[0])+4*row[3],'Contiguous wipe bounds '+v);
+    row.splice(1,0,b);
+   }
    const [c,b,s,bank,count,pool,half,back,mask,stampBank,second,edges]=pooled?[...row.slice(0,6),(256-row[5])>>1,v&1,...row.slice(6),p.key[0]===348?64:v&1?255:0,'death_edges_'+row[7]]:row;
    const owner=p.key[0]>=314&&p.key[0]<=321?profiles.find(q=>q.key[0]>=314&&q.key[0]<=321&&q.key[5]===p.key[5]).profile:v;
    check(c==='death_cells'+owner&&b==='death_bounds'+owner&&bankOf(c)===+bank&&bankOf(b)===+bank&&bankOf(s)===+stampBank&&

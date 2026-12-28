@@ -363,7 +363,7 @@ static void world_video(uint8_t retain){
   region((ff3_game_state[32]&1)?0x6a00:(ff3_game_state[32]&64)?0x6880:0x6700,(void*)0x8680,384);
   region(0x6200,(void*)0x8800,1024);
  }
- if(field.world)region(0x6600,(void*)0x8000,256);
+ if(field.world||(ff3_game_state[32]&5)==4)region(0x6600,(void*)0x8000,256);
  else if(ff3_game_state[32]&1){
   /* BDE0 writes the same CHR group on reload. Share the continent's
    * idle VBK1 slots with the explosion and its overworld boulder. */
@@ -591,7 +591,7 @@ static uint8_t overworld(void){
  if(story_transition==192){
   /* B750 explicit F9 carries a destination. Terrain exits use the
    * property row, which is zero for the fire crystal room. */
-  if(!field.world&&(field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
+  if(!field.world&&(field.map==134||field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }
  load_world(gate_x,gate_y);world_video(0);return ff3_field_render(1);

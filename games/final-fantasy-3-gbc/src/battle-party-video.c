@@ -460,7 +460,7 @@ BANKED
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&(command_request||command_phase==2))ff3_live_command_update();
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step&&turn_request)ff3_live_turn_update();
   if(scene_mode==3&&status_stage==2&&!party_request&&!party_step)ff3_live_menu_poll();
-  if(scene_mode==3&&command_phase==3&&!action_request&&!action_enabled){ff3_defeat_video();if(defeat_error)party_error=100+defeat_error;}
+  if(scene_mode==3&&command_phase==3&&!action_request&&!action_enabled){ff3_defeat_video();if(defeat_error&&!party_error)party_error=100+defeat_error;}
   /* An outstanding action/transfer completes before ownership can leave. */
   if(scene_mode&&scene_request==2&&party_video_idle()){
    if(ff3_party_video_suspend()){scene_request=0;return;}

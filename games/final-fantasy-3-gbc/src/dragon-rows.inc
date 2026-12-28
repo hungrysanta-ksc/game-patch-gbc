@@ -16,8 +16,8 @@ void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED {
   }
 
 }
-void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading) BANKED {
- const uint8_t *r=back?dragon_updates1:dragon_updates0;
+void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t medusa) BANKED {
+ const uint8_t *r=medusa?(back?medusa_updates1:medusa_updates0):(back?dragon_updates1:dragon_updates0);
  uint8_t k,n;
  uint16_t at;
  for(k=0;k<=chunk;k++){

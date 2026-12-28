@@ -180,6 +180,17 @@ static uint8_t boulder(uint8_t *o,uint8_t n){
  return parts(o,n,74,72+dx*16-field.subx,64+dy*16-field.suby);
 }
 #endif
+#ifdef FF3_PAIRED
+static uint8_t whirlpool(uint8_t*o,uint8_t n,uint8_t f,uint8_t clock){
+ /* D54C uses D603 with four consecutive 2x2 poses, not a map tile. */
+ if(!field.world&&(f&5)==4){
+  int16_t wx=(int8_t)(67-story_world_x-field.x-7),wy=(int8_t)(32-story_world_y-field.y-7);
+  if(wx>=-5&&wx<=6&&wy>=-4&&wy<=5)
+   n=parts(o,n,75+((clock>>3)&3),72+16*wx-field.subx,64+16*wy-field.suby);
+ }
+ return n;
+}
+#endif
 uint8_t world_oam_clock;
 static uint8_t fleet(uint8_t*o,uint8_t n){
  uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
@@ -207,6 +218,9 @@ static uint8_t fleet(uint8_t*o,uint8_t n){
   n=parked(o,n,4,59+!!(clock&16));
   if(clock&1)n=parked(o,n,4,61);
  }
+#ifdef FF3_PAIRED
+ if(clock&1)n=whirlpool(o,n,f,clock);
+#endif
  if(f&1){
 #ifdef FF3_PAIRED
   /* D864 alternates relative priority with the parked airship. */
@@ -220,6 +234,9 @@ static uint8_t fleet(uint8_t*o,uint8_t n){
   if(f&64){if(v!=6)n=parked(o,n,0,58);}
   else if(ff3_game_state[0]&&v!=3&&v!=4)n=parked(o,n,0,57);
  }
+#ifdef FF3_PAIRED
+ if(!(clock&1))n=whirlpool(o,n,f,clock);
+#endif
  return n;
 }
 #endif
@@ -258,6 +275,27 @@ static uint8_t objects(uint8_t *o){
  if(story_world)return fleet(o,n);
 #endif
  if(!field.mode&&npc_draw_valid)swap_npc_draw();
+#ifdef FF3_PAIRED
+ /* Slots 1/2 and 8/9 stand 128 pixels apart. Share the last eight
+  * entries only where both rows can enter the camera. Keep both
+  * animation phases, facing overrides and original edge clipping. */
+ if(!field.world&&field.map==67&&field.camera_y>=216&&field.camera_y<256){
+  uint8_t *tail=(uint8_t*)(o==field_oam?0xcf20:0xcf00);
+  uint8_t bottom=0,top=32;
+  memset(tail,0,32);
+  for(slot=0;slot<12;slot++){
+   i=((field.mode==0||field.mode==3)&&(field.frame&1))?176-slot*16:slot*16;
+   if(!object_part1[i])continue;
+   if(i==16||i==32)top=npc_object(o,top,i);
+   else if(i==128||i==144)bottom=npc_object(tail,bottom,i);
+   else n=npc_object(o,n,i);
+  }
+  if(!field.mode&&npc_draw_valid)swap_npc_draw();
+  if(n>32||bottom>8||top>40)field.error=6;
+  tail[64]=1;
+  return 40;
+ }
+#endif
  for(slot=0;slot<12;slot++){i=((field.mode==0||field.mode==3)&&(field.frame&1))?176-slot*16:slot*16;if(!object_part1[i])continue;
   n=npc_object(o,n,i);
  }
@@ -407,6 +445,9 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  }
  stage=ff3_clock_now();elapsed=stage-begin;if(elapsed>field.max_bg_ticks)field.max_bg_ticks=elapsed;
  page=(_shadow_OAM_base==0xc0)?0xdc:0xc0;o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;memset(o,0,160);
+#ifdef FF3_PAIRED
+ *(uint8_t*)(page==0xdc?0xcf60:0xcf40)=0;
+#endif
  object_oam_count=objects(o);object_line_peak=line_peak(o,object_oam_count);
 #ifdef FF3_PAIRED
  if(object_line_peak>10&&!field.world&&field.map==148&&field.mode==3){

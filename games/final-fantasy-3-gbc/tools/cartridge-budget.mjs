@@ -80,14 +80,14 @@ export async function readRegion(root,area){
  const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
  check(ids.size===listed.size&&[...ids].every(id=>listed.has(id)&&(area==='paired'||(area==='world'?id<256:id>=256))),'Regional formation pages');
  const parts=[],pages=new Map(),pools=new Map(),death=new Map();
- let chrBytes=0,rowBytes=0,kernelBytes=0;
+ let rowCount=0,chrBytes=0,rowBytes=0,kernelBytes=0;
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197].includes(bank)&&data.length<=8192||!chr&&[207,226,220].includes(bank))&&key===(chr?'chr_pool':'row_pool')+bank&&
-    data.length%(chr?16:112)===0,'Packed VRAM page '+key);
+   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197].includes(bank)&&data.length<=8192)&&key===(chr?'chr_pool':'row_pool')+bank&&
+    data.length%(chr?16:bank<156?64:112)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
-   if(chr)chrBytes+=data.length;else rowBytes+=data.length;
+   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?64:112);}
   }
  }
  if(pooled)check(chrBytes&&rowBytes,'Missing shared CHR or map rows');
@@ -116,7 +116,7 @@ export async function readRegion(root,area){
  }
  if(pooled){
   const declared=manifest.poolStats;
-  check(declared&&declared.tiles*16===chrBytes&&declared.rows*112===rowBytes&&
+  check(declared&&declared.tiles*16===chrBytes&&declared.rows===rowCount&&
    declared.bytes===sum([...pages.values()])-kernelBytes&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
  }
  // Legacy deathAssets() reuses holes after the DMA-aligned encounter bundles.
@@ -143,6 +143,15 @@ export async function readRegion(root,area){
   }
  }
  const holes=[];
+ // The linked command directory follows the shared tile tail.
+ if(pooled&&pages.has(204)){
+  const status=Buffer.from(sources.get('live-command-assets.h').match(/live_status_magic\[\]=\{([^}]+)\}/)[1].split(',').map(Number));
+  const length=profiles.length*4+status.length;
+  const at=204*PAGE+pages.get(204)+profiles.length*4;
+  check(status.equals(bytes.subarray(at,at+status.length)),'Linked command status table');
+  check(symbols._live_command_assets===204*65536+0x4000+pages.get(204),'Command directory placement');
+  pages.set(204,pages.get(204)+length);kernelBytes+=length;
+ }
  for(const [bank,used] of pages){
   check(banks.get(bank)===used,'Unattributed encounter page bytes '+bank);
   holes.push(PAGE-used);
@@ -157,7 +166,8 @@ export async function readRegion(root,area){
  if(pooled){
   const count=key=>Number(header.match(new RegExp('#define LIVE_'+key+'_GLYPHS ([0-9]+)'))[1]);
   const names=count('NAME'),surface=count('SURFACE'),words=ui.get('live_ui_message_words').data;
-  check(Math.max(names,surface)<=127&&ui.get('live_ui_glyphs').data.length===16*(glyphs+names+surface),'Resident UI page extent');
+  check(Math.max(names,surface)<=127&&ui.get('live_ui_glyphs').data.length===16*glyphs&&
+   arrays(sources.get('live-names.c'),bytes,symbols,banks).get('live_name_tiles').data.length===16*(names+surface),'Resident UI page extent');
   const enemy=new Set(manifest.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255));
   const ground=new Set(manifest.bounds.filter(b=>b[14]).flatMap(b=>b.slice(6,10)));
   for(let i=0;i<msg.length;i+=5){

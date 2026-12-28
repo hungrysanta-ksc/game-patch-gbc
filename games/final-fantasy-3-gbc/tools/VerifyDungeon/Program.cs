@@ -176,7 +176,7 @@ class Program {
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
   Assert(frames<(journeyMode?(towerRoute?800000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime npc="+Num("npc_error")+" event="+Num("npc_event")+" text="+Num("npc_text_id",2)+" error="+Num("text_error")+" asset="+Num("asset_error")+" "+(story?Status():""));
-  if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
+  if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" defeat="+Num("defeat_error")+" victory="+Mem(7,0xd810,32)+" actors="+Bytes("party_state",32)+" status="+Mem(39,0x5000,2)+Mem(39,0x5040,2)+Mem(39,0x5080,2)+Mem(39,0x50c0,2)+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
   if(stockMode&&Num("command_phase")==1&&Core.GetMemoryValue(39,0x5000+1009)<4&&((Num("animation_video_owner")==18&&Num("strike_picture")!=0)||Num("animation_video_owner")==28)&&Num("party_pending")==0){string pic=Mem(44,0,160)+Mem(43,0,16384)+Mem(46,0,64)+Mem(45,0,64)+Core.GetMemoryValue(7,0xff40);stockStable=pic==stockPicture?stockStable+1:0;stockPicture=pic;uint serialNow=Num("command_serial",2);if(stockStable>=2&&serialNow!=stockShotSerial){stockShotSerial=serialNow;Audit.TakeScreenshot();roundShots.Add(new{label="attack-"+serialNow,owner=Num("animation_video_owner"),canonical=Bytes("ff3_game_state",1024),serial=serialNow,screen=new{oam=Mem(44,0,160),vram=Mem(43,0,16384),objPalette=Mem(46,0,64),bgPalette=Mem(45,0,64),lcdc=Core.GetMemoryValue(7,0xff40)}});}}else{stockStable=0;stockPicture="";}
 
@@ -705,7 +705,7 @@ class Program {
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
-     if(c.TryGetProperty("tozus",out var trial)&&trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79&&Num("turn_phase")==1){
+     if(c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80))&&Num("turn_phase")==1){
       int member=JobByte(1440);
       uint mode=Num("menu_enabled");
       if(member is 1 or 3){
@@ -829,7 +829,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="wind"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label=="wind"||label=="desch"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="seal"&&F(24)==182&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==10&&title++==0)StoryShot("ring");
      if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
       title++;
@@ -879,7 +879,7 @@ class Program {
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
       if(t>=((id is 43 or 50 or 51 or 52 or 60 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
-      if(opening&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
+      if((opening||id is 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
        t=0;continue;
@@ -1006,6 +1006,82 @@ class Program {
        Until(()=>F(19)!=0,label+" talk "+Status(),200);
        AltarEvent(label);
       }
+     if(miniRoute.TryGetProperty("owen",out _)){
+      Snapshot("offshore");
+      Walk(255,"LLLLLLLL");Snapshot("ashore");
+      Walk(255,"LLLLLLLLLDDDDDDLDLLLLDLDLLDDDDLDLLLLLLU");Snapshot("valley");
+      if(miniRoute.TryGetProperty("crowd",out _)){
+       Walk(67,"DDDDDDDLLLLLLLLLLLDDDDDDDDDD");
+       Idle(45);
+       // The LCD has consumed the lower band by the end of the frame.
+       // Sample both submitted pages as well as physical OAM.
+       for(int i=0;i<8;i++){
+        Idle(1);
+        StoryShot("crowd"+i,new{first=Mem(7,0xc000,160),second=Mem(7,0xdc00,160)});
+       }
+       Walk(67,"D");
+      }else Walk(67,"DDDDDDDLLLLLLLLLLLDDDDDDDDDDD");
+      Snapshot("elder");
+      Walk(68,"DDLDDDR");Speak("toad",'D');Snapshot("gift");Speak("again",'D');Snapshot("once");
+      if(miniRoute.TryGetProperty("crowd",out _)){
+       // This save's white mage already knows Toad. Teach the new
+       // scroll to a member with an open slot using the bag directly.
+       int bag=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==246);
+       Tap("SA"+new string('R',bag)+"AAABB");Snapshot("learn");
+       done=true;return;
+      }
+      Walk(68,"ULUURUU");Walk(67,"UUUUUUUUUUURRRRRRRRRRRUUUUUUU");Snapshot("exit");
+      Walk(255,"DRRRRRRURUUUURRURURRRRURUUUUUURRRRRRRRRR");Snapshot("board");
+      Walk(255,"RRRRRRRUUU");Snapshot("tower");
+      Transform("full",true);
+      // Use Cure from the actual white mage's grid between fights.
+      void Tend(int threshold){
+       uint Hp(int i)=>PartyByte(268+64*i)+256*PartyByte(269+64*i);
+       uint Max(int i)=>PartyByte(270+64*i)+256*PartyByte(271+64*i);
+       for(int heal=0;heal<6&&PartyByte(304+64*mage)!=0&&(PartyByte(258+64*mage)&240)==0;heal++){
+        int who=Enumerable.Range(0,4).Where(i=>Hp(i)>0&&Hp(i)*100<Max(i)*threshold)
+         .OrderBy(i=>Hp(i)*100/Max(i)).DefaultIfEmpty(-1).First();
+        if(who<0)return;
+        uint before=Hp(who);
+        Tap("SDADDDAAA"+new string('R',who)+"ABB");
+        Assert(Hp(who)>before,"Cure "+who+" "+Status());
+       }
+      }
+      recover=()=>Tend(miniRoute.TryGetProperty("rest",out _)?65:90);
+      Walk(124,"DLLDLLLLLLLLLLLLLLLDDDDDRRRRRRRDDRRRR");Snapshot("pool");
+      MenuKey('R');AltarEvent("hint");Snapshot("dry");
+      void Toad(string label){
+       Assert((PartyByte(520+3*64)&16)!=0,"Known Toad");
+       Tap("SDADDDAAD");
+       int col=Enumerable.Range(0,4).Count(b=>(PartyByte(520+3*64)&(1<<b))!=0);
+       Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
+       Tap("LABB");Snapshot(label);
+      }
+      Toad("frogs");MenuKey('R');AltarEvent("dive");Snapshot("deep");
+      Toad("human");
+      Walk(125,"RDDDDL");Snapshot("voice");
+      Walk(125,"LLLLLLLLLLLUUUUUURRRRRRUUU");Snapshot("floor126");
+      Walk(126,"UULLLLLDDDDDDDLLLLUUUULLLUUUU");Snapshot("floor127");
+      Walk(127,"UURRRRRRRRRRRDDDDDDDDDLLLLUU");Snapshot("floor128");
+      Walk(128,"UULLLLLLLD");Walk(128,"DDDDDRDDDLLLLLLUUUU");Snapshot("floor129");
+      Walk(129,"UU");Walk(129,"ULLLLL");Speak("switch",'U');
+      Walk(129,"DDDDDRRDDDDLLLLUUUU");Snapshot("floor130");
+      Walk(130,"UUULLLLLLLLLLLLDDDDDDDDDRRRRRRRRRRUUUU");Snapshot("floor131");
+      Walk(131,"UULLULLLUUUUUURRRDDRRUU");Snapshot("floor132");
+      Walk(132,"UULLDLLLLLLLUUUUUUUULLLLDDDDDDDDDRRUU");Snapshot("floor133");
+      Walk(133,"UULLLLLLLLLLDDDDDLLLDDDDRRRRRRRRRRRUUUU");Snapshot("summit");
+      Tend(85);Walk(134,"U");MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>F(19)!=0,"Medusa contact",200);Keys("");
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<1800,"Medusa approach "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){Idle(3);StoryShot("challenge");PageButton();}
+       else JourneyFrame();
+      }
+      Assert(Num("scene_formation",2)==80,"F7 Medusa");
+      Battle(false);AltarEvent("after-medusa");Snapshot("victory");
+      Walk(134,"UUU");Speak("desch",'U');Snapshot("released");
+      done=true;return;
+     }
      if(miniRoute.TryGetProperty("enterprise",out _)){
       Snapshot("sea-start");
       Walk(255,"U"+new string('L',18)+new string('D',7));Snapshot("landed");

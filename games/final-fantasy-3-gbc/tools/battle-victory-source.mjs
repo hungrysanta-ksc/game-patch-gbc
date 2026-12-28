@@ -124,7 +124,7 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  // so the reader can borrow the existing transfer buffer without a split read.
  let split=0,last=0;
  function boundary(){
-  if(paired&&!last&&bytes.length>=19456)last=bytes.length;
+  if(paired&&!last&&bytes.length>=22528)last=bytes.length;
  }
  for(const [id,text] of rows){
   boundary();

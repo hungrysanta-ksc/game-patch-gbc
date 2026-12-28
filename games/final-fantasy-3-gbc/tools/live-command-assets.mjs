@@ -233,7 +233,7 @@ export async function liveCommandAssets(rom,gen,profiles,paired=false){
    // the rest of a full page. Continue after summon program 9.
    const bank=paired&&owners.size>=7*perPage+20?
     (owners.size<7*perPage+48?214:owners.size<7*perPage+72?52:
-     owners.size<7*perPage+88?75:owners.size<7*perPage+104?44:undefined):
+     owners.size<7*perPage+88?75:owners.size<7*perPage+104?44:owners.size<7*perPage+118?51:owners.size<7*perPage+131?50:undefined):
     profiles.length>72?[121,122,123,30,paired?196:218,219,33,58][Math.floor(owners.size/perPage)]:121+Math.floor(owners.size/24);
    check(Number.isInteger(bank),'Enemy record page capacity');
    const name='live_enemy_records'+p.profile;

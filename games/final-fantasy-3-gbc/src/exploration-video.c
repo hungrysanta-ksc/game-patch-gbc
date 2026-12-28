@@ -141,6 +141,17 @@ static void publish_irq(void) NONBANKED {
  __asm ei
  nop
  di __endasm;
+#ifdef FF3_PAIRED
+ /* This scratch belongs to the field overlay only. Latch the same
+  * page as the DMA that just completed, until the next VBlank. */
+ if((_shadow_OAM_base==0xdc||_shadow_OAM_base==0xc0)&&field.map==67&&!field.world&&
+    *(uint8_t*)(_shadow_OAM_base==0xdc?0xcf60:0xcf40)){
+  *(uint8_t*)0xcf41=_shadow_OAM_base==0xdc?32:0;
+  /* The previous owner drains STAT in ff3_scene_lcd_stop. During
+   * VBlank LY != 44. Never race the timer by rewriting IF here. */
+  LYC_REG=44;STAT_REG=0x40;IE_REG|=LCD_IFLAG;
+ }else if(IE_REG&LCD_IFLAG){IE_REG&=~LCD_IFLAG;STAT_REG=0;}
+#endif
  if(field.pending){SCX_REG=field.scroll_x;SCY_REG=field.scroll_y;field.pending=0;}
  /* Guarantee a bounded first transfer before a pending timer ISR. Admit it
   * before the remaining row bank/column batches; never mask a whole strip. */
@@ -155,10 +166,66 @@ static void publish_irq(void) NONBANKED {
 }
 static uint8_t field_video_ready(void) NONBANKED {return !field.pending&&!strip_pending&&!field.render_busy&&!field.npc_busy&&!field.event_busy;}
 void ff3_field_video_init(void) NONBANKED {if(!ff3_scene_video_attach(FF3_VIDEO_FIELD,publish_irq,field_video_ready,0))field.video_fault=1;}
-uint8_t ff3_field_video_suspend(void) NONBANKED {ff3_field_flush();ff3_text_drain();return ff3_scene_video_detach(FF3_VIDEO_FIELD);}
+uint8_t ff3_field_video_suspend(void) NONBANKED {ff3_field_flush();ff3_text_drain();
+#ifdef FF3_PAIRED
+ ff3_scene_lcd_stop();
+#endif
+ return ff3_scene_video_detach(FF3_VIDEO_FIELD);}
 void ff3_field_publish(uint8_t page,uint8_t x,uint8_t y) NONBANKED {
  CRITICAL{field.scroll_x=x;field.scroll_y=y;_shadow_OAM_base=page;field.pending=1;}
 }
 void ff3_field_flush(void) NONBANKED {
  while(field.pending||strip_pending){ff3_text_service();__asm halt __endasm;}
 }
+
+#ifdef FF3_PAIRED
+/* Entry from the shared STAT vector with AF saved. Lines 44..72
+ * replace one retired object each. The last upper pixel is at 36,
+ * the first lower one at 110. CF00..CF60 is rebuilt, never saved. */
+void ff3_valley_lcd(void) NONBANKED __naked {__asm
+ push hl
+ push de
+ ldh a,(_LYC_REG)
+ sub #44
+ ld e,a
+ ld a,(#0xcf41)
+ add a,e
+ ld l,a
+ ld h,#0xcf
+ set 7,e
+ ld d,#0xfe
+ ; A timer ISR may have consumed part of HBlank. Observe mode 3
+ ; first, then take the entire next blank for the four-byte write.
+94509$:
+ ldh a,(_STAT_REG)
+ and #3
+ cp #3
+ jr nz,94509$
+94510$:
+ ldh a,(_STAT_REG)
+ and #3
+ jr nz,94510$
+ ld a,(hl+)
+ ld (de),a
+ inc e
+ ld a,(hl+)
+ ld (de),a
+ inc e
+ ld a,(hl+)
+ ld (de),a
+ inc e
+ ld a,(hl)
+ ld (de),a
+ ldh a,(_LYC_REG)
+ add a,#4
+ cp #76
+ jr c,94511$
+ ld a,#44
+94511$:
+ ldh (_LYC_REG),a
+ pop de
+ pop hl
+ pop af
+ reti
+__endasm;}
+#endif

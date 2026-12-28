@@ -16,6 +16,7 @@ export function vehiclePose(rom,v,d,phase){
  const c=stateCpu(rom),m=c.m;
  m[0x33]=d;m[0x35]=v<=3?phase*8:0;m[0xf0]=phase*4;
  if(v<=7){m[0x42]=c.y=v;c.call(0xd8d3);}
+ else if(v===16){m[0x27]=67-7;m[0x28]=32-7;m[0x6020]=4;m[0xf0]=phase*8;c.call(0xd54c);}
  else if(v===15){m[0x27]=81-7;m[0x28]=54-7;m[0x6020]=1;c.call(0xd537);}
  else if(v===14){m[0x27]=25;m[0x28]=215;m[0x42]=7;m[0xf0]=phase;c.call(0x8887);}
  else if(v===8){m[0xf0]=1;c.call(0xd9da);}
@@ -30,8 +31,8 @@ export function vehiclePose(rom,v,d,phase){
  for(let i=512;i<512+m[38];i+=4){
   const [y,t,a,x]=m.subarray(i,i+4);
   if(y>=240)continue;
-  check((t>=32&&t<128||t>=192||v===14&&t>=160&&t<176||v===15&&t>=144&&t<148)&&(a&3)===3,'Vehicle OBJ range');
-  parts.push([x-112,y-111,t>=192?t-64:v===14?t-160:v===15?t-132:t,12|((a&192)>>1)|((a&32)<<2)]);
+  check((t>=32&&t<128||t>=192||v===14&&t>=160&&t<176||v===16&&t>=176&&t<192||v===15&&t>=144&&t<148)&&(a&3)===3,'Vehicle OBJ range');
+  parts.push([x-112,y-111,t>=192?t-64:v===14?t-160:v===16?t-176:v===15?t-132:t,12|((a&192)>>1)|((a&32)<<2)]);
  }
  return parts;
 }
@@ -128,7 +129,7 @@ export function vehicleHeader(rom,paired=false){
  if(paired){
   const even=vehiclePose(rom,14,1,0),odd=vehiclePose(rom,14,1,1);
   check(poses.length===70&&even.length===16&&odd.length===20,'8887 island parts');
-  for(const a of [even,odd,even.slice(2),even.slice(0,2),vehiclePose(rom,15,1,0)]){
+  for(const a of [even,odd,even.slice(2),even.slice(0,2),vehiclePose(rom,15,1,0),...Array.from({length:4},(_,i)=>vehiclePose(rom,16,1,i))]){
    poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
   }
   // E0/B64F sets 7C to suppress the guest override in 9091. E1
@@ -168,7 +169,7 @@ export function vehicleGraphics(rom,state){
   else write(k,v);
  };
  c.call(0xbde0);
- return {boulder:convertTiles(chr.subarray(0x1900,0x1940)),sand:convertTiles(chr.subarray(0x1940,0x1980)),vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
+ return {whirlpool:convertTiles(chr.subarray(0x1b00,0x1c00)),boulder:convertTiles(chr.subarray(0x1900,0x1940)),sand:convertTiles(chr.subarray(0x1940,0x1980)),vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
   continent:convertTiles(chr.subarray(0x1a00,0x1b00))};
 }
 export function worldRegion(rom,state){
@@ -247,6 +248,12 @@ function additions(rom,info){
   // Pack clean terrain into the regular slots. Select flags at runtime.
   for(const k of ['meta','attr','collision'])info.region[k]=flood[k];
   extra.push([0x2600,r.continent],[0x2f40,Buffer.from(flood.travel.flat())],[0x3000,floodRows(flood.cells)]);
+ }
+ else{
+  // BE64 loads the second half of the shared object CHR group when
+  // $6020.2 is set. Reuse the other region's floating-island slot.
+  s[32]=4;
+  extra.push([0x2600,vehicleGraphics(rom,s).whirlpool]);
  }
  // Both region banks have the same idle tail. Put the selection tables
  // at fixed offsets so no writable pointers survive a map change.
