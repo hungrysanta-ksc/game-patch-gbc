@@ -294,7 +294,7 @@ class Program {
       records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    // 34/9951, 9975, 9996 and 99C6 are exercised with joypad input only.
@@ -705,6 +705,22 @@ class Program {
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
+     if(c.TryGetProperty("tozus",out var trial)&&trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79&&Num("turn_phase")==1){
+      int member=JobByte(1440);
+      uint mode=Num("menu_enabled");
+      if(member is 1 or 3){
+       int level=member==1?2:1;
+       if(Num("scene_formation",2)==21&&mode==6&&JobByte(1508)!=1)
+        keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+       if(JobByte(7+64*member+level)>0){
+        if(mode==1)keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+        if(mode==9){
+         if(JobByte(1504)-JobByte(1505)>level)keys=new Audit.Buttons{Down=push};
+         else if(member==1&&JobByte(1506)==0)keys=new Audit.Buttons{Right=push};
+        }
+       }
+      }
+     }
      if(!escaping&&!boss&&hein&&((c.TryGetProperty("deep",out var cave)&&cave.GetBoolean())||runProbe)&&
         Num("scene_phase")==3&&Num("turn_phase")==1){
       int actor=Core.GetMemoryValue(39,0x5000+1440);
@@ -862,7 +878,7 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
-      if(t>=((id is 43 or 50 or 51)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if(t>=((id is 43 or 50 or 51 or 52 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if(opening&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
@@ -975,6 +991,94 @@ class Program {
       StoryShot(label+"-target");Tap("A");StoryShot(label+"-cast");
       Tap("BB");Snapshot(label);
      }
+      void Counter(string label,uint type){
+       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>Num("field_menu_phase")==14,label+" reception "+Status(),220);
+       Keys("");Until(()=>Num("text_transfer_busy")==0,label+" transfer",400);Idle(16);
+       Assert(Num("shop_type")==type,label+" type");StoryShot(label+"-desk");
+      }
+      void ListStock(string label,uint type){
+       Counter(label,type);Tap("AA");
+       Assert(Num("field_menu_phase")==16,label+" list");StoryShot(label+"-list");
+      }
+      void Speak(string label,char facing){
+       MenuKey(facing);Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>F(19)!=0,label+" talk "+Status(),200);
+       AltarEvent(label);
+      }
+     if(miniRoute.TryGetProperty("nepto",out _)){
+      Snapshot("valley");
+      Walk(255,"UUUUUULLLLU");Snapshot("hideout");
+      Walk(51,"DDRRRRRRRRRDDDDDDDRRRRRRRRRRRRUUUUUUUUURUUUUUUURRU");Snapshot("lodge");
+      Walk(54,"UUURRRUR");MenuKey('U');ListStock("remedies",9);Tap("BBB");
+      Walk(54,"D");MenuKey('R');ListStock("spells",10);Tap("BBB");
+      Walk(54,"LLLUL");MenuKey('U');Counter("viking-inn",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Rest",160);
+      AltarEvent("viking-sleep");Snapshot("rested");
+      Walk(54,"D");Snapshot("lodge-exit");
+      Walk(51,"DLLLUU");Snapshot("harbor");
+      if(miniRoute.TryGetProperty("facilities",out _)){
+       Walk(52,"UUULLLLLLLLLDDDDDDLLDLDDLLD");Snapshot("spring");
+       Walk(53,"DDDDDDRRRRRRRRDDDRRRRR");Speak("resurrection",'R');Snapshot("revived");
+       Walk(53,"LLLLLUUULLLULLLLLUUUUU");Snapshot("hall");
+       Walk(52,"URRUURURRUUUUUURRRRRRRRRRRRRRRRRRRRUUUUU");Speak("cannon",'L');Snapshot("fired");
+       done=true;return;
+      }
+      Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("north");
+      if(miniRoute.TryGetProperty("sea",out _)){
+       Walk(255,"LLL");Snapshot("enterprise");
+       Walk(255,"LUUUU");
+       Until(()=>Num("scene_phase")==3&&Num("party_ready")==165,"Nepto interception",1800);
+       Until(()=>Num("menu_enabled")==1,"Sea encounter command",3000);
+       StoryShot("intercepted");done=true;return;
+      }
+      Walk(255,"LLUUUUUULUULLLLLLL");Snapshot("temple");
+      Walk(96,"UUUUU");Snapshot("statue");MenuKey('U');AltarEvent("enter");Snapshot("cave");
+      Walk(97,"UUURRRRRRRRUUULLLLUURRRRUUUUUULLLLLLLLLLUUULLUUUURR");Snapshot("east");
+      Walk(99,"DDRRUUUURRRRR");Snapshot("nest");
+      Walk(100,"DDRRRRRRRRRRRRRRUUUUUUUULLLLLLLUULLLLUUUUUUUUUUUUU");Snapshot("rat");
+      MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>F(19)!=0,"Rat contact",200);Keys("");
+      int page=0;
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<1800,"Rat approach "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+        Idle(3);StoryShot("rat-line-"+page++);PageButton();
+       }else JourneyFrame();
+      }
+      Assert(Num("scene_formation",2)==79,"F7 giant rat");
+      Battle(false);AltarEvent("after-rat");Snapshot("victory");
+      Speak("eye",'U');Snapshot("jewel");
+      Walk(100,"DDDDDDDDDDDDDDRRRDRRRRRRRRDDDDDDDDLLLLLLLLLLLLLLUU");Snapshot("back-east");
+      Walk(99,"LLLLLDDDDLLUU");Snapshot("back-cave");
+      Walk(97,"LLDDDDDDDRRRRRRRRRRRRDDDDDDLLLLDDRRRRDDDLLLLLLLLDDD");Snapshot("back-statue");
+      MenuKey('U');AltarEvent("prompt");Idle(32);Snapshot("offer");
+      MenuKey('B');Assert(Num("field_menu_phase")==6,"Eye presentation");
+      int eye=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==155&&PartyByte(224+i)>0);
+      Tap(new string('D',eye/2)+((eye&1)==1?"R":""));
+      MenuKey('A');AltarEvent("restore-eye");Snapshot("fang");
+      Walk(184,"DDDDDD");Snapshot("coast");
+      Walk(255,"RRRRRRRDDRDDDDDDRR");Snapshot("return");
+      Walk(161,"DDDDDDLDDDDLDLDDDDDDDDDDD");
+      // Wait on the central aisle, facing south. E494 rounds the
+      // patrol's physical position, not its reserved destination.
+      uint captain=Addr("object_part1")+32;
+      uint AtCaptain(uint i)=>Core.GetMemoryValue(7,captain+i);
+      Assert(AtCaptain(0)==99,"Viking captain");
+      Walk(161,"RU");Walk(161,"D");
+      Keys("");
+      for(int i=0;F(19)==0;i++){
+       Assert(i<6000,"Captain patrol "+Status()+" "+Bytes("object_part1",80));
+       bool contact=AtCaptain(4)+(AtCaptain(6)>>3)==27&&AtCaptain(5)+(AtCaptain(7)>>3)==24;
+       Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(contact&&i%6<3?1:0)});
+       JourneyFrame();
+      }
+      AltarEvent("captain");Snapshot("granted");
+      Walk(161,"LUUUUUUUUUUURURUUUURUUUUUU");Snapshot("port");
+      Walk(255,"LLL");Snapshot("enterprise");
+      Walk(255,"LUUUUU");Snapshot("open-sea");
+      done=true;return;
+     }
      Snapshot("desch-start");Walk(255,"RR");Snapshot("grove");
      Walk(185,"UULUULL");Spring("restore",'L');
      Walk(185,"RRRUUU");Spring("revive",'U');
@@ -1004,21 +1108,6 @@ class Program {
      StoryShot("restricted");Tap("ABB");Snapshot("protected");
      Walk(43,"LLLLLLLLLLLLDDLLDDDDDD");Snapshot("village");
      if(miniRoute.TryGetProperty("vikings",out _)){
-      void Counter(string label,uint type){
-       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
-       Until(()=>Num("field_menu_phase")==14,label+" reception "+Status(),220);
-       Keys("");Until(()=>Num("text_transfer_busy")==0,label+" transfer",400);Idle(16);
-       Assert(Num("shop_type")==type,label+" type");StoryShot(label+"-desk");
-      }
-      void ListStock(string label,uint type){
-       Counter(label,type);Tap("AA");
-       Assert(Num("field_menu_phase")==16,label+" list");StoryShot(label+"-list");
-      }
-      void Speak(string label,char facing){
-       MenuKey(facing);Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
-       Until(()=>F(19)!=0,label+" talk "+Status(),200);
-       AltarEvent(label);
-      }
       Walk(43,"DLDD");Snapshot("inn");
       Walk(46,"UUURRRRU");MenuKey('U');ListStock("remedies",9);
       Tap("DDA");StoryShot("purchase");Tap("BBB");

@@ -12,6 +12,7 @@
 #define FF3_POOL_DATA
 #include "resident-bg-assets.h"
 #include "hit-assets.h"
+#include "row-pages.h"
 volatile Ff3Profile party_profile;
 Ff3Profile resident_profile;
 ResidentBgAsset ff3_current_bg;
@@ -65,7 +66,7 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
  const uint8_t*row;
  if(n>32)n=32;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.maps+2u*y,&key,2);
- bank=137+(key>>7);row=(const uint8_t*)(0x4000u+112u*(key&127));
+ bank=137+(key>>7);row=FF3_ROW_BASE(bank)+112u*(key&127);
  ff3_party_copy(bank,row+origin,out,n);
  ff3_party_copy(bank,row+56+origin,out+352,n);
  if(n!=32){

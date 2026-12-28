@@ -6,6 +6,25 @@ import path from 'node:path';
 import {profilePool,flashPatches} from '../tools/profile-pool.mjs';
 import {expandProfile} from '../tools/verify-profile-pool.mjs';
 
+test('New map rows use the tails after summon programs with no wrap into CHR',()=>{
+ const pool=profilePool();
+ for(let i=0;i<3840;i+=11){
+  const maps=Buffer.alloc(1232);
+  for(let j=0;j<11;j++)maps.writeUInt16LE((i+j)%3840,56*j);
+  const fields={maps,hit_maps:Buffer.alloc(704),patterns:Buffer.alloc(16)};
+  pool.pack(fields);
+  for(let j=0;j<11;j++){
+   const id=(i+j)%3840;
+   if(id<3456)continue;
+   const key=fields.maps.readUInt16LE(j*2);
+   assert.equal(137+(key>>7),[207,226,220][(id-3456)>>7]);
+   assert.equal(key&127,id&127);
+  }
+ }
+ const maps=Buffer.alloc(1232);maps.writeUInt16LE(3840);
+ assert.throws(()=>pool.pack({maps,hit_maps:Buffer.alloc(704),patterns:Buffer.alloc(16)}),/No free page/);
+});
+
 test('Shared tile and row IDs leave palette, wrapped columns and attack slots exact',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-pool-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));

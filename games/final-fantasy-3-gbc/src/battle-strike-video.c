@@ -81,8 +81,12 @@ static void sound(uint8_t v){while(native_request){ff3_native_service();__asm ha
  * Preserve raw OAM order and the existing global-index audio checkpoints. */
 static uint8_t project(uint8_t*out,uint8_t n,uint8_t first,uint8_t end,int16_t dx,int16_t dy){
  uint8_t i,a,*dst=out+n*4;const uint8_t*q=animation_source+first*4;int16_t x,y;
+ /* The first six entries are the party shape, just as in movement().
+  * Mini pose 14 uses five blank tiles. Keep the six positions for
+  * B129's star origin and B295's projectile list. Only effect records
+  * use a zero tile as a request to suppress a moving particle. */
  for(i=first;i<end;i++,q+=4){
-  if(!(i&7))ff3_native_service();if(!q[1]||q[0]>=239)continue;
+  if(!(i&7))ff3_native_service();if((i>=6&&!q[1])||q[0]>=239)continue;
   x=(int16_t)q[3]+dx;y=(int16_t)q[0]+dy;
   if(n==40||x<0||x>152||y<0||y>136)return 255;
   a=q[2];*dst++=y+16;*dst++=x+8;*dst++=q[1];*dst++=(a&3)|((a&64)>>1)|((a&128)>>1);n++;

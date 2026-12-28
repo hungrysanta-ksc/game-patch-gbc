@@ -122,7 +122,7 @@ if journeyAudit then
  -- on either side of an IRQ and cannot establish the B2CC cadence.
  emu.addMemoryCallback(function(_,v)
   if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
-     and read(sym.scene_formation)==82 and read(sym.scene_formation+1)==0 then bossPublication() end
+     and read(sym.scene_formation)==(bossFormation or 82) and read(sym.scene_formation+1)==0 then bossPublication() end
   if replacementAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
      and read(sym.action_enabled)==1 and read(sym.animation_video_owner)==10 then
    wipes[#wipes+1]=read(sym.death_video_picture)

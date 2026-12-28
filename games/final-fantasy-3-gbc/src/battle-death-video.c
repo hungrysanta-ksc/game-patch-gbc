@@ -66,7 +66,12 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
 /* Like the existing terrain stamp kernel: stay in fixed ROM while selecting
  * the immutable lookup bank once, rather than switching for every byte. */
 static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
- const uint8_t*stamps=a->stamps;uint8_t second=a->second_mask,bank=a->stamp_bank;
+ const uint8_t*stamps=a->stamps;uint8_t bank=a->stamp_bank;
+#ifdef FF3_PAIRED
+ uint8_t second=scene_formation==348?64:(resident_profile&1)?255:0;
+#else
+ uint8_t second=a->second_mask;
+#endif
 #ifdef FF3_PAIRED
  const uint8_t*edges=death_edge_pages[bank-17];
 #endif
@@ -125,11 +130,15 @@ static void read_cell(const DeathAsset*a,uint8_t i){
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
  key=cell[2]|((uint16_t)cell[3]<<8);
  cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
- if(key<11264u){
+ if(key<12288u){
   page=key>>10;cell[23]=0;
-  ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
- }else if(key<11744u)ff3_party_copy(68,death_duals+(key-11264u)*34u,cell+6,34);
- else ff3_party_copy(46,death_duals_extra+(key-11744u)*34u,cell+6,34);
+  if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
+  else{
+   page=(key-10240u)>>9;
+   ff3_party_copy(25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
+  }
+ }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
+ else ff3_party_copy(215,death_duals_extra+(key-12768u)*34u,cell+6,34);
 #else
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif
@@ -262,7 +271,7 @@ static uint8_t disappear(void){
   if(effect_signed||!command_phase||!ff3_live_command_remove(animation_state.mask,1))goto fault;
   active=1;effect_freeze_cache_valid=0;death_video_picture=254;
   page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
- }else if(death_video_picture==((status_tail.graphic&31)==20?71:(status_tail.graphic&31)==13?47:159)){
+ }else if((death_video_picture&7)==7&&(death_video_picture>>3)+1==ff3_boss_chunks(status_tail.graphic)){
   resident_dead|=animation_state.mask;active=0;
   ff3_resident_retain();party_work=0;return 1;
  }else{
@@ -285,7 +294,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
 #endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the

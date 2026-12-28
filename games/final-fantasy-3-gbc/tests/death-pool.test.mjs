@@ -4,16 +4,36 @@ import {input} from '../tools/source.mjs';
 import {DeathPool} from '../tools/death-pool.mjs';
 import {deathOwnership,deathCells,deathBounds,deathStamps,deathPictures,deathSourceVisible,sourceCoordinate} from '../tools/battle-death-resources.mjs';
 
+test('Half pages and mixed mask spill preserve boundary records and stop at capacity',()=>{
+ const pool=new DeathPool();
+ const fill=(dict,count,width)=>{
+  const record=i=>{const v=Buffer.alloc(width);v.writeUInt16LE(i);return v;};
+  for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
+  assert.throws(()=>dict.intern(record(count)),/capacity/);
+ };
+ fill(pool.single,12288,16);fill(pool.dual,760,34);
+ pool.limits.intern(Buffer.alloc(26));
+ const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
+ for(let i=0;i<4;i++){
+  const data=pages.get(25+i)['death_mask_'+(10+i)];
+  assert.equal(data.length,8192);
+  assert.equal(data.readUInt16LE(0),10240+i*512);
+  assert.equal(data.readUInt16LE(8176),10240+i*512+511);
+ }
+ assert.equal(pages.get(68).death_duals.length,480*34);
+ assert.equal(pages.get(215).death_duals_extra.readUInt16LE(279*34),759);
+});
+
 function unpack(arrays,profile,i){
  const bytes=arrays['death_cells'+profile],pos=bytes[i*4],owners=bytes[i*4+1],id=bytes.readUInt16LE(i*4+2);
  const parts=[];
- if(id<11264){
-  const masks=arrays['death_mask_'+(id>>10)],at=(id&1023)*16;
+ if(id<12288){
+  const masks=arrays['death_mask_'+(id<10240?id>>10:10+((id-10240)>>9))],at=(id&(id<10240?1023:511))*16;
   parts.push({owner:owners,sy:masks.subarray(at,at+8),bits:masks.subarray(at+8,at+16)});
  }else{
-  const masks=arrays.death_duals;
+  const masks=id<12768?arrays.death_duals:arrays.death_duals_extra;
   for(let n=0;n<2;n++){
-   const at=(id-11264)*34+n*17;
+   const at=(id-(id<12768?12288:12768))*34+n*17;
    parts.push({owner:masks[at],sy:masks.subarray(at+1,at+9),bits:masks.subarray(at+9,at+17)});
   }
  }

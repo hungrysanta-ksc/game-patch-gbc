@@ -19,6 +19,8 @@ uint8_t ff3_entry_tail_start(Ff3EntryTail*s) FF3_STATE_BANKED;
  * status. Keep coordinates/resources/counts; do not repeat canonical entry
  * or its B909 monster recount. Private chunk bit 7 records this return path;
  * bit 6 records B3F6's backward motion after the boss phase has ended. */
+/* BEA4 shifts the same 64-byte blocks that B469 raised. */
+uint8_t ff3_boss_chunks(uint8_t graphic) FF3_STATE_BANKED;
 uint8_t ff3_entry_tail_refresh(Ff3EntryTail*s) FF3_STATE_BANKED;
 /* B607/B5F2 without changing graphic/cache ownership or other actors. */
 void ff3_entry_tail_pose(Ff3EntryTail*s,uint8_t actor) FF3_STATE_BANKED;

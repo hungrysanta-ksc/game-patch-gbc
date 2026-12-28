@@ -45,7 +45,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&(world||table!=0x200||!((id==224&&field.map==41)||(id==225&&field.map==46)))
+    &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&field.map==46)))
 #endif
  )return fail(30);
  if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(table+(uint16_t)id*2,p,2))return fail(31);
@@ -209,6 +209,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
+ if(!field.world&&(field.map==96||field.map==184)&&npc==104&&item==155)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==44&&npc==86&&item==175)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==33&&npc==68&&item==168)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==114&&npc==5&&item==166)return start_record(0,item-0x98,state,0x800);
@@ -364,6 +365,9 @@ uint8_t ff3_npc_frame(void) BANKED {
  if(op==240||op==241){if(op==240&&arg>=32)return fail(31);arg=op==240?npc_dialogue[arg]:arg;
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
+#ifdef FF3_PAIRED
+  if(!npc_world&&(field.map==96||field.map==184)&&npc_text_id==650)npc_text_id=745;
+#endif
   if(!ff3_text_open_source(npc_text_id))return fail(34);return 1;
  }
  return fail(32);

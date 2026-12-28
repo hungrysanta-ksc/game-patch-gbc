@@ -4,6 +4,10 @@
 #include "battle-entry-tail.h"
 #include "battle-entry-tail-assets.h"
 typedef char tail_abi[(sizeof(Ff3EntryTail)==75)?1:-1];
+uint8_t ff3_boss_chunks(uint8_t graphic) FF3_STATE_BANKED {
+ graphic&=31;
+ return graphic<24?ff3_tail_chunks[graphic]:0;
+}
 static uint8_t kind(uint8_t a){return (a&5)?((a&4)?2:3):(a&128)?1:0;}
 void ff3_entry_tail_pose(Ff3EntryTail*s,uint8_t i) FF3_STATE_BANKED {uint8_t a=s->motion.status[i],b=s->status2[i],small=a&5;
  s->motion.pose[i]=(a&128)?(small?16:9):(a&64)?0:((a&0x32)||b)?(small?12:3):small?11:2;

@@ -18,8 +18,8 @@ function dictionary(width,limit,what){
 }
 
 export class DeathPool{
- single=dictionary(16,11264,'mask');
- dual=dictionary(34,640,'mixed mask');
+ single=dictionary(16,12288,'mask');
+ dual=dictionary(34,760,'mixed mask');
  limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
  stampBanks=new Map();
@@ -68,15 +68,15 @@ export class DeathPool{
     owners|=owner;
    }
    const id=parts.length===1?this.single.intern(Buffer.concat([parts[0].sy,parts[0].bits])):
-    11264+this.dual.intern(Buffer.concat(parts.flatMap(p=>[Buffer.of(p.owner),p.sy,p.bits])));
+    12288+this.dual.intern(Buffer.concat(parts.flatMap(p=>[Buffer.of(p.owner),p.sy,p.bits])));
    entries[i*4]=at;entries[i*4+1]=owners;entries.writeUInt16LE(id,i*4+2);
   });
   for(let i=0;i<8;i++)slots.writeUInt16LE(this.limits.intern(bounds.subarray(i*26,i*26+26)),i*2);
   const bytes=entries.length+slots.length;
   // After 189, reuse the spare tail before the other party resources.
   // Pages 17..20 hold edge stamps and must stay independent.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=(id<25?10240:16384));
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=(id===24?4096:id<25?10240:id===216?13312:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);
@@ -90,11 +90,16 @@ export class DeathPool{
    const bytes=edges.entries.length*8;
    this.put(bank,'death_edges_'+bank,Buffer.concat(edges.entries,bytes+(bytes&8)));
   }
-  for(let i=0;i<this.single.entries.length;i+=1024)this.put(172+i/1024,'death_mask_'+i/1024,Buffer.concat(this.single.entries.slice(i,i+1024)));
-  // Bank 68 holds 480 intact pairs. A small overflow and slot bounds
-  // share bank 46, leaving the eleventh single-mask page in 182.
+  // Keep the ten full pages. Use half pages alongside the party
+  // resources, leaving bank 182 to the victory code.
+  for(let i=0;i<this.single.entries.length;){
+   const tail=i>=10240,size=tail?512:1024,page=tail?10+(i-10240)/512:i/1024;
+   this.put(tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
+   i+=size;
+  }
+  // Keep 480 pairs together, then share bank 215 with strike positions.
   if(this.dual.entries.length)this.put(68,'death_duals',Buffer.concat(this.dual.entries.slice(0,480)));
-  if(this.dual.entries.length>480)this.put(46,'death_duals_extra',Buffer.concat(this.dual.entries.slice(480)));
+  if(this.dual.entries.length>480)this.put(215,'death_duals_extra',Buffer.concat(this.dual.entries.slice(480)));
   this.put(46,'death_limits',Buffer.concat(this.limits.entries));
   return [...this.pages.values()].sort((a,b)=>a.bank-b.bank);
  }

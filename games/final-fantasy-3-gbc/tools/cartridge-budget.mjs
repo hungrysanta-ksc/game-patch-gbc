@@ -83,9 +83,9 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&local===0&&key===(chr?'chr_pool':'row_pool')+bank&&
+   check(!pools.has(bank)&&(local===0||!chr&&[207,226,220].includes(bank))&&key===(chr?'chr_pool':'row_pool')+bank&&
     data.length%(chr?16:112)===0,'Packed VRAM page '+key);
-   pools.set(bank,data);pages.set(bank,data.length);
+   pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
    if(chr)chrBytes+=data.length;else rowBytes+=data.length;
   }
  }
@@ -95,7 +95,7 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212,221,223].includes(bank);
+  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
