@@ -2,7 +2,9 @@
  * the original count RNG before surprise/back-attack, retaining all counters.
  * Spatial catalog keys are exact. No diagnostic profile is a fallback. */
 #ifdef FF3_PAIRED
-#pragma bank 11
+/* The map and event index is touched at scene boundaries only. Keep it
+ * out of bank 11 with the resident per-frame status renderer. */
+#pragma bank 42
 #else
 #pragma bank 117
 #endif

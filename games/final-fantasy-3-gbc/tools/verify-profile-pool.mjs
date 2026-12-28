@@ -151,6 +151,18 @@ function linkedTables({linked,parts}){
  const views=profiles.length+profiles.filter(p=>p.replacement).length;
  check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
  check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
+ // Reading a dictionary by symbol alone bypasses the C consumer's
+ // static pointer array. Check the logical page order in ROM as well.
+ if(pooled)for(const [name,prefix,start] of [['death_masks','death_mask_',0],['death_edge_pages','death_edges_',17]]){
+  const count=[...death.keys()].filter(k=>k.startsWith(prefix)).length;
+  const pointers=Buffer.alloc(2*count);
+  for(let i=0;i<count;i++){
+   const key=prefix+(start+i);
+   check(death.has(key)&&bankOf(key)>0,'Missing dictionary page '+key);
+   pointers.writeUInt16LE(symbol(key)&65535,2*i);
+  }
+  present(name,124,pointers);
+ }
  if(pooled)for(const k of death.keys()){
   const expected=k.startsWith('death_mask_')?(Number(k.slice(11))===15?7:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);

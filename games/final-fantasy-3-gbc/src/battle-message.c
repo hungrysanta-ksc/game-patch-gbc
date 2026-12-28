@@ -133,6 +133,7 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
 #ifdef FF3_PAIRED
   /* 0520 names carry the resident page in the length byte. */
   if(n&128){n&=127;packet[17]=3;}
+  else if(n&64){n&=63;packet[17]=4;}
 #endif
   at=record[2]|((uint16_t)record[3]<<8);
 #ifdef FF3_SCENE_LAYOUT
@@ -144,7 +145,14 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
   }else if(op==9&&t==4){
    uint16_t item=0x400+FF3_VICTORY->value;
    ff3_party_copy(43,live_ui_message_words+at,packet+3,n);
-   if(!lookup(item,record)||n+record[4]>14){message_error=4;goto done;}
+   if(!lookup(item,record)){message_error=4;goto done;}
+#ifdef FF3_PAIRED
+   /* Prefix and drop share the latched item page, including on redraw. */
+   if(!(record[4]&64)||packet[17]!=4)goto invalid;
+   record[4]&=63;
+   if(n+record[4]>=14)goto invalid;
+#endif
+   if(n+record[4]>14){message_error=4;goto done;}
    ff3_party_copy(43,live_ui_message_words+record[2]+((uint16_t)record[3]<<8),packet+3+n,record[4]);n+=record[4];
   }else
 #endif

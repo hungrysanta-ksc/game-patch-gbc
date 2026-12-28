@@ -130,13 +130,13 @@ await fs.writeFile(out+'/stone-surface.json',JSON.stringify({...stoneSurface,nat
 // page so the menus, digits and common spell book stay resident together.
 if(paired){
  const names=gen+'/live-names.c',tail=ui.glyphs.subarray(16*ui.glyphCount);
- check(tail.length===16*(ui.nameCount+ui.surfaceCount),'Regional glyph split');
+ check(tail.length===16*(ui.nameCount+ui.surfaceCount+ui.itemCount),'Regional glyph split');
  uiArrays.glyphs=ui.glyphs.subarray(0,16*ui.glyphCount);
  await fs.writeFile(names,'#pragma bank 59\n#include <stdint.h>\nconst uint8_t live_name_tiles[]={'+[...tail]+'};\n');
  generated.push(names);
 }
 await fs.writeFile(gen+'/live-ui.c','#pragma bank 43\n#include <stdint.h>\n'+Object.entries(uiArrays).map(([k,b])=>'const uint8_t live_ui_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(gen+'/live-ui.c');
-await fs.writeFile(gen+'/live-ui-assets.h','#define LIVE_UI_GLYPHS '+ui.glyphCount+'\n#define LIVE_NAME_GLYPHS '+ui.nameCount+'\n#define LIVE_SURFACE_GLYPHS '+ui.surfaceCount+'\n#define LIVE_MESSAGE_DIGIT 1\n#define LIVE_MESSAGE_SLASH 11\n#define LIVE_MESSAGE_COUNT '+ui.messageCount+'\n'+Object.keys(uiArrays).map(k=>'extern const uint8_t live_ui_'+k+'[];').join('\n'));
+await fs.writeFile(gen+'/live-ui-assets.h','#define LIVE_UI_GLYPHS '+ui.glyphCount+'\n#define LIVE_NAME_GLYPHS '+ui.nameCount+'\n#define LIVE_SURFACE_GLYPHS '+ui.surfaceCount+'\n#define LIVE_ITEM_GLYPHS '+ui.itemCount+'\n#define LIVE_MESSAGE_DIGIT 1\n#define LIVE_MESSAGE_SLASH 11\n#define LIVE_MESSAGE_COUNT '+ui.messageCount+'\n'+Object.keys(uiArrays).map(k=>'extern const uint8_t live_ui_'+k+'[];').join('\n'));
 for(const name of [...[1,2,3,4,5,6,8].map(i=>'audio-bank'+i),'strike53',...Array.from({length:4},(_,i)=>['party','resident','terrain','hit'].map(k=>k+i)).flat(),...mr.banks.map((_,i)=>'magic'+i)])generated.push(battle+'/generated/'+name+'.c');
 await fs.writeFile(gen+'/battle-select-tables.h',selectionTables(data).header);
 const menuProfile=JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles;

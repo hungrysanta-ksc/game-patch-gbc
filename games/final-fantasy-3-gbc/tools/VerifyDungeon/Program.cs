@@ -393,6 +393,12 @@ class Program {
     Assert(Num("menu_enabled")==3,"Complete ordered party input");
    }
    void Battle(bool boss,bool retreat=false){
+    bool caveParty=retreat&&c.TryGetProperty("tozus",out var continuing)&&continuing.TryGetProperty("flame",out _)&&
+     ((F(24) is >=107 and <=110)||Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==4);
+    // The original A275 increases the exposure of a running party.
+    // Fight the return groups and use the learned ice spell on the whole
+    // formation. Keep at least three third-tier charges for the crystal.
+    if(caveParty)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
@@ -705,11 +711,14 @@ class Program {
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
-     if(c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80)||(trial.TryGetProperty("dwarf",out _)&&Num("scene_formation",2)==81))&&Num("turn_phase")==1){
+     if(c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80)||(trial.TryGetProperty("dwarf",out _)&&Num("scene_formation",2) is 81 or 82))&&Num("turn_phase")==1){
       int member=JobByte(1440);
       uint mode=Num("menu_enabled");
       if(member is 1 or 3){
        int level=member==1?2:1;
+       // Keep exploiting Salamander's weakness with Blizzard when
+       // the last Blizzara charge is gone.
+       if(member==1&&Num("scene_formation",2)==82&&JobByte(73)==0)level=0;
        if(Num("scene_formation",2)==21&&mode==6&&JobByte(1508)!=1)
         keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
        if(JobByte(7+64*member+level)>0){
@@ -721,7 +730,7 @@ class Program {
        }
       }
      }
-     if(!escaping&&!boss&&hein&&((c.TryGetProperty("deep",out var cave)&&cave.GetBoolean())||runProbe)&&
+     if(!escaping&&!boss&&hein&&(caveParty||(c.TryGetProperty("deep",out var cave)&&cave.GetBoolean())||runProbe)&&
         Num("scene_phase")==3&&Num("turn_phase")==1){
       int actor=Core.GetMemoryValue(39,0x5000+1440);
       bool crystal=c.TryGetProperty("fire",out var room)&&room.GetBoolean();
@@ -730,7 +739,7 @@ class Program {
       if(actor==1||salamander&&actor==3){
        // Aero (45) also hits the ice weakness. It is the first
        // learned second-tier spell of this save's white mage.
-       int keep=crystal&&!salamander&&Core.GetMemoryValue(7,Addr("ff3_game_state")+373)<=4?2:0;
+       int keep=caveParty?3:crystal&&!salamander&&Core.GetMemoryValue(7,Addr("ff3_game_state")+373)<=4?2:0;
        int level=actor==3?1:Core.GetMemoryValue(39,0x5049)>keep?2:0;
        int mask=actor==3?15:3,learned=actor==3?8:3;
        if(Core.GetMemoryValue(39,(uint)(0x5007+64*actor+level))>0&&
@@ -754,6 +763,19 @@ class Program {
            (mode==5&&Core.GetMemoryValue(39,0x5000+1520)<k))keys=new Audit.Buttons{Down=push};
         break;
        }
+      }
+     }
+     // The two fire swords are ineffective here. Select the remaining
+     // Zeus's Wrath from this party's bag through the normal item menu.
+     if(c.TryGetProperty("tozus",out var volcano)&&volcano.TryGetProperty("flame",out _)&&
+        Num("scene_formation",2)==82&&Num("turn_phase")==1&&JobByte(1440)==2){
+      uint mode=Num("menu_enabled");
+      for(int k=0;k<32;k++){
+       if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=179||
+          Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))==0)continue;
+       if((mode==1&&JobByte(1515)<3)||(mode==5&&JobByte(1520)<k%4))keys=new Audit.Buttons{Down=push};
+       else if(mode==5&&JobByte(1521)<1+k/4)keys=new Audit.Buttons{Right=push};
+       break;
       }
      }
      if(c.TryGetProperty("wind",out _)&&Num("scene_formation",2)==77&&Num("scene_phase")==3&&
@@ -868,7 +890,8 @@ class Program {
      int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
      int size=c.TryGetProperty("worldBoot",out _)?80:79;
      string before=Bytes("field",size);
-     bool traceLava=hein&&c.TryGetProperty("deep",out var trace)&&trace.GetBoolean();
+     bool traceLava=hein&&((c.TryGetProperty("deep",out var trace)&&trace.GetBoolean())||
+       (id is >=107 and <=110&&c.TryGetProperty("tozus",out var area)&&area.TryGetProperty("flame",out _)));
      string? partyBefore=traceLava?Bytes("ff3_game_state",512):null;
      byte speed=0;
      // Reproduce the required turn order with neutral pad input before the encounter.
@@ -1011,7 +1034,7 @@ class Program {
        uint Hp(int i)=>PartyByte(268+64*i)+256*PartyByte(269+64*i);
        uint Max(int i)=>PartyByte(270+64*i)+256*PartyByte(271+64*i);
        for(int heal=0;heal<6&&PartyByte(304+64*mage)!=0&&(PartyByte(258+64*mage)&240)==0;heal++){
-        int who=Enumerable.Range(0,4).Where(i=>Hp(i)>0&&Hp(i)*100<Max(i)*threshold)
+        int who=Enumerable.Range(0,4).Where(i=>(PartyByte(258+64*i)&192)==0&&Hp(i)>0&&Hp(i)*100<Max(i)*threshold)
          .OrderBy(i=>Hp(i)*100/Max(i)).DefaultIfEmpty(-1).First();
         if(who<0)return;
         uint before=Hp(who);
@@ -1064,6 +1087,11 @@ class Program {
       Assert(Num("scene_formation",2)==81,"F7 Gutsco");
       Battle(false);AltarEvent("after-gutsco");Snapshot("victory");
       Speak("pickup",'U');Snapshot("horn");
+      if(miniRoute.TryGetProperty("flame",out _)){
+       // Heal immediately after Gutsco. Running first leaves low-HP
+       // members exposed to the entire ambush before the next Cure.
+       Tend(95);recover=()=>Tend(95);
+      }
       Walk(119,"DRRRRRRRDRDDRDDDDDRDRDDDDLDLLLLDLDDDDDRRRRDRDRRRUU");Snapshot("back-lower");
       Walk(118,"UUUULLLLLDDDDDDDDDDDDDDDDRRRRRRRDRDDRRRRRRRUUUUUUUUUURRRRURUUUUUU");Snapshot("back-east");
       Walk(117,"UULLLLLDDDLLL");Snapshot("back-deep");
@@ -1075,6 +1103,28 @@ class Program {
       int horn=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==154&&PartyByte(224+i)>0);
       Tap(new string('D',horn/2)+((horn&1)==1?"R":""));
       MenuKey('A');AltarEvent("theft");Snapshot("stolen");
+      if(miniRoute.TryGetProperty("flame",out _)){
+       // 8E27 does not revive KO members. Use the actual spring in the
+       // passage to the vault before paying for recovery in the inn.
+       Walk(86,"LDDDDDRRRRRRRDRRRRRDD");Snapshot("vault");
+       Walk(91,"DDDDDDDDDDD");Snapshot("before-spring");
+       Speak("dwarf-spring",'L');Snapshot("after-spring");
+       Walk(91,"UUUUUUUUUUU");
+       Walk(86,"UULLLLLUUUUUUULUUULLLLLLLLLLLUU");Snapshot("second-inn");
+       Walk(87,"UUUU");MenuKey('U');Counter("fire-inn",2);
+       Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Second rest",160);
+       AltarEvent("fire-sleep");Snapshot("supplied");
+       Walk(87,"D");Walk(86,"DDRRRRRRRRRRRRRDDDDDDRRRRUU");Snapshot("bridge");
+       Walk(85,"UURRRRRRRRRRRUU");Snapshot("outside");
+       Walk(255,"DD");Snapshot("fire-ship");
+       Walk(255,"LLLUUUUUUUURR");Snapshot("fire-coast");
+       Walk(255,"U");Snapshot("volcano");
+       Walk(107,"DDDLDDDDDLLLLLULLLDDDDDDDDLLLLLLDLLDDDDDDLDDLLLLLLUUULLDD");Snapshot("next-floor");
+       Walk(108,"DDRRUUUUUUULLLLLLLLDDDLDDDDDLLLLLLLUUUULLLLDDLLDDDDLLLLLDD");Snapshot("deeper");
+       Walk(109,"DDLDLDLLLULLLLUUUUUUURRUUUUUUUUUURUUURUU");Snapshot("closed-rock");
+       Passage();Snapshot("open-rock");Walk(109,"LLL");Snapshot("passage");
+       Tend(95);FireRoom();Snapshot("fire-exit");
+      }
       done=true;return;
      }
      if(miniRoute.TryGetProperty("owen",out _)){

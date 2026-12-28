@@ -73,8 +73,9 @@ export async function readRegion(root,area){
  }
  const profiles=manifest.profiles,pooled=area==='paired',headerText=sources.get('encounter-screen-assets.h');
  if(pooled){
-  check(symbols._ff3_encounter_prepare>>>16===11,'Paired encounter index code bank');
-  checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(11*PAGE,12*PAGE));
+  const indexBank=symbols._ff3_encounter_prepare>>>16;
+  check(indexBank===42&&symbols._ff3_encounter_map>>>16===indexBank,'Paired encounter index code bank');
+  checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(indexBank*PAGE,(indexBank+1)*PAGE));
  }else checkProfileKeys(headerText,profiles);
  const keys=profiles.map(p=>p.key),ids=new Set(keys.map(k=>k[0]));
  const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
@@ -173,18 +174,20 @@ export async function readRegion(root,area){
  const regional={};
  if(pooled){
   const count=key=>Number(header.match(new RegExp('#define LIVE_'+key+'_GLYPHS ([0-9]+)'))[1]);
-  const names=count('NAME'),surface=count('SURFACE'),words=ui.get('live_ui_message_words').data;
-  check(Math.max(names,surface)<=127&&ui.get('live_ui_glyphs').data.length===16*glyphs&&
-   arrays(sources.get('live-names.c'),bytes,symbols,banks).get('live_name_tiles').data.length===16*(names+surface),'Resident UI page extent');
+  const names=count('NAME'),surface=count('SURFACE'),items=count('ITEM'),words=ui.get('live_ui_message_words').data;
+  check(Math.max(names,surface,items)<=127&&ui.get('live_ui_glyphs').data.length===16*glyphs&&
+   arrays(sources.get('live-names.c'),bytes,symbols,banks).get('live_name_tiles').data.length===16*(names+surface+items),'Resident UI page extent');
   const enemy=new Set(manifest.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255));
   const ground=new Set(manifest.bounds.filter(b=>b[14]).flatMap(b=>b.slice(6,10)));
   for(let i=0;i<msg.length;i+=5){
-   const id=msg.readUInt16LE(i)-0x520,off=msg.readUInt16LE(i+2),n=msg[i+4]&127,upper=!!(msg[i+4]&128);
+   const id=msg.readUInt16LE(i)-0x520,off=msg.readUInt16LE(i+2),n=msg[i+4]&63,upper=!!(msg[i+4]&128);
    check(off+n<=words.length&&upper===(enemy.has(id)&&ground.has(id)),'Window page selector '+id);
+   if(msg[i+4]&64)check(!upper&&n<14&&(id+0x520===0x649||id+0x520>=0x400&&id+0x520<0x500)&&
+    words.subarray(off,off+n).every(v=>v<128+items),'Item page extent '+id);
    if(enemy.delete(id))check(n&&words.subarray(off,off+n).every(v=>v<128+(upper?surface:names)),'Window name extent '+id);
   }
   check(!enemy.size,'Unresolved enemy window');
-  Object.assign(regional,{nameGlyphsFree:127-names,surfaceGlyphsFree:127-surface});
+  Object.assign(regional,{nameGlyphsFree:127-names,surfaceGlyphsFree:127-surface,itemGlyphsFree:127-items});
  }
  const stats={...regional,romSha256:r.romSha256,romBytes:bytes.length,staleSources,
   switchedCodeAndData:sum([...banks.values()]),fixedRomFree:layout.fixedRomFree,

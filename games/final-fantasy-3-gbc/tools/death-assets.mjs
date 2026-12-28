@@ -3,6 +3,18 @@ import {check} from './source.mjs';
 import {deathOwnership,deathCells,deathBounds,deathStamps,deathCapacity} from './battle-death-resources.mjs';
 import {DeathPool} from './death-pool.mjs';
 import {sourceDeath} from './battle-command-source.mjs';
+// The hardware reader selects the physical bank separately. Its pointer
+// index is the logical mask page, even when the last page lives in bank 7.
+export function maskDirectory(names){
+ const pages=[];
+ for(const name of names){
+  const match=/^death_mask_(\d+)$/.exec(name);
+  check(match&&+match[1]<16&&!pages[+match[1]],'Invalid death mask page '+name);
+  pages[+match[1]]=name;
+ }
+ check(pages.length&&pages.length===names.length,'Missing death mask page');
+ return 'static const uint8_t*const death_masks[]={'+pages.join(',')+'};';
+}
 export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=false,paired=false){
  const shared=paired?new DeathPool():null;
  const generated=[],rows=[],decl=[],proof=[],banks=[],traces=[false,true].map(back=>sourceDeath(rom,back).trace.filter((_,i)=>!(i&1)).slice(0,37)),stampSets=new Map();
@@ -91,8 +103,7 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   }
   const edges=pages.flatMap(({arrays})=>Object.keys(arrays).filter(name=>name.startsWith('death_edges_')));
   decl.push('static const uint8_t*const death_edge_pages[]={'+edges.join(',')+'};');
-  check(masks.length>0,'Missing death-mask dictionary');
-  decl.push('static const uint8_t*const death_masks[]={'+masks.sort((a,b)=>Number(a.slice(11))-Number(b.slice(11))).join(',')+'};');
+  decl.push(maskDirectory(masks));
   if(shared.dual.entries.length<=480)decl.push('#define death_duals_extra ((const uint8_t*)0)');
   if(!shared.dual.entries.length)decl.push('#define death_duals ((const uint8_t*)0)');
  }

@@ -206,7 +206,7 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  if(m==100)return table==0x200&&((id==105&&e==128)||(id==106&&e==129));
  if(m==41||m==54||m==163)return (table==0x880&&id==36&&e==62)||(table==0x200&&id==224&&e==175);
  if(m==94)return table==0x200&&((id==77&&e==122)||(id==78&&e==123)||(id==79&&e==124));
- if(m==11||m==64||m==53||m==162)return table==0x200&&id==206&&e==148;
+ if(m==11||m==64||m==53||m==91||m==162)return table==0x200&&id==206&&e==148;
  if(m==12||m==13)return (table==0x880&&id==36&&e==62)||(m==12&&table==0x200&&id==44&&e==191);
  if(m==95)return table==0x200&&id==169&&e==40;
  return story_world&&table==0x880&&((id<=4&&e==16+id)||(id==6&&e==22));
