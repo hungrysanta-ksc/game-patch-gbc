@@ -31,15 +31,16 @@ export function expandHits(maps,patch,slots){
  return out;
 }
 
+import {chrBank,chrTails} from './profile-pool.mjs';
 export function expandProfile(fields,pools){
  function lookup(key,first,shift,size){
   const refs=fields[key];
   check(refs.length>0&&refs.length%2===0,'Pool references '+key);
   const restored=Buffer.alloc(refs.length/2*size);
   for(let i=0;i<refs.length;i+=2){
-   const id=refs.readUInt16LE(i),bank=(first+(id>>shift))&255,start=(id&((1<<shift)-1))*size;
+   const id=refs.readUInt16LE(i),bank=first===128?chrBank(id):(first+(id>>shift))&255,start=(id&((1<<shift)-1))*size;
    const bytes=pools.get(bank);
-   check((first===128?(bank>=128&&bank<137||bank===159||bank===160||bank===165):(bank>=137&&bank<159||bank>=161&&bank<165||bank===31||[207,226,220].includes(bank))),'Pool bank overflow '+key);
+   check((first===128?(bank>=128&&bank<137||bank===159||bank===160||bank===165||chrTails.includes(bank)&&start<8192):(bank>=137&&bank<159||bank>=161&&bank<165||bank===31||[207,226,220].includes(bank))),'Pool bank overflow '+key);
    slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
   }
   return restored;

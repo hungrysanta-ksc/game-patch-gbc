@@ -98,7 +98,7 @@ static void shop_input(uint8_t key){
     focus=ff3_purse()<ff3_inn_price()?16:12;shop_page();return;
    }
    close_menu();
-   if(focus==12&&ff3_npc_start(0,field.map==46?225:224,state)&&npc_active){
+   if(focus==12&&ff3_npc_start(0,field.map==66?226:field.map==46?225:224,state)&&npc_active){
     uint32_t gil=ff3_purse()-ff3_inn_price();
     state[28]=gil;state[29]=gil>>8;state[30]=gil>>16;
     for(id=0;id<4;id++){

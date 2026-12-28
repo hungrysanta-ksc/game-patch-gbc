@@ -534,13 +534,9 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
  pending:party_work=0;return 0;
  fault:party_work=0;return 3;
 }
-uint8_t ff3_strike_party_ready(uint8_t right,uint8_t left) BANKED {uint8_t r,l;
- if(right>=88||left>=88)return 0;
- ff3_party_copy(53,strike_props+(uint16_t)right*3,&r,1);ff3_party_copy(53,strike_props+(uint16_t)left*3,&l,1);
- /* A0CB pairs bow/arrow; other valid bodies retain their original owner. */
- if((r==3&&l==8)||(r==8&&l==3))return 1;
- return (r<=2||(r>=4&&r<=7)||r==9)&&(l<=2||(l>=4&&l<=7)||l==9);
-}
+#ifndef FF3_PAIRED
+#include "strike-ready.inc"
+#endif
 /* 2F/B246 -> 33/ABF7: guard shares the exclusive action workspace with
  * weapons, not persistent RAM. Four source shapes hold for eight waits each;
  * AC3A restores the prior pose for one final wait, without a stop-SFX write. */

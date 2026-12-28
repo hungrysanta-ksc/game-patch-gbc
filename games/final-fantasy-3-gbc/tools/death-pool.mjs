@@ -75,8 +75,9 @@ export class DeathPool{
   const bytes=entries.length+slots.length;
   // After 189, reuse the spare tail before the other party resources.
   // Pages 17..20 hold edge stamps and must stay independent.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=(id===24?4096:id<25?10240:id===216?13312:16384));
+  // Bank 6 starts with 4128 bytes of audio data. Keep its base fixed.
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=(id===6?11264:id===24?4096:id<25?10240:id===216?13312:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);

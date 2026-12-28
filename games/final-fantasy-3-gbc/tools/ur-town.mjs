@@ -56,9 +56,10 @@ export function shopMasks(rom,shops){
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
-export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51,52,53,54,160,161,162,163,96,97,98,99,100,184];
+export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51,52,53,54,160,161,162,163,96,97,98,99,100,184,...Array.from({length:12},(_,i)=>55+i),124];
 export const tozusFacilities=[46,47,50];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
+export const ancientShops=[61,62,63,65,66];
 export function urAssets(rom,maps=urMaps){
  const {groups:g}=makeMapAssets(rom,{verify:false}),shops=[],beds=[];
  check(rom[0x810+19]===114,'Ur world gate');
@@ -68,7 +69,7 @@ export function urAssets(rom,maps=urMaps){
    const id=o[i],at=0x50010+rom.readUInt16LE(0x58210+2*id),type=rom[at];
    const list=[];
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
-   check(id>=227&&type>=7&&type<=10&&list.length&&list.length<8,'B220 stock');
+   check(id>=227&&type>=7&&type<=10&&list.length&&list.length<=8,'B220 stock');
    shops.push({map,id,type,list});
   }
   const c=stateCpu(rom),m=c.m;c.banks=[58,59,62,63];
@@ -79,7 +80,7 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- check(shops.length===(maps.includes(54)?2:maps.includes(46)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
+ check(shops.length===(maps.includes(66)?5:maps.includes(54)?2:maps.includes(46)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -105,12 +106,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -126,7 +127,9 @@ export function townHeader(rom){
  check(rom[inn]===2&&rom[inn+1]===175,'Canaan inn and 8ED0');
  const tozus=0x50010+rom.readUInt16LE(0x58210+225*2);
  check(rom[tozus+1]===175,'Tozus inn continuation');
- return '#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
+ const ancient=0x50010+rom.readUInt16LE(0x58210+226*2);
+ check(rom[ancient+1]===175,'Ancient inn continuation');
+ return '#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
@@ -195,6 +198,20 @@ export function urText(story){
   [641,story.get('N109_C01_053_05_02')],[642,story.get('N104_C00_054_01_01')],
   [643,story.get('N104_C00_054_01_02')],[646,row('E0032_00_169_a_',1,2)],
   [26,row('E0032_00_169_a_',3,5)],[745,story.get('N999_C20_169_01_01')],
+  [653,story.get('E0214_00_055_a_01')],[655,story.get('E0215_00_055_a_01')],
+  [654,story.get('N106_C00_055_07_01')],[659,story.get('N106_C00_055_06_01')],
+  [657,story.get('N104_C05_055_03_01')],[658,story.get('N104_C05_055_03_02')],
+  [660,story.get('N104_C01_055_02_02')],[661,story.get('N104_C01_055_02_01')],
+  [663,story.get('E0214_00_055_a_01')],
+  [665,row('E0038_00_055_a_',1,2)],[666,story.get('N104_C04_058_02_01')],
+  [667,story.get('N103_C08_058_01_01')],[668,story.get('N105_C03_058_03_01')],
+  [670,row('E0037_00_057_a_',1,2,3)],[671,story.get('E0037_00_057_a_04')],
+  [672,story.get('N103_C03_056_01_01')],[674,story.get('N106_C04_056_02_01')],
+  [676,story.get('N102_C01_056_03_01')],
+  [587,story.get('E0301_00_060_a_01')],[621,row('E0301_00_060_a_',2,3)],
+  [697,story.get('N103_C05_060_01_01')],[698,story.get('N103_C05_060_03_01')],
+  ...[4,5,6,7].map(n=>[695+n,story.get('N008_C02_060_0'+n+'_01')]),
+  [101,row('E0040_00_147_a_',1,2,3)],
   [651,row('E0033_00_173_a_',1,2)],[652,story.get('E0033_01_173_a_01')],
   [173,story.get('E0035_00_169_a_01')],[133,story.get('E0035_00_169_a_02')],
   [134,row('E0035_00_169_a_',3,4)],[135,row('E0035_00_169_a_',5,7)],

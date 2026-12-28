@@ -878,7 +878,7 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
-      if(t>=((id is 43 or 50 or 51 or 52 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if(t>=((id is 43 or 50 or 51 or 52 or 60 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if(opening&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
@@ -1006,6 +1006,30 @@ class Program {
        Until(()=>F(19)!=0,label+" talk "+Status(),200);
        AltarEvent(label);
       }
+     if(miniRoute.TryGetProperty("enterprise",out _)){
+      Snapshot("sea-start");
+      Walk(255,"U"+new string('L',18)+new string('D',7));Snapshot("landed");
+      Walk(255,"D");Snapshot("tokkul");
+      Walk(55,"UUDDD");Snapshot("tokkul-exit");
+      Walk(255,"LLLDLLLLLLLLLLLLLLLDLDLDDDDDDDDLDLLLDLLLLLLLLLLLLLLLLLULLLLL");Snapshot("ancient");
+      Walk(60,"UUUUUUUUUURUUUULLLDLLDLLUUUU");Snapshot("sanctuary");
+      Walk(64,"UUUU");Speak("resurrection",'U');Snapshot("revived");Walk(64,"DDDDD");
+      Walk(60,"DDDDRRURRURRRDDDDLDDRRURU");Snapshot("ancient-shop");
+      Walk(66,"UUURRRR");MenuKey('U');ListStock("ancient-items",9);Tap("BBB");
+      Walk(66,"DLLLL");MenuKey('U');Counter("ancient-inn",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Ancient rest",160);
+      AltarEvent("ancient-sleep");Snapshot("rested");
+      Walk(66,"D");Snapshot("ancient-return");
+      Walk(60,"DLDLLDDDDDDDDD");Snapshot("village-exit");
+      Walk(255,"RRRRRDRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRUUURRUUUUUUUUUUUR");Snapshot("shore");
+      Walk(255,"U");Snapshot("aboard");
+      // Sail out and back along the channel to exercise a genuine BC68 roll.
+      Walk(255,"RR"+new string('U',30)+"DDDDDD"+new string('U',21));Snapshot("offshore");
+      Walk(255,"UUU");Snapshot("owen");
+      Walk(124,"DLLDLLLLLLLLLLLLLLLDDDDDRRRRRRRDDRRRR");Snapshot("pool");
+      MenuKey('R');AltarEvent("dive");Snapshot("hint");
+      done=true;return;
+     }
      if(miniRoute.TryGetProperty("nepto",out _)){
       Snapshot("valley");
       Walk(255,"UUUUUULLLLU");Snapshot("hideout");

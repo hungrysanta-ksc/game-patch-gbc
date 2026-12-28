@@ -1,7 +1,7 @@
 /* 3B/B6B4 -> A503 -> 3A/9AB8. The event caller owns E0/E1 palettes
  * and F8 audio. Only the two existing OAM buffers and idle text staging
  * area are live here. No scene reload or incremental VRAM work per tick. */
-#pragma bank 11
+#pragma bank 9
 #include <gb/cgb.h>
 #include <string.h>
 #include "platform.h"
