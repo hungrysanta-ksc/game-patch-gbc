@@ -135,6 +135,17 @@ static uint8_t npc_object(uint8_t *o,uint8_t n,uint8_t i){
 #ifdef FF3_WORLD
 #include "story-field.h"
 #include "vehicle-poses.h"
+#ifdef FF3_PAIRED
+/* B64F/B668 -> 9091. Only the OBJ palette shared between the
+ * explosion particles and the guest changes. The CHR stays resident. */
+void ff3_boulder_colors(uint8_t guest) BANKED {
+ uint8_t id=ff3_game_state[11];
+ ff3_field_flush();ff3_text_drain();
+ if(guest&&id>2){field.error=7;return;}
+ memcpy(text_staging,guest&&id?guest_colors+8*(id-1):blast_colors,8);
+ ff3_text_palette_range(0,0,1,text_staging);
+}
+#endif
 static uint8_t parts(uint8_t*o,uint8_t n,uint8_t pose,int16_t x,int16_t y){
  const uint8_t*p=vehicle_parts+vehicle_index[pose];
  uint8_t count=*p++;
@@ -156,6 +167,15 @@ static uint8_t parked(uint8_t*o,uint8_t n,uint8_t i,uint8_t pose){
  if(x < -6||x>6||y < -6||y>6)return n;
  return parts(o,n,pose,72+x*16-field.subx,64+y*16-field.suby);
 }
+#ifdef FF3_PAIRED
+/* D537..D549 calls DBE4 for a fixed object, independent of
+ * terrain. The motion is solely from camera pixel scroll. */
+static uint8_t boulder(uint8_t *o,uint8_t n){
+ int16_t dx=(int8_t)(81-story_world_x-field.x-7),dy=(int8_t)(54-story_world_y-field.y-7);
+ if(dx < -5||dx>6||dy < -4||dy>5)return n;
+ return parts(o,n,74,72+dx*16-field.subx,64+dy*16-field.suby);
+}
+#endif
 uint8_t world_oam_clock;
 static uint8_t fleet(uint8_t*o,uint8_t n){
  uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
@@ -184,7 +204,14 @@ static uint8_t fleet(uint8_t*o,uint8_t n){
   if(clock&1)n=parked(o,n,4,61);
  }
  if(f&1){
+#ifdef FF3_PAIRED
+  /* D864 alternates relative priority with the parked airship. */
+  if(!field.world&&(clock&1))n=boulder(o,n);
+#endif
   if(v!=5&&ff3_game_state[0])n=parked(o,n,0,58);
+#ifdef FF3_PAIRED
+  if(!field.world&&!(clock&1))n=boulder(o,n);
+#endif
  }else if(ff3_game_state[3]==field.world){
   if(f&64){if(v!=6)n=parked(o,n,0,58);}
   else if(ff3_game_state[0]&&v!=3&&v!=4)n=parked(o,n,0,57);
@@ -200,6 +227,16 @@ static uint8_t objects(uint8_t *o){
 #ifdef FF3_WORLD
  world_oam_clock=field.frame;
  if(story_world&&field.vehicle)return fleet(o,0);
+#ifdef FF3_PAIRED
+ /* D8F4 increments $19 by four per spin draw. The NPC terrain
+  * scratch byte has no room owner during overworld travel. Keep
+  * the player's actual movement direction intact. */
+ if(story_world&&!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1)&&(ff3_game_state[47]&64)){
+  pose=field_player_poses[spin_dirs[(field.frame>>3)&3]]+16;
+  px=72;py=61;
+  if(++field.npc_tile==64)ff3_game_state[47]&=0xbf;
+ }
+#endif
 #endif
 #ifdef FF3_WORLD
  if(!cabin_hidden)

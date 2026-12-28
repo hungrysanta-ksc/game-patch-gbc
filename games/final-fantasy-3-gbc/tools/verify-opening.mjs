@@ -30,13 +30,15 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const opening=Number(process.argv.includes('--empty'));
+const canaan=process.argv.includes('--canaan');
+check(!canaan||process.argv.includes('--sasune'),'Canaan continues --sasune');
 const sealIsolation=process.argv.includes('--seal-isolation'),sasune=process.argv.includes('--sasune'),springProbe=process.argv.includes('--spring-probe'),kazus=sasune||process.argv.includes('--kazus'),ur=springProbe||kazus||process.argv.includes('--ur'),wind=ur||process.argv.includes('--wind');
 const altar=wind?altarRoute(data).slice(0,12):process.argv.includes('--altar')?altarRoute(data):undefined;
 check(!springProbe||!kazus,'Separate recovery diagnostic from campaign');
 check(!sealIsolation||sasune,'Sealed Cave event diagnostic requires --sasune');
-const out=dir+(sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-const spec={...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -123,7 +125,11 @@ const kazusPixels=kazus?await auditLandings(data,region,{home,storyShots:q.story
 const sasunePixels=sasune?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['sasune-gate','sasune-hall','sasune-passage','ghost-king-done','sealed-gate','sealed-deep',
   'djinn-gate','seal-return','canoe-done','kazus-free','cid-guest','cid-walk'].includes(s.label))}):0;
-const report={...(sasune?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
+const canaanPixels=canaan?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+ ['smith-gate','smith-done','smith-repeat-done','kazus-upgraded','boulder-near','boulder-gone','boulder-crossed',
+ 'canaan','cid-left','cid-absent'].includes(s.label))}):0;
+const report={...(canaan?{canaan:(await import('./canaan-audit.mjs')).auditCanaan(data,q,sound),
+ blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(sasune?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
  ...(kazus?{kazus:auditKazus(data,q,sound,log),kazusPixels}:{}),...(altar?{cave:wind?auditWind(data,cave,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
  counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

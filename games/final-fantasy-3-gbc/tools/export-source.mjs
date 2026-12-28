@@ -276,6 +276,8 @@ files.push(
  'tools/altar-cave.mjs',
  'tools/wind-prologue.mjs',
  'src/wind-prologue.c',
+ 'tools/canaan-audit.mjs','tests/canaan.test.mjs',
+ 'src/boulder.c','tools/boulder.mjs','tests/boulder.test.mjs','src/field-text-bank.c',
  'src/town.c','src/field-shop.inc','tools/ur-town.mjs','tests/ur-town.test.mjs',
  'tests/restart-load.test.mjs',
  'tools/division-route.mjs',

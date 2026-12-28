@@ -199,19 +199,36 @@ export async function auditLandings(data,r,q,projectLayout){
     const matches=guest=>fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),
      {...s,guest,oamClock:p.clock}).oam.equals(unpack(p.oam));
     if(matches(p.guest))return [p];
+    // objects() marks the clock before ff3_field_publish changes the
+    // page pointer. In idle flight the captured pointer can still name
+    // the preceding page. Only accept the complete preceding 160 bytes
+    // during an active render with the same stationary camera.
+    if(s.world&&f[79]===5&&f[64]&&clock===p.clock&&!f[2]&&!f[3]){
+     const prior=(clock-1)&255;
+     f[73]=prior;
+     if(fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),
+        {...s,guest:p.guest,oamClock:prior}).oam.equals(unpack(p.oam)))return [{...p,clock:prior}];
+     f[73]=p.clock;
+    }
     // B17C can move a walking NPC one tick past the submitted page
     // before the debugger stops. Advance the preceding observation to
     // the published clock. Do not infer poses across a room or a scroll.
     const prev=pages[index-1];
-    if(!s.world&&!party[11]&&prev?.field&&f[66]&&((clock-p.clock)&255)===1){
+    // A stationary guest can share a page with a walking NPC. Advance
+    // only the NPCs when the full guest registers are unchanged.
+    if(!s.world&&prev?.field&&(!party[11]||(p.guest&&prev.guest===p.guest))&&
+       f[66]&&((clock-p.clock)&255)===1){
      const last=unpack(prev.field),delta=(p.clock-last[73])&255;
-     if(delta<=3&&last.subarray(0,5).equals(f.subarray(0,5))&&last[24]===f[24]){
+     // The idle Canaan capture spans ten polls. Busy render ticks
+     // are not sampled. Replay the exact clock gap, never pad or skip
+     // a visible NPC, and still require all bytes and pixels below.
+     if(delta<=(f[24]===31?9:3)&&last.subarray(0,5).equals(f.subarray(0,5))&&last[24]===f[24]){
       let a=unpack(prev.part1),b=unpack(prev.part2);
       for(let i=0;i<delta;i++){
        last[73]++;
        ({part1:a,part2:b}=npcOriginal(data,7,last,a,b));
       }
-      if(fieldOam(data,{groups,world},f,a,b,{...s,oamClock:p.clock}).oam.equals(unpack(p.oam)))
+      if(fieldOam(data,{groups,world},f,a,b,{...s,guest:p.guest??s.guest,oamClock:p.clock}).oam.equals(unpack(p.oam)))
        return [{...p,part1:a.toString('hex'),part2:b.toString('hex')}];
      }
     }
@@ -240,6 +257,27 @@ export async function auditLandings(data,r,q,projectLayout){
     if(a.oam===old&&c.oam===now&&mixed!==old&&mixed!==b.oam&&
        Array.from({length:159},(_,i)=>2*(i+1)).some(n=>mixed===b.oam.slice(0,n)+old.slice(n)))
      visible.push({...b,oamClock:b.clock});
+   }
+   // If every debugger stop in a walking sequence hit render_busy,
+   // the LCD can show an intermediate DMA with no sampled RAM page.
+   // Only bridge a full, consecutive 3-frame hardware trace from a
+   // verified stationary camera. Require all 480 bytes, in order.
+   if(!s.world&&!party[11]&&physical.length===3&&physical.at(-1)===page.oam&&
+      !submitted.some(p=>p.oam===physical[1])){
+    const start=submitted.findLast(p=>p.field&&((page.clock-p.clock)&255)===physical.length);
+    if(start){
+     const f=unpack(start.field),bridge=[];
+     let a=unpack(start.part1),b=unpack(start.part2);
+     if(f[73]===start.clock&&f[24]===field[24]&&f.subarray(0,5).equals(field.subarray(0,5))){
+      for(const oam of physical){
+       f[73]++;
+       ({part1:a,part2:b}=npcOriginal(data,7,f,a,b));
+       if(!fieldOam(data,{groups,world},f,a,b,{...s,oamClock:f[73]}).oam.equals(unpack(oam)))break;
+       bridge.push({oam,oamClock:f[73],field:f.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')});
+      }
+      if(bridge.length===physical.length)visible.push(bridge[1]);
+     }
+    }
    }
    for(const oam of physical){
     const prior=submitted.findLast(p=>p.oam===oam);

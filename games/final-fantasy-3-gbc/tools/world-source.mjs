@@ -16,6 +16,7 @@ export function vehiclePose(rom,v,d,phase){
  const c=stateCpu(rom),m=c.m;
  m[0x33]=d;m[0x35]=v<=3?phase*8:0;m[0xf0]=phase*4;
  if(v<=7){m[0x42]=c.y=v;c.call(0xd8d3);}
+ else if(v===15){m[0x27]=81-7;m[0x28]=54-7;m[0x6020]=1;c.call(0xd537);}
  else if(v===14){m[0x27]=25;m[0x28]=215;m[0x42]=7;m[0xf0]=phase;c.call(0x8887);}
  else if(v===8){m[0xf0]=1;c.call(0xd9da);}
  else if(v===12){m[0x40]=112;m[0x41]=119;m[0xf0]=1;c.call(0x8876);}
@@ -29,8 +30,8 @@ export function vehiclePose(rom,v,d,phase){
  for(let i=512;i<512+m[38];i+=4){
   const [y,t,a,x]=m.subarray(i,i+4);
   if(y>=240)continue;
-  check((t>=32&&t<128||t>=192||v===14&&t>=160&&t<176)&&(a&3)===3,'Vehicle OBJ range');
-  parts.push([x-112,y-111,t>=192?t-64:v===14?t-160:t,12|((a&192)>>1)|((a&32)<<2)]);
+  check((t>=32&&t<128||t>=192||v===14&&t>=160&&t<176||v===15&&t>=144&&t<148)&&(a&3)===3,'Vehicle OBJ range');
+  parts.push([x-112,y-111,t>=192?t-64:v===14?t-160:v===15?t-132:t,12|((a&192)>>1)|((a&32)<<2)]);
  }
  return parts;
 }
@@ -119,7 +120,7 @@ export function fireWarpAssets(rom,direction=8){
  return {oam,tiles:Buffer.concat(patterns),sine,index,tail};
 }
 export function vehicleHeader(rom,paired=false){
- const pieces=[],poses=[];
+ const pieces=[],poses=[];let boulder='';
  for(let v=1;v<=13;v++)for(const d of v<=7||v===13?[1,2,4,8]:[1])for(let phase=0;phase<(v<=7||v===11||v===13?2:1);phase++){
   const a=vehiclePose(rom,v,d,phase);
   poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
@@ -127,12 +128,18 @@ export function vehicleHeader(rom,paired=false){
  if(paired){
   const even=vehiclePose(rom,14,1,0),odd=vehiclePose(rom,14,1,1);
   check(poses.length===70&&even.length===16&&odd.length===20,'8887 island parts');
-  for(const a of [even,odd,even.slice(2),even.slice(0,2)]){
+  for(const a of [even,odd,even.slice(2),even.slice(0,2),vehiclePose(rom,15,1,0)]){
    poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
   }
+  // E0/B64F sets 7C to suppress the guest override in 9091. E1
+  // restores the resident guest palette. D90C selects DD02 by F0.
+  const c=stateCpu(rom);c.banks=[58,59,62,63];
+  c.m[0x7c]=1;c.m[0x600b]=2;c.call(0x9091);
+  const palette=cgbPalette([...c.m.subarray(0x3d8,0x3dc)]);
+  boulder='static const uint8_t blast_colors[]={'+[...palette]+'},spin_dirs[]={'+[...rom.subarray(0x7dd12,0x7dd16)]+'};\n';
  }
  const {tiles,index,sine,tail}=fireWarpAssets(rom);
- return 'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n'+
+ return boulder+'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n'+
   'static const uint8_t warp_tiles[]={'+[...tiles]+'};\nstatic const uint8_t warp_sine[]={'+[...sine]+'};\n'+
   'static const uint16_t warp_index[]={'+index+'};\nstatic const uint8_t warp_tail[]={'+tail+'};\n';
 }
@@ -161,7 +168,7 @@ export function vehicleGraphics(rom,state){
   else write(k,v);
  };
  c.call(0xbde0);
- return {sand:convertTiles(chr.subarray(0x1940,0x1980)),vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
+ return {boulder:convertTiles(chr.subarray(0x1900,0x1940)),sand:convertTiles(chr.subarray(0x1940,0x1980)),vehicles:convertTiles(Buffer.concat([chr.subarray(0x1200,0x1800),chr.subarray(0x1c00,0x2000)])),
   continent:convertTiles(chr.subarray(0x1a00,0x1b00))};
 }
 export function worldRegion(rom,state){
@@ -178,7 +185,7 @@ export function worldRegion(rom,state){
  c.banks[0]=58;c.call(0x9091);
  const palette=cgbPalette([...m.subarray(0x3c0,0x3d0)]);
  const player=cgbPalette([...m.subarray(0x3d0,0x3d8)]),vehiclePalette=cgbPalette([...m.subarray(0x3dc,0x3e0)]);
- const {vehicles,continent}=vehicleGraphics(rom,state);
+ const {vehicles,continent,boulder}=vehicleGraphics(rom,state);
  const travel=travelTables(rom,world);
  for(let j=0;j<256;j++){
   m[0x2c]=j;m[0x30]=0;c.call(0xcc47);
@@ -193,7 +200,7 @@ export function worldRegion(rom,state){
  const song=rom[0x76037+songIndex],sound=rom[0x76057+songIndex]|128;
  const sectors=rom.subarray(world?0x5dd10:0x5dd00,world?0x5dd50:0x5dd10);
  const rate=travel[0][5];
- return {travel,vehicles,continent,vehiclePalette,sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
+ return {travel,vehicles,continent,boulder,vehiclePalette,sectors,rate,world,x,y,cells,meta,attr,collision,palette,graphics,player,gates,exits,song,sound};
 }
 export function worldSlot(rom,battery,slot){
  check(battery.length===8192&&Number.isInteger(slot)&&slot>=1&&slot<=3,'NES battery slot 1..3');

@@ -1,3 +1,5 @@
+import {itemUseTables} from './battle-item-use-source.mjs';
+import {animationAssets} from './battle-animation-source.mjs';
 import {cgbPalette} from './field-source.mjs';
 import {check} from './source.mjs';
 import {stateCpu,segment} from './state-source.mjs';
@@ -147,6 +149,10 @@ export function urText(story){
   [12,row('E0016_00_164_a_',6,7)],[13,row('E0016_00_164_a_',8,9,10)],
   [14,row('E0017_00_027_a_',1,2,3)],[5,row('E0017_00_027_a_',4,5)+'\\n'+story.get('E0297_00_027_a_03')],
   [15,row('E0019_00_013_a_',1,2,3)],
+  // 92F3 copies 35/36/37 for the smith. F0 02 follows F2 14 on
+  // the next conversation. Canaan uses one F1 10 message.
+  [565,row('E0020_00_019_a_',1,2)],[566,row('E0020_00_019_a_',3,4,5)],
+  [567,story.get('N104_C06_019_01_01')],[16,row('E0022_00_036_a_',1,2,3)],
   [546,row('E0011_00_013_a_',1)],[547,row('E0011_00_013_a_',2)],
   [549,story.get('N022_C00_014_01_01')],[555,story.get('N022_C00_016_01_01')],
   [557,story.get('N022_C00_014_04_01')],
@@ -328,6 +334,24 @@ export function sasuneEventState(rom,event,initial){
 
 // Start each comparison at the last observed field state. A battle can
 // change HP, inventory, rewards and encounter state independently of D219.
+// The two winds can defeat Djinn before the reserved lightning acts.
+// Check actual casts against the original item -> spell -> SFX tables,
+// and check the bag at both victory and event resumption. Djinn's own
+// attacks in this encounter do not use either item sound.
+export function auditDjinnItems(rom,before,victory,resumed,calls){
+ const stock=(s,id)=>s.subarray(192,224).reduce((n,item,i)=>n+(item===id?s[224+i]:0),0);
+ const {itemSpells}=itemUseTables(rom).tables,{sounds}=animationAssets(rom).tables;
+ const casts=[];
+ for(const id of [178,179]){
+  const cue=sounds[itemSpells[id-0x98]]&127,qty=stock(before,id);
+  const used=calls.filter(r=>r.op===7&&r.arg===cue).length;
+  check(qty===(id===178?2:1)&&used<=qty&&(id!==178||used===2),'Djinn cast count '+id);
+  check(stock(victory,id)===qty-used&&stock(resumed,id)===qty-used,'Djinn item balance '+id);
+  casts.push(used);
+ }
+ return casts;
+}
+
 export function auditSasune(rom,q,sound,events){
  const shot=name=>q.storyShots.find(s=>s.label===name);
  const state=name=>Buffer.from(shot(name).state,'hex');
@@ -349,11 +373,13 @@ export function auditSasune(rom,q,sound,events){
  replay(120,'sara-text-0','sara-done');
  const before=state('djinn-gate'),after=state('seal-return');
  check(shot('cave-wind-done').text===345&&before.subarray(192,224).includes(178),'Sealed Cave chest');
- const stock=(s,id)=>s.subarray(192,224).reduce((n,item,i)=>n+(item===id?s[224+i]:0),0);
+ let itemCasts;
  if(shot('zeus-done')){
-  check(shot('zeus-done').text===374&&stock(before,179)===1&&stock(before,178)===2,'Hidden lightning and both winds');
-  const post=state('seal-text-0');
-  check(stock(post,179)===0&&stock(post,178)===0,'Djinn battle used the selected items');
+  check(shot('zeus-done').text===374,'Hidden lightning');
+  const win=q.shots.find(s=>s.label==='return'&&s.formation===78&&s.result===64);
+  check(win?.party,'Djinn victory bag');
+  itemCasts=auditDjinnItems(rom,before,Buffer.from(win.party,'hex'),state('seal-text-0'),
+   sound.requests.slice(shot('djinn-battle').serial,shot('seal-text-0').serial));
  }
  check(select(before,25)===50&&select(after,25)===0&&select(after,26)===51&&select(state('cid-guest'),26)===0,'Single-use boss and guest');
  const bosses=q.entries.filter(e=>e.formation===78),wins=q.shots.filter(s=>s.label==='return'&&s.formation===78&&s.result===64);
@@ -378,5 +404,5 @@ export function auditSasune(rom,q,sound,events){
  check(djinn&&music.join()===[61,djinn.song,7,rom[0x401a+106*16],12,54,43,5,5].join(),'Djinn, victory, cave, spring, castle audio');
  check(cues('kazus-free','cid-guest',2).join()==='44'&&cues('kazus-free','cid-guest',4).join()==='126','Cid theme and return');
  check(sfx('sealed-gate','skull-done').includes(3)&&sfx('seal-text-0','seal-return').includes(12),'Passage and ring sfx');
- return {advice:auditGuestAdvice(rom,q),boss:78,music,afterRing:after[11],cid:state('cid-guest')[11],formations:q.entries.map(t=>t.formation)};
+ return {itemCasts,advice:auditGuestAdvice(rom,q),boss:78,music,afterRing:after[11],cid:state('cid-guest')[11],formations:q.entries.map(t=>t.formation)};
 }

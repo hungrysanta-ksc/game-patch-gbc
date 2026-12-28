@@ -815,6 +815,11 @@
       ]
     },
     {
+      "path": "src/boulder.c",
+      "sha256": "cfdc1416ce82de7b133a7219efecd2f1602de95eeb997be510b4fa6a2558a874",
+      "sites": []
+    },
+    {
       "path": "src/composition-cache-video.c",
       "sha256": "79c2f045e5a1ef2745b2d6c831490c97319cd182d895699165c4353595f65e73",
       "sites": [
@@ -1016,7 +1021,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "29176fa3c667658dcfc68e1ba0a2af75920c0bf66f237e4e294c609b3c03efa3",
+      "sha256": "ee1765833a493815c74095cc68f856aced5fa4f1043e91bd9d4a6e2b2566a0ae",
       "sites": []
     },
     {
@@ -1035,7 +1040,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "ec22e6fa624d5a9e6f025753c822eefd9621b39a5cefcfc69a19381ce8d695a0",
+      "sha256": "9df0ccdc3fb9ebd10c0376e6efeb126cb33a72a752c230af80172be8d148e2a2",
       "sites": [
         {
           "line": 70,
@@ -1124,6 +1129,11 @@
     {
       "path": "src/field-shop.inc",
       "sha256": "167f1f07ba9ca90f6ac685830d57504227a59b0f6c81fa77917389a5a6ee792d",
+      "sites": []
+    },
+    {
+      "path": "src/field-text-bank.c",
+      "sha256": "67af363476685b49369e6fed09e461e9e868c38418b5cc336736bac77c21398e",
       "sites": []
     },
     {
@@ -1293,7 +1303,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "542bc535d2c3203bb54bfad09078a7fda50164a69e020dcf77bb84018866af4c",
+      "sha256": "7d6f26ae3d619282a00ba94ca4169c0b9b306c53d9ac7c3c84d929950d5f2a0e",
       "sites": []
     },
     {
@@ -1396,10 +1406,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "ded23700ac5c7bd2c6fef81bf4b33e1b4c0be5906351f8f22d3f949ca7403a01",
+      "sha256": "7d03df3489bef9850721f920e49e8b1d577459888bdd6b2791dc10339958e7a3",
       "sites": [
         {
-          "line": 447,
+          "line": 481,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1500,7 +1510,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "a837378fb039ecaaf551470fb951df58b9048ee11f8c0ad320d15cbe800155b8",
+      "sha256": "4c3cf64be56e82e640420d014f30a8067a9df1202ebfa6979cfa44b283c5f6f8",
       "sites": []
     },
     {

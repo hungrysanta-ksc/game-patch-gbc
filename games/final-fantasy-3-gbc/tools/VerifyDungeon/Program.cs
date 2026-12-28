@@ -809,12 +809,24 @@ class Program {
    }
    void AltarEvent(string label){
     Keys("");int pages=0;
-    int title=0;
+    int title=0,introIndex=0;
+    string candidate="",shown="";
     for(int i=0;i<(label=="wind"?7800:label=="seal"?5000:1500);i++){
      if(label=="seal"&&F(24)==182&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==10&&title++==0)StoryShot("ring");
      if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
       title++;
-      if(title is 590 or 750 or 1370 or 4360 or 4790)StoryShot("prologue-"+title);
+      // DB page durations are in VBlanks, not debugger polling steps.
+      // Wait for a stable nonempty publication, including the split
+      // first page. The independent ROM decoder verifies all ten pages.
+      if(title>200&&(title&7)==0&&introIndex<10){
+       string sample=introIndex==0?Mem(43,0x1840,32)+Mem(43,0x19e0,32):Mem(43,0x1940,192);
+       bool textPresent=(introIndex==0?sample:sample.Substring(64,256)).Any(x=>x!='0');
+       if(textPresent&&sample==candidate&&sample!=shown){
+        StoryShot("prologue-page-"+introIndex++);
+        shown=sample;
+       }
+       candidate=sample;
+      }
      }
      if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
       for(int j=0;j<3;j++)JourneyFrame();
@@ -847,7 +859,7 @@ class Program {
      }
      Keys(direction.ToString());
      for(int t=0;;t++){
-      if(t>=180)throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if(t>=(id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if(opening&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
@@ -897,9 +909,9 @@ class Program {
        }
        // While rendering, the clock may already describe the next page.
        visible.Add(Mem(44,0,160));
-       // The airship shadow blinks on alternating frames. Require both
-       // sides of the LCD boundary to be observed, even when they differ.
-       if(t>=9&&published.Contains(visible[^1])&&(F(79)!=5||published.Contains(visible[^2])))break;
+       // The airship shadow blinks and Canaan's NPCs keep walking.
+       // Require samples on both sides of the LCD boundary.
+       if(t>=9&&published.Contains(visible[^1])&&((F(79)!=5&&F(24)!=31)||published.Contains(visible[^2])))break;
       }
       before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
      }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
@@ -1161,6 +1173,47 @@ class Program {
          MenuKey('A');Assert(F(79)==5,"Recover the airship "+Status());
          Walk(255,"DDDRDDDDDDDDDDDDDDDRRRDDDDRRRR");MenuKey('A');Walk(255,"R");
          Snapshot("kazus-free");Walk(10,"UU");WindPad("R");AltarEvent("cid-join");Snapshot("cid-guest");GuestAdvice("cid",107);Walk(10,"RRUUU");Snapshot("cid-walk");
+         if(c.TryGetProperty("canaan",out _)){
+          // Controller-only continuation. The F0 pages for Taka and
+          // F1 10 for Cid are read from the same live event interpreter.
+          Walk(10,"URRUURRRRRRRRRUUUUULLLU");Snapshot("smith-gate");
+          Walk(14,"UUUU");MenuKey('U');TalkWind("smith");
+          MenuKey('U');TalkWind("smith-repeat");Walk(14,"DDDDDD");
+          Walk(10,"DRRRDDDDDLLLLLLLLDDDDDLLDLLLDDD");Snapshot("kazus-upgraded");
+          Walk(255,"L");Idle(50);MenuKey('A');Assert(F(79)==5,"Cid boarding "+Status());
+          Walk(255,"UUUULLLLLLLLL");Snapshot("boulder-near");
+          Walk(255,"L");
+          bool blast=false;
+          for(int i=0;i<1800;i++){
+           if(Num("npc_active")!=0&&Num("npc_event")==17&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==239){
+            uint clock=Num("world_oam_clock");
+            if(!blast&&clock is >=14 and <=26){StoryShot("boulder-burst");blast=true;}
+           }
+           if(F(79)==0&&F(19)==0&&Num("npc_active")==0&&(Core.GetMemoryValue(7,Addr("ff3_game_state")+47)&64)==0)break;
+           JourneyFrame();
+          }
+          Assert(blast&&F(79)==0&&F(19)==0&&Num("npc_active")==0,"EF 01 return "+Status());
+          Snapshot("boulder-gone");
+          Walk(255,"UL");
+          // B716 can defer the second-to-last step for half a clock
+          // period. Wait for the walking guest to turn, then for a
+          // complete LCD frame with the settled pose on both sides.
+          string lastPage="";
+          for(int i=0;i<64;i++){
+           Idle(1);
+           uint guest=Addr("field_guest");
+           string guestPage=Mem(44,0,160);
+           if(Core.GetMemoryValue(7,guest+6)==0&&Core.GetMemoryValue(7,guest+9)==0&&
+              Core.GetMemoryValue(7,guest+4)==F(4)&&F(64)==0&&F(66)==0&&
+              guestPage==lastPage&&guestPage==Mem(7,(uint)F(46)<<8,160))break;
+           Assert(i<63,"B716 follower after boulder");lastPage=guestPage;
+          }
+          StoryShot("boulder-crossed");
+          Walk(255,"LLDDDDDDDRDRDDRDRRDRR");Snapshot("canaan");
+          WindPad("U");AltarEvent("cid-leave");Snapshot("cid-left");
+          Assert(F(24)==31&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==0,"EE 00 Cid "+Status());
+          Walk(31,"D");Walk(255,"U");Walk(255,"D");Walk(31,"U");Snapshot("cid-absent");
+         }
         }
        }
       }
