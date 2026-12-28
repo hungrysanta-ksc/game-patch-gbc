@@ -85,9 +85,13 @@ static uint8_t quad(uint8_t *o,uint8_t n,int16_t x,int16_t y,uint8_t base,const 
  * close_menu. 9123 assigns the guest the room NPC palette indoors. */
 void ff3_guest_upload(uint8_t boot) BANKED {
  FF3Asset a;
- uint8_t id=ff3_game_state[11];
+ uint8_t id=ff3_game_state[11],common,graphic;
  if(!id)return;
- if(id>3||!ff3_asset_open(FF3_NPC_GRAPHICS,23+id,&a)||
+ /* BA A9 / DD7B. The leader uses individual status. The guest
+  * inherits only a shared form, with Toad taking priority. */
+ common=ff3_game_state[258]&ff3_game_state[322]&ff3_game_state[386]&ff3_game_state[450];
+ graphic=common&32?22:common&8?23:23+id;
+ if(id>3||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&a)||
     !ff3_asset_read(&a,0,text_staging,256)){field.error=7;return;}
  if(boot){
   VBK_REG=1;memcpy((void*)0x8d00,text_staging,256);VBK_REG=0;

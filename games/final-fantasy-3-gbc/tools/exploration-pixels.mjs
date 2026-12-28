@@ -90,7 +90,8 @@ export function fieldPixels(rom,assets,report,s){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){
    check(id<=3,'Supported field guest');
-   g.npcGraphics[23+id].copy(gfx,3328);
+   const party=Buffer.from(s.state,'hex'),shared=party[258]&party[322]&party[386]&party[450];
+   g.npcGraphics[shared&32?22:shared&8?23:23+id].copy(gfx,3328);
    if(s.world){
     const cpu=stateCpu(rom);cpu.banks=[58,59,62,63];cpu.m[0x600b]=id;cpu.call(0x9091);
     cgbPalette([...cpu.m.subarray(0x3d8,0x3dc)]).copy(pal);

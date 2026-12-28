@@ -56,6 +56,7 @@ export function shopMasks(rom,shops){
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
+export const miniMaps=[185,43];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export function urAssets(rom,maps=urMaps){
  const {groups:g}=makeMapAssets(rom,{verify:false}),shops=[],beds=[];
@@ -172,6 +173,12 @@ export function urText(story){
   [166,row('E0029_01_166_a_',1,2,3,4,5)],[167,row('E0029_01_166_a_',6,7)],
   [168,row('E0029_01_166_a_',8,9)],[180,story.get('E1009_00_999_a_01')],
   [181,story.get('E1010_00_999_a_01')],
+  [182,story.get('E1011_00_999_a_01')],[128,story.get('E1012_00_999_a_01')],
+  [726,story.get('N122_C00_152_01_01')],[749,'상태 이상이 회복됐다!'],
+  [605,story.get('N122_C00_045_01_01')],[606,story.get('N122_C00_045_02_01')],
+  [608,story.get('N122_C00_045_04_01')],[609,story.get('N122_C00_045_05_01')],
+  [610,story.get('N122_C00_045_06_01')],[611,story.get('N122_C00_045_06_02')],
+  [617,story.get('N122_C00_045_03_01')],
   [546,row('E0011_00_013_a_',1)],[547,row('E0011_00_013_a_',2)],
   [549,story.get('N022_C00_014_01_01')],[555,story.get('N022_C00_016_01_01')],
   [557,story.get('N022_C00_014_04_01')],

@@ -1031,7 +1031,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "d48eb8572373a18babf32766850857e4fae455018402f4852011780fd1123075",
+      "sha256": "f744424c66e5eb4a4b5b973b1035827677dac78a8d5afcda537ba0dbbbdf390e",
       "sites": []
     },
     {
@@ -1060,7 +1060,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "ac8042cdcf9260073f1961b0b67ece14abe81881a887435619685918e4f09c7f",
+      "sha256": "ff36eaa01cfd3b8a53cd5e30580403cfed6fb993651e962fd118c78d8c1a1a84",
       "sites": [
         {
           "line": 11,
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "d02b18e54ec2d6acd3fbea622fd50490f1724a3fc787a8e4757ca6363a9370e2",
+      "sha256": "6b6715285cbd0cc1c1da97cfb6bb4fd5fff515c67cefc8cfc5e544702278e1ad",
       "sites": []
     },
     {
@@ -1416,10 +1416,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "d47326b1c4615815be946960638ba6a915fd91b8723f89865fb94d3f72452e0e",
+      "sha256": "7f852e3be4bdf19aaf4551d257b0df9e11d99bf6c90d3133d23358d61290dbfd",
       "sites": [
         {
-          "line": 490,
+          "line": 492,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1520,7 +1520,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "d4a2480e1174eda0d1f3e5dbac4ac2e809de2271357fc0be81d9ae8e6e669dcd",
+      "sha256": "78b8013d13eca83a372d099be8726600938bb5b84f5651d48b02d12a027a5ffd",
       "sites": []
     },
     {

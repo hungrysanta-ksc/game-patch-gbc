@@ -297,10 +297,15 @@ export async function bindPair(rom,battery,slot,otherBattery,otherSlot,{write=fa
 }
 // No imported battery. The two placeholder pages supply world tables
 // only. C0E6 starts from BAC6, never by loading either placeholder.
-export async function campaign(rom,{write=false}={}){
+export async function campaign(rom,{write=false,resume}={}){
  function page(world,slot){
   const state=sourceInitialState(rom);state[8]=world;
   return {slot,state,counter:Buffer.alloc(3),region:worldRegion(rom,state)};
+ }
+ if(resume){
+  const {state,counter}=resume;
+  check(state.length===1024&&state[8]===0&&counter.length===3&&sourceValid(rom,state,1),'AE97 floating continent checkpoint');
+  return packPair(rom,{state,counter,slot:1,region:worldRegion(rom,state)},page(3,2),write,false);
  }
  return packPair(rom,page(0,1),page(3,2),write,true);
 }

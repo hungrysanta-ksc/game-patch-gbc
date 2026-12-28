@@ -439,6 +439,7 @@ class Program {
     // battle. Capture both the live bank-5 record and all 14 VRAM tiles.
     var leaderEntry=c.TryGetProperty("northJobs",out var probeLeader)&&probeLeader.GetBoolean()
      ?new{record=Mem(39,0x5040,64),tiles=Mem(43,0xf0,224)}:null;
+    if(c.TryGetProperty("tozus",out _))StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,256)});
     entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
@@ -873,7 +874,7 @@ class Program {
      Keys("");
      var after=Bytes("field",size);
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
-     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _)));if(done)return;recover?.Invoke();}
+     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _))||c.TryGetProperty("tozus",out _));if(done)return;recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){if(t>=600)throw new Exception("Stair "+Status());JourneyFrame();}
      }
@@ -892,7 +893,10 @@ class Program {
      // The PNG is the last completed LCD frame. A vehicle or NPC may
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
-     if(opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
+     // Allow the guest to complete the trailing step before sampling idle OAM.
+     bool miniShot=c.TryGetProperty("tozus",out _);
+     if(miniShot)Idle(36);
+     if(miniShot||opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
         (c.TryGetProperty("ur",out _)&&((label.StartsWith("ur-")||label.StartsWith("kazus-")||c.TryGetProperty("sasune",out _)&&Num("story_revision")>26)&&F(24)!=255||F(79)==5)))){
       // During idle the two spring objects still alternate their OAM order.
       // Capture submitted buffers and their clocks ahead of the LCD DMA.
@@ -912,7 +916,7 @@ class Program {
        visible.Add(Mem(44,0,160));
        // The airship shadow blinks and Canaan's NPCs keep walking.
        // Require samples on both sides of the LCD boundary.
-       if(t>=9&&published.Contains(visible[^1])&&((F(79)!=5&&F(24)!=31)||published.Contains(visible[^2])))break;
+       if(t>=(miniShot?20:9)&&published.Contains(visible[^1])&&((!miniShot&&F(79)!=5&&F(24)!=31)||published.Contains(visible[^2])))break;
       }
       before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
      }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
@@ -943,6 +947,65 @@ class Program {
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
+    if(c.TryGetProperty("tozus",out var miniRoute)){
+     // A local Desch checkpoint. Only buttons from here, including each
+     // movement that advances BC68 and every attempt to flee.
+     void Tap(string keys){foreach(char ch in keys){MenuKey(ch);Idle(9);}}
+     void Spring(string label,char direction){
+      MenuKey(direction);
+      Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>F(19)!=0,label,120);
+      AltarEvent(label);Snapshot(label+"-done");
+     }
+     int mage=miniRoute.GetProperty("mage").GetInt32();
+     uint PartyByte(int off)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)off);
+     void ChooseMini(int member){
+      // A2B4 packs the three known spells from each level in ID order.
+      uint known=PartyByte(520+64*member);
+      Assert((known&32)!=0,"Mini must be learned");
+      int col=Enumerable.Range(0,5).Count(b=>(known&(1<<b))!=0);
+      Tap("SDA"+new string('D',member)+"AAD"+new string('R',col));
+      Assert(Num("field_menu_phase")==10&&Num("field_menu_pick")==3+col,"Mini cursor");
+      Tap("A");
+     }
+     void Transform(string label,bool all){
+      ChooseMini(mage);Assert(Num("field_menu_phase")==11,"Mini target");
+      if(all)Tap("L");
+      StoryShot(label+"-target");Tap("A");StoryShot(label+"-cast");
+      Tap("BB");Snapshot(label);
+     }
+     Snapshot("desch-start");Walk(255,"RR");Snapshot("grove");
+     Walk(185,"UULUULL");Spring("restore",'L');
+     Walk(185,"RRRUUU");Spring("revive",'U');
+     Walk(185,"DDDRRR");Spring("cleanse",'R');
+     Walk(185,"LLLDDDD");Snapshot("clearing");
+     int student=miniRoute.GetProperty("student").GetInt32();
+     if(student>=0){
+      int bag=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==247);
+      Tap("SA"+new string('D',bag/2)+((bag&1)==1?"R":"")+"AA"+new string('D',student)+"A");
+      StoryShot("learned");Tap("BB");
+      if(student!=mage){
+       ChooseMini(student);Assert(Num("field_menu_phase")==10,"Disallowed job");
+       StoryShot("denied");Tap("BBB");
+      }
+     }
+     Transform("one",false);
+     Walk(255,"RDDDDRRDDDDDDDDDDD");Snapshot("closed");
+     Assert(F(24)==255,"A single Mini must not open Tozus");
+     Walk(255,"U");Transform("normal",false);Transform("mini",true);
+     int beforeMini=entries.Count;
+     for(int i=0;entries.Count==beforeMini&&i<512;i++)Walk(255,"RL");
+     Assert(entries.Count>beforeMini,"Natural encounter in Mini");
+     Snapshot("mini-return");
+     Walk(255,"D");Snapshot("tozus");Walk(43,"LL");Snapshot("advice");
+     ChooseMini(mage);
+     Assert(Num("field_menu_message")==119,"Map 43 form protection");
+     StoryShot("restricted");Tap("ABB");Snapshot("protected");
+     Walk(43,"LLLLLLLLLLLLDDLLDDDDDD");Snapshot("village");
+     Walk(43,"UUUUUURRUURRRRRRRRRRRRRR");Snapshot("outside");
+     Transform("restored",true);
+     done=true;return;
+    }
     if(opening){
      StoryShot("start-menu");
      if(startChoice.GetInt32()==1)Press(new Audit.Buttons{Down=1});
