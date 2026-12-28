@@ -192,8 +192,11 @@ export function auditWind(rom,q,sound,route,events,art){
  check(fx('crystal','wind-done')==='5-127,2-20,6-125,2-54,7-89'&&fx('warp-gate','wind-exit')==='7-92,7-20,2-30,8-127','DB fade, D1 and exit audio');
  for(const [label,id]of [['turtle-line',9],['wind-text-0',29],['wind-text-6',30],['repeat-text-0',585]])
   check(shot(label).text===id,'F1/F0 line '+id);
- for(const [frame,page]of [[750,0],[1370,1],[4360,8],[4790,9]]){
-  const s=shot('prologue-'+frame).screen,v=Buffer.from(s.vram,'hex'),o=Buffer.from(s.oam,'hex');
+ const intro=q.storyShots.filter(s=>s.label.startsWith('prologue-page-'));
+ check(intro.length===10,'A52D prologue page count '+intro.length);
+ for(const [page,sample]of intro.entries()){
+  check(sample.label==='prologue-page-'+page,'A52D prologue order '+page);
+  const s=sample.screen,v=Buffer.from(s.vram,'hex'),o=Buffer.from(s.oam,'hex');
   check(v.indexOf(art.letters)===0&&v.indexOf(art.crystal)===8192,'A326 CHR '+page);
   const tiles=art.pages.subarray(page*192,page*192+192);
   check(page?tiles.equals(v.subarray(0x1940,0x1a00)):

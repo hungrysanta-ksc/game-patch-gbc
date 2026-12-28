@@ -85,6 +85,7 @@ if(paired){
  await fs.writeFile(gen+'/battle-terrain-job-assets.h',(await import('./battle-terrain-job-source.mjs')).terrainJobHeader(data));
  await fs.writeFile(gen+'/battle-job-text.h',await (await import('./battle-job-assets.mjs')).jobText(data,local.text));
 }
+if(paired)await fs.writeFile(gen+'/boulder-data.h',(await import('./boulder.mjs')).boulderHeader(data));
 if(paired)await fs.writeFile(gen+'/town.h',(await import('./ur-town.mjs')).townHeader(data));
 if(paired)await fs.writeFile(gen+'/prologue.h',await (await import('./wind-prologue.mjs')).prologueHeader(data,local.text));
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
@@ -139,7 +140,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...(paired?[['town','FF3_FIELD'],['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...(paired?[['field-text-bank',null],['boulder','FF3_FIELD'],['town','FF3_FIELD'],['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];
@@ -162,6 +163,7 @@ for(const entry of entries){
 }
 s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
+if(paired)check(s._event_return_tail>>>16===32,'Banked field text reader expects bank 32');
 if(paired)for(const first of Object.values(pairedPages)){
  for(let i=first;i<first+5;i++)check(!s['l__CODE_'+i]&&bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255),'Reserve pair bank '+i);
 }

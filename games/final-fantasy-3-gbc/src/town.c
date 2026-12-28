@@ -1,7 +1,7 @@
 /* E9D3 separates facilities from ordinary conditional dialogue.
  * AF68/B220 select the merchant's list. Read the immutable rows in
  * place; the only mutable store remains $601C and $60C0..60FF. */
-#pragma bank 32
+#pragma bank 72
 #include <gb/cgb.h>
 #include <string.h>
 #include "platform.h"
@@ -12,8 +12,8 @@
 #include "text-vblank.h"
 #include "town.h"
 #include "field-guest.h"
-#define FF3_RETURN_BYTES
-#include "event-return-text.h"
+void ff3_boulder_palette(uint8_t guest) BANKED;
+void ff3_boulder(void) BANKED;
 extern uint8_t ff3_game_state[1024];
 void ff3_native_service(void) NONBANKED;
 uint8_t ff3_guest_dialogue(uint8_t *state) BANKED;
@@ -170,14 +170,22 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
   return (table==0x880&&((id==36&&e==62)||(id==78&&e==194)))||(table==0x200&&m==29&&((id==56&&e==192)||(id==206&&e==148)||(id==207&&e==149)));
  if(m==104||m==105)return table==0x200&&((id==61&&e==120)||(id==2&&e==113));
  if(m==106)return table==0x880&&id==25&&e==50;
+ if(m==14)return table==0x200&&id==47&&(e==119||e==3);
+ if(m==31)return table==0x880&&id==27&&e==52;
  if(m==11)return table==0x200&&id==206&&e==148;
  if(m==12||m==13)return (table==0x880&&id==36&&e==62)||(m==12&&table==0x200&&id==44&&e==191);
  if(m==95)return table==0x200&&id==169&&e==40;
- return story_world&&table==0x880&&!id&&e==16;
+ return story_world&&table==0x880&&((!id&&e==16)||(id==1&&e==17));
 }
 uint8_t ff3_town_command(uint8_t op) BANKED {
  uint8_t i,*a;
  if(npc_event==16&&story_world&&op==251){story_destination=npc_execution[2];return 1;}
+ /* B64F/B668 bracket EF 01. F8 and FC still belong to D219. */
+ if(npc_event==17&&story_world){
+  if(op==224||op==225){ff3_boulder_palette(op&1);return 1;}
+  if(op==239){ff3_boulder();return 1;}
+  return 0;
+ }
  if(npc_event==40){
   if(op==201||op==200){cabin_hidden=op&1;field.render_dirty=1;return 1;}
   if(op==253){story_transition=64;return 1;}
@@ -186,7 +194,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  }
  /* B6A6 changes the guest, A183/A18E only change visibility.
   * After F7 the interpreter still owns event 50 across both FA loads. */
- if(npc_event==50||npc_event==120||npc_event==51){
+ if(npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -219,11 +227,12 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
+ if(npc_event==17)return op==224||op==225||op==239||op==243||op==248||op==252;
  if(npc_event==16)return op==251;
  if(npc_event==40)return op==201||op==200||op==253||op==248||op==239||op==242;
  if(op<192)return 1;
  switch(op){
- case 238:return npc_event==120||npc_event==50||npc_event==51;
+ case 238:return npc_event==120||npc_event==50||npc_event==51||npc_event==52;
  case 245:return npc_event==50||npc_event==120||npc_event==51;
  case 244:case 247:case 250:return npc_event==50;
  case 192:case 193:case 194:case 195:case 196:case 197:case 198:case 199:case 204:case 205:

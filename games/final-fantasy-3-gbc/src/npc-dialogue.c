@@ -168,6 +168,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
   if(op==0xfa)destination=arg;
+  if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
   if(npc_event==112&&((op==0xef&&arg!=13)||(op==0xe9&&arg)))return fail(32);
 #endif
   if((npc_event==188||npc_event==187)&&((op==0xef&&arg!=13)||(op==0xf9&&arg>=64)))return fail(32);
@@ -207,7 +208,10 @@ uint8_t ff3_npc_trigger(uint8_t world,uint8_t id,uint8_t *state) BANKED {
  /* 9274 updates the vehicle/status switches before 9319. */
  uint8_t status=state[258]&state[322]&state[386]&state[450];
  state[46]=(state[46]&63)|((status&32)<<1)|((status&8)<<4);
- state[33]&=127;state[47]=(state[47]&195)|(field.vehicle==7?32:field.vehicle==5?4:0);
+ /* 92A3 assigns bit 7A to Cid, 7B to the Enterprise. Rebuild
+  * these temporary switches even when 9319 selects no event. */
+ state[33]=(state[33]&127)|(field.vehicle==1?128:0);
+ state[47]=(state[47]&195)|(field.vehicle==7?32:field.vehicle==6?16:field.vehicle==4?8:field.vehicle==5?4:0);
  return start_record(world,id,state,0x880);
 }
 #endif

@@ -42,7 +42,7 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
  // Bind the sectors reachable on foot from the two supported landings.
- if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57]]:[[37,24],...(division?[[95,34],[96,41]]:[])]){
+ if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57]]:[[37,24],...(division?[[95,34],[96,41],[86,66]]:[])]){
   const sector=(x>>5)+(y>>5)*(region?8:4);
   maps.push({map:255,world:region,group:rom[at(46,region?0x9d00:0x9cf0)+sector],background:0,sector});
  }

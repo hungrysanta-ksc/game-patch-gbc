@@ -6,7 +6,13 @@ const hasContinent=(s,f)=>s?.world&&(s.continent??!!s.worldFirstBank)&&(f[23]===
 // Player tile/attribute/animation decisions execute the NES renderer. Only the
 // viewport anchor and the CGB tile/palette numbering change below.
 export function fieldOam(rom,assets,f,part1,part2,s){
- const c=stateCpu(rom);fieldAddresses.forEach((a,i)=>c.m[a]=f[i]);c.y=s?.world?f[79]:0;c.m[0xf0]=s?.oamClock??f[73]??0;c.m[0x42]=c.y;c.call(0xd8d3);const sprites=[];
+ const c=stateCpu(rom);fieldAddresses.forEach((a,i)=>c.m[a]=f[i]);c.y=s?.world?f[79]:0;c.m[0xf0]=s?.oamClock??f[73]??0;c.m[0x42]=c.y;
+ if(s?.world&&s.guest&&!f[23]){
+  const party=Buffer.from(s.state,'hex');
+  // D904 clears the switch on the final spinning frame itself.
+  if(party[11]===2&&!(party[32]&1)&&((party[47]&64)||f[69]===64))c.m[0x602f]=64;
+ }
+ c.call(0xd8d3);const sprites=[];
  const add=(x,y,t,a,p)=>{if(x<=-8||x>=160||y<=-8||y>=144)return;sprites.push(y+16,x+8,t,8+p+(a&1)+((a&64)?32:0)+((a&128)?64:0)+((a&32)?128:0));};
  // Feed the captured follow registers to the unmodified DB58 renderer.
  // D864 draws a parked vehicle before or after the guest on alternate frames.
@@ -29,7 +35,7 @@ export function fieldOam(rom,assets,f,part1,part2,s){
    for(let i=512;i<512+c.m[38];i+=4){
     const [y,t,a,x]=c.m.subarray(i,i+4);if(y>=240)continue;
     const delta=j=>slot!==null?((state[slot+j+1]-s.origin[j]-f[j]-7)<<24>>24)*16-f[j+2]:0;
-    const tile=t<32?t+192:t>=192?t-64:continent&&t>=160&&t<176?t-160:t;
+    const tile=t<32?t+192:t>=192?t-64:t>=144&&t<148?t-132:continent&&t>=160&&t<176?t-160:t;
     add(x-40+delta(0),y-47+delta(1),tile,a,t<32?2:3);
    }
   };
@@ -48,11 +54,21 @@ export function fieldOam(rom,assets,f,part1,part2,s){
   draw();if(!lateGuest)guest();c.m.set(state,0x6000);c.m[0x78]=f[23];
   // DBE4 uses a local (7,7) anchor. draw(slot) applies the live camera once.
   c.m[0x27]=c.m[0x28]=c.m[0x35]=c.m[0x36]=0;
+  // D864 places D537 before or after the inactive ship. D537
+  // reads the absolute camera (unlike the virtual parked-ship anchor).
+  const rock=()=>{
+   if(!s.guest||f[23]||!(state[32]&1))return;
+   c.m[38]=0;c.m[0x27]=s.origin[0]+f[0];c.m[0x28]=s.origin[1]+f[1];
+   c.m[0x35]=f[2];c.m[0x36]=f[3];c.call(0xd537);draw();
+   c.m[0x27]=c.m[0x28]=c.m[0x35]=c.m[0x36]=0;
+  };
   for(const [proc,slot] of [[0xd666,4],[0xdb09,0],[0xdb2f,0],[0xdad4,0]]){
+   if(proc===0xdb09&&lateGuest)rock();
    c.m[38]=0;c.m[0x6001+slot]=c.m[0x6002+slot]=7;
    c.call(proc);
    if(c.m[38])draw(slot);
   }
+  if(!lateGuest)rock();
  }else for(let q=0;q<4;q++){const a=0x200+q*4;add(c.m[a+3]-40,c.m[a]+1-48,192+c.m[a+1],c.m[a+2],2);}
  if(!s?.world||lateGuest)guest();
  const cameraX=((((f[0]+7)&63)*16+f[2])-72)&1023,cameraY=((((f[1]+7)&63)*16+f[3])-64)&1023;
@@ -66,7 +82,10 @@ export function fieldPixels(rom,assets,report,s){
  const f=Buffer.from(s.field,'hex'),a=Buffer.from(s.part1,'hex'),b=Buffer.from(s.part2,'hex'),expected=fieldOam(rom,assets,f,a,b,assets.world||s.guest?s:null),g=assets.groups,map=report.exploration.map,p=g.properties[map],set=p[0]>>5,[layout,graphic]=g.selection[map],bgTiles=Buffer.concat([g.graphics[graphic],g.font[0]]),gfx=Buffer.alloc(3584),pal=Buffer.concat([g.npcPalette[map],Buffer.from(report.exploration.paletteBytes)]);
  check(s.oam===expected.oam.toString('hex'),'Original OAM composition '+s.label);check(Buffer.from(s.scroll,'hex').equals(Buffer.from([expected.cameraY&255,expected.cameraX&255])),'Camera latch '+s.label);
  for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
- if(assets.world)assets.world.vehicles.copy(gfx,512);
+ if(assets.world){
+  assets.world.vehicles.copy(gfx,512);
+  if(s.guest&&!f[23]&&(Buffer.from(s.state,'hex')[32]&1))assets.world.boulder.copy(gfx,192);
+ }
  if(s.guest&&s.state){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){

@@ -11,7 +11,8 @@ import {cannonReference,cannonResources} from '../tools/battle-opening-source.mj
 import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
 import {cabinRoute,earthRoom,fireRoom,labyrinthPaths,towerPaths,worldDoors,mirrorRooms} from '../tools/story-field-source.mjs';
-import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot,bindWorld} from '../tools/world-source.mjs';
+import {fieldOam} from '../tools/exploration-pixels.mjs';
+import {fireWarpAssets,travelTables,vehicleHeader,vehiclePose,worldSlot,bindWorld,vehicleGraphics,worldRegion} from '../tools/world-source.mjs';
 import {gbcPoses} from '../tools/exploration-assets.mjs';
 import {risingBoss} from '../tools/battle-boss-cells.mjs';
 import {tailAssets} from '../tools/battle-entry-tail-source.mjs';
@@ -30,6 +31,65 @@ import {magicSource} from '../tools/battle-magic-source.mjs';
 import {blizzardAssets} from '../tools/live-command-assets.mjs';
 import {deathMachine,deathOwnership,deathPixelVisible,deathSourceVisible,sourceCoordinate} from '../tools/battle-death-resources.mjs';
 const {data}=await input();
+
+test('C6DF checks both airship approach tiles while C148 waits for arrival before event 17',()=>{
+ const world=worldRegion(data,sourceInitialState(data));
+ const approach=(x,y,vehicle,upgrade,rock=1)=>{
+  const c=stateCpu(data),m=c.m;
+  m[0x27]=x-6;m[0x28]=y-7;m[0x42]=m[0x46]=vehicle;
+  m[0x6020]=rock;m[0x6022]=upgrade<<4;m[0x33]=c.a=2;
+  m[0x7700+x]=world.cells[y*256+x];m.set(world.collision,0x400);
+  c.call(0xc4fc);return c;
+ };
+ for(const y of [54,55])for(const v of [0,5])for(const upgrade of [0,1]){
+  const c=approach(82,y,v,upgrade),m=c.m,eligible=v===5&&upgrade===1;
+  assert.deepEqual([m[0x45],m[0x6c],m[0x602f],m[0x34]],[129,+eligible,v?4:0,world.travel[v][1]]);
+  if(!eligible)continue;
+  const pc=data.readUInt16LE(0x58610+17*2);
+  for(let n=0;n<16/world.travel[v][1];n++){
+   assert.equal(m[0x72]+256*m[0x73],pc);
+   assert.equal(m[0x7f49],0);
+   c.call(0xc389);segment(c,0xc148,0xc153);
+  }
+  assert.deepEqual([m[0x27]+7,m[0x28]+7,m[0x34],m[0x7f49],m[0x72]+256*m[0x73]],[82,y,0,144,pc+2]);
+ }
+ for(const v of [0,5]){
+  const blocked=approach(81,54,v,1).m;
+  assert.deepEqual([blocked[0x34],blocked[0x44],blocked[0xf5]],[0,0,v?0:1]);
+  assert.equal(approach(81,54,v,1,0).m[0x34],world.travel[v][1]);
+ }
+ const tile=world.cells[66*256+86],gate=world.collision[tile*2+1];
+ assert.deepEqual([tile,gate,world.gates[gate]],[122,20,31]);
+});
+test('D537 world sprite uses resident BDE0 boulder CHR, D8F4 ends the spin on draw 64',()=>{
+ const state=sourceInitialState(data);state[32]=1;
+ const parts=vehiclePose(data,15,1,0);
+ assert.equal(parts.length,4);
+ const base=16+11*8192+0x1e80;
+ assert.deepEqual(vehicleGraphics(data,state).boulder,convertTiles(data.subarray(base,base+64)));
+ for(const y of [54,55])for(const clock of [0,1,4,5]){
+  const f=Buffer.alloc(80),empty=Buffer.alloc(192);
+  f[4]=2;f[73]=clock;f[79]=5;
+  const shot={state:state.toString('hex'),guest:'00'.repeat(12),world:1,origin:[75,y-7]};
+  const {oam}=fieldOam(data,{},f,empty,empty,shot);
+  const flight=vehiclePose(data,5,2,clock>>2).concat(clock&1?vehiclePose(data,8,1,0):[]);
+  const coords=(row,x,y)=>row.flatMap(([dx,dy,t,a])=>[y+dy+16,x+dx+8,t,a]);
+  const full=Buffer.alloc(160);
+  full.set([...coords(flight,72,64),...coords(parts,56,64+16*(54-y))]);
+  assert.deepEqual(oam,full);
+ }
+ const c=stateCpu(data),m=c.m;
+ m[0x602f]=68;m[0x33]=2;
+ for(let i=1;i<=64;i++){
+  c.y=0;m[38]=0;m[0xf0]=128+i;c.call(0xd8d3);
+  assert.equal(m[0x602f],i===64?4:68);
+  const dir=data[0x7dd12+((m[0xf0]>>3)&3)],expected=stateCpu(data);
+  expected.m[0x33]=dir;expected.call(0xd8d3);
+  assert.deepEqual(m.slice(512,528),expected.m.slice(512,528));
+  assert.equal(m[0x33],2);
+ }
+});
+
 
 test('C0CD camera and C6A1 terrain retain actual gates and wrapped rows in both worlds',()=>{
  for(const [world,x,y,slot,gateY,id]of [[0,37,23,1,23,107],[3,196,49,3,48,181],[3,196,45,3,46,185]]){

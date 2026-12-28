@@ -180,6 +180,13 @@ static void action(uint8_t b){
  * tests three cells ahead even though AF only schedules two. */
 uint8_t ff3_ride_tick(void) BANKED {
  if(field.vehicle>=4)field.render_dirty=1;
+#ifdef FF3_PAIRED
+ /* D8F4 also needs the first normal frame after the spin wraps. */
+ if((!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1)&&(ff3_game_state[47]&64))||field.npc_tile==64){
+  if(field.npc_tile==64)field.npc_tile=0;
+  field.render_dirty=1;
+ }
+#endif
  if(world_jump&&(field.frame&1)){
   if((world_jump&31)!=16||(!field.speed&&!jump_steps))world_jump++;
   if(world_jump==0x8f)jump_steps=2;
@@ -187,6 +194,11 @@ uint8_t ff3_ride_tick(void) BANKED {
  }
  if(field.speed)return 0;
  field.vehicle=riding;
+#ifdef FF3_PAIRED
+ /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
+  * D219 after the accepted flight step has completed. */
+ if(npc_active&&npc_event==17){field.mode=3;field.pressed=0;return 1;}
+#endif
  if(field.trigger)return 0;
  if(world_jump){
   if(jump_steps){ff3_field_step(field.direction);if(jump_steps)jump_steps--;}
@@ -199,6 +211,14 @@ uint8_t ff3_ride_tick(void) BANKED {
 }
 #ifdef FF3_PAIRED
 void ff3_launch_ride(void) BANKED {select_ride(5,0);field.render_dirty=1;}
+void ff3_boulder_palette(uint8_t guest) BANKED {
+ extern void ff3_boulder_colors(uint8_t guest) BANKED;
+ ff3_boulder_colors(guest);
+ if(guest){
+  /* 9ACC cleared both $42 and $46. F8 after E1 owns the song. */
+  fast=ride_wait=0;select_ride(0,0);field.render_dirty=1;
+ }
+}
 #endif
 static uint8_t travel(uint8_t x,uint8_t y){
  uint8_t v=field.vehicle,f=ff3_game_state[32],a=field.next,row[7],id,t=ground(1);
@@ -217,18 +237,20 @@ static uint8_t travel(uint8_t x,uint8_t y){
   }else return 0;
   a=0;
  }
- if(!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4))return 0;
 #ifndef FF3_PAIRED
  if(v>=4&&(!field.world?t==100:x==32&&y==224))return 0;
 #endif
  if(a&128){
 #ifdef FF3_PAIRED
   /* C6DF/C911 consumes a world event before C1CE checks the gate.
-   * With no match the desert is still walkable. The sole supported
-   * stream is FB entrance, FF. FB does not move the party itself. */
-  if(!field.world&&field.property==128){
-   if(!ff3_npc_trigger(0,0,ff3_game_state))return 0;
-   if(npc_active){
+   * A vacant trigger is walkable. FB supplies an entrance; EF 01
+   * runs on the next idle tile, not at the instant of collision. */
+  if(!field.world&&(field.property==128||field.property==129)){
+   if(!ff3_npc_trigger(0,field.property&127,ff3_game_state))return 0;
+   if(field.property==129){
+    if(npc_active&&npc_event!=17){field.error=2;return 0;}
+    a=0;
+   }else if(npc_active){
     if(!ff3_npc_frame()||!ff3_npc_frame()||npc_active||story_destination>=64)return 0;
     field.property=story_destination;
    }else a=0;
@@ -245,6 +267,9 @@ static uint8_t travel(uint8_t x,uint8_t y){
   ff3_field_encounter(npc_active);
   if(world_jump&&field.trigger){world_jump=0x90;jump_steps=0;}
  }
+ /* C513/C590 test C603 after C6F7 advances the encounter cursor.
+  * A blocked step restores $44 and discards a pending battle. */
+ if(!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4)&&!world_jump)return 0;
 #ifdef FF3_PAIRED
  /* C556/C566/C966 follow C65D. A jump calls CA67 directly. Outward
   * the last step completes, inward no movement starts on the old map. */
@@ -295,6 +320,9 @@ uint8_t ff3_world_step(void) BANKED {
 static void load_world(uint8_t x,uint8_t y){
  story_active=story_world=1;story_world_x=x-16;story_world_y=y-16;
  field.map=255;depth=0;fast=ride_wait=world_jump=jump_steps=0;
+#ifdef FF3_PAIRED
+ field.npc_tile=0;
+#endif
  window_rows();
  region(0x4000,map_workspace.metas,512);region(0x4200,map_workspace.attributes,128);
  region(0x4280,map_workspace.collision,256);region(0x4380,map_workspace.palette,32);
@@ -320,6 +348,12 @@ static void world_video(uint8_t retain){
   region(0x6200,(void*)0x8800,1024);
  }
  if(field.world)region(0x6600,(void*)0x8000,256);
+ else if(ff3_game_state[32]&1){
+  /* BDE0 writes the same CHR group on reload. Share the continent's
+   * idle VBK1 slots with the explosion and its overworld boulder. */
+  extern void ff3_boulder_upload(void) BANKED;
+  ff3_boulder_upload();
+ }
 #else
  region(0x5c00,(void*)0x8200,2560);
 #endif

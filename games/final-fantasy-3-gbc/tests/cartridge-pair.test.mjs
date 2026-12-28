@@ -38,8 +38,8 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
  assert.equal(c.formations.length,77);
- assert.equal(c.maps.length,75);
- assert.equal(c.groups.length,44);
+ assert.equal(c.maps.length,76);
+ assert.equal(c.groups.length,45);
  assert.deepEqual(c.chests.map(b=>b.formation),[254,254,254,494]);
  const regional=[0,3].map(world=>journeyCatalog(data,true,world,true));
  for(const key of ['formations','groups','chests','maps'])assert.deepEqual(c[key],regional.flatMap(p=>p[key]));

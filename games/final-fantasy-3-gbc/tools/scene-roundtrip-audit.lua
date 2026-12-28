@@ -13,11 +13,25 @@ local rise,fall,fallPrefix={},{},0
 -- An LCD-frame debugger stop can straddle two different OAM DMAs.
 -- Capture the actual 160 source bytes at FF46, including held pages.
 local stars,desert={},{}
+-- Record actual FF46 transfers through E0, EF 01 and E1. The LCD
+-- debugger can miss a publication between two consecutive frame stops.
+local blast,prior={},nil
 -- 3B/A8A9: observe actual DMA, including repeated pages during a slow tick.
 -- C9 hides the leader first. The first ten entries belong to the sand.
 if worldAudit and sym.npc_event then
  emu.addMemoryCallback(function(_,page)
-  if read(sym.scene_phase)~=1 or read(sym.npc_event)~=40 or read(sym.field+24)~=255 then return end
+  if read(sym.scene_phase)~=1 or read(sym.field+24)~=255 then return end
+  if read(sym.npc_event)==17 and read(sym.npc_active)~=0 then
+   local function contents(base)
+    local row={}
+    for i=0,159 do row[#row+1]=string.format('%02x',read(base+i)) end
+    return table.concat(row)
+   end
+   local op=read(sym.npc_execution+1)
+   if op==239 and not prior then prior=contents(0xfe00) end
+   blast[#blast+1]=op..':'..read(sym.world_oam_clock)..':'..contents(page*256)
+  end
+  if read(sym.npc_event)~=40 then return end
   if read(page*256)~=80 or read(page*256+2)>3 then return end
   local h=0
   for i=0,159 do h=(h*33+read(page*256+i))&0xffffffff end
@@ -201,6 +215,8 @@ emu.addEventCallback(function()
     local header='world-fall:'..fallPrefix..':'..#fall..':'
     for i=1,#fall,20 do emu.log(header..table.concat(fall,',',i,math.min(i+19,#fall))) end
    end
+   if prior then emu.log('boulder-prior:'..prior) end
+   for i=1,#blast,4 do emu.log('boulder-dma:'..i..':'..table.concat(blast,',',i,math.min(i+3,#blast))) end
    for i=1,#desert,16 do emu.log('cid-dma:'..#desert..':'..i..':'..table.concat(desert,',',i,math.min(i+15,#desert))) end
    for i=1,#stars,20 do emu.log('world-stars:'..#stars..':'..table.concat(stars,',',i,math.min(i+19,#stars))) end
    if #wipes>0 then emu.log('world-wipes:'..table.concat(wipes,',')) end
