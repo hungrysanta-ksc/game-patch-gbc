@@ -166,6 +166,15 @@ static uint8_t menu_plan(uint8_t*out,uint8_t moving){
  }
  return !dense_error;
 }
+static void read_hand(uint8_t id,uint8_t *xy){
+#ifdef FF3_PAIRED
+ /* First 16 bytes are the two shared party rows. */
+ uint16_t off=id<8?(uint16_t)(party_profile-3)*16+id*2:(party_profile&1)*8+(id-8)*2;
+#else
+ uint16_t off=(uint16_t)(party_profile-4)*24+id*2;
+#endif
+ ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+off,xy,2);
+}
 #ifdef FF3_ROUTE
 /* 9F11 leaves two transparent CHR 0 records per unaffected member.
  * Reuse only these holes on fresh stationary pages. Keep all six actor
@@ -179,7 +188,7 @@ static uint8_t single_page(uint8_t*out,uint8_t n,uint8_t digits){
  if(menu_enabled==1||menu_enabled==10)hand(animation_base+digits*4,hand_x,hand_y);
  else if(!stepping){
   while(!(hand_x&(128>>id)))id++;
-  ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
+  read_hand(id,xy);
   if(xy[0]>144||xy[1]>128){menu_error=4;return 1;}
   hand(animation_base+digits*4,xy[0],xy[1]);
  }
@@ -242,7 +251,7 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
  }
  for(i=first;i<limit;i++)if(hand_x&(128>>i)){
   ff3_native_service();id=(hand_y&8)+i;
-  ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+(uint16_t)(party_profile-4)*24+id*2,xy,2);
+  read_hand(id,xy);
   if(id>=8){delta=party_motion.x[i]-((party_motion.rows[i]&1)?224:208);xy[0]+=encounter_type==0x88?(uint8_t)-delta:delta;}
   if(xy[0]>144||xy[1]>128){menu_error=4;return;}
   if(n>36)n=0;hand(out+n*4,xy[0],xy[1]);n+=4;

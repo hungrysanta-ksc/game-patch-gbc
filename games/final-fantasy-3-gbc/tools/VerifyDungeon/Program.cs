@@ -705,7 +705,7 @@ class Program {
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
-     if(c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80))&&Num("turn_phase")==1){
+     if(c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80)||(trial.TryGetProperty("dwarf",out _)&&Num("scene_formation",2)==81))&&Num("turn_phase")==1){
       int member=JobByte(1440);
       uint mode=Num("menu_enabled");
       if(member is 1 or 3){
@@ -829,7 +829,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="wind"||label=="desch"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label=="wind"||label=="desch"||label=="theft"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="seal"&&F(24)==182&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==10&&title++==0)StoryShot("ring");
      if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
       title++;
@@ -878,8 +878,8 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
-      if(t>=((id is 43 or 50 or 51 or 52 or 60 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
-      if((opening||id is 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
+      if(t>=((id is 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if((opening||id is 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
        t=0;continue;
@@ -1006,6 +1006,77 @@ class Program {
        Until(()=>F(19)!=0,label+" talk "+Status(),200);
        AltarEvent(label);
       }
+      // Use Cure from the actual white mage's grid between fights.
+      void Tend(int threshold){
+       uint Hp(int i)=>PartyByte(268+64*i)+256*PartyByte(269+64*i);
+       uint Max(int i)=>PartyByte(270+64*i)+256*PartyByte(271+64*i);
+       for(int heal=0;heal<6&&PartyByte(304+64*mage)!=0&&(PartyByte(258+64*mage)&240)==0;heal++){
+        int who=Enumerable.Range(0,4).Where(i=>Hp(i)>0&&Hp(i)*100<Max(i)*threshold)
+         .OrderBy(i=>Hp(i)*100/Max(i)).DefaultIfEmpty(-1).First();
+        if(who<0)return;
+        uint before=Hp(who);
+        Tap("SDADDDAAA"+new string('R',who)+"ABB");
+        Assert(Hp(who)>before,"Cure "+who+" "+Status());
+       }
+      }
+      void Toad(string label){
+       Assert((PartyByte(520+3*64)&16)!=0,"Known Toad");
+       Tap("SDADDDAAD");
+       int col=Enumerable.Range(0,4).Count(b=>(PartyByte(520+3*64)&(1<<b))!=0);
+       Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
+       Tap("LABB");Snapshot(label);
+      }
+     if(miniRoute.TryGetProperty("dwarf",out _)){
+      Snapshot("released");Walk(255,"DDD");Snapshot("ship");
+      Walk(255,"RURURRUUUUULLLLLLLLLLLLLLLLLLLDDDLDLDLLLLLLLLUUU");Snapshot("cavern");
+      Walk(85,"DDLLLLLLLLLLLDD");Snapshot("hall");
+      Walk(86,"DDLLLLUUUUUULLLLLLLLLLLLLUU");Snapshot("inn");
+      Walk(87,"UUUU");MenuKey('U');Counter("dwarf-inn",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Dwarf rest",160);
+      AltarEvent("dwarf-sleep");Snapshot("rested");
+      Walk(87,"D");Snapshot("return");
+      // Approach from the east after the dwarf passes the narrow stair.
+      Walk(86,"DDDD");
+      bool StairsFree(){
+       for(uint i=0;i<192;i+=16){
+        uint npc=Addr("object_part1")+i;
+        if(Core.GetMemoryValue(7,npc)!=0&&Core.GetMemoryValue(7,npc+2)<=5&&
+          Core.GetMemoryValue(7,npc+3) is 21 or 22)return false;
+       }
+       return true;
+      }
+      Keys("");Until(StairsFree,"Dwarf stair",4000);
+      Walk(86,"LLLLLLDD");Snapshot("lake");
+      Walk(90,"DDDDDDLLLLLLLLLUU");MenuKey('U');AltarEvent("hint");Snapshot("dry");
+      Toad("frogs");MenuKey('U');AltarEvent("dive");Snapshot("deep");
+      Toad("human");recover=()=>Tend(80);
+      Walk(116,"DDDDDRDRRDDDRDDDDDDDDLDDDDRRRRRRRRRRRRRRRRRRUUUURRRR");Snapshot("east");
+      Walk(117,"RRRUUURRRRRDD");Snapshot("lower");
+      Walk(118,"DDDDDDLDLLLLDDDDDDDDDDLLLLLULULULUULULULLLLLUUUUUUUUUUUURRRRDDRDD");Snapshot("den");
+      Walk(119,"DDLLULLULLLLUUUUURURRRRURUUUUULLUUUUUUUUULLLLLLLLL");
+      Tend(90);Snapshot("boss");MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>F(19)!=0,"Gutsco contact",200);Keys("");
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<1800,"Gutsco approach "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){Idle(3);StoryShot("challenge");PageButton();}
+       else JourneyFrame();
+      }
+      Assert(Num("scene_formation",2)==81,"F7 Gutsco");
+      Battle(false);AltarEvent("after-gutsco");Snapshot("victory");
+      Speak("pickup",'U');Snapshot("horn");
+      Walk(119,"DRRRRRRRDRDDRDDDDDRDRDDDDLDLLLLDLDDDDDRRRRDRDRRRUU");Snapshot("back-lower");
+      Walk(118,"UUUULLLLLDDDDDDDDDDDDDDDDRRRRRRRDRDDRRRRRRRUUUUUUUUUURRRRURUUUUUU");Snapshot("back-east");
+      Walk(117,"UULLLLLDDDLLL");Snapshot("back-deep");
+      Walk(116,"LLLLDDDDLLLLLLLLLLLLLLLLLLUUUURUUUUUUUUUUUUUULULLLUU");Snapshot("shore");
+      Walk(90,"DDRRRRRRRRRUUUUUU");Snapshot("back-hall");
+      Walk(86,"UURRRRRDDDDDDRRRRRR");Snapshot("shadow");
+      Walk(86,"UUUUR");Snapshot("stand");
+      MenuKey('U');MenuKey('B');Assert(Num("field_menu_phase")==6,"Horn presentation");
+      int horn=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==154&&PartyByte(224+i)>0);
+      Tap(new string('D',horn/2)+((horn&1)==1?"R":""));
+      MenuKey('A');AltarEvent("theft");Snapshot("stolen");
+      done=true;return;
+     }
      if(miniRoute.TryGetProperty("owen",out _)){
       Snapshot("offshore");
       Walk(255,"LLLLLLLL");Snapshot("ashore");
@@ -1034,29 +1105,9 @@ class Program {
       Walk(255,"DRRRRRRURUUUURRURURRRRURUUUUUURRRRRRRRRR");Snapshot("board");
       Walk(255,"RRRRRRRUUU");Snapshot("tower");
       Transform("full",true);
-      // Use Cure from the actual white mage's grid between fights.
-      void Tend(int threshold){
-       uint Hp(int i)=>PartyByte(268+64*i)+256*PartyByte(269+64*i);
-       uint Max(int i)=>PartyByte(270+64*i)+256*PartyByte(271+64*i);
-       for(int heal=0;heal<6&&PartyByte(304+64*mage)!=0&&(PartyByte(258+64*mage)&240)==0;heal++){
-        int who=Enumerable.Range(0,4).Where(i=>Hp(i)>0&&Hp(i)*100<Max(i)*threshold)
-         .OrderBy(i=>Hp(i)*100/Max(i)).DefaultIfEmpty(-1).First();
-        if(who<0)return;
-        uint before=Hp(who);
-        Tap("SDADDDAAA"+new string('R',who)+"ABB");
-        Assert(Hp(who)>before,"Cure "+who+" "+Status());
-       }
-      }
       recover=()=>Tend(miniRoute.TryGetProperty("rest",out _)?65:90);
       Walk(124,"DLLDLLLLLLLLLLLLLLLDDDDDRRRRRRRDDRRRR");Snapshot("pool");
       MenuKey('R');AltarEvent("hint");Snapshot("dry");
-      void Toad(string label){
-       Assert((PartyByte(520+3*64)&16)!=0,"Known Toad");
-       Tap("SDADDDAAD");
-       int col=Enumerable.Range(0,4).Count(b=>(PartyByte(520+3*64)&(1<<b))!=0);
-       Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
-       Tap("LABB");Snapshot(label);
-      }
       Toad("frogs");MenuKey('R');AltarEvent("dive");Snapshot("deep");
       Toad("human");
       Walk(125,"RDDDDL");Snapshot("voice");

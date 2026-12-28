@@ -1,5 +1,9 @@
 #ifndef STATE_HOST
+#ifdef FF3_PAIRED
+#pragma bank 42
+#else
 #pragma bank 10
+#endif
 #endif
 #include <string.h>
 #include "game-state.h"

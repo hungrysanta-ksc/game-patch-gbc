@@ -1,3 +1,4 @@
+import {convertTiles} from './map-assets.mjs';
 import {check,hash} from './source.mjs';
 import {stateCpu,sourceInitialState} from './state-source.mjs';
 import {cgbPalette} from './field-source.mjs';
@@ -10,11 +11,12 @@ export function gbcPoses(bytes,palette=0){const out=Buffer.alloc(bytes.length);f
 // the guest colors from 90C8 remain resident instead.
 export function guestArt(rom){
  const at=offset(0x3e,0xdc6a),poses=gbcPoses(rom.subarray(at,at+64));
- const colors=Buffer.concat([1,2,3].map(id=>{
+ const start=offset(13,0x8f80),shadow=convertTiles(rom.subarray(start,start+32));
+ const colors=Buffer.concat([1,2,3,4].map(id=>{
   const c=stateCpu(rom);c.banks=[58,59,62,63];c.m[0x600b]=id;c.call(0x9091);
   return cgbPalette([...c.m.subarray(0x3d8,0x3dc)]);
  }));
- return '#ifdef FF3_PAIRED\nstatic const uint8_t guest_poses[]={'+[...poses]+'},guest_colors[]={'+[...colors]+'};\n#endif\n';
+ return '#ifdef FF3_PAIRED\nstatic const uint8_t guest_poses[]={'+[...poses]+'},guest_colors[]={'+[...colors]+'},guest_shadow[]={'+[...shadow]+'};\n#endif\n';
 }
 export function explorationAssets(rom,assets,song,{event=false,dungeon=false}={}){
  const d=assets.dialogue.diagnostic,entry=dungeon?dungeonEntry(rom):null,map=entry?.map??(event?10:29),start=entry?.start??(event?[3,29]:[10,10]);check(d.world===0&&d.map===map,'Exploration entry is the reviewed source scene');

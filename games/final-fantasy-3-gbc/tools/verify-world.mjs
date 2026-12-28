@@ -483,11 +483,11 @@ for(const [i,p] of records.entries()){
  check(p.profile===catalog.profiles[i].profile&&all['_'+p.name]>>>16===p.bank&&
   hash(linked(p.name,520))===p.sha256,'Enemy record owner '+p.profile);
 }
-const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',24*catalog.profiles.length);
+const anchors=linked('effect_anchors',16*(4+catalog.profiles.length)),hands=linked('live_menu_anchors',paired?16*(catalog.profiles.length+1):24*catalog.profiles.length);
 if(paired){
  check(all._strike_center_index>>>16===215&&all._strike_centers>>>16===215&&all._live_menu_anchors>>>16===7&&all._effect_anchors>>>16===45,'Paired coordinate owners');
  const centerIndex=linked('strike_center_index',catalog.profiles.length+4);
- for(const [file,name,bytes] of [['strike-centers','strike_center_index',centerIndex.length],['strike-centers','strike_centers',32*(1+Math.max(...centerIndex))],['number-anchors','effect_anchors',16*(catalog.profiles.length+4)],['live-menu-anchors','live_menu_anchors',24*catalog.profiles.length]]){
+ for(const [file,name,bytes] of [['strike-centers','strike_center_index',centerIndex.length],['strike-centers','strike_centers',32*(1+Math.max(...centerIndex))],['number-anchors','effect_anchors',16*(catalog.profiles.length+4)],['live-menu-anchors','live_menu_anchors',16*(catalog.profiles.length+1)]]){
   const text=await fs.readFile(dir+'/generated/'+file+'.c','utf8');
   const expected=Buffer.from(text.split(name+'[]={')[1].split('}')[0].split(',').map(Number));
   check(expected.length===bytes&&linked(name,bytes).equals(expected),'Paired coordinate bytes '+name);
@@ -496,7 +496,7 @@ if(paired){
 let targets=0;
 for(const p of catalog.profiles)for(const [i,t] of p.types.entries()){
  if(t===255&&!(p.reserve&&i<6))continue;
- const a=p.profile*16+2*i,h=(p.profile-4)*24+2*i;
+ const a=p.profile*16+2*i,h=(paired?(p.profile-3)*16:(p.profile-4)*24)+2*i;
  check(anchors[a]<=128&&anchors[a+1]<=136&&hands[h]<=144&&hands[h+1]<=128,'Visible number and hand');
  targets++;
 }

@@ -135,7 +135,7 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
 #ifdef FF3_PAIRED
 void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
-void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t medusa) BANKED;
+void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 #endif
 static void rise(const Ff3EntryTail*s,uint8_t fading){
  uint8_t back=s->motion.battle_type==0x88,*raw=resident_map+640;
@@ -154,7 +154,11 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  }else if((s->graphic&31)==20&&s->chunk<9){
   bank=218;source=wind_rise_raw;colors=wind_pal;
   index=back?wind_index1:wind_index0;code=back?wind_rise_code1:wind_rise_code0;
-  updates=back?wind_updates1:wind_updates0;tail=back?wind_fall_code1:wind_fall_code0;
+  tail=back?wind_fall_code1:wind_fall_code0;
+ }else if((s->graphic&31)==16&&s->chunk<9){
+  bank=220;source=gutsco_rise_raw;colors=gutsco_pal;
+  index=back?gutsco_index1:gutsco_index0;code=back?gutsco_rise_code1:gutsco_rise_code0;
+  tail=back?gutsco_fall_code1:gutsco_fall_code0;
  }else if(!(s->graphic&31)&&s->chunk<16){
   bank=28;source=medusa_rise_raw;colors=medusa_pal;
   index=back?medusa_index1:medusa_index0;code=back?medusa_rise_code1:medusa_rise_code0;
@@ -162,11 +166,11 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  }else if((s->graphic&31)==12&&s->chunk<6){
   bank=34;source=rat_rise_raw;colors=rat_pal;
   index=back?rat_index1:rat_index0;code=back?rat_rise_code1:rat_rise_code0;
-  updates=back?rat_updates1:rat_updates0;tail=back?rat_fall_code1:rat_fall_code0;
+  tail=back?rat_fall_code1:rat_fall_code0;
  }else if((s->graphic&31)==13&&s->chunk<6){
   bank=34;source=djinn_rise_raw;colors=djinn_pal;
   index=back?djinn_index1:djinn_index0;code=back?djinn_rise_code1:djinn_rise_code0;
-  updates=back?djinn_updates1:djinn_updates0;tail=back?djinn_fall_code1:djinn_fall_code0;
+  tail=back?djinn_fall_code1:djinn_fall_code0;
  }else
 #endif
  if(s->chunk>=20||(s->graphic&31)!=1){resident_error=7;return;}
@@ -223,7 +227,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 #endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
 #ifdef FF3_PAIRED
- if(bank==205||bank==28)ff3_dragon_map(back,s->chunk,fading,bank==28);else
+ if(bank!=195)ff3_dragon_map(back,s->chunk,fading,s->graphic&31);else
 #endif
  for(k=0;k<=s->chunk;k++){
   for(n=*r++;n;n--){
@@ -254,7 +258,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80){
+  if(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81){
    if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
    if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
     memset(oam+96,0,64);rise(&status_tail,0);return;

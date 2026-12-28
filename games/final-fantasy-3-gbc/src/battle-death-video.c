@@ -136,7 +136,7 @@ static void read_cell(const DeathAsset*a,uint8_t i){
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
   else{
    page=(key-10240u)>>9;
-   ff3_party_copy(page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
+   ff3_party_copy(page==5?7:page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
  else ff3_party_copy(215,death_duals_extra+(key-12768u)*34u,cell+6,34);
@@ -298,7 +298,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
 #endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the

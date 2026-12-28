@@ -39,6 +39,12 @@ export function neptoSea(rom){
   resumeOffset:call.resumeOffset,formation:87,monster:114,background:5};
 }
 export const owenMaps=Array.from({length:11},(_,i)=>124+i);
+export function gutscoRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===136);
+ check(call?.index===3&&call.operand===81&&call.candidates[0]===81,'F7 Gutsco');
+ return {world:0,map:119,npc:155,event:136,index:call.index,operand:call.operand,
+  resumeOffset:call.resumeOffset,formation:81,monster:208,background:rom[0x73c10+119]};
+}
 export function medusaRoom(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===134);
  check(call?.index===1&&call.operand===80&&call.candidates[0]===80,'F7 Medusa');
@@ -66,7 +72,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

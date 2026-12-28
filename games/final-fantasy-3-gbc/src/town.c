@@ -40,12 +40,12 @@ uint8_t shop_count,shop_type;
 /* 3C/8E27. Price all four live records, excluding dead and stone. */
 uint8_t ff3_inn_price(void) BANKED {
  uint8_t i,n=0;
- for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=field.map==66?ANCIENT_INN_UNIT:field.map==46?TOZUS_INN_UNIT:INN_UNIT;
+ for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
  return n;
 }
 uint8_t ff3_merchant(uint8_t id) BANKED {
  uint8_t i;
- if(!field.world&&(((field.map==41||field.map==54||field.map==163)&&id==224)||(field.map==46&&id==225)||(field.map==66&&id==226))){shop_type=2;shop_count=0;return 1;}
+ if(!field.world&&(((field.map==41||field.map==54||field.map==163)&&id==224)||((field.map==46||field.map==87)&&id==225)||(field.map==66&&id==226))){shop_type=2;shop_count=0;return 1;}
  for(i=0;i<sizeof(shops)/sizeof(shops[0]);i++)if(!field.world&&shops[i][0]==(field.map==163?54:field.map)&&shops[i][1]==id){
   merchant=i;shop_type=shops[i][2];shop_count=shops[i][3];return 1;
  }
@@ -120,7 +120,7 @@ static void motion(uint8_t op){
 static void darken(uint8_t restore){
  /* D3AF runs sound between palette steps. The GBC transfer
   * itself consumes one VBlank, so wait for three before queuing it. */
- uint8_t group=(field.map==54||field.map==163)?3:(field.map==41||field.map==46||field.map==66)?0:field.map>=187?2:field.map>=20?1:0;
+ uint8_t group=field.map==87?4:(field.map==54||field.map==163)?3:(field.map==41||field.map==46||field.map==66)?0:field.map>=187?2:field.map>=20?1:0;
  uint8_t i=inn_steps[group*2],n=inn_steps[group*2+1],j;
  if(restore)i+=n;
  uint16_t tick=sys_time;
@@ -196,7 +196,10 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  if(m==129&&table==0x200)return id==2&&e==113;
  if(m==125||m==128||m==129)return table==0x880&&id>=28&&id<=30&&e==id+25;
  if(m==124)return (table==0x880&&id==42&&(e==69||e==70))||(table==0x200&&id==205&&e==174);
- if(m==46)return (table==0x880&&id==36&&e==62)||(table==0x200&&id==225&&e==175);
+ if(m==119)return table==0x200&&((id==155&&e==136)||(id==156&&e==137));
+ if(m==90)return table==0x880&&id==41&&(e==67||e==68);
+ if(m==86)return (table==0x880&&id==31&&(e==56||e==57))||(table==0x800&&id==2&&e==177);
+ if(m==46||m==87)return (table==0x880&&id==36&&e==62)||(table==0x200&&id==225&&e==175);
  if(m==52||m==161)return table==0x200&&((id==64&&e==113)||(id==200&&e==147));
  if(m==96||m==184)return (table==0x880&&id==37&&(e==63||e==203))||
   (table==0x800&&id==3&&e==176);
@@ -231,7 +234,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  /* B6A6 changes the guest, A183/A18E only change visibility.
   * After F7 the interpreter still owns event 50 across both FA loads. */
  if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
- if(npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -271,15 +274,15 @@ uint8_t ff3_town_accept(uint8_t op) BANKED {
  if(npc_event==40)return op==201||op==200||op==253||op==248||op==239||op==242;
  if(op<192)return 1;
  switch(op){
- case 209:return npc_event==176||npc_event==135||(npc_event>=53&&npc_event<=55);
+ case 209:return npc_event==57||npc_event==176||npc_event==135||(npc_event>=53&&npc_event<=55);
  case 214:case 215:return npc_event==113||npc_event==175||npc_event==182||npc_event==126;
  case 249:return npc_event==124||npc_event==135;
- case 238:return npc_event==135||npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
+ case 238:return npc_event==136||npc_event==177||npc_event==135||npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
  case 243:return npc_event==135||npc_event==127;
- case 245:return npc_event==134||npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
- case 244:return npc_event==111||npc_event==128||npc_event==176||npc_event==122;
- case 247:return npc_event==134||npc_event==128||npc_event==50||npc_event==124;
- case 250:return npc_event==69||npc_event==63||npc_event==50||npc_event==124;
+ case 245:return npc_event==136||npc_event==137||npc_event==177||npc_event==134||npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
+ case 244:return npc_event==136||npc_event==111||npc_event==128||npc_event==176||npc_event==122;
+ case 247:return npc_event==136||npc_event==134||npc_event==128||npc_event==50||npc_event==124;
+ case 250:return npc_event==67||npc_event==69||npc_event==63||npc_event==50||npc_event==124;
  case 192:case 193:case 194:case 195:case 196:case 197:case 198:case 199:case 204:case 205:
  case 208:case 210:case 211:case 212:case 213:case 223:case 254:
  case 226:case 231:case 232:case 239:case 240:case 241:case 242:

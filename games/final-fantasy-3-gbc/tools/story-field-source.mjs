@@ -90,6 +90,23 @@ function townSteps(rom,map,select){
  }
  return rows;
 }
+export function dwarfSteps(rom){
+ const hall=townSteps(rom,86,(_,ptr)=>{
+  if(rom[ptr]!==28)return 0;
+  check(rom.subarray(ptr,ptr+10).join()==='28,29,255,56,156,29,255,57,255,0','Horn barrier');
+  return rom[ptr+3];
+ }).filter(row=>row[4]);
+ const lake=townSteps(rom,90,(_,ptr)=>{
+  check(rom.subarray(ptr,ptr+8).join()==='156,255,0,246,255,67,255,68','Subterranean lake');
+  return rom[ptr+7];
+ });
+ check(hall.length===1&&lake.length===1,'Dwarf triggers');
+ // The bridge also carries the later messenger. Its fallback is
+ // event zero, which must allow walking through the entrance.
+ const bridge=townSteps(rom,85,(_,ptr)=>rom[ptr]===25?rom[ptr+4]:0).filter(row=>row[4]);
+ check(bridge.length===1&&bridge[0][4]===206,'Dwarf bridge');
+ return [...hall,...lake,...bridge,...urAssets(rom,[87,88,89]).beds];
+}
 export function owenSteps(rom){
  return [125,128,129].flatMap(map=>townSteps(rom,map,(_,ptr)=>{
   check(rom.subarray(ptr,ptr+2).join()==='47,255'&&rom[ptr+3]===255&&!rom[ptr+4],'Owen taunt condition');
@@ -336,7 +353,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
   const intro=paired?openingRoom(rom):null,wind=paired?windRoom(rom):null;
-  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...enterpriseSteps(rom),...owenSteps(rom),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
+  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...enterpriseSteps(rom),...owenSteps(rom),...dwarfSteps(rom),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
    'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
    '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
   'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom,paired).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+

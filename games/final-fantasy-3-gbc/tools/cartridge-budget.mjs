@@ -96,7 +96,7 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,42,54].includes(bank);
+  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,42,54].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
@@ -140,6 +140,14 @@ export async function readRegion(root,area){
   for(const row of arrays(sources.get('hit'+n+'.c'),bytes,symbols,banks).values()){
    check(row.bank===bank&&row.local===pages.get(bank),'Shared hit plane '+n);
    pages.set(bank,row.local+row.data.length);
+  }
+ }
+ // Bank 220 starts with a fixed summon program. The paired encounter
+ // records follow it, then the B909 / BEA4 Gutsco payload.
+ if(pooled&&pages.has(220)&&sources.has('gutsco-entry.c')){
+  for(const row of arrays(sources.get('gutsco-entry.c'),bytes,symbols,banks).values()){
+   check(row.bank===220&&row.local===pages.get(220),'Shared Gutsco payload');
+   pages.set(220,row.local+row.data.length);kernelBytes+=row.data.length;
   }
  }
  const holes=[];

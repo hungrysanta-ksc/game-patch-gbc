@@ -5,7 +5,7 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {profilePool,chrTails} from './profile-pool.mjs';
-import {medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -106,18 +106,32 @@ export function centerPage(bytes){
  check(Buffer.concat(index.map(i=>rows[i])).equals(bytes),'Exact center rows');
  return 'const uint8_t strike_center_index[]={'+index+'};\nconst uint8_t strike_centers[]={'+Buffer.concat(rows).join()+'};';
 }
+// 9F11 assigns the same four party hands to every formation of
+// the same facing. Preserve all eight monster slots, including holes.
+export function pairedHands(profiles,hands){
+ check(hands.length===24*profiles.length&&profiles.length>=2,'Cursor rows');
+ const packed=Buffer.alloc(16*(1+profiles.length)),source=Buffer.from(hands);
+ for(const [i,p] of profiles.entries()){
+  const side=i&1,row=source.subarray(i*24,i*24+24);
+  check(p.profile===i+4&&+p.key[5]===side,'Paired cursor orientation');
+  if(i<2)row.copy(packed,side*8,16);
+  check(row.subarray(16).equals(packed.subarray(side*8,side*8+8)),'Shared party cursor positions');
+  row.copy(packed,16*(i+1),0,16);
+ }
+ return packed;
+}
 export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region,paired=false}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -128,13 +142,13 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===85||formation===77||formation===78||formation===80||formation===79||formation===82||formation===44||formation===328||formation===268||[312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
-   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===85||formation===82||formation===77||formation===78||formation===80||formation===79,partyStatus:[0,0,0,0]}));}
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===85||formation===77||formation===78||formation===81||formation===80||formation===79||formation===82||formation===44||formation===328||formation===268||[312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
+   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===85||formation===82||formation===77||formation===78||formation===81||formation===80||formation===79,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
  const singles=[],swaps=[],pool=paired?profilePool():null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
- const snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
+ const thief=[],gutsco=[],snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const coastOdin=paired?summonProgram(rom,16,'tokkul').body:null;
  const urOdin=paired?summonProgram(rom,16,'ur').body:null;
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
@@ -162,7 +176,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   // The first CHR page for B909 is deliberately empty. Only after the
   // last shift can hit, spell and death readers own the immutable plane.
-  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===80||p.formation===79){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
+  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===81||p.formation===80||p.formation===79){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
   // B93A may refill a dead caller while the other still lives. The
   // lower replacement is already the one-caller plane. Give both an
   // identical CHR prefix so even a mid-scan page switch needs no upload.
@@ -174,12 +188,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    p.reserve=true;
    divisionAssets(rom,p,bg,hit);
   }
-  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===80||p.formation===79){
+  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===81||p.formation===80||p.formation===79){
    check(bg.patterns.length<=2048&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
-   const turtle=p.formation===77,side=Number(p.back),prefix=p.formation===80?'medusa_':p.formation===85?'dragon_':turtle?'wind_':p.formation===79?'rat_':p.formation===78?'djinn_':'',page=p.formation===80?snake:p.formation===85?peak:turtle?entryPage:(p.formation===78||p.formation===79)?sand:extra;
+   const turtle=p.formation===77,side=Number(p.back),prefix=p.formation===81?'gutsco_':p.formation===80?'medusa_':p.formation===85?'dragon_':turtle?'wind_':p.formation===79?'rat_':p.formation===78?'djinn_':'',page=p.formation===81?thief:p.formation===80?snake:p.formation===85?peak:turtle?entryPage:(p.formation===78||p.formation===79)?sand:extra;
    const shared=p.formation!==85&&p.formation!==82?rising[side].luts:undefined,b=risingBoss(rom,p,bg,shared);
    check(!shared||b.luts.equals(shared),'Shared boss shift tables');
-   (p.formation===80?medusa:p.formation===85?dragon:turtle?wind:p.formation===79?rat:p.formation===78?djinn:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
+   (p.formation===81?gutsco:p.formation===80?medusa:p.formation===85?dragon:turtle?wind:p.formation===79?rat:p.formation===78?djinn:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
    if(!p.back)page.push([prefix+'rise_raw',b.raw]);
    page.push([prefix+'rise_code'+side,b.code],[prefix+'fall_code'+side,b.fall]);
   }
@@ -238,7 +252,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
   const pad=worldRoute&&!paired?(-bytes)&15:0;
   if(pad)values.align=Buffer.alloc(pad);
-  const capacity=j=>!paired||j<39?16384:j<52?12288:j<58?8192:j<63?16384:j<66?12288:8192;
+  const capacity=j=>!paired||j<39?16384:j<52?12288:j<58?8192:j<63?16384:j<65?12288:j===65?6144:j===66?4096:1024;
   let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=capacity(j)):-1;
   if(page<0){page=packed.length;packed.push(0);}
   packed[page]+=bytes+pad;
@@ -314,26 +328,32 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
      lines.push('static const uint16_t medusa_index'+i+'[]={'+b.index+'};');
      tables.push('const uint8_t medusa_updates'+i+'[]={'+[...b.updates]+'};');
     }
-    await fs.writeFile(rows,'#pragma bank 211\n#include <stdint.h>\n'+tables.join('\n')+'\n#include "dragon-rows.inc"\n');
-    generated.push(data,rows);
     lines.push('static const uint8_t medusa_pal[]={'+[...medusa[0].palette]+'};');
+    check(gutsco.length===2,'Both Gutsco directions');
+    for(const [i,b]of gutsco.entries()){
+     lines.push('static const uint16_t gutsco_index'+i+'[]={'+b.index+'};');
+     tables.push('const uint8_t gutsco_updates'+i+'[]={'+[...b.updates]+'};');
+    }
+    lines.push('static const uint8_t gutsco_pal[]={'+[...gutsco[0].palette]+'};');
     check(rat.length===2,'Both Giant Rat directions');
     for(const [i,b]of rat.entries()){
      lines.push('static const uint16_t rat_index'+i+'[]={'+b.index+'};');
-     lines.push('static const uint8_t rat_updates'+i+'[]={'+[...b.updates]+'};');
+     tables.push('const uint8_t rat_updates'+i+'[]={'+[...b.updates]+'};');
     }
     lines.push('static const uint8_t rat_pal[]={'+[...rat[0].palette]+'};');
     check(djinn.length===2,'Both Djinn directions');
     for(const [i,b]of djinn.entries()){
      lines.push('static const uint16_t djinn_index'+i+'[]={'+b.index+'};');
-     lines.push('static const uint8_t djinn_updates'+i+'[]={'+[...b.updates]+'};');
+     tables.push('const uint8_t djinn_updates'+i+'[]={'+[...b.updates]+'};');
     }
     lines.push('static const uint8_t djinn_pal[]={'+[...djinn[0].palette]+'};');
     check(wind.length===2,'Both Land Turtle directions');
     for(const [i,b]of wind.entries()){
      lines.push('static const uint16_t wind_index'+i+'[]={'+b.index+'};');
-     lines.push('static const uint8_t wind_updates'+i+'[]={'+[...b.updates]+'};');
+     tables.push('const uint8_t wind_updates'+i+'[]={'+[...b.updates]+'};');
     }
+    await fs.writeFile(rows,'#pragma bank 211\n#include <stdint.h>\n'+tables.join('\n')+'\n#include "dragon-rows.inc"\n');
+    generated.push(data,rows);
     lines.push('static const uint8_t wind_pal[]={'+[...wind[0].palette]+'};');
    }
    lines.push('static const uint8_t rise_pal[]={'+[...rising[0].palette]+'};','#endif');
@@ -343,6 +363,13 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // Keep the 82 reveal/fall beside outdoor CHR. Reinforcement entry
   // descriptors already carry a bank, so no runtime special case is needed.
   if(paired){
+   const thiefFile=gen+'/gutsco-entry.c',flashDirectory=gen+'/flash-directory.c';
+   await fs.writeFile(thiefFile,'#pragma bank 220\n#include <stdint.h>\n'+thief.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n')+'\n');
+   // Four pointers + bank per layout. The following strike CHR uses ROM DMA.
+   const pad=(-9*(4+descriptors.get('hit-assets.h').rows.length))&15;
+   await fs.writeFile(flashDirectory,'#pragma bank 54\n#define FF3_POOL_DATA\n#include "hit-assets.h"\n'+
+    (pad?'const uint8_t flash_padding[]={'+Array(pad).fill(0)+'};\n':''));
+   generated.push(thiefFile,flashDirectory);
    const serpent=gen+'/medusa-entry.c';
    await fs.writeFile(serpent,'#pragma bank 28\n#include <stdint.h>\n'+snake.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n')+'\n');
    generated.push(serpent);
@@ -356,7 +383,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   const path=gen+'/world-extra.c';
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
-  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage,sand,peak,snake):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t division_rows[]={'+Array.from({length:80},(_,i)=>(8+divisionAxis(i))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
+  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage,sand,peak,snake,thief):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t division_rows[]={'+Array.from({length:80},(_,i)=>(8+divisionAxis(i))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
  let poolStats;
  if(paired){
@@ -371,7 +398,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    '\n#define FF3_ROW_BASE(bank) ('+rows.map(b=>'(bank)=='+b+'?row_pool'+b+':').join('')+'(const uint8_t*)0x4000u)\n');
  }
  for(const [file,{type,rows}]of descriptors){let s=await fs.readFile(gen+'/'+file,'utf8');s=s.replace(/(#define \w+_PROFILES )4\b/,'$1'+(4+rows.length));s=s.replace('static const '+type,decl.join('\n')+'\nstatic const '+type);s=s.replace(/(static const [^=]+\[\]=\{)(.*)(\};)/,(_,a,b,c)=>a+b+','+rows.join(',')+c);if(paired&&['ResidentBgAsset','HitFlashAsset'].includes(type)){
-   // Only one directory in bank 199. The active records live in common
+   // BG and hit directories are in banks 199 and 54. The active records live in common
    // DATA, so all renderers see the same view, even after a B93A swap.
    const bg=type==='ResidentBgAsset',name=bg?'bg':'hit';
    s=s.replace(/static const (?:ResidentBgAsset|HitFlashAsset) [^;]*;/,v=>
@@ -401,7 +428,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    // regional bank has room for the separately fetched number anchors.
    const line=s.match(/const uint8_t effect_anchors\[\]=\{[0-9,]+\};/)?.[0];
    if(paired){
-    check(line&&24*profiles.length<=16384&&16*(profiles.length+4)<=16384,'Paired cursor and number banks');
+    check(line&&16*(profiles.length+1)<=12288&&16*(profiles.length+4)<=16384,'Paired cursor and number banks');
     const name=gen+'/live-menu-anchors.c';
     await fs.writeFile(name,'#pragma bank 7\n#include <stdint.h>\n');generated.push(name);
     const numbers=gen+'/number-anchors.c';

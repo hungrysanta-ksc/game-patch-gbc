@@ -146,13 +146,13 @@ function linkedTables({linked,parts}){
  const party=rows('party-video-assets','party_assets','ppppb',pooled?73:0);
  const status=rows('status-video-assets','status_assets','ppppwbb',11);
  const resident=rows('resident-bg-assets','resident_bg_assets','ppppwbb',pooled?199:124);
- const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?199:124);
+ const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?54:124);
  const wipe=rows('death-assets','death_assets',pooled?'ppbbbbb':'pppbbbbbbbb',124);
  const views=profiles.length+profiles.filter(p=>p.replacement).length;
  check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
  check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))===15?7:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
@@ -205,7 +205,7 @@ function linkedTables({linked,parts}){
   // four additional party targets. A7A5 has a separate angle indirection.
   out.numbers=at('effect_seeds',96,96*number[n],50);
   out.anchors=at('effect_anchors',16,n*16,pooled?45:195);
-  out.hands=at('live_menu_anchors',24,(n-4)*24,pooled?7:43);
+  out.hands=pooled?Buffer.concat([at('live_menu_anchors',16,(n-3)*16,7),at('live_menu_anchors',8,(n&1)*8,7)]):at('live_menu_anchors',24,(n-4)*24,43);
   out.centers=at('strike_centers',32,(pooled?at('strike_center_index',1,n,215)[0]:n)*32,pooled?215:54);
   for(const k of ['angles','impact_centers','arrow_centers'])out[k]=at('strike_'+k,32,strike[n]*32,29);
   const [name,bank,flags]=command[n-4];

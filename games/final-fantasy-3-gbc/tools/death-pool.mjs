@@ -18,7 +18,7 @@ function dictionary(width,limit,what){
 }
 
 export class DeathPool{
- single=dictionary(16,12800,'mask');
+ single=dictionary(16,13056,'mask');
  dual=dictionary(34,760,'mixed mask');
  limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
@@ -96,7 +96,8 @@ export class DeathPool{
   // resources, leaving bank 182 to the victory code.
   for(let i=0;i<this.single.entries.length;){
    const tail=i>=10240,size=tail?512:1024,page=tail?10+(i-10240)/512:i/1024;
-   this.put(page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
+   // A final quarter page shares bank 7 with the packed hand rows.
+   this.put(page===15?7:page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
    i+=size;
   }
   // Keep 480 pairs together, then share bank 215 with strike positions.

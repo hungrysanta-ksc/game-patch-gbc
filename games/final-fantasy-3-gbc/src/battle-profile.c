@@ -11,7 +11,9 @@
 #include "text-vblank.h"
 #define FF3_POOL_DATA
 #include "resident-bg-assets.h"
+#undef FF3_POOL_DATA
 #include "hit-assets.h"
+extern const HitFlashAsset hit_flash_assets[];
 #include "row-pages.h"
 #include "chr-pages.h"
 volatile Ff3Profile party_profile;
@@ -24,7 +26,8 @@ void ff3_pool_select(uint16_t profile) BANKED {
  if(profile>=RESIDENT_PROFILES){resident_error=1;return;}
  resident_profile=profile;
  memcpy(&ff3_current_bg,resident_bg_assets+profile,sizeof(ResidentBgAsset));
- memcpy(&ff3_current_hit,hit_flash_assets+profile,sizeof(HitFlashAsset));
+ /* B93A rebinds the view. Never switch banks per tile or per hit. */
+ ff3_party_copy(54,hit_flash_assets+profile,(uint8_t*)&ff3_current_hit,sizeof(HitFlashAsset));
 }
 static const uint8_t*tile_source(uint16_t key){
  return FF3_TILE_BASE(key>>10)+((key&1023u)<<4);
