@@ -275,7 +275,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "05f57ba2eda629b3d20d6aa06ae14e15e46ba974fb8fe97d86ca9dd27ab971f6",
+      "sha256": "6c6507833a2e74e9ccc3da52a212a27503346d7a7ba4b77b6cba9b7684ce4665",
       "sites": []
     },
     {
@@ -483,7 +483,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "18aa17d32c5f639e2c2804b90be4b367f62af2f8bd0878b5eacbe3437a30950c",
+      "sha256": "e52e032ad2f7ccc9aab03843371b749f353dfb8a554499a7a4b645c4d95ae78a",
       "sites": []
     },
     {
@@ -514,7 +514,7 @@
     },
     {
       "path": "src/battle-message.c",
-      "sha256": "5f68a377ec963fe30693c2107fff8e22a337be54efaf4dcd1723d950f5923a3b",
+      "sha256": "c85c4bfd133f1a11d67da07c804d9555b28c35a23164864dd3cfe257a177cce1",
       "sites": [
         {
           "line": 111,
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "c8f895ef36082cf66c8f4c45aa6ac39327ee43e9ea03ea7bb94a1db839e79d94",
+      "sha256": "60ee68e1b47a74a4af11e4ccd7099d8040197b63eaf23b9ca4fdab5ed44b648d",
       "sites": []
     },
     {
@@ -1535,7 +1535,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "6bc4343f52c088ef79964130808c54736d5b279f9352c1a2ba5252fef4171365",
+      "sha256": "7b5588b2e05f1171fc612b851d87271236c21f2681ebd17b3f47b9ef428e3526",
       "sites": []
     },
     {

@@ -38,7 +38,7 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
 #endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
- uint8_t job=compact==4,surface=compact>=6;
+ uint8_t job=compact==4,surface=compact>=6,item=compact==8;
  if(surface)compact-=4;
 #endif
  uint8_t tight=compact==2,named=compact>=2;
@@ -59,6 +59,7 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
    extern const uint8_t live_name_tiles[];
+   if(item&&id>=128)ff3_party_copy(59,live_name_tiles+(uint16_t)(LIVE_NAME_GLYPHS+LIVE_SURFACE_GLYPHS+id-128)*16,glyph,16);else
    if(surface&&id>=128)ff3_party_copy(59,live_name_tiles+(uint16_t)(LIVE_NAME_GLYPHS+id-128)*16,glyph,16);else
    if(job&&id>=12)ff3_party_copy(44,job_glyphs+(uint16_t)(id-12)*16,glyph,16);else
    if(named&&id>=128)ff3_party_copy(59,live_name_tiles+(uint16_t)(id-128)*16,glyph,16);else
@@ -115,6 +116,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
 #endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
+   else if((l==2||l==5)&&lengths[l-1]<14&&words[l-1][13]==4)text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,8,row);
    else if(lengths[l-1]<14&&words[l-1][13]==3)text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,lengths[l-1]>=7?6:7,row);
    else if((l==5||l==4||l==2)&&lengths[l-1]<14&&words[l-1][13])text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,4,row);
 #endif

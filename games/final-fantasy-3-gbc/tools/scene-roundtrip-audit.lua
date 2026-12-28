@@ -10,6 +10,7 @@ local calls,poses,reveals={},{},{}
 local salvos,wipes={},{}
 local escapes={}
 local rise,fall,fallPrefix={},{},0
+local secondRise,secondFall,secondPrefix={},{},0
 -- An LCD-frame debugger stop can straddle two different OAM DMAs.
 -- Capture the actual 160 source bytes at FF46, including held pages.
 local stars,desert={},{}
@@ -38,14 +39,24 @@ if worldAudit and sym.npc_event then
   desert[#desert+1]=h
  end,emu.callbackType.write,0xff46,0xff46,emu.cpuType.gameboy)
 end
+local lastStar,awaitStar=nil,false
 if worldAudit and sym.world_oam_clock then
  emu.addMemoryCallback(function(_,page)
+  -- At the next FF46 write, physical OAM still holds the last transfer.
+  -- A debugger step can span both the last star and the field handoff.
+  if awaitStar then
+   local bytes={}
+   for i=0,159 do bytes[i+1]=string.format('%02x',read(0xfe00+i)) end
+   lastStar=table.concat(bytes)
+   awaitStar=false
+  end
   if read(sym.scene_phase)~=1 or read(sym.npc_event)~=188 or read(sym.npc_execution+1)~=239 then return end
   local clock=read(sym.world_oam_clock)
   if clock<1 or clock>112 then return end
   local h=0
   for i=0,159 do h=(h*33+read(page*256+i))&0xffffffff end
   stars[#stars+1]=clock..':'..h
+  if clock==112 then awaitStar=true end
  end,emu.callbackType.write,0xff46,0xff46,emu.cpuType.gameboy)
 end
 -- The resident planes were projected against B909 and BEA4 at import.
@@ -122,7 +133,15 @@ if journeyAudit then
  -- on either side of an IRQ and cannot establish the B2CC cadence.
  emu.addMemoryCallback(function(_,v)
   if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
-     and read(sym.scene_formation)==(bossFormation or 82) and read(sym.scene_formation+1)==0 then bossPublication() end
+     and read(sym.scene_formation+1)==0 then
+   local formation=read(sym.scene_formation)
+   if formation==(bossFormation or 82) then bossPublication()
+   elseif formation==secondFormation then
+    rise,fall,fallPrefix,secondRise,secondFall,secondPrefix=secondRise,secondFall,secondPrefix,rise,fall,fallPrefix
+    bossPublication()
+    rise,fall,fallPrefix,secondRise,secondFall,secondPrefix=secondRise,secondFall,secondPrefix,rise,fall,fallPrefix
+   end
+  end
   if replacementAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
      and read(sym.action_enabled)==1 and read(sym.animation_video_owner)==10 then
    wipes[#wipes+1]=read(sym.death_video_picture)
@@ -215,9 +234,15 @@ emu.addEventCallback(function()
     local header='world-fall:'..fallPrefix..':'..#fall..':'
     for i=1,#fall,20 do emu.log(header..table.concat(fall,',',i,math.min(i+19,#fall))) end
    end
+   if #secondRise>0 then
+    for i=1,#secondRise,20 do emu.log('second-rise:'..table.concat(secondRise,',',i,math.min(i+19,#secondRise))) end
+    local header='second-fall:'..secondPrefix..':'..#secondFall..':'
+    for i=1,#secondFall,20 do emu.log(header..table.concat(secondFall,',',i,math.min(i+19,#secondFall))) end
+   end
    if prior then emu.log('boulder-prior:'..prior) end
    for i=1,#blast,4 do emu.log('boulder-dma:'..i..':'..table.concat(blast,',',i,math.min(i+3,#blast))) end
    for i=1,#desert,16 do emu.log('cid-dma:'..#desert..':'..i..':'..table.concat(desert,',',i,math.min(i+15,#desert))) end
+   if lastStar then emu.log('world-last-star:'..lastStar) end
    for i=1,#stars,20 do emu.log('world-stars:'..#stars..':'..table.concat(stars,',',i,math.min(i+19,#stars))) end
    if #wipes>0 then emu.log('world-wipes:'..table.concat(wipes,',')) end
    if #reveals>0 then emu.log('world-reveals:'..table.concat(reveals,',')) end

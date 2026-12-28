@@ -131,6 +131,9 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #endif
   if(table==0x880&&((world==3&&field.map==219&&id==62&&npc_event==92)||
                     (!world&&field.map==149&&id==43&&npc_event==71))){
+   /* 3F/E1E1 services the music between field frames. This GBC
+    * preflight walks ahead of F8, while the room song is still live. */
+   ff3_native_service();
    /* Both rooms use a tile selector. Validate the advanced F7 PC
     * before the first movement, flag change or text request. */
    if(op==0xf7){

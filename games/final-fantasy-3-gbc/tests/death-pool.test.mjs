@@ -1,8 +1,17 @@
+import {maskDirectory} from '../tools/death-assets.mjs';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {DeathPool} from '../tools/death-pool.mjs';
 import {deathOwnership,deathCells,deathBounds,deathStamps,deathPictures,deathSourceVisible,sourceCoordinate} from '../tools/battle-death-resources.mjs';
+
+test('Death mask pointers use the logical page even when ROM banks wrap',()=>{
+ const key=i=>'death_mask_'+i;
+ const physical=[15,10,11,12,13,14,0,1,2,3,4,5,6,7,8,9].map(key);
+ assert.equal(maskDirectory(physical),'static const uint8_t*const death_masks[]={'+Array.from({length:16},(_,i)=>key(i)).join(',')+'};');
+ for(const names of [[],[key(1)],[key(0),key(0)],[key(16)]])assert.throws(()=>maskDirectory(names));
+});
 
 test('Half pages and mixed mask spill preserve boundary records and stop at capacity',()=>{
  const pool=new DeathPool();
