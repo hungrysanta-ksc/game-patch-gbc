@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "fbdae461be226cab36e472af30b22e8001b6c78bb192a1193a7cc0bc77f553a9",
+      "sha256": "40c521be04706561f7942de846e22d1f8a8a4b810c7014bc5ac809fcade8cfc3",
       "sites": [
         {
           "line": 48,
@@ -275,7 +275,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "a0ba303f04e512c4039c970e1c26858346e3230536fa6ed1fc25e386521e7718",
+      "sha256": "05f57ba2eda629b3d20d6aa06ae14e15e46ba974fb8fe97d86ca9dd27ab971f6",
       "sites": []
     },
     {
@@ -600,7 +600,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "e7e9faec3914c59fffe779319d720bb63731a541e69369250df1232af13dd321",
+      "sha256": "b43d3254951e5ddbfcb6fceef57ed016647c49a3203be2c79728616b2b3fea73",
       "sites": [
         {
           "line": 46,
@@ -628,7 +628,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "32c97a084d54845a3b2d1c6ff2d096d85bd04374fdf8cc9b9bb86e999f119200",
+      "sha256": "81be6cd9da23b33abc88cb87058e569f29c0ffac1126c3af965e0a76fddb7675",
       "sites": [
         {
           "line": 44,
@@ -1020,8 +1020,18 @@
       ]
     },
     {
+      "path": "src/dragon-flight.inc",
+      "sha256": "180119d758eae0bc672c7e31f419acd56f22c3a5d9d0003e3d527ee2d8c81f0b",
+      "sites": []
+    },
+    {
+      "path": "src/dragon-rows.inc",
+      "sha256": "b35892f4fd8fe70e16a48590194c0effcee94b017f6d998d4487d70a6d676b60",
+      "sites": []
+    },
+    {
       "path": "src/exploration-render.c",
-      "sha256": "ee1765833a493815c74095cc68f856aced5fa4f1043e91bd9d4a6e2b2566a0ae",
+      "sha256": "d48eb8572373a18babf32766850857e4fae455018402f4852011780fd1123075",
       "sites": []
     },
     {
@@ -1040,7 +1050,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "9df0ccdc3fb9ebd10c0376e6efeb126cb33a72a752c230af80172be8d148e2a2",
+      "sha256": "f11bff75f69055c35cc1f90df64a3052105f3223323e554e0563d6fd619c808f",
       "sites": [
         {
           "line": 70,
@@ -1083,12 +1093,12 @@
     },
     {
       "path": "src/field-guest.inc",
-      "sha256": "8da3733119e4a5ae556db0ff7b6b09d23ea4ad735d2530d9255f0ee532060f18",
+      "sha256": "21f89d8dde0f15b1036921f79c458ba9c94ff146498f303cd751c6fdb9b0145e",
       "sites": []
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "07c2c4a2bce1b27a3ae9c2b1274521423679a9cbe12b54bfa31da789dc8728f6",
+      "sha256": "33ce6f30a23c496e68c8532280a709fd6f1de3c9ff1a2f4f3219080c62e20afc",
       "sites": [
         {
           "line": 31,
@@ -1128,7 +1138,7 @@
     },
     {
       "path": "src/field-shop.inc",
-      "sha256": "167f1f07ba9ca90f6ac685830d57504227a59b0f6c81fa77917389a5a6ee792d",
+      "sha256": "36059bfb1b6220959d19d2b257f5e8b94c93497072f60ba8dae544c60c985073",
       "sites": []
     },
     {
@@ -1303,7 +1313,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "7d6f26ae3d619282a00ba94ca4169c0b9b306c53d9ac7c3c84d929950d5f2a0e",
+      "sha256": "d02b18e54ec2d6acd3fbea622fd50490f1724a3fc787a8e4757ca6363a9370e2",
       "sites": []
     },
     {
@@ -1406,10 +1416,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "7d03df3489bef9850721f920e49e8b1d577459888bdd6b2791dc10339958e7a3",
+      "sha256": "d47326b1c4615815be946960638ba6a915fd91b8723f89865fb94d3f72452e0e",
       "sites": [
         {
-          "line": 481,
+          "line": 490,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1510,7 +1520,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "4c3cf64be56e82e640420d014f30a8067a9df1202ebfa6979cfa44b283c5f6f8",
+      "sha256": "d4a2480e1174eda0d1f3e5dbac4ac2e809de2271357fc0be81d9ae8e6e669dcd",
       "sites": []
     },
     {

@@ -4,6 +4,7 @@ import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
+import {auditDesch,passageLayout} from './desch-audit.mjs';
 import {auditLandings} from './division-route.mjs';
 import {stateCpu} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
@@ -30,15 +31,16 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const opening=Number(process.argv.includes('--empty'));
-const canaan=process.argv.includes('--canaan');
+const desch=process.argv.includes('--desch');
+const canaan=desch||process.argv.includes('--canaan');
 check(!canaan||process.argv.includes('--sasune'),'Canaan continues --sasune');
 const sealIsolation=process.argv.includes('--seal-isolation'),sasune=process.argv.includes('--sasune'),springProbe=process.argv.includes('--spring-probe'),kazus=sasune||process.argv.includes('--kazus'),ur=springProbe||kazus||process.argv.includes('--ur'),wind=ur||process.argv.includes('--wind');
 const altar=wind?altarRoute(data).slice(0,12):process.argv.includes('--altar')?altarRoute(data):undefined;
 check(!springProbe||!kazus,'Separate recovery diagnostic from campaign');
 check(!sealIsolation||sasune,'Sealed Cave event diagnostic requires --sasune');
-const out=dir+(canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(desch?(sealIsolation?'/desch-event-':'/desch-'):canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-const spec={...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -128,7 +130,12 @@ const sasunePixels=sasune?await auditLandings(data,region,{home,storyShots:q.sto
 const canaanPixels=canaan?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['smith-gate','smith-done','smith-repeat-done','kazus-upgraded','boulder-near','boulder-gone','boulder-crossed',
  'canaan','cid-left','cid-absent'].includes(s.label))}):0;
-const report={...(canaan?{canaan:(await import('./canaan-audit.mjs')).auditCanaan(data,q,sound),
+const deschPixels=desch?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+ ['canaan-armor-closed','canaan-magic-closed','canaan-weapon-closed','canaan-item-closed',
+  'arrival','inn','rested','outside','water','elixir-done','home','wife','cured','cid-wall-done','candle-done',
+  'vault','vault-box-done','return-cellar','inside-done','back-town','outside-town',
+  'mountain','summit','nest','bush-done','desch'].includes(s.label))},passageLayout(data)):0;
+const report={...(desch?{desch:auditDesch(data,q,sound),deschPixels}:{}),...(canaan?{canaan:(await import('./canaan-audit.mjs')).auditCanaan(data,q,sound),
  blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(sasune?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
  ...(kazus?{kazus:auditKazus(data,q,sound,log),kazusPixels}:{}),...(altar?{cave:wind?auditWind(data,cave,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
  counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};

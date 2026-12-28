@@ -9,7 +9,7 @@ import {initializedBattle} from './battle-transition-source.mjs';
 export function risingBoss(rom,p,bg,shared){
  const graphic=p.tailSeed[66]&31,a=tailAssets(rom).bosses[graphic],b=p.initialPpu;
  const top=p.enemyYOffsets[0];
- check(((graphic===1&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6)||(graphic===13&&a.chunks===6&&top===6))&&Math.abs(p.enemyXOffset)===2&&p.enemyYOffsets[1]===top,'Registered rising plane');
+ check((((graphic===1||graphic===18)&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6)||(graphic===13&&a.chunks===6&&top===6))&&Math.abs(p.enemyXOffset)===(graphic===18?8:2)&&p.enemyYOffsets[1]===top,'Registered rising plane');
  const raw=rom.subarray(a.begin,a.begin+64*a.chunks);
  const parts=Array.from({length:a.chunks},()=>new Map()),layout=new Map();
  for(let y=top;y<88;y++)for(let x=0;x<160;x++){
@@ -24,6 +24,20 @@ export function risingBoss(rom,p,bg,shared){
  }
  // Keep each new CHR block contiguous. An old cell stays live until a
  // replacement is ready; a shared border can be completed by a later block.
+ // Bahamut shares shades 0..2 across its two attribute regions. Route
+ // a seam to the palette owning shade 3 in *any* of the eight shifts.
+ if(graphic===18){
+  check(p.bgPalette.subarray(0,6).equals(p.bgPalette.subarray(8,14)),'Bahamut shared ramp');
+  for(const [k,owners] of layout)if(owners.size>1){
+   const active=new Set();
+   for(const block of parts)for(const [,,off,bit,pl] of block.get(k)??[])for(let s=0;s<8;s++){
+    const j=bit+((off&1)?-s:s);
+    if(j>=0&&j<8&&(raw[off]&raw[off+8]&(1<<j)))active.add(pl);
+   }
+   check(active.size<=1,'Incompatible Bahamut highlights');
+   layout.set(k,active.size?active:new Set([0]));
+  }
+ }
  const keys=[...layout.keys()],ids=new Map(),palette=Buffer.alloc(8),updates=[];
  for(const [i,k]of [0,5,6,1].entries())palette.writeUInt16LE(p.bgPalette.readUInt16LE(2*k),2*i);
  const index=[0],code=[],tables=shared?Array.from({length:shared.length/256},(_,i)=>shared.subarray(256*i,256*i+256)):[],final=Buffer.alloc(keys.length*16);

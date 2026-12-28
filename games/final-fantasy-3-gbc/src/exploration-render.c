@@ -87,7 +87,7 @@ void ff3_guest_upload(uint8_t boot) BANKED {
  FF3Asset a;
  uint8_t id=ff3_game_state[11];
  if(!id)return;
- if(id>2||!ff3_asset_open(FF3_NPC_GRAPHICS,23+id,&a)||
+ if(id>3||!ff3_asset_open(FF3_NPC_GRAPHICS,23+id,&a)||
     !ff3_asset_read(&a,0,text_staging,256)){field.error=7;return;}
  if(boot){
   VBK_REG=1;memcpy((void*)0x8d00,text_staging,256);VBK_REG=0;
@@ -141,7 +141,7 @@ static uint8_t npc_object(uint8_t *o,uint8_t n,uint8_t i){
 void ff3_boulder_colors(uint8_t guest) BANKED {
  uint8_t id=ff3_game_state[11];
  ff3_field_flush();ff3_text_drain();
- if(guest&&id>2){field.error=7;return;}
+ if(guest&&id>3){field.error=7;return;}
  memcpy(text_staging,guest&&id?guest_colors+8*(id-1):blast_colors,8);
  ff3_text_palette_range(0,0,1,text_staging);
 }

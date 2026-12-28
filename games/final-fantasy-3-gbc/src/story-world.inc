@@ -197,7 +197,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 #ifdef FF3_PAIRED
  /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
   * D219 after the accepted flight step has completed. */
- if(npc_active&&npc_event==17){field.mode=3;field.pressed=0;return 1;}
+ if(npc_active&&npc_event>=17&&npc_event<=19){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
  if(world_jump){
@@ -218,6 +218,15 @@ void ff3_boulder_palette(uint8_t guest) BANKED {
   /* 9ACC cleared both $42 and $46. F8 after E1 owns the song. */
   fast=ride_wait=0;select_ride(0,0);field.render_dirty=1;
  }
+}
+#endif
+#ifdef FF3_PAIRED
+/* FB supplies a world entrance after EF. Preserve the D219 cursor so
+ * F2 20 runs on arrival, before the nest NPC can be selected. */
+void ff3_dragon_gate(uint8_t gate) BANKED {
+ gate_x=story_world_x+field.x+7;gate_y=story_world_y+field.y+7;
+ region(0x5440u+gate,&story_destination,1);
+ story_transition=128;
 }
 #endif
 static uint8_t travel(uint8_t x,uint8_t y){
@@ -245,10 +254,10 @@ static uint8_t travel(uint8_t x,uint8_t y){
   /* C6DF/C911 consumes a world event before C1CE checks the gate.
    * A vacant trigger is walkable. FB supplies an entrance; EF 01
    * runs on the next idle tile, not at the instant of collision. */
-  if(!field.world&&(field.property==128||field.property==129)){
+  if(!field.world&&field.property>=128&&field.property<=131){
    if(!ff3_npc_trigger(0,field.property&127,ff3_game_state))return 0;
-   if(field.property==129){
-    if(npc_active&&npc_event!=17){field.error=2;return 0;}
+   if(field.property>=129){
+    if(npc_active&&npc_event!=field.property-112){field.error=2;return 0;}
     a=0;
    }else if(npc_active){
     if(!ff3_npc_frame()||!ff3_npc_frame()||npc_active||story_destination>=64)return 0;
@@ -575,7 +584,7 @@ static uint8_t overworld(void){
  if(story_transition==192){
   /* B750 explicit F9 carries a destination. Terrain exits use the
    * property row, which is zero for the fire crystal room. */
-  if(!field.world&&(field.map==FIRE_MAP||field.map==148))i=story_destination&63;
+  if(!field.world&&(field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }
  load_world(gate_x,gate_y);world_video(0);return ff3_field_render(1);

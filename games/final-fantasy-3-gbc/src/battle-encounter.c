@@ -1,7 +1,11 @@
 /* 2F/A02A,A0B7..A0E6,9FAA; 34/87BE..88E0. Resource selection consumes
  * the original count RNG before surprise/back-attack, retaining all counters.
  * Spatial catalog keys are exact. No diagnostic profile is a fallback. */
+#ifdef FF3_PAIRED
+#pragma bank 11
+#else
 #pragma bank 117
+#endif
 #include <string.h>
 #include "battle-encounter.h"
 #include "battle-context.h"

@@ -433,6 +433,7 @@ class Program {
      JourneyFrame();JourneyFrame();
     }
     Note(boss?"boss":"random");
+    if(c.TryGetProperty("desch",out _)&&Num("scene_formation",2)==85)StoryShot("bahamut");
     if(c.TryGetProperty("sasune",out _)&&Num("scene_formation",2)==78)StoryShot("djinn-battle");
     // The indoor job-change probe follows the second member into each
     // battle. Capture both the live bank-5 record and all 14 VRAM tiles.
@@ -811,7 +812,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="wind"?7800:label=="seal"?5000:1500);i++){
+    for(int i=0;i<(label=="wind"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="seal"&&F(24)==182&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==10&&title++==0)StoryShot("ring");
      if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
       title++;
@@ -872,7 +873,7 @@ class Program {
      Keys("");
      var after=Bytes("field",size);
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
-     if(F(10)==32||Num("scene_phase")!=1){Battle(false,c.TryGetProperty("sasune",out _)&&id is >=103 and <=106);if(done)return;recover?.Invoke();}
+     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _)));if(done)return;recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){if(t>=600)throw new Exception("Stair "+Status());JourneyFrame();}
      }
@@ -1213,6 +1214,63 @@ class Program {
           WindPad("U");AltarEvent("cid-leave");Snapshot("cid-left");
           Assert(F(24)==31&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==0,"EE 00 Cid "+Status());
           Walk(31,"D");Walk(255,"U");Walk(255,"D");Walk(31,"U");Snapshot("cid-absent");
+          if(c.TryGetProperty("desch",out _)){
+           Snapshot("arrival");
+           void Desk(){
+            Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+            Until(()=>Num("field_menu_phase")==14,"Canaan counter "+Status(),220);
+            Keys("");Until(()=>Num("text_transfer_busy")==0,"Reception",400);Idle(16);
+           }
+           void Browse(string label,uint kind){
+            Desk();Assert(Num("shop_type")==kind,"AF68 "+label);StoryShot("canaan-"+label+"-counter");
+            MenuKey('A');Idle(12);MenuKey('A');Idle(12);StoryShot("canaan-"+label+"-list");
+            Assert(Num("field_menu_phase")==16,"Wares "+label);
+            foreach(char x in "BBB"){MenuKey(x);Idle(12);}
+            Assert(Num("field_menu_phase")==0,"Close "+label);Snapshot("canaan-"+label+"-closed");
+           }
+           Walk(31,"UUULUULUUUUUUULLLLLLLU");Walk(36,"UU");Browse("armor",8);Walk(36,"DDDD");
+           Walk(31,"DRRURRRRRRRRRRRRDDRRU");Walk(38,"UUU");Browse("magic",10);Walk(38,"DDDDD");
+           Walk(31,"DLDDDDDRDRRU");Walk(39,"UU");Browse("weapon",7);Walk(39,"DDDD");
+           Walk(31,"DLLLDLLULLLLLLDLLLLLLLLU");Snapshot("inn");Walk(41,"UUURRRUR");MenuKey('U');Browse("item",9);
+           Walk(41,"DLLLLU");Desk();StoryShot("fee");MenuKey('A');Idle(12);MenuKey('A');
+           Until(()=>Num("npc_active")!=0,"Inn script",160);
+           AltarEvent("inn-sleep");Snapshot("rested");
+           if(F(24)==41)Walk(41,"D");Snapshot("outside");
+           Walk(31,"DRRRRRRRRUUUUUUUUURRRRUURRRRRURRUURRUUUURUUUULLLLDDDLLLLDLLLDDDDDDDDDDDLDDDDRRRRRDDDDDRRRRRRUURR");
+           Snapshot("water");MenuKey('D');TalkWind("elixir");
+           Walk(31,"LLDDLLLLLLUUUUULLLLULUUURUUUUUUUUUUURRRURRURRUURRRDRDDDDDDLDLLDDDLLLLDDLLLLLUUUULLUUULLLLLLLU");
+           Snapshot("home");Walk(33,"UUULUUULLUULL");Snapshot("wife");
+           MenuKey('U');TalkWind("before");
+           MenuKey('B');Assert(Num("field_menu_phase")==6,"Wife item");
+           int elixirSlot=Enumerable.Range(0,32).First(i=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+i))==168);
+           for(int i=0;i<elixirSlot/2;i++)MenuKey('D');
+           if((elixirSlot&1)!=0)MenuKey('R');MenuKey('A');AltarEvent("cure");Snapshot("cured");
+           Walk(33,"DL");MenuKey('U');TalkWind("cid-wall");
+
+           Walk(33,"UU");TalkWind("candle");Walk(33,"DDDLLLLLLLLLLLLLLDDDDDD");Snapshot("vault");
+           Walk(35,"DDLDLDDRR");MenuKey('D');TalkWind("vault-box");
+           Walk(35,"LLUURURUU");Snapshot("return-cellar");
+           Walk(33,"UUUUUURRRRRRRRRRRR");MenuKey('U');TalkWind("inside");
+           Walk(33,"RRRRRRRDDDDDRDDD");Snapshot("back-town");
+           Walk(31,"DRRDDDDDDDRRRRRDDDDDDDDRDDRDDDDD");Snapshot("outside-town");
+           Walk(255,"LDDDRRR");Idle(4);AltarEvent("dragon");Snapshot("mountain");
+           Walk(92,"UURRRRRRUUUUULLLLLLLLLDDLLLUUUUUURURRRRRRRRRRRRRRRUUUUULLLLLUULLLLLLLUUUUUUUUU");Snapshot("summit");
+           Walk(255,"U");Idle(4);AltarEvent("lift");Snapshot("nest");
+           Walk(94,"UUUULL");MenuKey('L');TalkWind("bush");
+           Walk(94,"R");MenuKey('L');
+           Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+           Until(()=>Num("npc_active")!=0,"Nest talk "+Status(),120);Keys("");
+           int nestPage=0;
+           for(int i=0;Num("scene_phase")==1;i++){
+            Assert(i<3500,"Nest before F7 "+Status());
+            if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+             Idle(3);StoryShot("nest-line-"+nestPage++);PageButton();
+            }else JourneyFrame();
+           }
+           Assert(Num("scene_formation",2)==85,"F7 Bahamut "+Status());
+           Battle(false,true);AltarEvent("escape");Snapshot("desch");
+           Assert(F(24)==255&&Num("scene_result")==2&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==3,"Desch "+Status());
+          }
          }
         }
        }

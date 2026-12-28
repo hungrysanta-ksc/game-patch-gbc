@@ -65,7 +65,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,139,10,16,'chr_pool'),rows=new Dictionary(137,163,7,112,'row_pool');
+ const tiles=new Dictionary(128,139,10,16,'chr_pool'),rows=new Dictionary(137,164,7,112,'row_pool');
  let before=0,after=0;
  return {
   pack(values){

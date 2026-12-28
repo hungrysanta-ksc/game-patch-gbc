@@ -104,7 +104,7 @@ export async function fieldMenuHeader(rom,text){
  }
  const shop=['무기점','방어구점','도구점','마법점','사기','팔기','나가기','개','전부','길','어서 오세요!','무엇을 사실 건가요?','고맙습니다!','무엇을 파실 건가요?','길에 파시겠어요?','더 들 수 없습니다','돈이 부족합니다','몇 개를 파실 건가요?'];
  const shopBase=strings.length;check(shopBase===332,'Field shop word base');
- strings.push(...shop);
+ strings.push(...shop,'여관','길입니다.','묵고 가시겠어요?','편히 쉬세요.');
  const words=[],index=strings.map(s=>{const at=words.length;words.push(...[...s].map(c=>glyphFor(c,map)),0);return at;});
  words.push(...Array(16).fill(0)); // bounded label copy for the last entry
  const array=(k,b,t='uint8_t')=>'const '+t+' field_menu_'+k+'[]={'+[...b]+'};\n';
