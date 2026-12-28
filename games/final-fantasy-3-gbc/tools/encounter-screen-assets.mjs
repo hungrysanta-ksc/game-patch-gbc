@@ -92,6 +92,20 @@ async function strikeLayouts(gen,parts,count){
   return s.slice(0,s.indexOf('{')+1)+packed.join()+'};';
  }).join('\n');
 }
+// 33/A7A5 uses a spatial layout. Share only identical eight-slot
+// projections, including back attacks, offsets and unused targets.
+export function centerPage(bytes){
+ check(bytes.length%32===0,'Incomplete center row');
+ const rows=[],ids=new Map(),index=[];
+ for(let at=0;at<bytes.length;at+=32){
+  const row=bytes.subarray(at,at+32),key=row.toString('hex');
+  if(!ids.has(key)){ids.set(key,rows.length);rows.push(row);}
+  index.push(ids.get(key));
+ }
+ check(rows.length<=256&&rows.length*32+index.length<=16384,'Strike center page capacity');
+ check(Buffer.concat(index.map(i=>rows[i])).equals(bytes),'Exact center rows');
+ return 'const uint8_t strike_center_index[]={'+index+'};\nconst uint8_t strike_centers[]={'+Buffer.concat(rows).join()+'};';
+}
 export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region,paired=false}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
@@ -103,7 +117,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -229,7 +243,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // Paired CHR and row IDs occupy 128..165. Both world bindings
   // (37..41 and 190..194) must stay blank. Only bank-addressed records
   // may share a code bank. Leave 4 KiB for the kernels in 47 and 48.
-  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=(paired&&page>=39?12288:16384),'Bank-local encounter page '+bank);
@@ -377,8 +391,10 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   if(journey&&file==='strike54'){
    if(paired){
     const centers=s.match(/const uint8_t strike_centers\[\]=\{[0-9,]+\};/)?.[0],file=gen+'/strike-centers.c';
-    check(centers&&32*(profiles.length+4)<=16384,'Paired strike center page');
-    await fs.writeFile(file,'#pragma bank 31\n#include <stdint.h>\n'+centers+'\n');generated.push(file);s=s.replace(centers,'');
+    check(centers,'Paired strike center page');
+    const positions=Buffer.from(centers.split('{')[1].split('}')[0].split(',').map(Number));
+    check(positions.length===32*(profiles.length+4),'Paired center count');
+    await fs.writeFile(file,'#pragma bank 215\n#include <stdint.h>\n'+centerPage(positions)+'\n');generated.push(file);s=s.replace(centers,'');
    }
    const parts=s.match(worldRoute?/const uint8_t strike_(angles|arrow_centers|impact_centers)\[\]=\{[0-9,]*\};/g:/const uint8_t strike_angles\[\]=\{[0-9,]*\};/g);
    check(parts.length===(worldRoute?3:1),'Banked strike lookup tables');

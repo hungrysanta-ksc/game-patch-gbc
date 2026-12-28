@@ -38,7 +38,8 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
 #endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
- uint8_t job=compact==4;
+ uint8_t job=compact==4,surface=compact>=6;
+ if(surface)compact-=4;
 #endif
  uint8_t tight=compact==2,named=compact>=2;
  if(named)compact=0;
@@ -57,6 +58,7 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
   else{
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
+   if(surface&&id>=128)ff3_party_copy(43,live_ui_glyphs+(uint16_t)(LIVE_UI_GLYPHS+LIVE_NAME_GLYPHS+id-128)*16,glyph,16);else
    if(job&&id>=12)ff3_party_copy(44,job_glyphs+(uint16_t)(id-12)*16,glyph,16);else
 #endif
    if(named&&id>=128)ff3_party_copy(43,live_ui_glyphs+(uint16_t)(LIVE_UI_GLYPHS+id-128)*16,glyph,16);else
@@ -110,6 +112,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
 #endif
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
+   else if(lengths[l-1]<14&&words[l-1][13]==3)text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,lengths[l-1]>=7?6:7,row);
    else if((l==5||l==4||l==2)&&lengths[l-1]<14&&words[l-1][13])text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,4,row);
 #endif
    else if((l==5&&(mask&64))||(l==2&&(mask&32)))text(words[l-1],lengths[l-1],r[0]+4,r[1]+3,3,row);
@@ -288,7 +291,11 @@ void ff3_live_ui_update(void) BANKED {uint8_t row,i,kind,index,count,top,bottom,
 #ifdef FF3_WORLD
   /* 9205 summon outcomes share the regional glyph page. Latch its
    * identity on open, not on redraw of an overlapping HP/name row. */
-  if(index==1)mask=(mask&223)|((message_source==0x627||message_source==0x628||(message_source>=0x62b&&message_source<=0x632))?32:0);
+  if(index==1)mask=(mask&223)|((
+#ifdef FF3_PAIRED
+   (message_source>=0x607&&message_source<0x61f)||
+#endif
+   message_source==0x627||message_source==0x628||(message_source>=0x62b&&message_source<=0x632))?32:0);
   if(index==4)mask=(mask&191)|((message_source>=0x698&&message_source<0x6b0)?64:0);
 #endif
 #ifdef FF3_SCENE_LAYOUT

@@ -31,7 +31,7 @@ static uint8_t jump_motion(void){
   ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[a]*256,256);
   if(land){
    i=animation_state.target;if(i>=8)goto fault;
-   ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+i*4,j->xy,4);
+   ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32+i*4,j->xy,4);
    ff3_party_copy(50,effect_seeds+(uint16_t)NUMBER_SEED(party_profile)*96+32+i,&y,1);
    if(y<16)goto fault;
    j->count=(y-8)>>3;

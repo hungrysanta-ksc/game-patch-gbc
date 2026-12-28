@@ -217,13 +217,17 @@ export async function auditLandings(data,r,q,projectLayout){
     // A stationary guest can share a page with a walking NPC. Advance
     // only the NPCs when the full guest registers are unchanged.
     if(!s.world&&prev?.field&&(!party[11]||(p.guest&&prev.guest===p.guest))&&
-       f[66]&&((clock-p.clock)&255)===1){
-     const last=unpack(prev.field),delta=(p.clock-last[73])&255;
-     // The idle Canaan capture spans ten polls. Busy render ticks
-     // are not sampled. Replay the exact clock gap, never pad or skip
-     // a visible NPC, and still require all bytes and pixels below.
-     if(delta<=(f[24]===31?9:3)&&last.subarray(0,5).equals(f.subarray(0,5))&&last[24]===f[24]){
-      let a=unpack(prev.part1),b=unpack(prev.part2);
+       f[66]&&((clock-p.clock)&255)>=1&&((clock-p.clock)&255)<=3){
+     // The debugger can sample a partially updated object array during
+     // B17C. Replay the exact gap from an earlier stationary observation,
+     // requiring the same guest, camera and all 160 submitted bytes.
+     for(let j=index-1;j>=0;j--){
+      const base=pages[j];
+      if(!base.field||(party[11]&&base.guest!==p.guest))break;
+      const last=unpack(base.field),delta=(p.clock-last[73])&255;
+      if(last[24]!==f[24]||!last.subarray(0,5).equals(f.subarray(0,5)))break;
+      if(delta>(f[24]===31||f[24]===43?9:3))continue;
+      let a=unpack(base.part1),b=unpack(base.part2);
       for(let i=0;i<delta;i++){
        last[73]++;
        ({part1:a,part2:b}=npcOriginal(data,7,last,a,b));
@@ -257,6 +261,20 @@ export async function auditLandings(data,r,q,projectLayout){
     if(a.oam===old&&c.oam===now&&mixed!==old&&mixed!==b.oam&&
        Array.from({length:159},(_,i)=>2*(i+1)).some(n=>mixed===b.oam.slice(0,n)+old.slice(n)))
      visible.push({...b,oamClock:b.clock});
+   }
+   // In a stationary room two publications can fall between polls. The
+   // LCD can still contain the middle submission. Accept it only between
+   // measured hardware pages, with all three validated by fieldOam.
+   if(!s.world&&s.flight.submitted.length>=3&&physical.length===3){
+    const [a,b,c]=s.flight.submitted.slice(-3);
+    if(physical[1]===a.oam&&physical[2]===c.oam&&a.guest===b.guest&&b.guest===c.guest&&
+       a.field&&[b,c].every(t=>t.field&&t.field.slice(0,10)===a.field.slice(0,10)&&t.field.slice(46,50)===a.field.slice(46,50))){
+     const middle=submitted.findLast(t=>t.clock===b.clock&&t.oam===b.oam);
+     if(middle&&submitted.some(t=>t.clock===a.clock&&t.oam===a.oam)&&submitted.some(t=>t.clock===c.clock&&t.oam===c.oam)){
+      const pose=unpack(middle.field);pose[73]=middle.clock;
+      visible.push({...middle,oamClock:middle.clock,field:pose.toString('hex')});
+     }
+    }
    }
    // If every debugger stop in a walking sequence hit render_busy,
    // the LCD can show an intermediate DMA with no sampled RAM page.

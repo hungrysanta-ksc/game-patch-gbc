@@ -95,7 +95,7 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212].includes(bank);
+  const overlap=pooled&&[47,48,57,63,206,209,212,221,223].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
@@ -143,7 +143,22 @@ export async function readRegion(root,area){
  const maxMessages=pooled?Math.floor(PAGE/5):255;
  check(Number.isInteger(messages)&&messages<=maxMessages&&glyphs<256&&Number(header.match(/#define LIVE_UI_GLYPHS (\d+)/)[1])===glyphs&&
   Number(header.match(/#define LIVE_MESSAGE_COUNT (\d+)/)[1])===messages,'Regional UI header mismatch');
- const stats={romSha256:r.romSha256,romBytes:bytes.length,staleSources,
+ const regional={};
+ if(pooled){
+  const count=key=>Number(header.match(new RegExp('#define LIVE_'+key+'_GLYPHS ([0-9]+)'))[1]);
+  const names=count('NAME'),surface=count('SURFACE'),words=ui.get('live_ui_message_words').data;
+  check(Math.max(names,surface)<=127&&ui.get('live_ui_glyphs').data.length===16*(glyphs+names+surface),'Resident UI page extent');
+  const enemy=new Set(manifest.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255));
+  const ground=new Set(manifest.bounds.filter(b=>b[14]).flatMap(b=>b.slice(6,10)));
+  for(let i=0;i<msg.length;i+=5){
+   const id=msg.readUInt16LE(i)-0x520,off=msg.readUInt16LE(i+2),n=msg[i+4]&127,upper=!!(msg[i+4]&128);
+   check(off+n<=words.length&&upper===(enemy.has(id)&&ground.has(id)),'Window page selector '+id);
+   if(enemy.delete(id))check(n&&words.subarray(off,off+n).every(v=>v<128+(upper?surface:names)),'Window name extent '+id);
+  }
+  check(!enemy.size,'Unresolved enemy window');
+  Object.assign(regional,{nameGlyphsFree:127-names,surfaceGlyphsFree:127-surface});
+ }
+ const stats={...regional,romSha256:r.romSha256,romBytes:bytes.length,staleSources,
   switchedCodeAndData:sum([...banks.values()]),fixedRomFree:layout.fixedRomFree,
   fixedWramFree:layout.fixedFree,commonGap:layout.overlayBase-layout.commonEnd,
   suspensionFree:4096-layout.suspensionBytes,glyphs,messages,glyphSlotsFree:255-glyphs,messageSlotsFree:maxMessages-messages,

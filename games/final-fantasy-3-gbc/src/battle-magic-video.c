@@ -22,7 +22,7 @@ void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANK
 #include "battle-action-oam.h"
 #include "battle-profile.h"
 static void enemy_center(uint8_t slot,uint8_t*xy){
- ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+slot*4,xy,4);
+ ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32+slot*4,xy,4);
 }
 #endif
 volatile uint8_t magic_tall;

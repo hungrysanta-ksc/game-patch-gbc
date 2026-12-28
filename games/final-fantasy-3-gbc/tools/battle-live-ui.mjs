@@ -37,7 +37,7 @@ export function spellBook(text,font,tiles,labels){
 
 // Source call boundaries are verification inputs, never a movie linked into
 // the cartridge. Runtime owns five text records and four mutable HP rows.
-export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,region,worldRoute=false,pairedMonsters}={}){
+export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[],journey=false,region,worldRoute=false,pairedMonsters,surfaceMonsters}={}){
  const {text}=await addTextAssets(rom,{groups:{},provenance:[]},config,{verify:false});
  const font=fontMap(await fs.readFile(config.font));
  const names=['루네스','아르크','레피아','잉구스'].map(s=>Array.from(s,ch=>glyphFor(ch,font)));
@@ -140,11 +140,11 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   // Cross-checked 0520+monster with the Japanese paired dictionary.
   if(worldRoute)for(const [id,label] of [[31,31],[32,32],[33,33],[34,34],[35,35],[62,62],
    [71,71],[72,72],[73,73],[74,74],[101,100],[103,101],[104,102],[105,103],[106,104],[171,168],[172,169],[4,5],[5,6],[6,7],
-   [7,8],[8,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[201,209],[37,37],[205,197],[204,196],[209,202],[217,212],
+   [7,8],[8,9],[9,10],[10,11],[11,12],[12,13],[13,14],[14,15],[15,16],[16,17],[17,18],[18,19],[19,20],[24,24],[25,25],[201,209],[37,37],[205,197],[204,196],[209,202],[217,212],
    [23,166],[40,40],[41,41],[42,42],[43,43],[95,95],[96,96],[97,97],[98,98],[100,99],[154,160],[155,161],[157,162],[158,163],[61,61],[63,63],[64,64],[65,65],[168,164],[169,165],[170,167],
    [173,177],[175,170],[176,171],[177,172],[178,173],[218,213],[181,175],[182,176],[183,178],[184,179],[185,180],[186,181],[223,187],[189,188],[200,185],[192,184],[174,186],[194,190],
    [136,134],[137,135],[138,136],[139,137],[140,138],[142,148],[143,149],[144,150],[145,151],[146,152],[147,153],[148,154]]){
-   if((id===204||id===205||id<=19||id===201||id===37)&&!pairedMonsters)continue;
+   if((id===24||id===25||id===204||id===205||id<=19||id===201||id===37)&&!pairedMonsters)continue;
    if(pairedMonsters?!pairedMonsters.has(id):region!==undefined&&(id===23||id>=71&&id!==209)!==!!region)continue;
    const name=labels.get('MSG_MON_NAME_'+String(label).padStart(2,'0'));
    check(name,'Missing entrance monster '+id);regionNames.set(0x520+id,glyphs(name));
@@ -231,7 +231,10 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  // Name windows have their own index range. Keep the 8-bit transfer ABI.
  // The 24 summon outcomes are exclusive to the system window.
  // Share the name page while it is rendered, keeping the transfer byte-sized.
- const extended=id=>worldRoute&&id>=0x698&&id<0x6b0;
+ // B74A already owns the spellbook. Keep the diagnostic name rows
+ // out of the general page, except scrolls that can follow a drop label.
+ const extended=id=>worldRoute&&((id>=0x698&&id<0x6b0)||
+  (surfaceMonsters&&((id>=0x607&&id<0x61f)||(id>=0x4c8&&id<0x500&&!drops.includes(id-0x400)))));
  const ids=[255,...Array.from({length:10},(_,i)=>128+i),199,...new Set([...profiles.flatMap(p=>[...p.ui.hp.flatMap(r=>[...r.name,...r.value]),...p.ui.windows.flat()]),...[...messages].filter(([id])=>!extended(id)).flatMap(([,w])=>w)])].filter((v,i,a)=>a.indexOf(v)===i);
  check(ids.length<256,'Live UI glyph dictionary '+ids.length);const index=id=>{const n=ids.indexOf(id);check(n>=0,'Missing live UI glyph');return n;};
  // The two vocabularies share the first 128 glyph codes. Keep HP,
@@ -243,13 +246,17 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
   const rank=g=>required.has(g)?0:shared.has(g)?1:2;
   ids.splice(64,ids.length,...ids.slice(64).sort((a,b)=>rank(a)-rank(b)));
  }
- const nameGlyphs=[];
- function regional(g){
+ // 0520+monster is resolved when the window opens. Partition by the
+ // formation's actual source page, never by an assumed monster ID cutoff.
+ const nameGlyphs=[],surfaceGlyphs=[];
+ const surface=id=>surfaceMonsters?.has(id-0x520);
+ function nameIndex(page,g){
   const n=ids.indexOf(g);if(n>=0&&n<128)return n;
-  if(!nameGlyphs.includes(g))nameGlyphs.push(g);
-  return 128+nameGlyphs.indexOf(g);
+  if(!page.includes(g))page.push(g);
+  return 128+page.indexOf(g);
  }
- for(const w of regionNames.values())w.forEach(regional);
+ const regional=g=>nameIndex(nameGlyphs,g),ground=g=>nameIndex(surfaceGlyphs,g);
+ for(const [id,w] of regionNames)w.forEach(surface(id)?ground:regional);
  for(const [id,w] of messages)if(extended(id))w.forEach(regional);
  // 34/99E3 uses the job's four command numbers, even when a body is
  // unavailable. Resolve 0620+command in the regional text namespace.
@@ -268,12 +275,13 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  }
  // Both namespaces share the 8-bit extent and advances. Pad only the
  // unsourced suffix with existing 8px glyphs. 255 remains the terminator.
- if(pairedMonsters)for(const g of nameGlyphs){
-  if(ids.length>=128+nameGlyphs.length)break;
+ const longest=Math.max(nameGlyphs.length,surfaceGlyphs.length);
+ if(pairedMonsters)for(const g of [...nameGlyphs,...surfaceGlyphs]){
+  if(ids.length>=128+longest)break;
   if(!ids.includes(g))ids.push(g);
  }
- check(ids.length<256&&nameGlyphs.length<=127&&(!worldRoute||ids.length>=128+nameGlyphs.length),'Regional type names fit window codes '+nameGlyphs.length+'/'+ids.length);
- const glyphs=Buffer.concat([...ids,...nameGlyphs].map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
+ check(ids.length<256&&longest<=127&&(!worldRoute||ids.length>=128+longest),'Regional type names fit window codes '+nameGlyphs.length+'/'+ids.length);
+ const glyphs=Buffer.concat([...ids,...nameGlyphs,...surfaceGlyphs].map(id=>id>=256?text.glyphs.subarray(id*16,id*16+16):flows[0].menuTiles.subarray(id*16,id*16+16)));
  const advances=Buffer.from(ids.map(id=>id===255?3:8));
  const seed=Buffer.from(profiles[0].ui.hp.flatMap(r=>[...r.name,...Array(6-r.name.length).fill(255),...r.value].map(index)));
  check(seed.length===60,'HP record ABI');
@@ -346,8 +354,10 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  const messageIndex=[],messageWords=[];for(const [id,words]of messages){const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);messageWords.push(...words.map(extended(id)?regional:index));}
  for(const [id,words] of regionNames){
   check(!messages.has(id),'Distinct region name');
-  const at=messageWords.length;messageIndex.push(id&255,id>>8,at&255,at>>8,words.length);
-  messageWords.push(...words.map(regional));
+  const at=messageWords.length;
+  check(words.length<14,'Name must leave the window page byte free');
+  messageIndex.push(id&255,id>>8,at&255,at>>8,words.length|(surface(id)?128:0));
+  messageWords.push(...words.map(surface(id)?ground:regional));
  }
  // World 9205 lookups share the original text ID. Sort just the five-byte
  // pointers, leaving both glyph namespaces and the word stream unchanged.
@@ -367,7 +377,7 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
  }
  const mb=compactOriginalBox(flows[0].menuTiles,48,38),commandBox=compactOriginalBox(flows[0].menuTiles,40,38),menuBox=Buffer.alloc(560);for(let y=2;y<40;y++)for(let x=0;x<56;x++){const v=x>=16?commandBox[(y-2)*40+x-16]:mb[(y-2)*48+x],at=y*14+(x>>3)*2;if(v&1)menuBox[at]|=128>>(x&7);if(v&2)menuBox[at+1]|=128>>(x&7);}
  const book=items?spellBook(text,font,flows[0].menuTiles,parseTsv(await fs.readFile(config.translationDir+'/system_ko.txt','utf8'))):null;
- return {menuLabels,menuBox,partyPixels,book,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size+regionNames.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
+ return {nameCount:nameGlyphs.length,surfaceCount:surfaceGlyphs.length,menuLabels,menuBox,partyPixels,book,boxes,glyphs,hpGlyphs,advances,seed,rect:Buffer.from(rect.flat()),palette:flows[0].menuPalette,message_index:Buffer.from(messageIndex),message_words:Buffer.from(messageWords),message_types:Buffer.from(rom.subarray(offset(0x34,0x9575),offset(0x34,0x9575)+72)),messageCount:messages.size+regionNames.size,initial:expected(profiles[0].ui,0),cases,scripts,glyphCount:ids.length,source:flows[0].source,namesPolicy:'Explicit Korean party-name inputs for the diagnostic; not canonical names read from the Japanese ROM.'};
 }
 
 export function liveUiRgb(rgb,pixels,palette){const out=Buffer.from(rgb);for(let y=0;y<40;y++)for(let x=0;x<160;x++){if(y<2)continue;const v=palette.readUInt16LE(pixels[y*160+x]*2),at=((y+104)*160+x)*3,r=v&31,g=v>>5&31,b=v>>10;out.set([Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)],at);}return out;}

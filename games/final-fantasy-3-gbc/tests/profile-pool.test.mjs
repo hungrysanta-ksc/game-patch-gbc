@@ -27,12 +27,26 @@ test('Shared tile and row IDs leave palette, wrapped columns and attack slots ex
  }
  assert.deepEqual(expandProfile(fields,pages),raw);
 });
+test('Last CHR and row pages never alias and decode at the 8-bit bank register',()=>{
+ const pool=profilePool(),patterns=Buffer.alloc(11265*16);
+ for(let i=0;i<11265;i++)patterns.writeUInt16LE(i,16*i);
+ let values;
+ for(let n=0;n<303;n++){
+  const maps=Buffer.alloc(1232);
+  for(let j=0;j<11;j++)maps.writeUInt16LE(n*11+j,j*56);
+  values={patterns:n?patterns.subarray(-16):patterns,maps,hit_maps:Buffer.alloc(704)};
+  pool.pack(values);
+ }
+ assert.equal(128+(values.patterns.readUInt16LE(0)>>10),165);
+ assert.equal((137+(values.maps.readUInt16LE(20)>>7))&255,31);
+});
+
 test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- // 128..136 and 159..160 hold 11 full CHR pages.
- const limit=11*1024,patterns=Buffer.alloc((limit+1)*16);
+ // 128..136, 159..160 and 165 hold 12 full CHR pages.
+ const limit=12*1024,patterns=Buffer.alloc((limit+1)*16);
  for(let i=0;i<=limit;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
 });

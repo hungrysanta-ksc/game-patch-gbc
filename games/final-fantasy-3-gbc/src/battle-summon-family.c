@@ -239,7 +239,7 @@ static uint8_t draw(uint8_t*out,uint8_t page,uint8_t effect){
  if(effect&&mode&&n){
   slot=w->id==8?mode-1:animation_state.target;if(slot>=8)return 0;
   if(w->id==8&&!(animation_state.targets&(128>>slot)))return 1;
-  ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+slot*4,w->xy,4);
+  ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32+slot*4,w->xy,4);
   for(i=0,q=animation_source;i<n;i++,q+=4){if(q[0]>my)my=q[0];if(q[1]>mx)mx=q[1];}
   tx=w->back?159-w->xy[2]:w->xy[2];ty=w->xy[3];
   tx=tx>(mx+8)/2?tx-(mx+8)/2:0;if(tx>152-mx)tx=152-mx;

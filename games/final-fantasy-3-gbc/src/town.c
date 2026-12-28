@@ -40,12 +40,12 @@ uint8_t shop_count,shop_type;
 /* 3C/8E27. Price all four live records, excluding dead and stone. */
 uint8_t ff3_inn_price(void) BANKED {
  uint8_t i,n=0;
- for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=INN_UNIT;
+ for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=field.map==46?TOZUS_INN_UNIT:INN_UNIT;
  return n;
 }
 uint8_t ff3_merchant(uint8_t id) BANKED {
  uint8_t i;
- if(!field.world&&field.map==41&&id==224){shop_type=2;shop_count=0;return 1;}
+ if(!field.world&&((field.map==41&&id==224)||(field.map==46&&id==225))){shop_type=2;shop_count=0;return 1;}
  for(i=0;i<sizeof(shops)/sizeof(shops[0]);i++)if(!field.world&&shops[i][0]==field.map&&shops[i][1]==id){
   merchant=i;shop_type=shops[i][2];shop_count=shops[i][3];return 1;
  }
@@ -120,7 +120,7 @@ static void motion(uint8_t op){
 static void darken(uint8_t restore){
  /* D3AF runs sound between palette steps. The GBC transfer
   * itself consumes one VBlank, so wait for three before queuing it. */
- uint8_t group=field.map==41?0:field.map>=187?2:field.map>=20?1:0;
+ uint8_t group=(field.map==41||field.map==46)?0:field.map>=187?2:field.map>=20?1:0;
  uint8_t i=inn_steps[group*2],n=inn_steps[group*2+1],j;
  if(restore)i+=n;
  uint16_t tick=sys_time;
@@ -183,6 +183,11 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  if(m==31)return (table==0x880&&id==27&&e==52)||(table==0x200&&id==26&&e==115);
  if(m==32)return table==0x200&&id==206&&e==148;
  if(m==33)return (table==0x800&&id==16&&(e==181||e==14))||(table==0x200&&((id==67&&e==193)||((id==2||id==66)&&e==113)));
+ /* EB16 checks the facing NPC. E7 consumes the antidote only on
+  * event 182. After switch 22, the item record selects event 14. */
+ if(m==44)return (table==0x800&&id==23&&(e==182||e==14))||
+  (table==0x200&&id==86&&e==126);
+ if(m==46)return (table==0x880&&id==36&&e==62)||(table==0x200&&id==225&&e==175);
  if(m==41)return (table==0x880&&id==36&&e==62)||(table==0x200&&id==224&&e==175);
  if(m==94)return table==0x200&&((id==77&&e==122)||(id==78&&e==123)||(id==79&&e==124));
  if(m==11)return table==0x200&&id==206&&e==148;
@@ -251,7 +256,7 @@ uint8_t ff3_town_accept(uint8_t op) BANKED {
  if(npc_event==40)return op==201||op==200||op==253||op==248||op==239||op==242;
  if(op<192)return 1;
  switch(op){
- case 214:case 215:return npc_event==113||npc_event==175;
+ case 214:case 215:return npc_event==113||npc_event==175||npc_event==182||npc_event==126;
  case 249:return npc_event==124;
  case 238:return npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
  case 245:return npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;

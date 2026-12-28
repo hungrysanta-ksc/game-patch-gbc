@@ -105,7 +105,7 @@ static uint8_t body(uint8_t*out,uint8_t slide,uint8_t hit){
 }
 static void scatter(void){
  uint8_t xy[4];int16_t x,y;
- ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+4*animation_state.target,xy,4);
+ ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32+4*animation_state.target,xy,4);
  x=(int16_t)xy[2]-24+((24u*draw()+140u)>>8);
  y=(int16_t)xy[3]-24+((24u*draw()+140u)>>8);
  point[0]=x<0?0:x>136?136:x;point[1]=y<0?0:y>82?82:y;

@@ -119,3 +119,14 @@ void ff3_pool_map(uint8_t*dst,uint8_t flash) BANKED {
   p+=3*n;left-=n;ff3_native_service();
  }
 }
+
+/* Keep the first function banked. SDCC places both descriptor tables
+ * in the first code area selected in this translation unit. */
+extern const uint8_t strike_center_index[];
+uint8_t ff3_center_profile(void) NONBANKED {
+ uint8_t saved=CURRENT_BANK,index;
+ SWITCH_ROM(FF3_CENTER_BANK);
+ index=strike_center_index[party_profile];
+ SWITCH_ROM(saved);
+ return index;
+}

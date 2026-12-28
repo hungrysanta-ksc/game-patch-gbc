@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "40c521be04706561f7942de846e22d1f8a8a4b810c7014bc5ac809fcade8cfc3",
+      "sha256": "43bace21a798c6fb9184d1bf89b027b706d73d7922cefb78f82860f1e98f40dc",
       "sites": [
         {
           "line": 48,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 185,
+          "line": 188,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 188,
+          "line": 191,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 306,
+          "line": 309,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -483,12 +483,12 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "eea2e53ece573aff8e9eaa7a297dcd42a2c221cf203d9bfabb8d9a6fb67609b9",
+      "sha256": "e2d4dfad4659c001bf021384109de792442fb09dab56f3792f8a4ee6333df110",
       "sites": []
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "c8a584b1a39771ee611392e8129efb704d6dd0372644160881d58f058bb731b0",
+      "sha256": "1aadaef0ee9da95458b4b56065d4c7c19b8dce4baf4f11e3282832b72f6d1a55",
       "sites": [
         {
           "line": 40,
@@ -514,7 +514,7 @@
     },
     {
       "path": "src/battle-message.c",
-      "sha256": "acf7d4d06dc697ff5c8235dc7abd537286000b86998ff41282974f572663108c",
+      "sha256": "5f68a377ec963fe30693c2107fff8e22a337be54efaf4dcd1723d950f5923a3b",
       "sites": [
         {
           "line": 111,
@@ -534,7 +534,7 @@
     },
     {
       "path": "src/battle-ordinary-video.c",
-      "sha256": "a8d666046646454dfc5017339d07fba90885ebcf5086dfc99998e3f78d06ac57",
+      "sha256": "37cfca3a74366e2b83a410d0c5d14016bb29fa2266a22e8494530d675acb9943",
       "sites": [
         {
           "line": 20,
@@ -590,12 +590,12 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "caa04e6fe34d3398702baddd5781b45edb6ef29f6cadc611ded639990f4fccdc",
+      "sha256": "042eda2917be6567fa2fa89363fb61cf45dee953c0b3a092800f521cc0f3c9fe",
       "sites": []
     },
     {
       "path": "src/battle-profile.h",
-      "sha256": "22e24c62658ddf083a7de5c64637a1e8218e14789c61ac82f851514fb0adac80",
+      "sha256": "367e5ad2084ebf5eac316c8e1f76680307cccf6240010ff93ce3fb63866ae5c5",
       "sites": []
     },
     {
@@ -648,7 +648,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "fe7691fd51909cfc6c532244d0d8cb2df9e261d962bad5924473c7a1cf075eda",
+      "sha256": "95c64f6726f0704d60823d60619316f8839e8c47050ef787ce9f8fca72854be6",
       "sites": [
         {
           "line": 65,
@@ -678,7 +678,7 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "2cbcc7cc775737db8ce80229c13d4ef79e6e943be12c22211a9130ff59c31a0a",
+      "sha256": "fe07039f97022fa4ae65b17a18263ff3ca3a2e6c086b406eff6b17e86157b564",
       "sites": [
         {
           "line": 20,
@@ -720,7 +720,7 @@
     },
     {
       "path": "src/battle-summon-video.c",
-      "sha256": "089b7440cfeee39ddbe901f93bde992ee7700f983f44e20725ac80b3a741d432",
+      "sha256": "79fc20025817ff99c0cc46ddceacae40a83d9c7487b9ddbf63fc3637e97879ff",
       "sites": [
         {
           "line": 9,
@@ -1050,7 +1050,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "f11bff75f69055c35cc1f90df64a3052105f3223323e554e0563d6fd619c808f",
+      "sha256": "76fafdbbdce08f91636486a1c15a7c817b1bad92f91a5651a51c2ed9cf3790cb",
       "sites": [
         {
           "line": 70,
@@ -1098,7 +1098,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "33ce6f30a23c496e68c8532280a709fd6f1de3c9ff1a2f4f3219080c62e20afc",
+      "sha256": "fd6a53e267219118ce3930df7299836e84fc5e6272fd5350bcf17e5fde844a53",
       "sites": [
         {
           "line": 31,
@@ -1138,7 +1138,7 @@
     },
     {
       "path": "src/field-shop.inc",
-      "sha256": "36059bfb1b6220959d19d2b257f5e8b94c93497072f60ba8dae544c60c985073",
+      "sha256": "e3aa033d33d05cc69ffd8ee531c1c8c1b65b241fe29d8c083bf0db7620000e1e",
       "sites": []
     },
     {
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "6b6715285cbd0cc1c1da97cfb6bb4fd5fff515c67cefc8cfc5e544702278e1ad",
+      "sha256": "4bf446130fe18e7914b2b6d6d1323623d32a1cafe779802f1cabfc788d4161ba",
       "sites": []
     },
     {
@@ -1520,7 +1520,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "78b8013d13eca83a372d099be8726600938bb5b84f5651d48b02d12a027a5ffd",
+      "sha256": "0a3293a964853b3b14e38a511fbc18f5fd6e9477c00475d3bed145014bb99d2a",
       "sites": []
     },
     {

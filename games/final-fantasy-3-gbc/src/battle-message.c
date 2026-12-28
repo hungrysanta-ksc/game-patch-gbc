@@ -129,7 +129,12 @@ void ff3_message_update(void) BANKED {uint8_t op=message_input[0],v=message_inpu
   n=job_text[i][0];memcpy(packet+3,job_text[i]+1,n);packet[17]=1;
 #endif
  }else if(id!=65535){
-  if(!lookup(id,record)){message_error=3;goto done;}n=record[4];at=record[2]|((uint16_t)record[3]<<8);
+  if(!lookup(id,record)){message_error=3;goto done;}n=record[4];
+#ifdef FF3_PAIRED
+  /* 0520 names carry the resident page in the length byte. */
+  if(n&128){n&=127;packet[17]=3;}
+#endif
+  at=record[2]|((uint16_t)record[3]<<8);
 #ifdef FF3_SCENE_LAYOUT
   if(op==9&&t==3){
    decimal(FF3_VICTORY->value,digits);

@@ -37,9 +37,9 @@ export function expandProfile(fields,pools){
   check(refs.length>0&&refs.length%2===0,'Pool references '+key);
   const restored=Buffer.alloc(refs.length/2*size);
   for(let i=0;i<refs.length;i+=2){
-   const id=refs.readUInt16LE(i),bank=first+(id>>shift),start=(id&((1<<shift)-1))*size;
+   const id=refs.readUInt16LE(i),bank=(first+(id>>shift))&255,start=(id&((1<<shift)-1))*size;
    const bytes=pools.get(bank);
-   check((first===128?(bank<137||bank>=159&&bank<161):(bank<159||bank>=161&&bank<166)),'Pool bank overflow '+key);
+   check((first===128?(bank>=128&&bank<137||bank===159||bank===160||bank===165):(bank>=137&&bank<159||bank>=161&&bank<165||bank===31)),'Pool bank overflow '+key);
    slice(bytes,start,size,key+' '+id).copy(restored,i/2*size);
   }
   return restored;
@@ -72,13 +72,13 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
   for(let j=0;j+5<=objects.length;j+=5)if(objects.readUInt16LE(j)===x*8&&objects[j+2]===y*8+16){
    raw.set(objects.subarray(j+3,j+5),at+4);break;
   }
-  if(id<10240){
+  if(id<11264){
    check(!(owners&(owners-1)),'Death single owner');
    raw[at+6]=owners;
    raw.set(slice(get('death_mask_'+(id>>10)),(id&1023)*16,16,'Death mask'),at+7);
   }else{
-   const bytes=id<10720?slice(get('death_duals'),(id-10240)*34,34,'Death dual'):
-    slice(get('death_duals_extra'),(id-10720)*34,34,'Death dual tail');
+   const bytes=id<11744?slice(get('death_duals'),(id-11264)*34,34,'Death dual'):
+    slice(get('death_duals_extra'),(id-11744)*34,34,'Death dual tail');
    check(bytes[0]&&bytes[17]&&(bytes[0]|bytes[17])===owners,'Death dual ownership');
    raw.set(bytes,at+6);
   }
@@ -136,7 +136,7 @@ function linkedTables({linked,parts}){
  const status=rows('status-video-assets','status_assets','ppppwbb',11);
  const resident=rows('resident-bg-assets','resident_bg_assets','ppppwbb',pooled?199:124);
  const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?199:124);
- const wipe=rows('death-assets','death_assets',pooled?'pppbbbbbbb':'pppbbbbbbbb',124);
+ const wipe=rows('death-assets','death_assets',pooled?'pppbbbbbb':'pppbbbbbbbb',124);
  const views=profiles.length+profiles.filter(p=>p.replacement).length;
  check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
  check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
@@ -152,7 +152,7 @@ function linkedTables({linked,parts}){
     fields.patterns.length,p.key[0]>=314&&p.key[0]<=321?0:Math.floor(fields[prefix+'objects'].length/5),p.bank].join(),'Resident descriptor '+v);
    check(hit.join()===['maps','objects','attributes','normal'].map(k=>base+'hit_'+k+n).concat(p.bank).join(),'Hit descriptor '+v);
    const row=wipe[v-4];
-   const [c,b,s,bank,count,pool,half,back,mask,stampBank,second,edges]=pooled?[...row.slice(0,7),v&1,...row.slice(7),'death_edges_'+row[8]]:row;
+   const [c,b,s,bank,count,pool,half,back,mask,stampBank,second,edges]=pooled?[...row.slice(0,6),(256-row[5])>>1,v&1,...row.slice(6),'death_edges_'+row[7]]:row;
    const owner=p.key[0]>=314&&p.key[0]<=321?profiles.find(q=>q.key[0]>=314&&q.key[0]<=321&&q.key[5]===p.key[5]).profile:v;
    check(c==='death_cells'+owner&&b==='death_bounds'+owner&&bankOf(c)===+bank&&bankOf(b)===+bank&&bankOf(s)===+stampBank&&
     +back===p.key[5]&&(!pooled||bankOf(edges)===+stampBank),'Wipe descriptor '+v);
@@ -190,7 +190,7 @@ function linkedTables({linked,parts}){
   out.numbers=at('effect_seeds',96,96*number[n],50);
   out.anchors=at('effect_anchors',16,n*16,pooled?45:195);
   out.hands=at('live_menu_anchors',24,(n-4)*24,pooled?7:43);
-  out.centers=at('strike_centers',32,n*32,pooled?31:54);
+  out.centers=at('strike_centers',32,(pooled?at('strike_center_index',1,n,215)[0]:n)*32,pooled?215:54);
   for(const k of ['angles','impact_centers','arrow_centers'])out[k]=at('strike_'+k,32,strike[n]*32,29);
   const [name,bank,flags]=command[n-4];
   out.enemy=at(name,520,0,+bank);out.flags=Buffer.of(+flags);
@@ -208,6 +208,16 @@ function linkedTables({linked,parts}){
   }
  }
  return {read,extra,tiles:at('effect_tiles',528,0,50),palette:at('effect_palette',8,0,50),hand};
+}
+
+// The flat regional reference ROMs predate the new story rooms. Validate
+// every resident directory and expand every mask in the current paired ROM
+// independently of the smaller historical comparison below.
+export function verifyResidentViews(paired){
+ check(paired.linked.pooled&&!paired.stats.staleSources.length,'Rebuild the paired cartridge first');
+ const tables=linkedTables(paired);
+ for(const profile of paired.linked.profiles)tables.read(profile);
+ return paired.linked.profiles.length;
 }
 
 export function verifyProfilePool(paired,regions){

@@ -105,8 +105,9 @@ await fs.writeFile(gen+'/event-return-text.h',await eventTextHeader(local.text,w
 await fs.writeFile(gen+'/battle-victory-assets.h',victoryHeader(data));
 const encounters=JSON.parse(await fs.readFile(out+'/encounter-resources.json'));
 const pairedMonsters=paired?new Set(encounters.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255)):undefined;
+const surfaceMonsters=paired?new Set(encounters.bounds.filter(b=>b[14]).flatMap(b=>b.slice(6,10)).filter(id=>id!==255)):undefined;
 const drops=victoryDropIds(data,encounters.formations);
-const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,pairedMonsters,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types,book:ui.book};
+const ui=await liveUiAssets(data,local.text,{items:true,episode,drops,journey,pairedMonsters,surfaceMonsters,region:surface?3:0,worldRoute:world}),uiArrays={menu_labels:ui.menuLabels,menu_box:ui.menuBox,boxes:ui.boxes,glyphs:ui.glyphs,hp_glyphs:ui.hpGlyphs,advances:ui.advances,seed:ui.seed,rect:ui.rect,palette:ui.palette,message_index:ui.message_index,message_words:ui.message_words,message_types:ui.message_types,book:ui.book};
 check(ui.rect.length===42,'Integrated action window variants');
 if(world){
  const commands=selectionTables(data).tables.ff3_job_commands;
@@ -126,7 +127,7 @@ for(const p of JSON.parse(await fs.readFile(out+'/encounter-resources.json')).pr
 }
 await fs.writeFile(out+'/stone-surface.json',JSON.stringify({...stoneSurface,nativeStoneColumns:'front/rear; confused mixed enemy cells remain unsupported',signedBank0:[64,104],headObjBank0:[212,214],frozenLimitWithStone:64},null,2));
 await fs.writeFile(gen+'/live-ui.c','#pragma bank 43\n#include <stdint.h>\n'+Object.entries(uiArrays).map(([k,b])=>'const uint8_t live_ui_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(gen+'/live-ui.c');
-await fs.writeFile(gen+'/live-ui-assets.h','#define LIVE_UI_GLYPHS '+ui.glyphCount+'\n#define LIVE_MESSAGE_DIGIT 1\n#define LIVE_MESSAGE_SLASH 11\n#define LIVE_MESSAGE_COUNT '+ui.messageCount+'\n'+Object.keys(uiArrays).map(k=>'extern const uint8_t live_ui_'+k+'[];').join('\n'));
+await fs.writeFile(gen+'/live-ui-assets.h','#define LIVE_UI_GLYPHS '+ui.glyphCount+'\n#define LIVE_NAME_GLYPHS '+ui.nameCount+'\n#define LIVE_SURFACE_GLYPHS '+ui.surfaceCount+'\n#define LIVE_MESSAGE_DIGIT 1\n#define LIVE_MESSAGE_SLASH 11\n#define LIVE_MESSAGE_COUNT '+ui.messageCount+'\n'+Object.keys(uiArrays).map(k=>'extern const uint8_t live_ui_'+k+'[];').join('\n'));
 for(const name of [...[1,2,3,4,5,6,8].map(i=>'audio-bank'+i),'strike53',...Array.from({length:4},(_,i)=>['party','resident','terrain','hit'].map(k=>k+i)).flat(),...mr.banks.map((_,i)=>'magic'+i)])generated.push(battle+'/generated/'+name+'.c');
 await fs.writeFile(gen+'/battle-select-tables.h',selectionTables(data).header);
 const menuProfile=JSON.parse(await fs.readFile(out+'/encounter-resources.json')).profiles;
