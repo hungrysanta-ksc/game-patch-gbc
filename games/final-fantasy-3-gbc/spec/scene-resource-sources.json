@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "43bace21a798c6fb9184d1bf89b027b706d73d7922cefb78f82860f1e98f40dc",
+      "sha256": "1b586c7fd2584c8526d7833704de669e048c46c6eca8ac2a5db2a8a8c821032a",
       "sites": [
         {
           "line": 48,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 188,
+          "line": 197,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 191,
+          "line": 200,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 309,
+          "line": 318,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -590,7 +590,7 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "042eda2917be6567fa2fa89363fb61cf45dee953c0b3a092800f521cc0f3c9fe",
+      "sha256": "43c01ee88e3bf3fe53b045e2111ea88d94abea151a1e333b8b4e10f0a265ff79",
       "sites": []
     },
     {
@@ -600,7 +600,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "b43d3254951e5ddbfcb6fceef57ed016647c49a3203be2c79728616b2b3fea73",
+      "sha256": "450718bfd6a723cb6738ef53d6952de572cd8bc79797792550875b954aeff9c8",
       "sites": [
         {
           "line": 46,
@@ -628,7 +628,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "81be6cd9da23b33abc88cb87058e569f29c0ffac1126c3af965e0a76fddb7675",
+      "sha256": "06e4248216a554fdbb6bb0d924d813c2db485cfc5d0b085a2509e74dec8bf939",
       "sites": [
         {
           "line": 44,
@@ -648,7 +648,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "95c64f6726f0704d60823d60619316f8839e8c47050ef787ce9f8fca72854be6",
+      "sha256": "d3f94f5839d28daf8da012847dbe8fa6ec9a5d92f14b13ccd9f7fb4a491d18c6",
       "sites": [
         {
           "line": 65,
@@ -671,7 +671,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 157,
+          "line": 161,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]
@@ -1050,7 +1050,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "76fafdbbdce08f91636486a1c15a7c817b1bad92f91a5651a51c2ed9cf3790cb",
+      "sha256": "f5a420b2c2850d0f90941d3f0c5a91c864a48b613b885c4bafbfa2afcd446013",
       "sites": [
         {
           "line": 70,
@@ -1060,7 +1060,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "ff36eaa01cfd3b8a53cd5e30580403cfed6fb993651e962fd118c78d8c1a1a84",
+      "sha256": "a4aa754852bdcb22ad55bdc43eaacfb0c98858ff3b3940fb7c81505950eda1be",
       "sites": [
         {
           "line": 11,
@@ -1098,7 +1098,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "fd6a53e267219118ce3930df7299836e84fc5e6272fd5350bcf17e5fde844a53",
+      "sha256": "0d43fd5da6d23267615d7692112ed38a1f4b46094dfb668d44cd02c4f5365beb",
       "sites": [
         {
           "line": 31,
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "4bf446130fe18e7914b2b6d6d1323623d32a1cafe779802f1cabfc788d4161ba",
+      "sha256": "a747821bdb5f68caee727331b4dccc16b2d7243a7cbbce8290fbbf4132b06fc9",
       "sites": []
     },
     {
@@ -1416,10 +1416,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "7f852e3be4bdf19aaf4551d257b0df9e11d99bf6c90d3133d23358d61290dbfd",
+      "sha256": "05225a836f6e5525d86cfa7f27ce5dbd3355edf978715d2411a0a45b9756f69c",
       "sites": [
         {
-          "line": 492,
+          "line": 497,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1520,7 +1520,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "0a3293a964853b3b14e38a511fbc18f5fd6e9477c00475d3bed145014bb99d2a",
+      "sha256": "5f1f6d71474217f97b6ed27240bf48eb373f8a9f939be14e4d94e8eb75bbbe23",
       "sites": []
     },
     {

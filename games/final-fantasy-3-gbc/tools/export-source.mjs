@@ -278,7 +278,7 @@ files.push(
  'src/wind-prologue.c',
  'tools/canaan-audit.mjs','tests/canaan.test.mjs',
  'src/dragon-flight.inc','src/dragon-rows.inc','tools/dragon-flight.mjs','tools/desch-audit.mjs','tests/desch.test.mjs',
- 'tools/verify-tozus.mjs','tests/tozus.test.mjs','tests/vikings.test.mjs',
+ 'tools/verify-tozus.mjs','tests/tozus.test.mjs','tests/vikings.test.mjs','tools/verify-nepto.mjs','tests/nepto.test.mjs',
  'src/boulder.c','tools/boulder.mjs','tests/boulder.test.mjs','src/field-text-bank.c',
  'src/town.c','src/field-shop.inc','tools/ur-town.mjs','tests/ur-town.test.mjs',
  'tests/restart-load.test.mjs',

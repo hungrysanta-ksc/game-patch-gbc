@@ -56,7 +56,7 @@ export function shopMasks(rom,shops){
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
-export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51];
+export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51,52,53,54,160,161,162,163,96,97,98,99,100,184];
 export const tozusFacilities=[46,47,50];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export function urAssets(rom,maps=urMaps){
@@ -79,7 +79,7 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- check(shops.length===(maps.includes(46)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
+ check(shops.length===(maps.includes(54)?2:maps.includes(46)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -105,12 +105,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46],[20,21,23,25,26,27,175,177,178],[187,188,189,190]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -189,6 +189,15 @@ export function urText(story){
   [624,story.get('N111_C00_051_02_01')],[626,story.get('N111_C00_051_03_01')],
   [628,story.get('N102_C01_051_04_01')],[629,story.get('N102_C01_051_04_02')],
   [630,story.get('N111_C00_051_05_01')],
+  [632,story.get('N111_C00_053_01_01')],[634,story.get('N111_C00_053_02_01')],
+  [636,story.get('N111_C00_053_03_01')],[637,story.get('E0031_00_053_a_01')],
+  [638,story.get('N109_C00_053_04_01')],[640,story.get('N109_C01_053_05_01')],
+  [641,story.get('N109_C01_053_05_02')],[642,story.get('N104_C00_054_01_01')],
+  [643,story.get('N104_C00_054_01_02')],[646,row('E0032_00_169_a_',1,2)],
+  [26,row('E0032_00_169_a_',3,5)],[745,story.get('N999_C20_169_01_01')],
+  [651,row('E0033_00_173_a_',1,2)],[652,story.get('E0033_01_173_a_01')],
+  [173,story.get('E0035_00_169_a_01')],[133,story.get('E0035_00_169_a_02')],
+  [134,row('E0035_00_169_a_',3,4)],[135,row('E0035_00_169_a_',5,7)],
   [546,row('E0011_00_013_a_',1)],[547,row('E0011_00_013_a_',2)],
   [549,story.get('N022_C00_014_01_01')],[555,story.get('N022_C00_016_01_01')],
   [557,story.get('N022_C00_014_04_01')],

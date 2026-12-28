@@ -31,6 +31,10 @@ class Dictionary {
   if(this.first===128&&id>=9*1024)return id+22*1024;
   // The 27th row page uses bank 31, freed by the indexed contact rows.
   // The runtime bank register is eight bits. Bank 165 now owns CHR.
+  if(this.first===137&&id>=27*128){
+   const page=[207,226,220][(id>>7)-27];
+   return (page-137)*128+(id&127);
+  }
   if(this.first===137&&id>=26*128)return id+(256+31-137-26)*128;
   if(this.first===137&&id>=22*128)return id+2*128;
   return id;
@@ -69,7 +73,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,140,10,16,'chr_pool'),rows=new Dictionary(137,164,7,112,'row_pool');
+ const tiles=new Dictionary(128,140,10,16,'chr_pool'),rows=new Dictionary(137,167,7,112,'row_pool');
  let before=0,after=0;
  return {
   pack(values){

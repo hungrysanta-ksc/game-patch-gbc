@@ -28,6 +28,22 @@ export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
 export const sealedEncounters=[19,20,21,22,23,103,104,105,106];
+// C911 selects trigger 6 before stepping onto the sea gate. Event
+// 22 moves south (C2) before F7, so C19D sees the adjacent ocean tile.
+export function neptoSea(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===22);
+ const trigger=0x50010+rom.readUInt16LE(0x58890+12);
+ check(rom.subarray(trigger,trigger+5).join()==='24,255,22,255,0'&&call?.index===1&&
+  rom[call.offset-1]===194&&call.candidates[0]===87,'Nepto sea trigger');
+ return {world:0,map:255,npc:6,event:22,index:call.index,operand:call.operand,
+  resumeOffset:call.resumeOffset,formation:87,monster:114,background:5};
+}
+export function ratRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===128);
+ check(call?.index===3&&call.operand===79&&call.candidates[0]===79,'F7 Giant Rat');
+ return {world:0,map:100,npc:105,event:128,index:call.index,operand:call.operand,
+  resumeOffset:call.resumeOffset,formation:79,monster:206,background:rom[0x73c10+100]};
+}
 export function bahamutRoom(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===124);
  check(call?.index===34&&call.operand===85&&call.candidates[0]===85,'F7 Bahamut');
@@ -43,7 +59,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

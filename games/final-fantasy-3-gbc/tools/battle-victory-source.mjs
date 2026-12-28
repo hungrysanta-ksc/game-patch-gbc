@@ -124,7 +124,7 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  // so the reader can borrow the existing transfer buffer without a split read.
  let split=0;
  for(const [id,text] of rows){
-  if(paired&&!split&&bytes.length>=6144)split=bytes.length;
+  if(paired&&!split&&bytes.length>=7168)split=bytes.length;
   check(text&&!text.includes('undefined'),'Event text '+id);
   const start=bytes.length;
   for(const ch of eventLines(text)){

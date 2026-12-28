@@ -187,7 +187,9 @@ if(paired){
   check(address>>>16===17+i&&!(address&15)&&(address&65535)<=0x7000,'Party CHR DMA alignment '+i);
  }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
-  check(address===Number(name.match(/\d+$/)[0])*65536+0x4000,'Pool bank base '+name);
+  check(/^_row_pool(207|226|220)$/.test(name)?
+   address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x4800:
+   address===Number(name.match(/\d+$/)[0])*65536+0x4000,'Pool bank base '+name);
 }else for(const [name,address]of Object.entries(s))if(/^_encounter_patterns\d+$/.test(name))check((address&15)===0,'DMA-aligned encounter patterns '+name);
 // The timed reader switches banks and uses a 16-bit offset from $4000.
 for(let n=0;n<24;n++)if(n<12||n>=15)check(s['_summon_program_'+n]===(205+n)*65536+0x4000,'Summon program address '+n);
