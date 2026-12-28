@@ -4,7 +4,7 @@
 import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
-import {profilePool} from './profile-pool.mjs';
+import {profilePool,chrTails} from './profile-pool.mjs';
 import {neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
@@ -117,7 +117,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -135,6 +135,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  const singles=[],swaps=[],pool=paired?profilePool():null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
  const rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
+ const coastOdin=paired?summonProgram(rom,16,'tokkul').body:null;
  const urOdin=paired?summonProgram(rom,16,'ur').body:null;
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
  const generated=[],descriptors=new Map(),decl=[],proof=[];
@@ -202,7 +203,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   function slotPlans(flash){
    const slots=[];
    for(let slot=0;slot<8;slot++){
-    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&p.formation===47?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
+    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&p.formation===59?coastOdin:paired&&p.formation===47?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
     let k=plans.findIndex(q=>q.equals(plan));
     if(k<0){k=plans.length;plans.push(plan);}
     slots.push(k);
@@ -237,16 +238,17 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
   const pad=worldRoute&&!paired?(-bytes)&15:0;
   if(pad)values.align=Buffer.alloc(pad);
-  let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=(paired&&j>=39?12288:16384)):-1;
+  const capacity=j=>!paired||j<39?16384:j<52?12288:8192;
+  let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=capacity(j)):-1;
   if(page<0){page=packed.length;packed.push(0);}
   packed[page]+=bytes+pad;
   // Paired CHR and row IDs occupy 128..165. Both world bindings
   // (37..41 and 190..194) must stay blank. Only bank-addressed records
   // may share a code bank. Leave 4 KiB for the kernels in 47 and 48.
-  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223,213,227,228,222][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,42,54][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
-  check(packed[page]<=(paired&&page>=39?12288:16384),'Bank-local encounter page '+bank);
+  check(packed[page]<=capacity(page),'Bank-local encounter page '+bank);
   const size=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);check(size<=16384&&bank<256,'Encounter ROM bank capacity '+i+' '+size);
   const name=k=>'encounter_'+k+i;for(const k of Object.keys(values))decl.push('extern const uint8_t '+name(k)+'[];');
   const file=gen+'/encounter'+i+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+Object.entries(values).map(([k,b])=>'const uint8_t '+name(k)+'[]={'+[...(b.length?b:Buffer.from([0]))]+'};').join('\n'));generated.push(file);
@@ -351,6 +353,10 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  if(paired){
   const {files,stats}=await pool.emit(gen);
   generated.push(...files);poolStats=stats;
+  const tails=chrTails.filter(b=>files.includes(gen+'/pool'+b+'.c'));
+  await fs.writeFile(gen+'/chr-pages.h',tails.map(b=>'extern const uint8_t chr_pool'+b+'[];').join('\n')+
+   '\n#define FF3_TILE_BANK(p) ('+tails.map((b,i)=>'(p)=='+(38+i)+'?'+b+':').join('')+'128+(p))\n'+
+   '#define FF3_TILE_BASE(p) ('+tails.map((b,i)=>'(p)=='+(38+i)+'?chr_pool'+b+':').join('')+'(const uint8_t*)0x4000u)\n');
   const rows=[207,226,220].filter(b=>files.includes(gen+'/pool'+b+'.c'));
   await fs.writeFile(gen+'/row-pages.h',rows.map(b=>'extern const uint8_t row_pool'+b+'[];').join('\n')+
    '\n#define FF3_ROW_BASE(bank) ('+rows.map(b=>'(bank)=='+b+'?row_pool'+b+':').join('')+'(const uint8_t*)0x4000u)\n');

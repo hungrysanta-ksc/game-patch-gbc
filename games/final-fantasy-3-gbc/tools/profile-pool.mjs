@@ -4,6 +4,13 @@
 import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 
+// Full pages use 10 low bits. Sparse extension keys leave a gap
+// after each 512-tile tail so contiguous DMA runs never cross banks.
+export const chrTails=[203,204,208,197];
+export function chrBank(key){
+ const page=key>>>10;
+ return page<38?128+page:chrTails[page-38];
+}
 class Dictionary {
  constructor(first,limit,bits,size,name){
   Object.assign(this,{first,limit,bits,size,name,records:[],ids:new Map()});
@@ -27,6 +34,7 @@ class Dictionary {
   return result;
  }
  key(id){
+  if(this.first===128&&id>=12288)return (38+((id-12288)>>9))*1024+(id&511);
   if(this.first===128&&id>=11*1024)return id+26*1024;
   if(this.first===128&&id>=9*1024)return id+22*1024;
   // The 27th row page uses bank 31, freed by the indexed contact rows.
@@ -40,9 +48,10 @@ class Dictionary {
   return id;
  }
  async emit(dir){
-  const files=[],stride=1<<this.bits;
+  const files=[];let stride=1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   const bank=(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
+   if(this.first===128&&i>=12288)stride=512;
+   const bank=this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
@@ -73,7 +82,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,140,10,16,'chr_pool'),rows=new Dictionary(137,167,7,112,'row_pool');
+ const tiles=new Dictionary(128,142,10,16,'chr_pool'),rows=new Dictionary(137,167,7,112,'row_pool');
  let before=0,after=0;
  return {
   pack(values){

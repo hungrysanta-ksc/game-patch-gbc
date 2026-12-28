@@ -87,3 +87,9 @@ uint8_t ff3_prologue(void) BANKED {
  ff3_field_flush();ff3_text_drain();field.render_busy=0;
  return ff3_field_restore_display();
 }
+
+#ifdef FF3_PAIRED
+/* Event dictionary page after bank 32. */
+#define FF3_RETURN_FINAL
+#include "event-return-text.h"
+#endif

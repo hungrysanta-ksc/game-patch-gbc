@@ -45,7 +45,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&field.map==46)))
+    &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&field.map==46)||(id==226&&field.map==66)))
 #endif
  )return fail(30);
  if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(table+(uint16_t)id*2,p,2))return fail(31);
@@ -53,7 +53,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
  if(!read(pointer-0x8000,record,64))return 0;
 #ifdef FF3_PAIRED
  /* 8ED0 reads the service event directly after the price multiplier. */
- if(id==224||id==225){npc_event=record[1];return 1;}
+ if(id==224||id==225||id==226){npc_event=record[1];return 1;}
 #endif
 #ifdef FF3_WORLD
  /* EB16 and 92EE skip the NPC byte only after matching the object. */

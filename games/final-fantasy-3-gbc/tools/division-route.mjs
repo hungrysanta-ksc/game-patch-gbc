@@ -226,7 +226,7 @@ export async function auditLandings(data,r,q,projectLayout){
       if(!base.field||(party[11]&&base.guest!==p.guest))break;
       const last=unpack(base.field),delta=(p.clock-last[73])&255;
       if(last[24]!==f[24]||!last.subarray(0,5).equals(f.subarray(0,5)))break;
-      if(delta>(f[24]===31||f[24]===43?9:3))continue;
+      if(delta>(f[24]===31||f[24]===43||f[24]===124?9:3))continue;
       let a=unpack(base.part1),b=unpack(base.part2);
       for(let i=0;i<delta;i++){
        last[73]++;

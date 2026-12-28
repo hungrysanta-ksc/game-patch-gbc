@@ -34,3 +34,17 @@ uint8_t ff3_action_oam_finish(uint8_t*out,uint8_t first,uint8_t count,uint8_t or
  if(ordered){memcpy(out+count*4,retained,retained_count*4);memset(out+(count+retained_count)*4,0,(40-count-retained_count)*4);}
  return 1;
 }
+
+#ifdef FF3_PAIRED
+/* The overlap and weapon queries need no private paint or strike state.
+ * Callers already use the banked ABI. Leave both tight kernels resident. */
+#include "battle-entry-tail.h"
+#include "battle-live-stone.h"
+#include "live-stone-assets.h"
+extern Ff3EntryTail status_tail;
+extern const uint8_t strike_props[];
+void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
+#include "stone-geometry.inc"
+#include "stone-overlap.inc"
+#include "strike-ready.inc"
+#endif

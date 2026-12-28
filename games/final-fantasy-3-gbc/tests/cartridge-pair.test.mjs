@@ -37,9 +37,9 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 });
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
- assert.equal(c.formations.length,89);
- assert.equal(c.maps.length,83);
- assert.equal(c.groups.length,50);
+ assert.equal(c.formations.length,95);
+ assert.equal(c.maps.length,88);
+ assert.equal(c.groups.length,53);
  assert.deepEqual(c.chests.map(b=>b.formation),[254,254,254,494]);
  const regional=[0,3].map(world=>journeyCatalog(data,true,world,true));
  for(const key of ['formations','groups','chests','maps'])assert.deepEqual(c[key],regional.flatMap(p=>p[key]));
@@ -73,11 +73,11 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
   }
   visit([]);
  }
- assert.equal(keys.length,564);
+ assert.equal(keys.length,606);
  const header=buildEncounterIndex(keys,bounds);
  const words=[...header.matchAll(/\[\]=\{([0-9,]+)\}/g)].flatMap(([,body])=>body.split(',').map(Number));
  const index=Buffer.alloc(words.length*2);words.forEach((v,i)=>index.writeUInt16LE(v,i*2));
- assert.equal(index.length,758);
+ assert.equal(index.length,812);
  const profiles=keys.map((key,i)=>({profile:i+4,key})),bank=Buffer.concat([index,Buffer.from(bounds.flat())]);
  checkEncounterIndex(header,profiles,bounds,bank);
  bank[0]^=1;
@@ -86,7 +86,7 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
  assert.throws(()=>buildEncounterIndex([...keys.slice(0,2),...keys],bounds),/Duplicate paired/);
  assert.throws(()=>buildEncounterIndex(keys,[bounds[1],...bounds.slice(1)]),/Missing paired/);
  if(!process.env.FF3_HOST_CC)return;
- await t.test('Native paired dispatch reads all 564 IDs and rejects unknown tuples',async()=>{
+ await t.test('Native paired dispatch reads all 606 IDs and rejects unknown tuples',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-index-'));
   try{
    await fs.writeFile(path.join(dir,'test.c'),`
@@ -127,6 +127,8 @@ test('Odin keeps all visible cells and supports A738 spill on both linked baseli
   return cells.sort();
  }
  assert.equal(p.body.length,34);assert.deepEqual(ink(p),ink(q));
+ const coast=summonProgram(data,16,'tokkul');
+ assert.deepEqual(ink(coast),ink(q));
  let checked=0;
  for(const region of ['world','surface']){
   const root=ROOT+'/build/scene-'+region;

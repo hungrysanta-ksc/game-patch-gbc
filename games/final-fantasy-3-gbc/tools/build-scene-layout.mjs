@@ -159,8 +159,14 @@ for(let i=0;i<entries.length;i+=4){const r=await Promise.allSettled(entries.slic
 const assetObjects=[];
 for(let i=0;i<generated.length;i+=4){const r=await Promise.allSettled(generated.slice(i,i+4).map(async(file,j)=>{const name='asset-'+(i+j),obj=out+'/'+name+'.o';await compile([...flags,'-c','-o',obj,file],name);return obj;}));for(const v of r){if(v.status!=='fulfilled')throw v.reason;assetObjects.push(v.value);}}
 const rom=out+'/ff3-scene-layout.gbc';
+// The native pitch, noise and wave readers all address bank 6 at $4000.
+// Put its 4128 bytes before the relocatable death-cell descriptors.
+const audioPage=generated.indexOf(battle+'/generated/audio-bank6.c');
+check(audioPage>=0,'Audio conversion table');
+assetObjects.unshift(...assetObjects.splice(audioPage,1));
 async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...[...objects,...assetObjects].map(file=>file.slice(out.length+1))],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
-let s=await link();const layout=checkSceneLayout(s);await config(layout.fieldBytes,layout.battleBytes);
+let s=await link();const layout=checkSceneLayout(s);
+check(s._text_audio_bank6===6*65536+0x4000,'Native pitch table address');await config(layout.fieldBytes,layout.battleBytes);
 // Recompile every layout consumer using the measured sizes and its
 // original data segment. AAC3 reads the map behind the saved field image.
 for(const entry of entries){
@@ -169,7 +175,7 @@ for(const entry of entries){
 }
 s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
-if(paired)check(s._event_return_tail>>>16===32,'Banked field text reader expects bank 32');
+if(paired)check(s._event_return_final>>>16===79&&s._event_return_tail>>>16===32,'Banked field text reader expects banks 32 and 79');
 if(paired)for(const first of Object.values(pairedPages)){
  for(let i=first;i<first+5;i++)check(!s['l__CODE_'+i]&&bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255),'Reserve pair bank '+i);
 }
@@ -187,7 +193,9 @@ if(paired){
   check(address>>>16===17+i&&!(address&15)&&(address&65535)<=0x7000,'Party CHR DMA alignment '+i);
  }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
-  check(/^_row_pool(207|226|220)$/.test(name)?
+  check(/^_chr_pool(203|204|208|197)$/.test(name)?
+   address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x6000:
+   /^_row_pool(207|226|220)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x4800:
    address===Number(name.match(/\d+$/)[0])*65536+0x4000,'Pool bank base '+name);
 }else for(const [name,address]of Object.entries(s))if(/^_encounter_patterns\d+$/.test(name))check((address&15)===0,'DMA-aligned encounter patterns '+name);

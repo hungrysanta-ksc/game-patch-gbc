@@ -13,6 +13,7 @@
 #include "resident-bg-assets.h"
 #include "hit-assets.h"
 #include "row-pages.h"
+#include "chr-pages.h"
 volatile Ff3Profile party_profile;
 Ff3Profile resident_profile;
 ResidentBgAsset ff3_current_bg;
@@ -26,13 +27,13 @@ void ff3_pool_select(uint16_t profile) BANKED {
  memcpy(&ff3_current_hit,hit_flash_assets+profile,sizeof(HitFlashAsset));
 }
 static const uint8_t*tile_source(uint16_t key){
- return (const uint8_t*)(0x4000u+((key&1023u)<<4));
+ return FF3_TILE_BASE(key>>10)+((key&1023u)<<4);
 }
 /* Random reads during a wipe must not disturb the staged COW batch. */
 void ff3_pool_tile(uint8_t id,uint8_t*out) BANKED {
  uint16_t key;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+2u*id,&key,2);
- ff3_party_copy(128+(key>>10),tile_source(key),out,16);
+ ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),out,16);
 }
 /* Only the entry loader and the owner returning borrowed spell tiles
  * call this. Gather up to 16 tiles, merging adjacent reads within a bank.
@@ -50,7 +51,7 @@ void ff3_pool_upload(uint16_t address,uint16_t count) BANKED {
   for(i=0;i<(n>>4);i=j){
    key=ids[i];j=i+1;
    while(j<(n>>4)&&ids[j]==ids[j-1]+1&&(ids[j]&1023u))j++;
-   ff3_party_copy(128+(key>>10),tile_source(key),text_staging+16u*i,16u*(j-i));
+   ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),text_staging+16u*i,16u*(j-i));
    if(!(j&3))ff3_native_service();
   }
   ff3_text_copy(1,address+offset,text_staging,n);

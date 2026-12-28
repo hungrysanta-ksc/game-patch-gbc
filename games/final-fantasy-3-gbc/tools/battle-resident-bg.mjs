@@ -22,6 +22,7 @@ export function divisionAxis(n){
 export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
+ if(formation===59)return {dx:back?-10:10,dy:4,bottom:2,gap:6};
  if(divides(formation))return {dx:back?-7:7,dy:7,bottom:5,gap:0};
  if(formation===313)return {dx:back?-10:10,dy:2,gap:0};
  if(formation===312)return {dx:back?-12:12,dy:4,gap:0};
@@ -30,7 +31,7 @@ export function storyPlacement(formation,counts=[],back){
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
  // Ur. Align the two attribute rows and the 42/28-pixel columns
  // independently so even the A738 flash fits the residual OBJ page.
- const outdoor={16:[4,4],17:[4,4],18:[4,4],19:[4,4],20:[4,4],21:[4,4],79:[2,6],13:[2,4],14:[2,4],15:[12,2,2,4],85:[8,4],3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
+ const outdoor={22:[4,4],23:[4,4],24:[4,4,2],57:[4,4],58:[4,0],16:[4,4],17:[4,4],18:[4,4],19:[4,4],20:[4,4],21:[4,4],79:[2,6],13:[2,4],14:[2,4],15:[12,2,2,4],85:[8,4],3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
   60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6],340:[11,2,2,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
@@ -53,7 +54,7 @@ export function columnShift(formation,counts,back,slot){
  if(formation===348&&slot===1)return back?-4:4;
  const {gap,columns}=storyPlacement(formation,counts,back);
  if(columns)return (back?-1:1)*columns[2]*(slot>>1);
- const split=[332,333].includes(formation)?2:formation===335?1:4;
+ const split=[59,332,333].includes(formation)?2:formation===335?1:4;
  return slot>=split?(back?-gap:gap):0;
 }
 export function journeyOffsets(profiles){
@@ -61,7 +62,7 @@ export function journeyOffsets(profiles){
   const [id,...a]=p.key,{gap,dy,bottom=dy,columns}=storyPlacement(id,a,false);
   if(divides(id))return '{7,7,254,0,5}'; // 9F11 adds -2 per column in uint8_t.
   if(id===348)return '{8,2,4,1,2}';
-  return '{'+[Math.abs(p.enemyXOffset),dy,columns?columns[2]:gap,columns?0:id===335?1:[332,333].includes(id)?2:4,bottom]+'}';
+  return '{'+[Math.abs(p.enemyXOffset),dy,columns?columns[2]:gap,columns?0:id===335?1:[59,332,333].includes(id)?2:4,bottom]+'}';
  });
  return 'static const uint8_t journey_offsets[][5]={'+rows+'};\n';
 }

@@ -64,8 +64,27 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- // 128..136, 159..160 and 165 hold 12 full CHR pages.
- const limit=12*1024,patterns=Buffer.alloc((limit+1)*16);
+ // 128..136, 159..160 and 165 hold 12 full CHR pages, plus four half pages.
+ const limit=12*1024+4*512,patterns=Buffer.alloc((limit+1)*16);
  for(let i=0;i<=limit;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
+});
+
+test('Extension CHR keys skip every unused half-page and round trip at capacity',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-chr-'));
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const pool=profilePool(),patterns=Buffer.alloc(14336*16);
+ for(let i=0;i<14336;i++)patterns.writeUInt16LE(i,16*i);
+ const raw={patterns,maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704),hit_objects:Buffer.alloc(64)};
+ const fields={...raw};pool.pack(fields);
+ for(let i=12288;i<14336;i++)assert.equal(fields.patterns.readUInt16LE(i*2),
+  (38+((i-12288)>>9))*1024+(i&511));
+ const pages=new Map();
+ for(const file of (await pool.emit(dir)).files){
+  const text=await fs.readFile(file,'utf8'),bank=Number(text.match(/bank (\d+)/)[1]);
+  pages.set(bank,Buffer.from(text.match(/\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number)));
+ }
+ for(const b of [203,204,208,197])assert.equal(pages.get(b).length,8192);
+ assert.deepEqual(expandProfile(fields,pages),raw);
+ assert.throws(()=>pool.pack({...raw,patterns:Buffer.alloc(16,255)}),/No free page/);
 });

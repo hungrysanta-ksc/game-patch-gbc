@@ -72,7 +72,7 @@ export function towerPaths(rom){
 }
 // 918D scans the actual decompressed layout, not a tile-type dictionary.
 // Two identical doors can address different 0700 entries (E2AF).
-import {urMaps,urAssets,kazusMaps,kazusAssets} from './ur-town.mjs';
+import {ancientShops,urMaps,urAssets,kazusMaps,kazusAssets} from './ur-town.mjs';
 // 3A/918A scans in screen order. Keep the tile selector separate from
 // the event it can resolve to (9319 may return zero after the cure).
 export const sasuneMaps=[18,19,20,21,23,25,26,27,28,29,30,103,104,105,106,174,175,177,178,182,186,187,188,189,190,191];
@@ -89,6 +89,18 @@ function townSteps(rom,map,select){
   rows.push([map,i&31,i>>5,id,select(c,ptr)]);
  }
  return rows;
+}
+export function enterpriseSteps(rom){
+ const village=townSteps(rom,55,(_,ptr)=>{
+  check(rom.subarray(ptr,ptr+6).join()==='158,25,255,58,255,0','Tokkul capture condition');
+  return rom[ptr+5];
+ });
+ const dive=townSteps(rom,124,(_,ptr)=>{
+  check(rom.subarray(ptr,ptr+5).join()==='246,255,69,255,70','Owen party condition');
+  return rom[ptr+4];
+ });
+ check(village.length===2&&dive.length===1,'Tokkul and Owen triggers');
+ return [...village,...dive,...urAssets(rom,ancientShops).beds];
 }
 export function neptoSteps(rom,map=96){
  const rows=townSteps(rom,map,(_,ptr)=>{
@@ -318,7 +330,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
   const intro=paired?openingRoom(rom):null,wind=paired?windRoom(rom):null;
-  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
+  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...enterpriseSteps(rom),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
    'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
    '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
   'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom,paired).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+

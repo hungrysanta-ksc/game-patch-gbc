@@ -122,8 +122,12 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  const bytes=[],index=[];
  // Keep each message contiguous. Move the tail at a message boundary
  // so the reader can borrow the existing transfer buffer without a split read.
- let split=0;
+ let split=0,last=0;
+ function boundary(){
+  if(paired&&!last&&bytes.length>=19456)last=bytes.length;
+ }
  for(const [id,text] of rows){
+  boundary();
   if(paired&&!split&&bytes.length>=7168)split=bytes.length;
   check(text&&!text.includes('undefined'),'Event text '+id);
   const start=bytes.length;
@@ -134,11 +138,14 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
  }
  if(world)for(const [id,words] of await treasureText(rom,config,story,system,font)){
+  boundary();
   const start=bytes.length;
   for(const v of words)bytes.push(v&255,v>>8);
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
  }
+ const final=last?bytes.splice(last):[0];
+ check(final.length<=7168,'Final event bank');
  const tail=paired?bytes.splice(split):[];
- return (paired?'#ifdef FF3_RETURN_BYTES\nconst uint8_t event_return_tail[]={'+tail+'};\n#else\nextern const uint8_t event_return_tail[];\n#define EVENT_SPLIT '+split+'u\n':'')+
+ return (paired?'#if defined(FF3_RETURN_FINAL)\nconst uint8_t event_return_final[]={'+final+'};\n#elif defined(FF3_RETURN_BYTES)\nconst uint8_t event_return_tail[]={'+tail+'};\n#else\nextern const uint8_t event_return_tail[],event_return_final[];\n#define EVENT_FINAL '+(last||65535)+'u\n#define EVENT_SPLIT '+split+'u\n':'')+
   'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n'+(paired?'#endif\n':'');
 }

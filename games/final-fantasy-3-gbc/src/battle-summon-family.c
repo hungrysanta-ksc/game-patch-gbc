@@ -48,6 +48,13 @@ typedef char size_check[sizeof(Family)<=128?1:-1];
 #define tall (w->header[0])
 static uint16_t word(uint8_t*p){return p[0]|((uint16_t)p[1]<<8);}
 static void fetch(uint16_t pos,uint8_t*p,uint8_t n){
+#ifdef FF3_PAIRED
+ if(w->bank==34){
+  extern const uint8_t summon_tokkul[];
+  extern volatile uint16_t scene_formation;
+  if(scene_formation==59){ff3_party_copy(34,summon_tokkul+pos,p,n);return;}
+ }
+#endif
  ff3_party_copy(w->bank,(const void*)(0x4000+pos),p,n);
 }
 static void submit(uint8_t page){
@@ -178,7 +185,7 @@ static uint8_t begin(void){
  w->active=1;w->id=animation_state.summon_id*3+animation_state.summon_kind;
  w->bank=205+w->id;
 #ifdef FF3_PAIRED
- {extern volatile uint16_t scene_formation;if(w->id==16&&scene_formation==47)w->bank=34;}
+ {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==47||scene_formation==59))w->bank=34;}
 #endif
  w->back=party_state.battle_type==0x88;
  fetch(0,w->header,16);

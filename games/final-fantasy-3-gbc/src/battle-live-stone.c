@@ -17,9 +17,7 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
 uint8_t stone_live,stone_error,stone_state[4];
-static const uint8_t top[]={0,4,6,10};
-static uint8_t back(void){return status_tail.motion.battle_type==0x88;}
-static uint8_t column(uint8_t state){uint8_t row=state>>2;return row==2?(back()?6:12):(back()?row*2:16+row*2);}
+#include "stone-geometry.inc"
 /* enemy_build has finished its spatial masks before this call. Reuse its
  * D600..D627 cell bytes and D628 erase rows; never add a second cell pool. */
 void ff3_live_stone_reset(void) BANKED {stone_live=stone_error=0;memset(stone_state,3,4);}
@@ -124,11 +122,6 @@ void ff3_live_stone_objects(uint8_t*out,uint8_t shifted) BANKED {uint8_t x,i,j,n
 }
 /* A live OBJ sharing a cell with stone may require more than four colors.
  * Keep that OBJ instead of approximating its palette in the frozen BG. */
-uint8_t ff3_live_stone_overlap(uint8_t x,uint8_t y) BANKED {uint8_t actor,kind,c,tx,ty,id,b=back();
- for(actor=0;actor<4;actor++){kind=stone_state[actor]&3;if(kind==3)continue;
-  tx=column(stone_state[actor])*8;if((uint16_t)x+8<=tx||x>=(uint16_t)tx+16)continue;
-  for(c=0;c<10;c++){ty=(top[actor]+c/2)*8;if((uint16_t)y+8<=ty||y>=(uint16_t)ty+8)continue;
-   ff3_party_copy(127,live_stone_ids+(uint16_t)b*120+(actor*3+kind)*10+c,&id,1);if(id!=255)return 1;
-  }
- }return 0;
-}
+#ifndef FF3_PAIRED
+#include "stone-overlap.inc"
+#endif
