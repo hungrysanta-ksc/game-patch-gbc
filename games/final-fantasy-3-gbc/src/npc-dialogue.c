@@ -324,7 +324,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   * before BA5D, leaving status and the resident player pose intact. */
  if(npc_event==112&&op==0xef){ff3_fire_warp();return !field.error;}
 #endif
- if((npc_event==197||npc_event==112||npc_event==194||npc_event==62||npc_event==175||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
+ if((npc_event==197||npc_event==112||npc_event==194||npc_event==173||npc_event==62||npc_event==175||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
   uint8_t i,j,*member=game+256;
   for(i=0;i<4;i++,member+=64){
    if(op==0xe8)member[2]&=arg;

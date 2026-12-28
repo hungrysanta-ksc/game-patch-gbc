@@ -40,7 +40,7 @@ export function fieldJobAssets(rom){
  check(bit.every((m,i)=>m===1<<(i%7)&&level[i]===7-Math.floor(i/7)),'Unexpected field book layout');
  const header=Object.entries({spell_bit:bit,spell_level:level,field_masks:masks,field_pairs:pairs,job_base:base,job_mp:mp,job_counts:counts,job_growth:growth})
   .map(([name,bytes])=>'static const uint8_t '+name+'[]={'+[...bytes]+'};\n').join('');
- return {header,provenance:ranges};
+ return {header,masks,provenance:ranges};
 }
 
 // Original field consumers, ending at their first display call.

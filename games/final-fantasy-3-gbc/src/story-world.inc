@@ -254,12 +254,14 @@ static uint8_t travel(uint8_t x,uint8_t y){
   /* C6DF/C911 consumes a world event before C1CE checks the gate.
    * A vacant trigger is walkable. FB supplies an entrance; EF 01
    * runs on the next idle tile, not at the instant of collision. */
-  if(!field.world&&field.property>=128&&field.property<=131){
+  if(!field.world&&field.property>=128&&field.property<=132){
    if(!ff3_npc_trigger(0,field.property&127,ff3_game_state))return 0;
-   if(field.property>=129){
+   if(field.property>=129&&field.property<=131){
     if(npc_active&&npc_event!=field.property-112){field.error=2;return 0;}
     a=0;
    }else if(npc_active){
+    /* C911 / 9274 has already matched all four Mini bits, plus
+     * the vehicle switches. Consume FB and FF before entering. */
     if(!ff3_npc_frame()||!ff3_npc_frame()||npc_active||story_destination>=64)return 0;
     field.property=story_destination;
    }else a=0;

@@ -138,7 +138,7 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
  // B17C, B233 and BE43. The source CPU chooses every bounce, status
  // threshold, damage, accumulator and final RNG cursor.
  for(const id of [18,20,166,167,179,183,228,237,243,260])for(const enemy of [false,true])
- for(const kind of ['normal','immune','boss','prior','lethal','weak','reflect','repeat','skip','absorb','rebound-ko','rebound-miss']){
+ for(const kind of ['normal','immune','boss','prior','lethal','weak','reflect','repeat','skip','absorb','rebound-ko','rebound-miss','mini-caster','mini-party','mini-reflect']){
   const actor=id>=200&&!enemy?4:0,item=id<200?id:0,spell=item?0:id-200;
   const b=commandCastSeed(rom,spell,{actor,enemy,item,mask:enemy?255:240});
   const a=b.subarray(actor*64);a[48]|=64;
@@ -148,6 +148,14 @@ export function commandCastCases(rom){const rows=[],{t,weapons}=commandCastAsset
    const t=b.subarray(i*64),selected=enemy===(i>=4);
    t[1]=t[2]=t[19]=t[36]=0;t[16]=t[17]=101;
    t.writeUInt16LE(selected&&kind==='lethal'?1:2000,3);t.writeUInt16LE(3000,5);
+   // B1D9 reads the original target form. B90D evaluates the
+   // actual recipient. Include Mini on both sides of reflection.
+   if(kind==='mini-caster'&&i===actor)t[1]=8;
+   if(kind==='mini-party'&&selected){t[1]=8;t[19]=8;t[20]=100;t[21]=255;}
+   if(kind==='mini-reflect'){
+    if(i%2)t[1]=8;
+    if(selected)t[38]=3;
+   }
    if(!selected){
     if(kind==='rebound-ko'&&i!==actor)t.writeUInt16LE(1,3);
     if(kind==='rebound-miss'){t[19]=32;t[20]=100;}
