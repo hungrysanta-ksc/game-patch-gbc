@@ -56,7 +56,7 @@ export function shopMasks(rom,shops){
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
-export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51,52,53,54,160,161,162,163,96,97,98,99,100,184,...Array.from({length:12},(_,i)=>55+i),67,68,...Array.from({length:11},(_,i)=>124+i)];
+export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51,52,53,54,160,161,162,163,96,97,98,99,100,184,...Array.from({length:12},(_,i)=>55+i),67,68,...Array.from({length:11},(_,i)=>124+i),85,86,87,88,89,90,91,116,117,118,119];
 export const tozusFacilities=[46,47,50];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export const ancientShops=[61,62,63,65,66];
@@ -80,7 +80,7 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- check(shops.length===(maps.includes(66)?5:maps.includes(54)?2:maps.includes(46)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
+ check(shops.length===(maps.includes(66)?5:maps.includes(54)?2:maps.includes(46)||maps.includes(87)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -106,12 +106,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46,66],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -216,6 +216,11 @@ export function urText(story){
   [17,row('E0041_00_147_a_',1)],[18,row('E0042_00_173_a_',1)],[19,row('E0043_00_179_a_',1)],
   [703,row('E0044_00_076_a_',1,2)],
   ...[[1],[2],[3,4],[5,6],[7,8],[9]].map((ns,i)=>[704+i,row('E0045_00_184_a_',...ns)]),
+  [20,story.get('E0250_00_085_a_01')],[179,story.get('E1023_00_999_a_01')],
+  [589,story.get('B006_C00_085_08_01')],
+  [724,story.get('E0048_00_049_a_01')],[725,story.get('E0048_01_049_a_01')],
+  [21,story.get('E0050_00_085_a_01')],[22,story.get('E0050_00_085_a_02')],
+  [23,row('E0051_00_085_a_',1,2)],[24,row('E0051_00_085_a_',3,4,5)],
   [101,row('E0040_00_147_a_',1,2,3)],
   [651,row('E0033_00_173_a_',1,2)],[652,story.get('E0033_01_173_a_01')],
   [173,story.get('E0035_00_169_a_01')],[133,story.get('E0035_00_169_a_02')],

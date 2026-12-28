@@ -12,7 +12,7 @@ import {fieldJobAssets} from './field-jobs-source.mjs';
 import {treasureHeader} from './treasure-source.mjs';
 import {storyHeader} from './story-field-source.mjs';
 import {towerMaps,eurekaMaps} from './encounter-catalog.mjs';
-import {encounterScreenAssets} from './encounter-screen-assets.mjs';
+import {encounterScreenAssets,pairedHands} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
 import {familyAssets} from './summon-program.mjs';
@@ -145,7 +145,7 @@ const hands=[];let menuHand;
 for(const p of menuProfile){const v=originalSelectionView(data,{reserve:p.reserve,formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92,93].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
 const {rowPositions}=await import('./battle-row-source.mjs');
 await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\nstatic const uint8_t row_positions[]={'+[...rowPositions(data).bytes]+'};\n'+learnedSpellAssets(data,paired));
-if(paired)await fs.appendFile(gen+'/live-menu-anchors.c','const uint8_t live_menu_anchors[]={'+hands+'};\n');
+if(paired)await fs.appendFile(gen+'/live-menu-anchors.c','const uint8_t live_menu_anchors[]={'+[...pairedHands(menuProfile,hands)]+'};\n');
 const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,...(paired?{}:{anchors:Buffer.from(hands)}),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];
 if(journey)flags.push('-DFF3_ROUTE');
@@ -183,6 +183,12 @@ for(const entry of entries){
  if(/^\s*#\s*include\s*["<]scene-layout-config\.h[">]/m.test(source))await object(entry);
 }
 s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
+// These symbols follow a variable-length directory in the paired cartridge.
+// Test the actual linked addresses, including the two reinforcement views.
+if(paired)for(const name of ['_strike_jobs','_strike_restore','_strike_guard_tiles']){
+ const at=s[name];
+ check((at>>>16)===54&&!(at&15),'Bank 54 ROM DMA alignment '+name);
+}
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
 if(paired)check(s._event_return_final>>>16===79&&s._event_return_tail>>>16===32,'Banked field text reader expects banks 32 and 79');
 if(paired)for(const first of Object.values(pairedPages)){

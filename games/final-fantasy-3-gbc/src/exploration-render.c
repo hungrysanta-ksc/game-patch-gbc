@@ -91,7 +91,12 @@ void ff3_guest_upload(uint8_t boot) BANKED {
   * inherits only a shared form, with Toad taking priority. */
  common=ff3_game_state[258]&ff3_game_state[322]&ff3_game_state[386]&ff3_game_state[450];
  graphic=common&32?22:common&8?23:23+id;
- if(id>3||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&a)||
+ /* 3B/BB9D loads the shadow below two blank tiles even for a
+  * transformed party. Clear old guest poses before replacing them. */
+ if(id==4){
+  memset(text_staging,0,256);
+  memcpy(text_staging+32,guest_shadow,sizeof(guest_shadow));
+ }else if(id>4||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&a)||
     !ff3_asset_read(&a,0,text_staging,256)){field.error=7;return;}
  if(boot){
   VBK_REG=1;memcpy((void*)0x8d00,text_staging,256);VBK_REG=0;
@@ -110,6 +115,8 @@ static uint8_t guest_object(uint8_t *o,uint8_t n){
  if(field_guest.flags&64)return n;
  x=((field_guest.x-field.x)*16)+field_guest.sx-field.subx-40;
  y=((field_guest.y-field.y)*16)+field_guest.sy-field.suby-52;
+ /* DB73 bypasses the walk bob and selects the fixed shadow pose. */
+ if(ff3_game_state[11]==4)return quad(o,n,x,y,208,guest_poses+48,field_guest.layer);
  phase=(field_guest.sx|field_guest.sy)&8;
  if(phase){if(field_guest.sx)y--;else x--;}
  return quad(o,n,x,y,208,guest_poses+field_player_poses[field_guest.direction]+phase,field_guest.layer);
@@ -145,7 +152,7 @@ static uint8_t npc_object(uint8_t *o,uint8_t n,uint8_t i){
 void ff3_boulder_colors(uint8_t guest) BANKED {
  uint8_t id=ff3_game_state[11];
  ff3_field_flush();ff3_text_drain();
- if(guest&&id>3){field.error=7;return;}
+ if(guest&&id>4){field.error=7;return;}
  memcpy(text_staging,guest&&id?guest_colors+8*(id-1):blast_colors,8);
  ff3_text_palette_range(0,0,1,text_staging);
 }

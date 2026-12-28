@@ -30,7 +30,7 @@ static Parent parents[4];
 #endif
 static uint8_t depth;
 static const uint8_t *find_map(uint8_t world,uint8_t id){
- uint8_t i;
+ uint16_t i;
  for(i=0;i<STORY_MAPS;i++)if(story_maps[i][0]==world&&story_maps[i][1]==id)return story_maps[i];
  return 0;
 }
@@ -226,7 +226,8 @@ uint8_t ff3_story_stairs(void) BANKED {
  destination=row[3];
 #ifdef FF3_WORLD
  if(field.property==64||field.property==80){
-  uint8_t i;
+  /* The paired door table spans both worlds and now exceeds 255 entries. */
+  uint16_t i;
   /* Map 149 exists on both pages. E2AF uses the current world's list. */
   for(i=0;i<sizeof(story_doors)/sizeof(story_doors[0]);i++)
    if(story_doors[i][0]==field.world&&story_doors[i][1]==field.map&&

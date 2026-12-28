@@ -106,9 +106,12 @@ export function fieldPixels(rom,assets,report,s){
  if(s.guest&&s.state){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){
-   check(id<=3,'Supported field guest');
+   check(id<=4,'Supported field guest');
    const party=Buffer.from(s.state,'hex'),shared=party[258]&party[322]&party[386]&party[450];
-   g.npcGraphics[shared&32?22:shared&8?23:23+id].copy(gfx,3328);
+   if(id===4){
+    const src=16+13*8192+0xf80;
+    gfx.fill(0,3328);convertTiles(rom.subarray(src,src+32)).copy(gfx,3360);
+   }else g.npcGraphics[shared&32?22:shared&8?23:23+id].copy(gfx,3328);
    if(s.world){
     const cpu=stateCpu(rom);cpu.banks=[58,59,62,63];cpu.m[0x600b]=id;cpu.call(0x9091);
     cgbPalette([...cpu.m.subarray(0x3d8,0x3dc)]).copy(pal);
