@@ -45,7 +45,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&(world||id!=224||table!=0x200||field.map!=41)
+    &&(world||table!=0x200||!((id==224&&field.map==41)||(id==225&&field.map==46)))
 #endif
  )return fail(30);
  if(!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||!read(table+(uint16_t)id*2,p,2))return fail(31);
@@ -53,7 +53,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
  if(!read(pointer-0x8000,record,64))return 0;
 #ifdef FF3_PAIRED
  /* 8ED0 reads the service event directly after the price multiplier. */
- if(id==224){npc_event=record[1];return 1;}
+ if(id==224||id==225){npc_event=record[1];return 1;}
 #endif
 #ifdef FF3_WORLD
  /* EB16 and 92EE skip the NPC byte only after matching the object. */
@@ -209,6 +209,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
+ if(!field.world&&field.map==44&&npc==86&&item==175)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==33&&npc==68&&item==168)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==114&&npc==5&&item==166)return start_record(0,item-0x98,state,0x800);
 #endif
@@ -316,7 +317,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   if(op==0xef){ff3_fire_warp();return !field.error;}
   if(op==0xf9){story_destination=arg;story_transition=192;return 1;}
  }
- if((npc_event==113||npc_event==175)&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
+ if((npc_event==113||npc_event==175||npc_event==182||npc_event==126)&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
  /* B7B0, B881, B862. E8 has a keep mask. Stone and KO still
   * exclude HP restoration, while the eight MP pairs always refill. */
 #ifdef FF3_PAIRED

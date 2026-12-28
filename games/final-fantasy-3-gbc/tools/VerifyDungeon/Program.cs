@@ -861,7 +861,8 @@ class Program {
      }
      Keys(direction.ToString());
      for(int t=0;;t++){
-      if(t>=(id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      // Wait for walking villagers to clear the aisle, keeping the direction held.
+      if(t>=((id is 43 or 50 or 51)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if(opening&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
@@ -1002,6 +1003,56 @@ class Program {
      Assert(Num("field_menu_message")==119,"Map 43 form protection");
      StoryShot("restricted");Tap("ABB");Snapshot("protected");
      Walk(43,"LLLLLLLLLLLLDDLLDDDDDD");Snapshot("village");
+     if(miniRoute.TryGetProperty("vikings",out _)){
+      void Counter(string label,uint type){
+       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>Num("field_menu_phase")==14,label+" reception "+Status(),220);
+       Keys("");Until(()=>Num("text_transfer_busy")==0,label+" transfer",400);Idle(16);
+       Assert(Num("shop_type")==type,label+" type");StoryShot(label+"-desk");
+      }
+      void ListStock(string label,uint type){
+       Counter(label,type);Tap("AA");
+       Assert(Num("field_menu_phase")==16,label+" list");StoryShot(label+"-list");
+      }
+      void Speak(string label,char facing){
+       MenuKey(facing);Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>F(19)!=0,label+" talk "+Status(),200);
+       AltarEvent(label);
+      }
+      Walk(43,"DLDD");Snapshot("inn");
+      Walk(46,"UUURRRRU");MenuKey('U');ListStock("remedies",9);
+      Tap("DDA");StoryShot("purchase");Tap("BBB");
+      Walk(46,"DLLLLU");MenuKey('U');Counter("tozus-inn",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Rest",160);
+      AltarEvent("tozus-sleep");Snapshot("tozus-rested");
+      Walk(46,"D");Snapshot("inn-exit");
+      Walk(43,"RRDRRRD");Snapshot("magic-store");
+      Walk(47,"UUU");MenuKey('U');ListStock("spells",10);Tap("BBB");Walk(47,"DDDDD");
+      Walk(43,"DLLLLDDLLLLUL");Snapshot("bread-store");
+      Walk(50,"UUU");MenuKey('U');ListStock("bread",9);Tap("BBB");
+      // Let both customers step aside before entering the single-file
+      // exit. Following one into the doorway can trap them behind us.
+      bool ClearAisle(int slot){
+       uint obj=Addr("object_part1")+(uint)(16*slot);
+       return Core.GetMemoryValue(7,obj+2)!=5&&Core.GetMemoryValue(7,obj+4)!=5;
+      }
+      Keys("");Until(()=>ClearAisle(2)&&ClearAisle(3),"Bakery aisle",1500);
+      Walk(50,"DDDDD");
+      Walk(43,"URRUUUUUULLLUUUUL");Snapshot("clinic");
+      Walk(44,"UUUURRRRRRRRRR");Speak("doctor",'R');Snapshot("ill");
+      MenuKey('B');Assert(Num("field_menu_phase")==6,"Doctor presentation");
+      int remedy=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==175&&PartyByte(224+i)>0);
+      Tap(new string('D',remedy/2)+((remedy&1)==1?"R":""));
+      MenuKey('A');AltarEvent("antidote");Snapshot("healed");
+      Walk(44,"DD"+new string('R',14)+"DDD");Snapshot("vault");
+      Walk(45,"DDL");Speak("west-treasure",'D');Walk(45,"RR");Speak("east-treasure",'D');Walk(45,"L");
+      Snapshot("treasures");Walk(45,"D");Snapshot("tunnel");
+      Walk(123,"DDDDDLDLLDDLLLLLULLULULLLLLLDLDLLLLLLLUUUUU");Snapshot("tunnel-west");
+      Walk(183,"UULLLLLLDLLLLLLLLLLLLLLDLLLLLLLUUUUUU");Snapshot("valley");
+      Walk(255,"UUUUUULLLLU");Snapshot("hideout");
+      Walk(51,"DDRRRRRRRRRDDDDDDDRRRRRRRRRRRRUUUUUUUUU");Snapshot("vikings");
+      done=true;return;
+     }
      Walk(43,"UUUUUURRUURRRRRRRRRRRRRR");Snapshot("outside");
      Transform("restored",true);
      done=true;return;

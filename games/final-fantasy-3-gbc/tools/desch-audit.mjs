@@ -57,7 +57,7 @@ export function auditDesch(rom,q,sound){
 // lifetime of the current map. Reloading the room restores its doors.
 export function passageLayout(rom){
  return (groups,map,s)=>{
-  const event=s.label==='rested'?175:['candle-done','inside-done'].includes(s.label)?113:0;
+  const event=s.label==='healed'?182:['rested','tozus-rested'].includes(s.label)?175:['candle-done','inside-done'].includes(s.label)?113:0;
   if(!event)return;
   const index=groups.selection[map][0],tiles=Buffer.from(groups.layout[index]);
   groups.layout=groups.layout.slice();groups.layout[index]=tiles;

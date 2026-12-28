@@ -1,4 +1,4 @@
-import {canaanMaps,miniMaps} from './ur-town.mjs';
+import {canaanMaps,miniMaps,tozusFacilities} from './ur-town.mjs';
 import {check} from './source.mjs';
 import {eventBattleRecords} from './battle-resource-contracts.mjs';
 import {decodeEvent} from './registry-core.mjs';
@@ -310,7 +310,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
   const intro=paired?openingRoom(rom):null,wind=paired?windRoom(rom):null;
-  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
+  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
    'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
    '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
   'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom,paired).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.map(r=>'{'+r+'}')+'};\n'+

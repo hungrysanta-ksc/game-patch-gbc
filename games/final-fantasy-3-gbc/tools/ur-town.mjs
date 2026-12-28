@@ -56,7 +56,8 @@ export function shopMasks(rom,shops){
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
-export const miniMaps=[185,43];
+export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51];
+export const tozusFacilities=[46,47,50];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export function urAssets(rom,maps=urMaps){
  const {groups:g}=makeMapAssets(rom,{verify:false}),shops=[],beds=[];
@@ -78,7 +79,7 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- check(shops.length===4&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
+ check(shops.length===(maps.includes(46)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -104,12 +105,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41],[20,21,23,25,26,27,175,177,178],[187,188,189,190]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46],[20,21,23,25,26,27,175,177,178],[187,188,189,190]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -123,7 +124,9 @@ export function townHeader(rom){
  const {poses}=kazusAssets(rom),{sand}=vehicleGraphics(rom,Buffer.alloc(1024));
  const inn=0x50010+rom.readUInt16LE(0x58210+224*2);
  check(rom[inn]===2&&rom[inn+1]===175,'Canaan inn and 8ED0');
- return '#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
+ const tozus=0x50010+rom.readUInt16LE(0x58210+225*2);
+ check(rom[tozus+1]===175,'Tozus inn continuation');
+ return '#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
@@ -179,6 +182,13 @@ export function urText(story){
   [608,story.get('N122_C00_045_04_01')],[609,story.get('N122_C00_045_05_01')],
   [610,story.get('N122_C00_045_06_01')],[611,story.get('N122_C00_045_06_02')],
   [617,story.get('N122_C00_045_03_01')],
+  [613,story.get('E0030_00_046_a_01')],[137,story.get('E0030_00_046_a_02')],
+  [138,row('E0030_00_046_a_',3,4)],[616,story.get('N122_C00_046_01_01')],
+  [618,story.get('N122_C00_049_01_01')],[619,story.get('N122_C00_049_02_01')],
+  [622,story.get('N111_C00_051_01_01')],[625,story.get('N111_C00_051_01_02')],
+  [624,story.get('N111_C00_051_02_01')],[626,story.get('N111_C00_051_03_01')],
+  [628,story.get('N102_C01_051_04_01')],[629,story.get('N102_C01_051_04_02')],
+  [630,story.get('N111_C00_051_05_01')],
   [546,row('E0011_00_013_a_',1)],[547,row('E0011_00_013_a_',2)],
   [549,story.get('N022_C00_014_01_01')],[555,story.get('N022_C00_016_01_01')],
   [557,story.get('N022_C00_014_04_01')],

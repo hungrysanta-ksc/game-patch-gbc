@@ -27,14 +27,18 @@ class Dictionary {
   return result;
  }
  key(id){
+  if(this.first===128&&id>=11*1024)return id+26*1024;
   if(this.first===128&&id>=9*1024)return id+22*1024;
+  // The 27th row page uses bank 31, freed by the indexed contact rows.
+  // The runtime bank register is eight bits. Bank 165 now owns CHR.
+  if(this.first===137&&id>=26*128)return id+(256+31-137-26)*128;
   if(this.first===137&&id>=22*128)return id+2*128;
   return id;
  }
  async emit(dir){
   const files=[],stride=1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   const bank=this.first+(this.key(i)>>this.bits),bytes=Buffer.concat(this.records.slice(i,i+stride));
+   const bank=(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
@@ -65,7 +69,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,139,10,16,'chr_pool'),rows=new Dictionary(137,164,7,112,'row_pool');
+ const tiles=new Dictionary(128,140,10,16,'chr_pool'),rows=new Dictionary(137,164,7,112,'row_pool');
  let before=0,after=0;
  return {
   pack(values){

@@ -88,7 +88,7 @@ static uint8_t plane(uint8_t flash){
 }
 static void begin_form(uint8_t toad){
  uint8_t i,ok;
- ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)party_profile*32+animation_state.target*4,centre,4);
+ ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32+animation_state.target*4,centre,4);
  for(i=0;i<8;i++){
   ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_ink[i]=OCPD_REG;ok=1;}}}
  }
