@@ -32,6 +32,7 @@ export function checkSceneLayout(s){
  check(s.s__FF3_FIELD===overlayBase&&s.s__FF3_BATTLE===overlayBase,'Explicit shared scene address');
  if(s._ff3_merchant!==undefined)check(s._status_source===0xd4c0&&s._effect_members+320===s._status_source&&s._status_source+64===s._terrain_pixels,'WRAM1 status source bounds');
  const end=overlayBase+Math.max(fieldBytes,battleBytes);check(end<=0xd000,'Scene arena overflows fixed RAM');
+ check(overlayBase+fieldBytes<=0xcf00,'Field display scratch overlap');
  check(fieldBytes+3072<=4096,'Field suspension overflows WRAM 7');
  const romEnd=s.s__INITIALIZER+s.l__INITIALIZER;check(romEnd<=0x4000,'Fixed ROM overflow');
  for(const [k,v]of Object.entries(s))if(/^l__CODE_\d+$/.test(k))check(v<=16384,'Bank capacity '+k);

@@ -186,6 +186,9 @@ export async function auditLandings(data,r,q,projectLayout){
   // Validate the live hardware state unconditionally. A previous pose
   // is admissible only with its measured OAM, clock and object records.
   let sample={},visible=[];
+  if(map===67&&s.flight?.first){
+   const f=unpack(s.field);f[73]=s.oamClock;sample={field:f.toString('hex')};
+  }
   if(s.flight?.submitted){
    // The physical OAM still belongs to the last completed DMA, while
    // the CPU may already be alternating the next NPC order. Use the

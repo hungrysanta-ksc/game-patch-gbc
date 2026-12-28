@@ -126,6 +126,11 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  pop af
  reti
 94409$:
+#ifdef FF3_PAIRED
+ ld a,(_scene_video_owner)
+ dec a
+ jp z,_ff3_valley_lcd
+#endif
  ld a,(_item_video_active)
  cp #1
  jr nz,94401$

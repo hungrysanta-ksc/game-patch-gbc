@@ -6,23 +6,26 @@ import path from 'node:path';
 import {profilePool,flashPatches} from '../tools/profile-pool.mjs';
 import {expandProfile} from '../tools/verify-profile-pool.mjs';
 
-test('New map rows use the tails after summon programs with no wrap into CHR',()=>{
+test('Compact and wide rows have independent keys and bounded pages',()=>{
  const pool=profilePool();
- for(let i=0;i<3840;i+=11){
-  const maps=Buffer.alloc(1232);
-  for(let j=0;j<11;j++)maps.writeUInt16LE((i+j)%3840,56*j);
-  const fields={maps,hit_maps:Buffer.alloc(704),patterns:Buffer.alloc(16)};
-  pool.pack(fields);
-  for(let j=0;j<11;j++){
-   const id=(i+j)%3840;
-   if(id<3456)continue;
-   const key=fields.maps.readUInt16LE(j*2);
-   assert.equal(137+(key>>7),[207,226,220][(id-3456)>>7]);
-   assert.equal(key&127,id&127);
+ for(const wide of [false,true]){
+  const limit=wide?256:19*256;
+  function pack(i){
+   const maps=Buffer.alloc(1232);
+   for(let j=0;j<11;j++){
+    maps.writeUInt16LE(i===limit?i:(i+j)%limit,j*56);
+    maps.fill(8,616+j*56+32,616+j*56+56);
+    if(wide)maps[j*56+55]=1;
+   }
+   const v={maps,hit_maps:Buffer.alloc(704),patterns:Buffer.alloc(16)};
+   pool.pack(v);return v.maps;
   }
+  for(let i=0;i<limit;i+=11){
+   const keys=pack(i);
+   for(let j=0;j<11;j++)assert.equal(keys.readUInt16LE(j*2),(wide?32768:0)+(i+j)%limit);
+  }
+  assert.throws(()=>pack(limit),/No free page/);
  }
- const maps=Buffer.alloc(1232);maps.writeUInt16LE(3840);
- assert.throws(()=>pool.pack({maps,hit_maps:Buffer.alloc(704),patterns:Buffer.alloc(16)}),/No free page/);
 });
 
 test('Shared tile and row IDs leave palette, wrapped columns and attack slots exact',async t=>{
@@ -52,12 +55,13 @@ test('Last CHR and row pages never alias and decode at the 8-bit bank register',
  let values;
  for(let n=0;n<303;n++){
   const maps=Buffer.alloc(1232);
+  for(let j=0;j<11;j++)maps.fill(8,616+j*56+32,616+j*56+56);
   for(let j=0;j<11;j++)maps.writeUInt16LE(n*11+j,j*56);
   values={patterns:n?patterns.subarray(-16):patterns,maps,hit_maps:Buffer.alloc(704)};
   pool.pack(values);
  }
  assert.equal(128+(values.patterns.readUInt16LE(0)>>10),165);
- assert.equal((137+(values.maps.readUInt16LE(20)>>7))&255,31);
+ assert.equal(137+(values.maps.readUInt16LE(20)>>8),150);
 });
 
 test('No silent shortening on an oversized A738 difference or CHR pool',()=>{

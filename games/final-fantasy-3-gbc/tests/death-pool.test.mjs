@@ -11,11 +11,11 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,12288,16);fill(pool.dual,760,34);
+ fill(pool.single,12800,16);fill(pool.dual,760,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
- for(let i=0;i<4;i++){
-  const data=pages.get(25+i)['death_mask_'+(10+i)];
+ for(let i=0;i<5;i++){
+  const data=pages.get(i>=3?31:25+i)['death_mask_'+(10+i)];
   assert.equal(data.length,8192);
   assert.equal(data.readUInt16LE(0),10240+i*512);
   assert.equal(data.readUInt16LE(8176),10240+i*512+511);

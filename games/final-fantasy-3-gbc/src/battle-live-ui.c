@@ -58,10 +58,13 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
   else{
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-   if(surface&&id>=128)ff3_party_copy(43,live_ui_glyphs+(uint16_t)(LIVE_UI_GLYPHS+LIVE_NAME_GLYPHS+id-128)*16,glyph,16);else
+   extern const uint8_t live_name_tiles[];
+   if(surface&&id>=128)ff3_party_copy(59,live_name_tiles+(uint16_t)(LIVE_NAME_GLYPHS+id-128)*16,glyph,16);else
    if(job&&id>=12)ff3_party_copy(44,job_glyphs+(uint16_t)(id-12)*16,glyph,16);else
-#endif
+   if(named&&id>=128)ff3_party_copy(59,live_name_tiles+(uint16_t)(id-128)*16,glyph,16);else
+#else
    if(named&&id>=128)ff3_party_copy(43,live_ui_glyphs+(uint16_t)(LIVE_UI_GLYPHS+id-128)*16,glyph,16);else
+#endif
 #endif
    ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
   for(yy=0;yy<(compact?7:8);yy++)if(y+yy>=top&&y+yy<top+8){

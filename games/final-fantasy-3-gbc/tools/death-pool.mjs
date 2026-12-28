@@ -18,7 +18,7 @@ function dictionary(width,limit,what){
 }
 
 export class DeathPool{
- single=dictionary(16,12288,'mask');
+ single=dictionary(16,12800,'mask');
  dual=dictionary(34,760,'mixed mask');
  limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
@@ -67,8 +67,9 @@ export class DeathPool{
     check(owner>0&&owner<=128&&!(owner&(owner-1))&&!(owners&owner)&&sy.length===8&&bits.length===8,'Invalid death mask owner');
     owners|=owner;
    }
-   const id=parts.length===1?this.single.intern(Buffer.concat([parts[0].sy,parts[0].bits])):
+   let id=parts.length===1?this.single.intern(Buffer.concat([parts[0].sy,parts[0].bits])):
     12288+this.dual.intern(Buffer.concat(parts.flatMap(p=>[Buffer.of(p.owner),p.sy,p.bits])));
+   if(parts.length===1&&id>=12288)id+=4096; // reserve mixed-mask keys
    entries[i*4]=at;entries[i*4+1]=owners;entries.writeUInt16LE(id,i*4+2);
   });
   for(let i=0;i<8;i++)slots.writeUInt16LE(this.limits.intern(bounds.subarray(i*26,i*26+26)),i*2);
@@ -76,8 +77,8 @@ export class DeathPool{
   // After 189, reuse the spare tail before the other party resources.
   // Pages 17..20 hold edge stamps and must stay independent.
   // Bank 6 starts with 4128 bytes of audio data. Keep its base fixed.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=(id===6?11264:id===24?4096:id<25?10240:id===216?13312:16384));
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?4096:id<25?10240:id===216?13312:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);
@@ -95,7 +96,7 @@ export class DeathPool{
   // resources, leaving bank 182 to the victory code.
   for(let i=0;i<this.single.entries.length;){
    const tail=i>=10240,size=tail?512:1024,page=tail?10+(i-10240)/512:i/1024;
-   this.put(tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
+   this.put(page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
    i+=size;
   }
   // Keep 480 pairs together, then share bank 215 with strike positions.

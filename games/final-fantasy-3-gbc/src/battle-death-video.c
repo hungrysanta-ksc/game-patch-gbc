@@ -103,7 +103,7 @@ static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;
  for(slot=0;slot<8;slot++)if((a->present&animation_state.mask&~resident_dead)&(128>>slot)){
   ff3_native_service();
 #ifdef FF3_PAIRED
-  ff3_party_copy(a->bank,a->bounds+slot*2,cell,2);
+  ff3_party_copy(a->bank,a->cells+4u*a->count+slot*2,cell,2);
   ff3_party_copy(46,death_limits+((uint16_t)cell[0]+((uint16_t)cell[1]<<8))*26,cell,26);
 #else
   ff3_party_copy(a->bank,a->bounds+(uint16_t)slot*26,cell,26);
@@ -130,12 +130,13 @@ static void read_cell(const DeathAsset*a,uint8_t i){
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
  key=cell[2]|((uint16_t)cell[3]<<8);
  cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
- if(key<12288u){
+ if(key<12288u||key>=16384u){
+  if(key>=16384u)key-=4096u;
   page=key>>10;cell[23]=0;
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
   else{
    page=(key-10240u)>>9;
-   ff3_party_copy(25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
+   ff3_party_copy(page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
  else ff3_party_copy(215,death_duals_extra+(key-12768u)*34u,cell+6,34);
@@ -273,7 +274,10 @@ static uint8_t disappear(void){
   page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
  }else if((death_video_picture&7)==7&&(death_video_picture>>3)+1==ff3_boss_chunks(status_tail.graphic)){
   resident_dead|=animation_state.mask;active=0;
-  ff3_resident_retain();party_work=0;return 1;
+  /* BEA4 publishes only BG/CHR. Unlike the ordinary wipe below it
+   * never stores a survivor OAM page in WRAM6. Invalidate both cache
+   * tags so victory cannot pick up a previous encounter's objects. */
+  ff3_resident_fix();party_work=0;return 1;
  }else{
   death_video_picture=death_video_picture==254?0:death_video_picture+1;
   if(!(death_video_picture&7)){
@@ -294,7 +298,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
 #endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the

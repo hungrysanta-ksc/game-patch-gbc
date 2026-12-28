@@ -37,14 +37,6 @@ class Dictionary {
   if(this.first===128&&id>=12288)return (38+((id-12288)>>9))*1024+(id&511);
   if(this.first===128&&id>=11*1024)return id+26*1024;
   if(this.first===128&&id>=9*1024)return id+22*1024;
-  // The 27th row page uses bank 31, freed by the indexed contact rows.
-  // The runtime bank register is eight bits. Bank 165 now owns CHR.
-  if(this.first===137&&id>=27*128){
-   const page=[207,226,220][(id>>7)-27];
-   return (page-137)*128+(id&127);
-  }
-  if(this.first===137&&id>=26*128)return id+(256+31-137-26)*128;
-  if(this.first===137&&id>=22*128)return id+2*128;
   return id;
  }
  async emit(dir){
@@ -82,7 +74,21 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,142,10,16,'chr_pool'),rows=new Dictionary(137,167,7,112,'row_pool');
+ const tiles=new Dictionary(128,142,10,16,'chr_pool'),short=new Dictionary(137,156,8,64,'row_pool'),wide=new Dictionary(156,158,7,112,'row_pool');
+ // The A247 ring scrolls through 56 cells. Omit only a proven blank
+ // suffix. Back attacks and off-screen reserves can occupy either end.
+ const rows={
+  index(bytes){
+   const refs=Buffer.alloc(bytes.length/56);
+   for(let at=0;at<bytes.length;at+=112){
+    const r=bytes.subarray(at,at+112);
+    if(r.subarray(32,56).every(v=>!v)&&r.subarray(88).every(v=>v===8)){
+     short.index(Buffer.concat([r.subarray(0,32),r.subarray(56,88)])).copy(refs,at/56);
+    }else refs.writeUInt16LE(0x8000|wide.index(r).readUInt16LE(),at/56);
+   }
+   return refs;
+  }
+ };
  let before=0,after=0;
  return {
   pack(values){
@@ -98,9 +104,9 @@ export function profilePool(){
    after+=sum();
   },
   async emit(dir){
-   const files=[...await tiles.emit(dir),...await rows.emit(dir)];
-   return {files,stats:{tiles:tiles.records.length,rows:rows.records.length,before,after,
-    bytes:after+tiles.records.length*16+rows.records.length*112}};
+   const files=[...await tiles.emit(dir),...await short.emit(dir),...await wide.emit(dir)];
+   return {files,stats:{tiles:tiles.records.length,rows:short.records.length+wide.records.length,before,after,
+    bytes:after+tiles.records.length*16+short.records.length*64+wide.records.length*112}};
   }
  };
 }

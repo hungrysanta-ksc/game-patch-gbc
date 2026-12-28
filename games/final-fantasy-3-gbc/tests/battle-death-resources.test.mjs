@@ -25,7 +25,7 @@ test('absent slots in the original death mask are not physical cell owners',asyn
 
 test('all 37 native mask positions match actual original DMA/PPU publications in both directions',async()=>{
  const {data}=await input();for(const formation of [0,3,83,365])for(const back of [false,true]){
-  const options={formation,back,...(formation===0?{counts:[4,0,0,0]}:{})},a=deathOwnership(data,options),stamps=deathStamps(back,a.glyphs,a.p.enemyXOffset),bounds=deathBounds(a);
+  const options={formation,back,...(formation===0?{counts:[4,0,0,0]}:{})},a=deathOwnership(data,options),stamps=deathStamps(back,a.glyphs,a.p.enemyXOffset,a.p.gap,a.p.columns),bounds=deathBounds(a);
   for(const mask of formation>=83?[128]:[128,64,170,255]){
    const r=deathPictures(data,options,mask);
    const reuse=r.frames.map((f,i)=>!deathMayChange(bounds,back,f.x,r.frames[i?i-1:0].x,mask,!i));
@@ -45,6 +45,6 @@ test('all 37 native mask positions match actual original DMA/PPU publications in
 test('eight-enemy COW capacity covers every alive/removed/wiping assignment with two independent pages',async()=>{
  const {data}=await input();for(const back of [false,true]){
   const a=deathOwnership(data,{formation:3,back}),frames=sourceDeath(data,back).trace.filter((_,i)=>!(i&1)).slice(0,37),r=deathCapacity(a,frames);
-  assert.equal(r.combinations,6561);assert.equal(r.pictures,37);assert.equal(r.peak,39);assert.ok(Math.max(r.peak,r.flashBound)*2<=85);
+  assert.equal(r.combinations,6561);assert.equal(r.pictures,37);assert.deepEqual(a.p.columns,[38,28,6]);assert.equal(r.peak,38);assert.ok(Math.max(r.peak,r.flashBound)*2<=85);
  }
 });

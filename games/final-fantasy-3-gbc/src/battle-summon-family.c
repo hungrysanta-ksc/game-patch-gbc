@@ -185,7 +185,7 @@ static uint8_t begin(void){
  w->active=1;w->id=animation_state.summon_id*3+animation_state.summon_kind;
  w->bank=205+w->id;
 #ifdef FF3_PAIRED
- {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==47||scene_formation==59))w->bank=34;}
+ {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==47||scene_formation==59))w->bank=34;}
 #endif
  w->back=party_state.battle_type==0x88;
  fetch(0,w->header,16);

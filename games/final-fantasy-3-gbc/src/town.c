@@ -191,7 +191,11 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  if(m==55)return table==0x200&&((id==107&&e==130)||(id==108&&e==131));
  if(m==58||m==59)return table==0x200&&((id==115&&e==132)||(id==211&&e==111));
  if(m==60)return table==0x200&&id==91&&e==127;
- if(m==124)return (table==0x880&&id==42&&e==70)||(table==0x200&&id==205&&e==174);
+ if(m==68)return table==0x200&&id==133&&(e==133||e==2);
+ if(m==134)return table==0x200&&((id==144&&e==134)||(id==145&&e==135));
+ if(m==129&&table==0x200)return id==2&&e==113;
+ if(m==125||m==128||m==129)return table==0x880&&id>=28&&id<=30&&e==id+25;
+ if(m==124)return (table==0x880&&id==42&&(e==69||e==70))||(table==0x200&&id==205&&e==174);
  if(m==46)return (table==0x880&&id==36&&e==62)||(table==0x200&&id==225&&e==175);
  if(m==52||m==161)return table==0x200&&((id==64&&e==113)||(id==200&&e==147));
  if(m==96||m==184)return (table==0x880&&id==37&&(e==63||e==203))||
@@ -226,7 +230,8 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  }
  /* B6A6 changes the guest, A183/A18E only change visibility.
   * After F7 the interpreter still owns event 50 across both FA loads. */
- if(npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
+ if(npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -266,15 +271,15 @@ uint8_t ff3_town_accept(uint8_t op) BANKED {
  if(npc_event==40)return op==201||op==200||op==253||op==248||op==239||op==242;
  if(op<192)return 1;
  switch(op){
- case 209:return npc_event==176;
+ case 209:return npc_event==176||npc_event==135||(npc_event>=53&&npc_event<=55);
  case 214:case 215:return npc_event==113||npc_event==175||npc_event==182||npc_event==126;
- case 249:return npc_event==124;
- case 238:return npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
- case 243:return npc_event==127;
- case 245:return npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
+ case 249:return npc_event==124||npc_event==135;
+ case 238:return npc_event==135||npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
+ case 243:return npc_event==135||npc_event==127;
+ case 245:return npc_event==134||npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
  case 244:return npc_event==111||npc_event==128||npc_event==176||npc_event==122;
- case 247:return npc_event==128||npc_event==50||npc_event==124;
- case 250:return npc_event==63||npc_event==50||npc_event==124;
+ case 247:return npc_event==134||npc_event==128||npc_event==50||npc_event==124;
+ case 250:return npc_event==69||npc_event==63||npc_event==50||npc_event==124;
  case 192:case 193:case 194:case 195:case 196:case 197:case 198:case 199:case 204:case 205:
  case 208:case 210:case 211:case 212:case 213:case 223:case 254:
  case 226:case 231:case 232:case 239:case 240:case 241:case 242:
