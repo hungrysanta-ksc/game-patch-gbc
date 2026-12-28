@@ -4,6 +4,9 @@
 #include "battle-magic-video.h"
 #ifdef FF3_PAIRED
 #include "battle-ordinary-video.h"
+#define FF3_PRECAST_GRID
+#include "precast-assets.h"
+#undef FF3_PRECAST_GRID
 #endif
 #include "battle-magic-frames.h"
 #include "battle-strike-video.h"
@@ -63,6 +66,30 @@ void ff3_native_service(void) NONBANKED;
 #define read_vram ff3_effect_read
 static uint8_t reverse_bits(uint8_t v){v=((v&85)<<1)|((v>>1)&85);v=((v&51)<<2)|((v>>2)&51);return(v<<4)|(v>>4);}
 static void orient(uint8_t*out,uint8_t a){uint8_t y,i;for(y=0;y<8;y++){i=(a&64?7-y:y)*2;out[y*2]=a&32?reverse_bits(glyph[i]):glyph[i];out[y*2+1]=a&32?reverse_bits(glyph[i+1]):glyph[i+1];}}
+#ifdef FF3_PAIRED
+/* B129: the last eight star orbits can meet four residuals on a
+ * single line. Fold just the stars, keeping their original OAM order
+ * within the tile. The staff has already released tiles 74..86. */
+uint8_t ff3_white_grid(uint8_t*out,uint8_t t,uint8_t back) BANKED {
+ uint8_t i,x,y,n=t<4?9:t==7?1:4;
+ if(t<4){
+  memcpy(text_staging,star_grid+144u*t,144);
+  ff3_text_copy(0,0x84a0,text_staging,144);
+ }else if(t==4){
+  memcpy(text_staging,star_last,256);
+  ff3_text_copy(0,0x8490,text_staging,256);
+ }
+ for(i=0;i<n;i++){
+  if(t<4){x=(i%3)*8-4;y=(i/3)*8;}
+  else{x=t==7?4:8*(i&1);y=t==7?7:3+8*(i>>1);}
+  out[24+i*4]=out[0]+y;
+  out[25+i*4]=out[1]+(back?-1-x:x);
+  out[26+i*4]=74+(t<4?0:(t-4)*4)+i;
+  out[27+i*4]=back?35:3;
+ }
+ return 6+n;
+}
+#endif
 static void request(uint8_t page){next_page=page;party_pending=1;}
 static void complete(void){while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 static void publish(uint8_t page){request(page);complete();}
@@ -80,7 +107,7 @@ static uint8_t seam_policy(void){
  return 7; /* No third color. Keep the same blank-half alignment. */
 }
 #endif
-static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0;int16_t y,end;
+static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0,lower=0;int16_t y,end;
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
  effect_keep_head=1;
 #ifdef FF3_BLIZZARD
@@ -104,7 +131,9 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #endif
  /* Slots 32..39 extend the enemy BG, not the party. Keep the
   * boundary across freeze's stable compaction and native pairing. */
- for(i=32;i<40;i++)if(animation_base[i*4])residual++;
+ for(i=32;i<40;i++)if(animation_base[i*4]){
+  residual++;if(animation_base[i*4]==16+88)lower++;
+ }
  if(!ff3_effect_freeze())return 0;
  residual_count=residual;
  /* The signed BG clone now protects background pixels during OBJ borrowing. */
@@ -135,13 +164,19 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
    orient(tile,q[3]);
    read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
    orient(tile+16,below[3]);
-  }else if(((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16))||
+  }else if((lower>2&&((i<40-residual&&q[0]==16+74)||(i>=40-residual&&q[0]==16+88)))||
+      ((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16))||
       (effect_keep_head>=4&&i>=40-residual&&i<39&&q[0]==16+40)){
    /* Keep at most two of the three y=40 residuals above the seam,
     * one below. Only the blank half moves, never a source pixel. */
    /* Unpaired head and feet at y=10 and 26. Put both blank halves
     * above their ink. Otherwise the two slots overlap at y=24..25
     * with two enemy residuals and five returning magic cells. */
+   /* Four enemy fragments at y=88 would overlap the third
+    * member's boots through line 89 and the fourth's from 98.
+    * Lift the empty halves by eight pixels on the boots and
+    * all but two fragments. Ink and source order stay fixed. */
+   if(i>=40-residual&&q[0]==16+88)lower--;
    dst[0]-=8;memset(tile,0,16);orient(tile+16,q[3]);
   }else{orient(tile,q[3]);memset(tile+16,0,16);}
   /* These retained cells do not move until release(). Count their real

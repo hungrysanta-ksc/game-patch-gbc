@@ -2,6 +2,7 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "battle-dense-oam.h"
+#include "battle-workspace.h"
 /* 33/AD59..ADA3 retains all 32 numeral objects for 32 NMIs. GBC only has
  * 40 OAM records. Keep those 32 fixed, and reuse the remaining eight AFTER
  * their last visible line. Each planned HBlank writes one complete record;
@@ -24,6 +25,24 @@ uint8_t ff3_dense_begin(uint8_t*o,uint8_t count) BANKED {
  uint8_t order[32],slots[8],i,j,k,best,line,when,last=8,n,t,*q,*r;
  uint8_t updates=0,gap=menu_enabled&&menu_enabled!=3?3:4;
  if(count>32)return 0;
+#ifdef FF3_SCENE_LAYOUT
+ /* B0D8's 26 moving objects leave six fixed slots before this tail.
+  * Pin a lower party row instead of the first member so the top row
+  * releases its slots early. Rotate only disjoint Y bands. Thus even
+  * a confused actor or a partial pose cannot change overlap priority.
+  * Use order[] before sorting. The IRQ never sees this scratch. */
+ if(o==battle_workspace.map+184&&count>=12){
+  uint8_t top=0,bottom=255,band=12;
+  /* Six high enemy fragments compete with the middle row (Hein).
+   * Leave the lowest member dynamic in that case. */
+  if(count>=18&&o[17*4]<=88)band=6;
+  for(i=0;i<band;i++)if((o-24)[4*i]>top)top=(o-24)[4*i];
+  for(i=band;i<band+6;i++)if((o-24)[4*i]<bottom)bottom=(o-24)[4*i];
+  if(top+8<=bottom){
+   memcpy(order,o-24+4*band,24);memmove(o,o-24,4*band);memcpy(o-24,order,24);
+  }
+ }
+#endif
  if(!dense_state)dense_count=dense_index=dense_error=0;
  memset(animation_lines,0,144);memset(o+128,0,32);
  for(i=0;i<count;i++){ff3_native_service();q=o+i*4;if(q[0]<16||q[0]>152||!q[2])return 0;order[i]=i;

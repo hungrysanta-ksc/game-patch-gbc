@@ -37,7 +37,7 @@ export async function jobText(rom,config){
  const special=Array(24).fill(255);
  add(keys,88,'분열했다!');
  check(text.analysis.entries[0x505].sha256==='4f26c3bac92c3810c07bf6662a11a33a024b3574c817f04fc94d0c57c523462f','Enemy quake 30/98C0 + 61*8');
- for(const [id,key] of [[56,10],[61,7],[62,14],[65,11],[66,13],[70,2],[71,0],[74,12],[78,6]]){
+ for(const [id,key] of [[56,10],[61,7],[62,14],[65,11],[66,13],[70,2],[71,0],[74,12],[77,1],[78,6]]){
   check(text.analysis.entries[0x4c8+id].raw.length>1,'Enemy special '+id);
   add(special,id-56,key?labels.get('MSG_MON_ATK_'+String(key).padStart(2,'0')):label(153));
  }

@@ -9,7 +9,9 @@
  * every eight frames and emits one record per selected enemy. */
 #ifdef FF3_PAIRED
 extern volatile uint16_t scene_formation;
-#define FF3_MENU_MAX ((scene_formation>=7&&scene_formation<=12)?6u:8u)
+/* Castle 41/42 have gaps, but no occupant above physical slot 5.
+ * Keep both free OAM slots for residuals during BE89 as well. */
+#define FF3_MENU_MAX (((scene_formation>=7&&scene_formation<=12)||scene_formation==41||scene_formation==42)?6u:8u)
 #else
 #define FF3_MENU_MAX 8u
 #endif

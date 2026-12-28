@@ -134,9 +134,13 @@ static void read_cell(const DeathAsset*a,uint8_t i){
   if(key>=16384u)key-=4096u;
   page=key>>10;cell[23]=0;
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
-  else{
+  else if(key>=12800u){
+   static const uint8_t banks[]={7,182,9,20};
+   page=(key-12800u)>>8;
+   ff3_party_copy(banks[page],death_masks[15+page]+(key&255u)*16u,cell+7,16);
+  }else{
    page=(key-10240u)>>9;
-   ff3_party_copy(page==5?7:page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
+   ff3_party_copy(page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
  else ff3_party_copy(215,death_duals_extra+(key-12768u)*34u,cell+6,34);

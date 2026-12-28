@@ -591,7 +591,7 @@ static uint8_t overworld(void){
  if(story_transition==192){
   /* B750 explicit F9 carries a destination. Terrain exits use the
    * property row, which is zero for the fire crystal room. */
-  if(!field.world&&(field.map==134||field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
+  if(!field.world&&(field.map==173||field.map==134||field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }
  load_world(gate_x,gate_y);world_video(0);return ff3_field_render(1);

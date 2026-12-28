@@ -59,6 +59,26 @@ test('ordinary spell rows fit with all three learned slots and retain both schoo
  const arrays=Object.fromEntries([...((learnedSpellAssets(data)+precastAssets(data)).matchAll(/uint8_t (\w+)\[\]=\{([\d,]+)\}/g))].map(([,name,v])=>[name,Buffer.from(v.split(',').map(Number))]));
  const {pre_tiles:tiles,pre_school:school,pre_stars:stars,live_learned_spells:learned}=arrays;
  assert.equal(tiles.length,512);assert.equal(stars.length,256);
+ // Compare the four additional 24x24 canvases with B129's eight
+ // individually flipped stars, taking the first opaque NES dot.
+ const grid=arrays.star_grid,frames=[];
+ assert.equal(grid.length,4*144);
+ magicSource(data,{profile:0,spell:40,mask:128,itemActor:3,rows:[0,0,0,0],
+  traceCast:f=>{if(f.pc===0xb129)frames.push(f);}});
+ assert.equal(frames.length,16);
+ for(const [frame,{raw,chr}]of frames.slice(8,12).entries()){
+  for(let y=0;y<24;y++)for(let x=0;x<24;x++){
+   let dot=0;
+   for(let i=24;i<56&&!dot;i+=4){
+    const u=x+raw[3]-4-raw[i+3],v=y+raw[0]-raw[i];
+    if(u<0||u>=8||v<0||v>=8)continue;
+    const row=raw[i+2]&128?7-v:v,bit=128>>u;
+    dot=(chr[row]&bit?1:0)+(chr[8+row]&bit?2:0);
+   }
+   const at=144*frame+16*(3*(y>>3)+(x>>3))+2*(y&7),bit=128>>(x&7);
+   assert.equal((grid[at]&bit?1:0)+(grid[at+1]&bit?2:0),dot);
+  }
+ }
  assert.deepEqual(stars.subarray(0,16),tiles.subarray(256,272));
  assert.deepEqual(stars.subarray(224),tiles.subarray(480));
  assert.deepEqual(liveSpellIds,Array.from({length:56},(_,id)=>id).filter(id=>id%7!==6));

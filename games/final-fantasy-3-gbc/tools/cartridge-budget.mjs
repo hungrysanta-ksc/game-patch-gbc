@@ -85,7 +85,7 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197].includes(bank)&&data.length<=8192)&&key===(chr?'chr_pool':'row_pool')+bank&&
+   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
     data.length%(chr?16:bank<156?64:112)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
    if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?64:112);}
@@ -97,7 +97,7 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,42,54].includes(bank);
+  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,182].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
@@ -132,6 +132,12 @@ export async function readRegion(root,area){
     pages.set(bank,pages.get(bank)+data.length);
     sharedPageDeathBytes+=data.length;
    }
+  }
+ }
+ if(pooled&&pages.has(29)){
+  for(const row of arrays(sources.get('angles.c'),bytes,symbols,banks).values()){
+   check(row.bank===29&&row.local===pages.get(29),'Strike arrays follow the encounter records');
+   pages.set(29,row.local+row.data.length);
   }
  }
  // The standalone hit planes link after the final paired profiles.

@@ -19,7 +19,7 @@ test('job text fits the reserved page and the two live window widths',async()=>{
  for(const key of status)if(key!==255)assert.ok(lines[key][0]<=6);
  const special=lookup('job_special');
  assert.equal(special.length,24);
- assert.deepEqual(special.flatMap((key,i)=>key<lines.length?[i+56]:[]),[56,61,62,65,66,70,71,74,78]);
+ assert.deepEqual(special.flatMap((key,i)=>key<lines.length?[i+56]:[]),[56,61,62,65,66,70,71,74,77,78]);
  assert.ok(keys[88]<lines.length);
  assert.equal(keys.length,89);assert.equal(items.length,256);
  assert.equal(glyphs.length%16,0);

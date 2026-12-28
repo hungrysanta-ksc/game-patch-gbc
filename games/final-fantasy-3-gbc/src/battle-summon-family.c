@@ -105,7 +105,11 @@ static uint8_t flash_plane(void){
  }else{
   /* 8x16 body occupies tiles 16..83. Split-color fragments can
    * share a vertical pair. Preserve holes from already-dead owners. */
+#ifdef FF3_PAIRED
+  plan=slash_slots+10*(uint16_t)slash_ids[(uint16_t)slash_rows[resident_profile-4]*8+slot];
+#else
   plan=slash_slots+10*(uint16_t)slash_ids[(resident_profile-4)*8+slot];
+#endif
   ff3_party_copy(h->bank,h->objects+64*(uint16_t)slot,animation_source,64);
   for(k=0;k<10&&plan[k];k++){
    ff3_native_service();p=plan[k];
@@ -185,7 +189,7 @@ static uint8_t begin(void){
  w->active=1;w->id=animation_state.summon_id*3+animation_state.summon_kind;
  w->bank=205+w->id;
 #ifdef FF3_PAIRED
- {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==47||scene_formation==59))w->bank=34;}
+ {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==41||scene_formation==42||scene_formation==47||scene_formation==59))w->bank=34;}
 #endif
  w->back=party_state.battle_type==0x88;
  fetch(0,w->header,16);

@@ -208,7 +208,8 @@ if(paired){
   check(address>>>16===17+i&&!(address&15)&&(address&65535)<=0x7000,'Party CHR DMA alignment '+i);
  }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
-  check(/^_chr_pool(203|204|208|197)$/.test(name)?
+  check(name==='_chr_pool202'?address>>>16===202&&(address&65535)>=0x4000&&(address&65535)<=0x6800:
+   /^_chr_pool(203|204|208|197)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x6000:
    /^_row_pool(207|226|220)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x4800:

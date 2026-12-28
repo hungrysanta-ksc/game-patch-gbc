@@ -12,6 +12,13 @@ export function eventEncounterCatalog(rom){
   return {event,index,world,operand,offset,resumeOffset,formation:candidates[world],monster};
  });
 }
+// The prison guard calls an ordinary formation with a variable count.
+export function prisonGuard(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===141&&c.index===2);
+ check(call?.candidates[0]===43&&call.after[0].op===245&&call.after[0].operand===176,'Prison F7 return');
+ const {event,index,operand,offset,resumeOffset}=call;
+ return {event,index,operand,offset,resumeOffset,formation:call.candidates[0],world:0,map:135,npc:176,background:rom[at(57,0xbc00)+135]};
+}
 const at=(b,c)=>16+b*8192+(c&8191);
 // Keep full property indices. Both worlds have map 149, but only one
 // 149 has random encounters. Crystal rooms use F7 separately.
@@ -72,7 +79,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

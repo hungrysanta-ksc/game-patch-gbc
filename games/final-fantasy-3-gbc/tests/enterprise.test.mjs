@@ -30,7 +30,7 @@ test('Tokkul houses, Ancient facilities and the pre-dive trigger come from ROM',
  assert.deepEqual(sleepPalette(r,66).bytes,sleepPalette(r,8).bytes);
  const at=0x50010+r.readUInt16LE(0x58210+226*2);
  assert.deepEqual([...r.subarray(at,at+2)],[6,175]);
- assert.deepEqual(enterpriseSteps(r),[[55,19,27,32,0],[55,19,28,32,0],[124,17,13,42,70],...beds]);
+ assert.deepEqual(enterpriseSteps(r),[[55,19,27,32,0],[55,19,28,32,0],[124,17,13,42,70],[135,11,9,44,73],...beds]);
 });
 
 test('9319 separates the later capture from the first visit and Frog from Mini',()=>{

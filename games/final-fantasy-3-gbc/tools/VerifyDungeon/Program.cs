@@ -279,10 +279,17 @@ class Program {
     }:null,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile",profileBytes),result=Num("scene_result")});
     Audit.TakeScreenshot();
    }
+   bool watchCastle=c.TryGetProperty("tozus",out var chapter)&&chapter.TryGetProperty("castle",out _);
+   bool publishedCast=false;
    void JourneyFrame(){
     try{Frame();}
     catch(Exception ex) when(c.TryGetProperty("worldBoot",out _)){
      throw new Exception($"Travel frame={frames} formation={Num("scene_formation",2)} turn={Num("turn_phase")} menu={Num("menu_enabled")} action={Num("action_enabled")} owner={Num("animation_video_owner")} cmd={Num("command_phase")}/{Num("command_serial",2)} actor={Mem(39,0x5000+1009,7)} spell={Mem(39,0x5000+1288,6)} queue={Num("native_head")}/{Num("native_tail")} {ex.Message}",ex);
+    }
+    if(watchCastle){
+     bool activeCast=Num("animation_video_owner")==29&&Num("dense_state")==2;
+     if(activeCast&&!publishedCast)denseRuns.Add(new{frames,formation=Num("scene_formation",2),initial=Bytes("dense_initial",32),records=Bytes("dense_records",144),count=Num("dense_count")});
+     publishedCast=activeCast;
     }
     if(recordingBoundary)crossingFrames.Add(new{
      frame=frames,world=F(23),bank=Num("world_first_bank"),transition=Num("story_transition"),revision=Num("story_revision"),
@@ -294,7 +301,7 @@ class Program {
       records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    // 34/9951, 9975, 9996 and 99C6 are exercised with joypad input only.
@@ -398,6 +405,9 @@ class Program {
     // The original A275 increases the exposure of a running party.
     // Fight the return groups and use the learned ice spell on the whole
     // formation. Keep at least three third-tier charges for the crystal.
+    // Castle groups can keep the party from escaping. Use the same
+    // learned area spell strategy and save three charges for Hein.
+    if(retreat&&F(24) is >=136 and <=146&&c.TryGetProperty("tozus",out var route)&&route.TryGetProperty("castle",out _))caveParty=true;
     if(caveParty)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
@@ -826,6 +836,18 @@ class Program {
       int element=Core.GetMemoryValue(39,0x5112) switch{16=>0,8=>1,4=>2,_=>-1};
       int actor=Core.GetMemoryValue(39,0x5000+1440);
       bool spell=element>=0&&actor==1&&Core.GetMemoryValue(39,0x5049)>0;
+      int tier=2,column=element;
+      if(watchCastle&&element>=0){
+       // Reserve Aero for Hein. After the third-tier charges use Fire / Blizzard
+       // or the first second-tier black spell. The white mage has
+       // Aero in the first column of the second tier.
+       if(actor==1&&!spell){
+        tier=element==2?1:0;column=element==1?1:0;
+        spell=JobByte(71+tier)>0;
+       }else if(actor==3){
+        tier=1;column=0;spell=JobByte(200)>0;
+       }
+      }
       int index=-1;
       for(int k=0;k<3;k++){
        byte id=Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k));
@@ -836,8 +858,8 @@ class Program {
       if(mode==5&&Core.GetMemoryValue(39,0x5000+1520)<index)keys=new Audit.Buttons{Down=push};
       if(mode==9){
        int level=Core.GetMemoryValue(39,0x5000+1504)-Core.GetMemoryValue(39,0x5000+1505);
-       if(level>2)keys=new Audit.Buttons{Down=push};
-       else if(Core.GetMemoryValue(39,0x5000+1506)<element)keys=new Audit.Buttons{Right=push};
+       if(level>tier)keys=new Audit.Buttons{Down=push};
+       else if(Core.GetMemoryValue(39,0x5000+1506)<column)keys=new Audit.Buttons{Right=push};
       }
      }
      if(jobProbe&&Num("menu_enabled")==1&&JobByte(1440)<4&&
@@ -851,7 +873,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="wind"||label=="desch"||label=="theft"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="seal"&&F(24)==182&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==10&&title++==0)StoryShot("ring");
      if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
       title++;
@@ -902,9 +924,10 @@ class Program {
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
       if(t>=((id is 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
-      if((opening||id is 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
+      if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
-       Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
+       if(id==85&&F(10)==0&&F(5)==0)Keys(direction.ToString());
+       else Assert(F(10)==1||F(5)!=0,"E6ED pending movement");
        t=0;continue;
       }
       if(F(5)>speed)speed=(byte)F(5);
@@ -1049,6 +1072,52 @@ class Program {
        Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
        Tap("LABB");Snapshot(label);
       }
+     if(miniRoute.TryGetProperty("castle",out _)){
+      Snapshot("fire-exit");
+      Walk(255,"DLLDDDDDDDDRRRUU");Snapshot("dwarves");
+      Walk(85,"DDLLLLLLLLLLLDD");
+      Walk(86,"DDLLLLLLDDD");Snapshot("keeper");
+      Speak("vault-key",'D');Snapshot("opened");
+      Walk(86,"RDRRRRRDD");Snapshot("passage");
+      Walk(91,"DDDDDDDDDDD");Speak("spring",'L');Snapshot("alive");
+      Walk(91,"RRRURRR"+new string('D',18)+"R");Snapshot("cache");
+      Speak("vault-loot",'U');Snapshot("treasure");
+      Walk(91,"L"+new string('U',18)+"LLLDLLL"+new string('U',11));
+      Walk(86,"UULLLLLUUUUUUULUUULLLLLLLLLLLUU");
+      Walk(87,"UUUU");MenuKey('U');Counter("rest",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Rest",160);
+      AltarEvent("sleep");Snapshot("supplied");
+      Walk(87,"D");Walk(86,"DDRRRRRRRRRRRRRDDDDDDRRRRUU");
+      Walk(85,"UURRRRRRRRRRRUU");Walk(255,"DD");Snapshot("ship");
+      recover=()=>Tend(95);
+      Walk(255,"DRRRRRRRRURURUUURRRRRRRRRRRRRRRRDRDRDR"+new string('D',49)+"LLLLLLDD");
+      Snapshot("tokkul");
+      void Trigger(string label,uint ev){
+       Keys("U");Until(()=>Num("npc_active")!=0,label+" trigger "+Status(),240);Keys("");
+       Assert(Num("npc_event")==ev,label+" selector");
+       AltarEvent(label);Snapshot(label+"-done");
+      }
+      Trigger("capture",58);
+      Walk(135,"UUUULLLL");Trigger("hole",73);
+      Transform("tiny",true);Trigger("escape",72);Transform("human",true);
+      Walk(136,"UUUULULLLLLLDDDDLLLLDDLLLDDLLLL");Snapshot("corridor");
+      Walk(137,"LLLLUUUU");Snapshot("rooms");
+      Walk(141,"UUULLLLLLLLLLLUUUUUUUUURRRRRRRRRRRU");Snapshot("upper");
+      Walk(138,"UULLLLLLL");Walk(140,"LLLLUUU");Snapshot("ramp");
+      Walk(142,"UURURRUUURRRRRRRRRRDDDDDRDDDDDDRRDDDRRUU");
+      Walk(143,"UURRRUUUUULLLUU");Walk(139,"UUUUU");Tend(100);Snapshot("approach");
+      MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>F(19)!=0,"Hein contact",200);Keys("");
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<1800,"Hein approach "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){Idle(3);StoryShot("challenge");PageButton();}
+       else JourneyFrame();
+      }
+      Battle(true);
+      Until(()=>Num("text_visible")!=0&&F(19)==2,"Hein continuation",1200);
+      FinishStory();Snapshot("released");
+      done=true;return;
+     }
      if(miniRoute.TryGetProperty("dwarf",out _)){
       Snapshot("released");Walk(255,"DDD");Snapshot("ship");
       Walk(255,"RURURRUUUUULLLLLLLLLLLLLLLLLLLDDDLDLDLLLLLLLLUUU");Snapshot("cavern");

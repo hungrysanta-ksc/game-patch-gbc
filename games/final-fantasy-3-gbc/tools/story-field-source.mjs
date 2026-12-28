@@ -122,8 +122,12 @@ export function enterpriseSteps(rom){
   check(rom.subarray(ptr,ptr+5).join()==='246,255,69,255,70','Owen party condition');
   return rom[ptr+4];
  });
- check(village.length===2&&dive.length===1,'Tokkul and Owen triggers');
- return [...village,...dive,...urAssets(rom,ancientShops).beds];
+ const hole=townSteps(rom,135,(_,ptr)=>{
+  check(rom.subarray(ptr,ptr+5).join()==='247,255,72,255,73','Castle party condition');
+  return rom[ptr+4];
+ });
+ check(village.length===2&&dive.length===1&&hole.length===1&&hole[0][3]===44,'Tokkul, Owen and castle triggers');
+ return [...village,...dive,...hole,...urAssets(rom,ancientShops).beds];
 }
 export function neptoSteps(rom,map=96){
  const rows=townSteps(rom,map,(_,ptr)=>{
