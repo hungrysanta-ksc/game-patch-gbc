@@ -100,7 +100,8 @@ class Program {
  }
  void StoryShot(string label,object? flight=null){
   Audit.TakeScreenshot();
-  storyShots.Add(new{label,frames,flight,guest=addresses.ContainsKey("field_guest")?Bytes("field_guest",12):null,worldFirstBank=crossing?Num("world_first_bank"):0u,worldSound=crossing?Num("world_sound"):0u,oamClock=c.TryGetProperty("worldBoot",out _)?Num("world_oam_clock"):0u,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",c.TryGetProperty("worldBoot",out _)?80:79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
+  bool worldRegisters=crossing||recordingBoundary;
+  storyShots.Add(new{label,frames,flight,guest=addresses.ContainsKey("field_guest")?Bytes("field_guest",12):null,worldFirstBank=worldRegisters?Num("world_first_bank"):0u,worldSound=worldRegisters?Num("world_sound"):0u,oamClock=c.TryGetProperty("worldBoot",out _)?Num("world_oam_clock"):0u,shot=shotIndex++,serial=Num("native_external_serial",2),after=Num("scene_cycles")!=0,field=Bytes("field",c.TryGetProperty("worldBoot",out _)?80:79),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192),pc=Num("npc_pc",2),text=Num("npc_text_id",2),page=Num("text_page"),revision=Num("story_revision"),state=Bytes("ff3_game_state",1024),world=Num("story_world"),origin=new[]{Num("story_world_x"),Num("story_world_y")},scroll=Mem(7,0xff42,2),screen=ItemScreen()});
  }
  void Travel(string path){
   foreach(char key in path){
@@ -874,6 +875,10 @@ class Program {
     int title=0,introIndex=0;
     string candidate="",shown="";
     for(int i=0;i<(label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+     if(label=="upgrade"&&title==0&&Num("npc_active")!=0&&
+        Core.GetMemoryValue(7,Addr("object_part1")+96)==217&&Core.GetMemoryValue(7,Addr("object_part1")+99)==13){
+      StoryShot("mechanic");title++;
+     }
      if(label=="seal"&&F(24)==182&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==10&&title++==0)StoryShot("ring");
      if(label=="wind"&&Num("npc_active")!=0&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==219){
       title++;
@@ -971,7 +976,7 @@ class Program {
        // In flight the renderer can already be building the OTHER page
        // on every debugger stop. Record the last published page even then.
        // The audit checks the clock, the full OAM and the LCD independently.
-       if((F(64)==0||F(79)==5)&&F(46) is 192 or 220){
+       if((F(64)==0||F(79) is 4 or 5)&&F(46) is 192 or 220){
         string oam=Mem(7,(uint)F(46)<<8,160);
         pages.Add(new{clock=Num("world_oam_clock"),oam,guest=addresses.ContainsKey("field_guest")?Bytes("field_guest",12):null,field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)});published.Add(oam);
        }
@@ -1072,6 +1077,42 @@ class Program {
        Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
        Tap("LABB");Snapshot(label);
       }
+     if(miniRoute.TryGetProperty("argus",out _)){
+      Snapshot("released");
+      Walk(255,"RRRRDDDDDDDDDDDDDDDDDRRRRRRRRRRRRRURURRU");Snapshot("ship");
+      MenuKey('A');Snapshot("before-upgrade");
+      Walk(255,new string('U',27)+"L");Snapshot("harbor");
+      Walk(255,"LLLLLLL");Snapshot("argus");
+      Walk(78,"UU");Snapshot("stairs");
+      Walk(83,"UUUUUUUUUU");Snapshot("hall");
+      Walk(82,"UUUU");Snapshot("throne");
+      Walk(81,"UURRDRRR");Snapshot("king");
+      Speak("wheel",'R');Snapshot("gift");
+      Speak("reminder",'R');Snapshot("repeat");
+      if(miniRoute.GetProperty("heal").GetBoolean())Tend(70);
+      Walk(81,"ULLLLLDD");Walk(82,"DDDD");Walk(83,new string('D',10));Walk(78,"DDDD");
+      Snapshot("coast");Walk(255,"DRURRRRRR");Snapshot("board");
+      Walk(255,new string('D',13)+new string('R',26));Snapshot("canaan");
+      Walk(31,"UUUULUULUUUUUUUULLLLLUUUUUUULLU");Snapshot("home");
+      Walk(33,"UUU");Speak("cid",'U');Snapshot("workshop");
+      MenuKey('B');Assert(Num("field_menu_phase")==6,"Cid item");
+      MenuKey('B');Snapshot("cancel");
+      MenuKey('B');Assert(Num("field_menu_phase")==6,"Reopen Cid item");
+      int gear=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==156);
+      Tap(new string('D',gear/2)+(gear%2==1?"R":""));StoryShot("offer");
+      MenuKey('A');AltarEvent("upgrade");Snapshot("ready");
+      Speak("pilot",'U');Snapshot("after");
+      Walk(33,"DDDDD");Walk(31,"DDDDRRDDDDDDRDRRRRDDDDDDDDDRRDDD");Snapshot("port");
+      Walk(255,"LLL");Snapshot("sea");
+      MenuKey('A');Snapshot("lift");
+      MenuKey('A');Snapshot("landed");
+      MenuKey('A');Walk(255,"R");MenuKey('A');Snapshot("land-blocked");
+      Walk(255,"ULURRRRRRRDRD"+new string('R',36));Snapshot("edge");
+      recordingBoundary=true;
+      Walk(255,"R");Snapshot("flood");
+      recordingBoundary=false;
+      done=true;return;
+     }
      if(miniRoute.TryGetProperty("castle",out _)){
       Snapshot("fire-exit");
       Walk(255,"DLLDDDDDDDDRRRUU");Snapshot("dwarves");

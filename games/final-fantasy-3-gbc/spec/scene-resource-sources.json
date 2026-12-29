@@ -1031,7 +1031,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "84b301ea9387210f0029df2258f3906c0317da93f9a8c791f2439b3452127264",
+      "sha256": "aeb06557314fdaaa300deee69a23fd9465188857c6a87e0c009a04f142ce95d8",
       "sites": []
     },
     {
@@ -1098,7 +1098,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "6483b5f9b81c7a32282ddceff5da41435e74ed5fcb2e89ea8576644bb1759601",
+      "sha256": "5db184993f6cd671e6eb1b5c27cdc5afb3b35f4d64d3422b9c3846830b92da87",
       "sites": [
         {
           "line": 31,
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "60ee68e1b47a74a4af11e4ccd7099d8040197b63eaf23b9ca4fdab5ed44b648d",
+      "sha256": "5b5b7f62a817bac653330dbed47c5b5ce711035fab79e2e5f586ac97c5ddd422",
       "sites": []
     },
     {
@@ -1412,14 +1412,14 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "5c92094c31409a894e3e89d8f91924a02ee94b754d98acb0463789fadfcc4516",
+      "sha256": "f0f170e0dcf5cff5fbf319286d5bba1216fbceccf49b50765c7b925fe1388e13",
       "sites": [
         {
-          "line": 187,
+          "line": 199,
           "text": "if(depth>=45||!ff3_wram_copy(2,512+depth*3,&parent,3,1))return 0;"
         },
         {
-          "line": 194,
+          "line": 206,
           "text": "if(!ff3_wram_copy(2,512+depth*3,&parent,3,0))return 0;"
         }
       ]
@@ -1535,7 +1535,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "6889acfa5b021feefb90e1dba0ef700fb006079708bbe0cca049c0827e2485ce",
+      "sha256": "7f99671d67d0d38d5cac3fb60c1205d005f226f399f451db81623f89db6582a5",
       "sites": []
     },
     {

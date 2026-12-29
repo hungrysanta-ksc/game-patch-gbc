@@ -168,6 +168,9 @@ export async function auditLandings(data,r,q,projectLayout){
   const groups={...g,npcGraphics:[...g.npcGraphics]},party=unpack(s.state),leader=256+party[14],status=party[leader+2];
   groups.npcGraphics[0]=g.npcGraphics[status&32?22:status&8?23:party[leader]&63];
   if(s.world){
+   // $78 changes at C165. $6008 can still refer to the last save.
+   // Feed the live page to both 9091 and BDE0 on this local copy.
+   party[8]=unpack(s.field)[23];
    const cells=Buffer.from(Array.from({length:1024},(_,i)=>r.cells[((s.origin[1]+(i>>5))&255)*256+((s.origin[0]+(i&31))&255)]));
    Object.assign(groups,{properties:[Buffer.alloc(16)],selection:[[0,0]],layout:[cells],graphics:[r.graphics],metas:[r.meta],attributes:[r.attr],palette:[r.palette],npcPalette:[Buffer.alloc(16)]});
   }
@@ -206,7 +209,7 @@ export async function auditLandings(data,r,q,projectLayout){
     // page pointer. In idle flight the captured pointer can still name
     // the preceding page. Only accept the complete preceding 160 bytes
     // during an active render with the same stationary camera.
-    if(s.world&&f[79]===5&&f[64]&&clock===p.clock&&!f[2]&&!f[3]){
+    if(s.world&&(f[79]===4||f[79]===5)&&f[64]&&clock===p.clock&&!f[2]&&!f[3]){
      const prior=(clock-1)&255;
      f[73]=prior;
      if(fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),

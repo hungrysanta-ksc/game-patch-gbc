@@ -29,9 +29,21 @@ static Parent parents[4];
 #define RETURN_FRAME parents[depth]
 #endif
 static uint8_t depth;
+/* E2AF resolves only this room's entrance list. Locate its first row
+ * without scanning both worlds while the audio queue drains. */
+static uint16_t first_room(const uint8_t *rows,uint8_t stride,uint16_t end,uint8_t world,uint8_t id){
+ uint16_t lo=0,mid;
+ const uint8_t *p;
+ while(lo<end){
+  mid=(lo+end)>>1;p=rows+stride*mid;
+  if(p[0]<world||(p[0]==world&&p[1]<id))lo=mid+1;
+  else end=mid;
+ }
+ return lo;
+}
 static const uint8_t *find_map(uint8_t world,uint8_t id){
- uint16_t i;
- for(i=0;i<STORY_MAPS;i++)if(story_maps[i][0]==world&&story_maps[i][1]==id)return story_maps[i];
+ uint16_t i=first_room(story_maps[0],4,STORY_MAPS,world,id);
+ if(i<STORY_MAPS&&story_maps[i][0]==world&&story_maps[i][1]==id)return story_maps[i];
  return 0;
 }
 uint8_t ff3_story_access(uint8_t world,uint8_t map) BANKED {
@@ -227,11 +239,11 @@ uint8_t ff3_story_stairs(void) BANKED {
 #ifdef FF3_WORLD
  if(field.property==64||field.property==80){
   /* The paired door table spans both worlds and now exceeds 255 entries. */
-  uint16_t i;
-  /* Map 149 exists on both pages. E2AF uses the current world's list. */
-  for(i=0;i<sizeof(story_doors)/sizeof(story_doors[0]);i++)
-   if(story_doors[i][0]==field.world&&story_doors[i][1]==field.map&&
-      story_doors[i][2]==field.target_x&&story_doors[i][3]==field.target_y)break;
+  uint16_t i=first_room(story_doors[0],5,sizeof(story_doors)/sizeof(story_doors[0]),field.world,field.map);
+  for(;i<sizeof(story_doors)/sizeof(story_doors[0]);i++){
+   if(story_doors[i][0]!=field.world||story_doors[i][1]!=field.map)return 0;
+   if(story_doors[i][2]==field.target_x&&story_doors[i][3]==field.target_y)break;
+  }
   if(i==sizeof(story_doors)/sizeof(story_doors[0]))return 0;
   destination=story_doors[i][4];
  }

@@ -124,7 +124,9 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  // so the reader can borrow the existing transfer buffer without a split read.
  let split=0,last=0;
  function boundary(){
-  if(paired&&!last&&bytes.length>=22528)last=bytes.length;
+  // Bank 32 holds only text. Leave room for the last whole message
+  // there so bank 79 can still host the prologue and event code.
+  if(paired&&!last&&bytes.length>=23400)last=bytes.length;
  }
  for(const [id,text] of rows){
   boundary();
@@ -144,8 +146,9 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
   bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
  }
  const final=last?bytes.splice(last):[0];
- check(final.length<=7168,'Final event bank');
+ check(final.length<=7616,'Final event bank '+final.length);
  const tail=paired?bytes.splice(split):[];
+ check(tail.length<=16384,'Middle event bank');
  return (paired?'#if defined(FF3_RETURN_FINAL)\nconst uint8_t event_return_final[]={'+final+'};\n#elif defined(FF3_RETURN_BYTES)\nconst uint8_t event_return_tail[]={'+tail+'};\n#else\nextern const uint8_t event_return_tail[],event_return_final[];\n#define EVENT_FINAL '+(last||65535)+'u\n#define EVENT_SPLIT '+split+'u\n':'')+
   'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n'+(paired?'#endif\n':'');
 }

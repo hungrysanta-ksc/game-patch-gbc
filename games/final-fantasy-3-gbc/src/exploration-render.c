@@ -137,7 +137,9 @@ static uint8_t npc_object(uint8_t *o,uint8_t n,uint8_t i){
   if(!type)phase=((a[6]|a[7])<<1)&8;
   else if(!(type&0x40))phase=0;
   else{if(type&128)clock=(type&16)?clock<<1:clock>>1;phase=clock&8;if((type&0x50)==0x50&&(clock&16))base-=8;}
-  if(field.face==i&&((a[13]&128)||(field.mode==2&&!(type&0x30)))){pose=(field.direction&1)?16:(field.direction&2)?0:(field.direction&4)?48:32;a[13]&=127;phase=0;base=i;}
+  /* B1EE consumes E494's turn bit even when the B item picker
+   * opened without a dialogue owner. Only the held pose needs face. */
+  if((a[13]&128)||(field.face==i&&field.mode==2&&!(type&0x30))){pose=(field.direction&1)?16:(field.direction&2)?0:(field.direction&4)?48:32;a[13]&=127;phase=0;base=i;}
   else if(phase&&!type){if(a[7])px--;else py--;}
   if(px<=-16||px>=160||py<=-16||py>=144)return n;
   pose+=phase+b[5];n=quad(o,n,px,py,base,field_npc_poses+pose,b[1]);
