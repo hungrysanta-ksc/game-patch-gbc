@@ -49,7 +49,7 @@ export function storyPlacement(formation,counts=[],back){
  if(formation===363||formation===384)return {dx:back?-10:10,dy:0,gap:0};
  // Keep the two far-edge slots inside the visible page in both directions.
  if(formation===336)return {dx:back?-16:16,dy:4,gap:0};
- if(formation===368)return {dx:back?-2:2,dy:4,gap:0};
+ if(formation>=366&&formation<=368)return {dx:back?-2:2,dy:4,gap:0};
  if(formation===313)return {dx:back?-10:10,dy:2,gap:0};
  if(formation===312)return {dx:back?-12:12,dy:4,gap:0};
  const pair=formation===335&&counts[0]===2;
@@ -111,9 +111,9 @@ export function enemyOffset(layout,counts,back,formation){
 export function sourceColumn(p,x){
  const u=((p.back?167-x:x+8)+448)%448;
  let sx=Math.floor((u+.5)*8/7);
- // Garuda and Scylla use two attributes that differ at shade 2. Keep the boundary
+ // Garuda, General and Scylla use two attributes that differ at shade 2. Keep the boundary
  // on a cell edge in both directions, including every rising row.
- if((p.formation===361||p.formation===368)&&u%224>=42&&u%224<98){
+ if((p.formation===361||p.formation===367||p.formation===368)&&u%224>=42&&u%224<98){
   const i=u%224;
   sx=256*Math.floor(u/224)+(i<54?48+Math.floor((i-42+.5)*4/3):i<86?i+10:96+Math.floor((i-86+.5)*4/3));
  }
@@ -143,7 +143,9 @@ export function sourceColumn(p,x){
 }
 export function sourceRow(p,x,y){
  const base=48+Math.floor((y+.5)*8/7);
- // Scylla keeps both 16-row attribute bands intact (44/16/16/8).
+ // Preserve the two 16-row attribute bands at their original scale.
+  // General uses 28/16/16/24, Scylla uses 44/16/16/8.
+ if(p.formation===367)return 48+(y<28?Math.floor((y+.5)*8/7):y<60?y+4:64+Math.floor((y-60+.5)*4/3));
  if(p.formation===368)return 48+(y<44?Math.floor((y+.5)*12/11):y<76?y+4:80+(y-76)*2+1);
  // 48/16/32 rows -> 44/16/24. The two horizontal attribute edges
  // lie on the y=48 and y=64 GBC cell boundaries after the 4px inset.

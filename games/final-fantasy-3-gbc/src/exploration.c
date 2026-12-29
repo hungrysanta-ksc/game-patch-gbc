@@ -184,7 +184,9 @@ void ff3_field_step(uint8_t d) BANKED {
    uint8_t trigger=ff3_story_step_trigger();
    if(trigger==2){
 #ifdef FF3_PAIRED
-    if(!field.world&&(field.map==181||field.map==115||field.map==43||(npc_event>=53&&npc_event<=57)||npc_event==203||(field.map==148&&npc_event==186)))field.trigger=1;
+    /* Eureka step 21 swaps NPCs without a map transition. */
+    if((field.world==3&&field.map==240&&npc_event==12)||
+       (!field.world&&(field.map==181||field.map==115||field.map==43||(npc_event>=53&&npc_event<=57)||npc_event==203||(field.map==148&&npc_event==186))))field.trigger=1;
 #endif
     return;
    }

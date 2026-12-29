@@ -1,11 +1,15 @@
 // Reuse the private party and inventory after both Doga keys. Separate
 // AE5C landings isolate the southern altar and northern seals.
 // Route inputs: keys→springs→earth→both/final, keys→denied and
-// springs→tower. Only the final descent (231..240) and post-mirror walk
-// (156) isolate encounter rates. The 187 climb runs normal encounters.
-import {towerPaths,worldDoors} from './story-field-source.mjs';
+// springs→tower. Additional --mode=365, 366, 367, 369 or facilities
+// probes use the same Earth checkpoint and key. The guardian --summon
+// option uses the second member's learned spells. The facilities-only
+// --summons fixture sets the three optional boss flags before sealing.
+// Only the descent (231..240) and post-mirror walk (156) isolate rates.
+import {towerPaths} from './story-field-source.mjs';
+import {descentFor,passage241} from './verify-eureka.mjs';
 import {sourceJobChange} from './field-jobs-source.mjs';
-import {scriptState} from './story-field-audit.mjs';
+import {scriptState,storyTrace} from './story-field-audit.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
@@ -35,9 +39,15 @@ if(!reuse)try{await fs.writeFile(rom,bytes,{flag:'wx'});}catch(e){if(e.code!=='E
 check(hash(await fs.readFile(rom))===romSha256&&!((await readRegion(ROOT,'paired')).stats.staleSources.length),'Use the current paired route');
 
 const mode=process.argv.find(s=>s.startsWith('--mode='))?.slice(7)??'earth';
-check(['springs','earth','denied','tower','both','final'].includes(mode),'Select an Earth or seal route');
-const earth=mode==='earth',final=mode==='final',cleared=mode==='both'||final;
 const previous=prior.storyShots.at(-1),state=unpack(previous.state);
+const summons=process.argv.includes('--summons');
+if(summons){
+ check(mode==='facilities','--summons requires --mode=facilities');
+ state[38]|=7;
+}
+const route=descentFor(data,state,mode);
+check(route||['springs','earth','denied','tower','both'].includes(mode),'Select an Earth or seal route');
+const earth=mode==='earth',final=mode==='final',cleared=mode==='both'||!!route;
 check(prior.done&&prior.boots===1&&
  (cleared?previous.label==='shore':(earth||mode==='tower')?previous.label==='rested':previous.label.startsWith('key-'))&&
  (state[33]&31)===(cleared?15:7)&&(state[38]&192)===192&&
@@ -51,7 +61,13 @@ const battery=Buffer.alloc(32768,255);supplied.copy(battery,1024);
 // first encounter to a different battle tick. It is a stress case and
 // this save can legitimately lose to the repeated reinforcements.
 const direct=mode==='tower'&&!process.argv.includes('--inspect-jobs');
-const out=dir+'/earth-'+mode+(direct?'-direct':'')+'-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
+// An immediate challenge can lose to four spells at the right pedestal.
+// Inspect the current Earth job list and cancel before the rematch.
+const inspectJobs=route?.challenge&&process.argv.includes('--inspect-jobs');
+const cast=process.argv.includes('--summon');
+if(cast)check(route?.challenge&&state[320]===19,'--summon requires a guardian and a Summoner in position two');
+const variant=(direct?'-direct':summons?'-summons':inspectJobs?'-jobs':'')+(cast?'-cast':'');
+const out=dir+'/earth-'+mode+variant+'-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/earth-');
 if(!reuse){
  await fs.mkdir(home+'/Saves');
@@ -66,42 +82,10 @@ console.log(out);
 await fs.mkdir(out,{recursive:true});
 const run=promisify(execFile);
 if(!reuse)await run(local.dotnet,['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],{env});
-// E2AF resolves stairs from the ROM through 918A. The route to the
-// pedestal is chosen with E3B4 at the current height. Never walk through
-// treasure, another object or a different entrance.
-function eurekaRoute(){
- const {groups:g}=makeMapAssets(data,{verify:false}),doors=worldDoors(data,true),c=stateCpu(data),m=c.m;
- const chain=[231,232,236,237,238,239,240];
- return chain.map((map,k)=>{
-  const id=256+map,p=g.properties[id],tiles=g.layout[g.selection[id][0]],col=g.collision[p[0]>>5];
-  const [, ,tx,ty]=map===240?[3,map,9,7]:doors.find(([w,n,,,d])=>w===3&&n===map&&d===chain[k+1]);
-  const sx=p[0]&31,sy=p[1]&31;
-  m[0x78]=3;m[0x48]=map;m.set(supplied,0x6000);
-  m.set(p,0x780);m.set(tiles,0x7400);
-  for(const pc of [0x918a,0xb2fd]){c.banks=[58,59,62,63];c.call(pc);}
-  const blocked=new Set();
-  for(let i=0x7000;i<0x70c0;i+=16)if(m[i])blocked.add(m[i+2]+32*m[i+3]);
-  const seen=new Set(),queue=[[sx,sy,col[tiles[sy*32+sx]*2]&3,'']];
-  for(const [x,y,z,path] of queue){
-   const key=x+32*y+1024*z;if(seen.has(key))continue;seen.add(key);
-   for(const [dx,dy,move] of [[0,-1,'U'],[0,1,'D'],[-1,0,'L'],[1,0,'R']]){
-    const u=x+dx,v=y+dy;
-    if(u<0||u>=32||v<0||v>=32||blocked.has(u+32*v))continue;
-    const flags=col[2*tiles[u+v*32]];
-    if(!(flags&128)){
-     m[0xa5]=z;c.a=m[0x44]=flags;c.call(0xe3b4);
-     if(c.p&1)continue;
-     queue.push([u,v,m[0xa5],path+move]);
-    }
-    if(u===tx&&v===ty)return {map,path:path+move};
-   }
-  }
-  throw Error('No path on Eureka map '+map);
- });
-}
 const spec={...(direct?{skipTowerJobs:true}:{}),
- ...(final?{lowerIsolation:true}:mode==='both'?{mirrorIsolation:true}:{}),
- earthSeals:{mode,...(final?{descent:eurekaRoute()}:{}),
+ ...(cast?{altarSummon:true}:{}),
+ ...(route?{lowerIsolation:true}:mode==='both'?{mirrorIsolation:true}:{}),
+ earthSeals:{mode,...route,...(inspectJobs?{inspectJobs:true}:{}),
   tower:(cleared?'D':'')+towerPaths(data).up[0].slice(cleared?8:0,-1)},
  tozus:{dark:[]},paired:true,worldBoot:2,journey:'surface',towerBattles:true,wait:0,dll,home,rom,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
@@ -160,18 +144,26 @@ for(const [i,e] of q.entries.entries()){
  check(returns[i].formation===e.formation&&returns[i].result===64,'Victory '+i);
 }
 const cpu=stateCpu(data),m=cpu.m;
+const shopSwitch=mode==='facilities'?shot('eureka-switch'):null;
+const openLayout=shopSwitch?passage241(data,g):null;
 let rolls=0;
 const fights=[];
 for(const step of q.commands){
  const a=unpack(step.before),b=unpack(step.after),map=a[24],index=256+map;
  if(map===255)continue;
  const tiles=g.layout[g.selection[index][0]],col=g.collision[g.properties[index][0]>>5];
- const x=(b[0]+7)&63,y=(b[1]+7)&63,prop=col[2*tiles[32*y+x]];
+ const x=(b[0]+7)&63,y=(b[1]+7)&63;
+ const changed=map===241&&openLayout&&a.readUInt16LE(28)>=field('eureka-switch').readUInt16LE(28);
+ const tile=(changed?openLayout:tiles)[32*y+x];
+ const prop=col[2*tile];
  check(x===b[11]&&y===b[12]&&step.speed===1&&a[23]===3,'Room motion '+map);
- if(prop&128)continue;
+ if(prop&128){
+  if(map===240&&x===14&&y===5)check(tile===0x60&&!b[10],'Pre-summons crossing 21');
+  continue;
+ }
  m[0xa5]=a[6];cpu.a=m[0x44]=prop;cpu.call(0xe3b4);
  check(!(cpu.p&1)&&m[0xa5]===b[6],'E3B4 collision '+map);
- const rate=((final&&map>=231&&map<=240)||(mode==='both'&&map===156))?0:data[0x73e10+index];
+ const rate=((route&&map>=231&&map<=240)||(mode==='both'&&map===156))?0:data[0x73e10+index];
  check(a[25]===rate,'E8AA encounter rate '+map);
  if(!(prop&64))continue;
  m[0x78]=3;m[0x48]=map;m[0xf8]=rate;m[0x6c]=m[0xab]=0;
@@ -180,7 +172,7 @@ for(const step of q.commands){
  if(b[10]===32)fights.push(256+b[77]);
  rolls++;
 }
-const boss=earth?364:final?368:null;
+const boss=earth?364:final?368:route?.challenge?.formation;
 check([...fights,...(boss?[boss]:[])].join()===q.entries.map(e=>e.formation).join(),'Natural and scripted battles');
 function eventBattle(script,from,to){
  const list=ops(script),index=list.findIndex(o=>o.op===247),e=q.entries.at(-1),site=shot('dispatch-'+boss).flight;
@@ -245,12 +237,48 @@ if(mode==='springs'){
   atCell('up',188,15,5);
   check(qty(party('up'),157)===(cleared?0:1)&&party('up').equals(party('tower-result')),'Independent seals');
  }
- if(final){
+ if(route){
   const descent=spec.earthSeals.descent;
   for(const [k,{map}] of descent.slice(0,-1).entries()){
    const next=descent[k+1].map,p=g.properties[256+next];
    atCell('down-'+map,next,p[0]&31,p[1]&31);
   }
+ }
+ if(mode==='facilities'){
+  atCell('down-240',241,9,19);
+  const before=party('down-239');
+  check(((before[38]&7)===7?apply(before,ops(12)):before).equals(party('down-240')),'Shop dispatch 21 and event 12');
+  const {auditShops}=await import('./verify-eureka-shops.mjs');
+  await auditShops({data,q,shot,party,atCell,qty,lines,soundOrder});
+ }
+ if(route?.challenge){
+  const {script,map,x,y,npc,slot,reward,text,end}=route.challenge;
+  if(inspectJobs)jobMenu('down-'+map,'altar-jobs','pedestal',20);
+  atCell('pedestal',map,x,y);eventBattle(script,'pedestal','guardian-return');
+  const before=party('pedestal'),after=party('guardian-return');
+  if(cast){
+   const mp=p=>Array.from({length:8},(_,t)=>p[368+2*t]);
+   const start=mp(before),finish=mp(after);
+   let spent=0;
+   for(let t=7;t>=0;t--){
+    const cost=start[t]-finish[t];
+    check(cost>=0&&(!cost||(before[583+t]&64)),'Spent only learned summon MP at tier '+(t+1));
+    spent+=cost;
+   }
+   check(spent>0,'Live summon cost');
+   console.log({summoner:1,start,finish,spent});
+  }
+  check(lines('guardian')===String(text)&&lines('guardian-end')===String(end)&&
+   qty(party('guardian-text-0'),165)===qty(before,165)+1&&qty(after,165)===qty(before,165)&&
+   objects('pedestal')[slot]===npc&&!objects('recheck')[slot]&&
+   qty(after,reward)===qty(before,reward)+1&&after.equals(party('recheck'))&&
+   shot('recheck').pc===shot('guardian-return').pc,'Guardian reward, removal and second contact '+npc);
+  const trace=storyTrace(data,{event:script,index:ops(script).findIndex(o=>o.op===247),song:g.properties[256+map][10]});
+  const endSerial=shot('guardian-return').serial;
+  const cues=sound.requests.slice(endSerial-trace.sound.length,endSerial).map(r=>[r.op,r.arg]);
+  check(JSON.stringify(cues)===JSON.stringify(trace.sound),'D1 sounds and F8 requests after victory '+script);
+ }
+ if(final){
   atCell('pedestal',240,9,7);eventBattle(107,'pedestal','guardian-return');
   check(lines('guardian')==='99'&&lines('guardian-end')==='100'&&
    qty(party('guardian-text-0'),165)===qty(party('pedestal'),165)+1&&
@@ -265,6 +293,11 @@ if(mode==='springs'){
 }
 const captures=q.storyShots.filter(s=>s.flight?.submitted);
 check(captures.length>0&&captures.every(s=>s.flight.guards==='a7'.repeat(64)),'D7F0 D940 DB60 DCA0 guards');
-const pixels=await auditLandings(data,w,{home,storyShots:captures});
+const pixels=await auditLandings(data,w,{home,storyShots:captures},(groups,map,s)=>{
+ if(map===497&&shopSwitch&&s.frames>=shopSwitch.frames){
+  groups.layout=groups.layout.slice();
+  groups.layout[groups.selection[map][0]]=openLayout;
+ }
+});
 check(pixels===captures.length*160*144,'Landing LCD captures');
-console.log({mode,rolls,pixels,home});
+console.log({mode,variant,rolls,pixels,home});

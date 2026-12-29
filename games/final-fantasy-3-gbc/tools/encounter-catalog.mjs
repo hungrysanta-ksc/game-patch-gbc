@@ -34,6 +34,19 @@ export const eurekaMaps=[231,232,233,234,235,236];
 // Only the 236 branch reaches 237. Keep the lower groups after the
 // previous paired entries so existing A02A profile numbers stay stable.
 export const lowerEureka=[237,238,239,240];
+// NPC visibility selects the challenge. Keep its actual F7 continuation
+// independent of the later F5, switch and inventory commands.
+export function weaponRooms(rom){
+ const calls=eventBattleRecords(rom).calls;
+ return [[237,154,167,180],[238,155,168,219],[239,156,169,220],[240,158,109,222]].map(([map,npc,event,monster])=>{
+  const start=0x50010+rom.readUInt16LE(0x58410+npc*2);
+  const call=calls.find(c=>c.event===event);
+  check(rom[start]===255&&rom[start+1]===event&&call?.index===2,'Eureka challenge '+npc);
+  const {index,operand,offset,resumeOffset,candidates}=call;
+  return {event,index,operand,offset,resumeOffset,formation:candidates[1],world:1,map,npc,monster,
+   background:rom[at(57,0xbc00)+256+map]};
+ });
+}
 export function elderRoom(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===107);
  check(call?.index===2&&call.operand===112&&call.candidates[1]===368,'Staff guardian F7');
