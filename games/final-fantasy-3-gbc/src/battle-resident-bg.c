@@ -135,6 +135,7 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  * tile 170 on the larger summit plane. BEC9 shares the chunk order. */
 #ifdef FF3_PAIRED
 #include "summit-planes.h"
+#include "guardian-planes.h"
 void ff3_weapon0_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_weapon1_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_scylla_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
@@ -159,7 +160,15 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 #ifdef FF3_PAIRED
  /* B909 and BEA4 consume different selectors per facing. Only the
   * raw NES CHR and the map update lists use the common bank 254. */
- if((s->graphic&31)==7&&s->chunk<28){
+ if((s->graphic&31)==21&&s->chunk<9){
+  bank=149;source=guardian_raw0;colors=guardian0_pal;
+  index=back?guardian1_index:guardian0_index;code=back?guardian1_rise:guardian0_rise;
+  tail=back?guardian1_fall:guardian0_fall;
+ }else if((s->graphic&31)==4&&s->chunk<13){
+  bank=149;source=guardian_raw1;colors=guardian1_pal;
+  index=back?guardian3_index:guardian2_index;code=back?guardian3_rise:guardian2_rise;
+  tail=back?guardian3_fall:guardian2_fall;
+ }else if((s->graphic&31)==7&&s->chunk<28){
   bank=250+back;source=summit_raw0;colors=summit0_pal;
   index=back?summit1_index:summit0_index;code=back?summit1_rise:summit0_rise;
   tail=back?summit1_fall:summit0_fall;
@@ -246,6 +255,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   if(!fading)memcpy(text_staging,resident_map+3,size);
   r=resident_map+3+size;
 #ifdef FF3_PAIRED
+  if(bank==149)ff3_guardian_rows(back,n,r);else
   if(bank==250)ff3_summit0_rows(back,n,r);else
   if(bank==251)ff3_summit1_rows(back,n,r);else
   if(bank==252)ff3_summit2_rows(back,n,r);else
@@ -283,6 +293,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 #endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
 #ifdef FF3_PAIRED
+ if(bank==149)ff3_guardian_map(back,s->chunk,fading,s->graphic&31);else
  if(bank>=250)ff3_summit_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==5||bank==195)ff3_weapon0_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==54)ff3_weapon1_map(back,s->chunk,fading,s->graphic&31);else

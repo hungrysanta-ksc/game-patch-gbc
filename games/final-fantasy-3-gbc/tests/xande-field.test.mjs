@@ -71,6 +71,30 @@ test('Only the preceding field pose can precede the complete set of 112 star DMA
  }
  assert.equal(auditWarpDma(pages,images,trace(rows)),112);
  assert.equal(auditWarpDma(raw,images,trace(['59:0',...rows]),prior),112);
+ const held={clock:28,oam:raw[0].oam},traceWithHold=trace(['28:0',...rows]);
+ assert.equal(auditWarpDma([held,...raw],images,traceWithHold,prior),112);
+ for(const stops of [[{...held,clock:27},...raw],[{...held,oam:pages[0].oam},...raw],
+  [held,...pages],[held,held,...raw]]){
+  assert.throws(()=>auditWarpDma(stops,images,traceWithHold,prior),/Previous field DMA/);
+ }
+ // A debugger stop sampled FF46 at byte 125 of clock 100. DMA
+ // evidence, clock adjacency, copy direction and every byte matter.
+ const stops=pages.map((p,frames)=>({...p,frames}));
+ const immediately=[{...held,frames:0},...pages.map((p,i)=>({...p,frames:i+1}))];
+ assert.equal(auditWarpDma(immediately,images,traceWithHold,prior),112);
+ for(const entry of [{frames:2},{oam:pages[1].oam}]){
+  const broken=immediately.slice();broken[1]={...broken[1],...entry};
+  assert.throws(()=>auditWarpDma(broken,images,traceWithHold,prior),/Previous field DMA/);
+ }
+ const prefix=Buffer.concat([images[99].subarray(0,125),images[98].subarray(125)]);
+ stops[99].oam=prefix.toString('hex');
+ assert.equal(auditWarpDma(stops,images,trace(rows)),112);
+ for(const wrong of [{frames:100},{oam:Buffer.from(prefix).reverse().toString('hex')},
+  {oam:prefix.toString('hex').slice(0,-2)+'ff'}]){
+  const broken=stops.slice();broken[99]={...broken[99],...wrong};
+  assert.throws(()=>auditWarpDma(broken,images,trace(rows)),/Warp (LCD|DMA)/);
+ }
+ assert.throws(()=>auditWarpDma(stops,images,trace(rows.filter((_,i)=>i!==99))),/DMA/);
  for(const lines of [['59:1',...rows],['59:0',...rows.slice(1)],['59:0','59:0',...rows],['59:0',...rows.slice(0,49),...rows.slice(50)]]){
   assert.throws(()=>auditWarpDma(raw,images,trace(lines),prior),/DMA/);
  }

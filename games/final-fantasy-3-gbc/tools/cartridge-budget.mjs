@@ -44,9 +44,9 @@ function arrays(source,bytes,s,banks){
 // header as the two field readers. A correct bank number can mask an
 // old object file when the header changes. Verify the actual bytes.
 export function checkEventPages(header,bytes,s,deathTailBytes=0){
- // A paired link appends the last text page after the optional
- // death dictionary. Test the boundary even when the bytes match.
- if(deathTailBytes)check(s._death_duals_tail>>>16===30&&s._death_duals_tail+deathTailBytes<=s._event_return_final,'Overlapping death and event pages');
+ // The third mixed-mask page has its own bank. A stale link to
+ // the tail of the event page must fail even if text bytes match.
+ if(deathTailBytes)check(s._death_duals_tail===0x9c4000&&deathTailBytes<=PAGE,'Mixed death page');
  const local=bytes.subarray(14*PAGE,15*PAGE);
  for(const [name,bank] of [['event_return_text',14],['event_return_tail',32],['event_return_final',30],['event_book',14],['event_return_index',14]]){
   const words=name==='event_book'||name==='event_return_index';
@@ -139,6 +139,19 @@ export async function readRegion(root,area){
    check(symbols[name]>>>16===7,'Coordinate reader bank '+name);
  }
  if(pooled){
+  const guardian=arrays(sources.get('guardian-entry.c'),bytes,symbols,banks);
+  check(symbols._ff3_guardian_map>>>16===149&&symbols._ff3_guardian_rows>>>16===149&&
+   [...guardian.values()].every(a=>a.bank===149)&&guardian.has('guardian_luts'),'Guardian map and row bank');
+  for(const [g,formation] of [372,375].entries()){
+   const chunks=g?13:9,planes=profiles.filter(p=>p.key[0]===formation);
+   check(planes.length===2&&planes.every(p=>p.reveal.length===chunks*8&&p.fallHashes.length===chunks*8&&!p.residualObjects)&&
+    guardian.get('guardian_raw'+g)?.data.length===chunks*64,'Guardian CHR and shifts '+formation);
+   for(const i of [2*g,2*g+1]){
+    const key='guardian'+i,tail=guardian.get(key+'_fall')?.data;
+    check(guardian.has(key+'_rise')&&tail&&tail.readUInt16LE(chunks*2)===tail.length&&
+     guardian.has('guardian_updates'+i),'Guardian selector '+i);
+   }
+  }
   const shared=arrays(sources.get('summit-entry4.c'),bytes,symbols,banks);
   check(symbols._ff3_summit_map>>>16===254&&[...shared.values()].every(a=>a.bank===254),'Summit map bank');
   for(const [g,formation] of [371,377].entries()){
@@ -207,10 +220,19 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||!chr&&bank===52&&data.length<=13056||chr&&[203,204,208,197,202,215,155,44,75].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
-    data.length%(chr?16:bank<=152?48:84)===0,'Packed VRAM page '+key);
+   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215,155,44,75].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+    data.length%(chr?16:4)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
-   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<=152?48:84);}
+   if(chr)chrBytes+=data.length;else {
+    check(bank>=137&&bank<=145,'Ring dictionary bank');
+    rowBytes+=data.length;
+    for(let at=0;at<data.length;){
+     const l=data[at],n=data[at+1],end=at+2+3*n/2;
+     at=(end+3)&~3;
+     check(!(l&1)&&!(n&1)&&l+n<=56&&at<=data.length&&data.subarray(end,at).every(v=>!v),'Ring dictionary record');
+     rowCount++;
+    }
+   }
   }
  }
  if(pooled)check(chrBytes&&rowBytes,'Missing shared CHR or map rows');
@@ -247,7 +269,7 @@ export async function readRegion(root,area){
  }
  if(pooled){
   const declared=manifest.poolStats;
-  check(declared&&declared.tiles*16===chrBytes&&declared.rows===rowCount&&
+  check(declared&&declared.tiles*16===chrBytes&&declared.rows===rowCount&&declared.rowBytes===rowBytes&&
    declared.bytes===sum([...pages.values()])-kernelBytes&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
  }
  // The HitFlashAsset directory follows the last byte-addressed

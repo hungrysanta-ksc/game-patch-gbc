@@ -1,34 +1,15 @@
-/* Single cartridge directory. 2F/A14A loads graphics by type, then
- * A247/A6B1 position actors and set attributes. B96F reuses the loaded
- * graphics on reinforcement. No retained frame or second copy of CHR.
- * This module's four variables live outside both scene overlays. They
- * are published only in foreground, before the first use of the view. */
-#pragma bank 199
+/* Keep the 199 descriptor directory independent of the 52 transfer code. */
+#pragma bank 52
 #include <gb/gb.h>
 #include <string.h>
 #include "battle-resident-bg.h"
 #include "memory.h"
 #include "text-vblank.h"
-#define FF3_POOL_DATA
 #include "resident-bg-assets.h"
-#undef FF3_POOL_DATA
 #include "hit-assets.h"
-extern const HitFlashAsset hit_flash_assets[];
-#include "row-pages.h"
 #include "chr-pages.h"
-volatile Ff3Profile party_profile;
-Ff3Profile resident_profile;
-ResidentBgAsset ff3_current_bg;
-HitFlashAsset ff3_current_hit;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
-void ff3_pool_select(uint16_t profile) BANKED {
- if(profile>=RESIDENT_PROFILES){resident_error=1;return;}
- resident_profile=profile;
- memcpy(&ff3_current_bg,resident_bg_assets+profile,sizeof(ResidentBgAsset));
- /* B93A rebinds the view. Never switch banks per tile or per hit. */
- ff3_party_copy(214,hit_flash_assets+profile,(uint8_t*)&ff3_current_hit,sizeof(HitFlashAsset));
-}
 /* A738 keeps the physical slot index even for a vacant target. */
 void ff3_pool_objects(uint8_t slot,uint8_t *dst) BANKED {
  const HitFlashAsset *h=&ff3_current_hit;
@@ -96,40 +77,32 @@ static void attributes(uint8_t bank,const uint8_t*row,uint8_t start,uint8_t*out,
   if(i<count)out[i++]=pair>>4;
  }
 }
-/* The 56-column ring stays in ROM. Read only the requested 32 columns
- * and wrap both planes at the same origin. Reserve entry still uses
- * its own independent pre-B93A map. */
+/* A247 ring rows store the exact envelope of occupied pairs. Read
+ * the intersection of each visible interval with that envelope.
+ * Empty columns always have tile 0, attribute 8, including wrap. */
 void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
  uint16_t key;
- uint8_t n=56-origin,bank;
- const uint8_t*row;
- if(n>32)n=32;
+ const uint8_t *row;
+ uint8_t bank,span[2],left,right,n,start,end,offset=0;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.maps+2u*y,&key,2);
- if(!(key&0x8000u)){
-  /* The last compact page follows code in bank 52. */
-  bank=key>=0x2000u?52:137+(key>>9);
-  row=FF3_ROW_BASE(bank)+48u*(key&511);
-  if(origin){memset(out,0,32);memset(out+352,8,32);}
-  if(origin<32){
-   ff3_party_copy(bank,row+origin,out,32-origin);
-   attributes(bank,row+32,origin,out+352,32-origin);
+ bank=137+(key>>12);
+ row=(const uint8_t*)0x4000u+4u*(key&4095u);
+ ff3_party_copy(bank,row,span,2);
+ row+=2;
+ left=span[0];right=left+span[1];
+ memset(out,0,32);memset(out+352,8,32);
+ while(offset<32){
+  n=32-offset;
+  if(n>56-origin)n=56-origin;
+  start=origin<left?left:origin;
+  end=origin+n;
+  if(end>right)end=right;
+  if(start<end){
+   uint8_t *dest=out+offset+(start-origin);
+   ff3_party_copy(bank,row+(start-left),dest,end-start);
+   attributes(bank,row+span[1],start-left,dest+352,end-start);
   }
-  if(origin>24){
-   ff3_party_copy(bank,row,out+n,origin-24);
-   attributes(bank,row+32,0,out+352+n,origin-24);
-  }
-  return;
- }
- /* $8000 and $8100 retain their original banks. $8200 shares 154
-  * with the mask table. $8300 is a full page in 232. Every wide
-  * page begins at $4000, independent of compact row base pointers. */
- bank=key>=0x8300u?232:key>=0x8200u?154:156+((key>>8)&1);
- row=(const uint8_t*)0x4000u+84u*(uint8_t)key;
- ff3_party_copy(bank,row+origin,out,n);
- attributes(bank,row+56,origin,out+352,n);
- if(n!=32){
-  ff3_party_copy(bank,row,out+n,32-n);
-  attributes(bank,row+56,0,out+352+n,32-n);
+  offset+=n;origin=0;
  }
 }
 extern volatile uint16_t scene_formation;
@@ -179,8 +152,6 @@ void ff3_pool_map(uint8_t*dst,uint8_t flash) BANKED {
  }
 }
 
-/* Keep the first function banked. SDCC places both descriptor tables
- * in the first code area selected in this translation unit. */
 extern const uint8_t strike_center_index[];
 uint8_t ff3_center_profile(void) NONBANKED {
  uint8_t saved=CURRENT_BANK,index;

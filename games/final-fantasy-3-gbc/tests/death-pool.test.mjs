@@ -24,12 +24,12 @@ test('Shared row pages, masks and mixed records preserve each 256-record boundar
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,20992,16);fill(pool.dual,1440,34);
+ fill(pool.single,23296,16);fill(pool.dual,1440,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  const banks=[...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
   ...Array(6).fill(31),...Array(6).fill(123),25,25,25,26,26,26,27,27,27,
-  73,182,9,207,79,5,157,54,219,208,7];
+  73,182,9,207,79,5,157,54,219,208,7,...Array(6).fill(152),...Array(3).fill(157)];
  for(const [i,b] of banks.entries()){
   const data=pages.get(b)['death_mask_'+i];
   assert.equal(data.length,256*10);
@@ -40,8 +40,8 @@ test('Shared row pages, masks and mixed records preserve each 256-record boundar
  assert.equal(pages.get(163).death_rows.length,8);
  assert.equal(pages.get(68).death_duals.length,480*34);
  assert.equal(pages.get(158).death_duals_extra.readUInt16LE(480*34-2),959);
- assert.equal(pages.get(30).death_duals_tail.readUInt16LE(32),960);
- assert.equal(pages.get(30).death_duals_tail.readUInt16LE(480*34-2),1439);
+ assert.equal(pages.get(156).death_duals_tail.readUInt16LE(32),960);
+ assert.equal(pages.get(156).death_duals_tail.readUInt16LE(480*34-2),1439);
 });
 
 test('All source row bits survive a 16 KiB table, reject overflow',()=>{
@@ -152,7 +152,7 @@ test('Undersea cells straddle the first shared bank and the third mixed page',()
  const pages=pool.finish(),arrays=Object.assign({},...pages.map(p=>p.arrays));
  assert.deepEqual(cells.map((_,i)=>arrays.death_cells909.readUInt16LE(i*4+2)),[20735,20736,13247,13248]);
  assert.equal(pages.find(p=>p.bank===26).arrays.death_mask_65.length,10);
- assert.equal(pages.find(p=>p.bank===30).arrays.death_duals_tail.length,34);
+ assert.equal(pages.find(p=>p.bank===156).arrays.death_duals_tail.length,34);
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,909,i)),cells);
 });
 
@@ -163,12 +163,14 @@ test('Late death entries stay within audio and enemy prototype page tails',()=>{
  let n=0;
  const add=()=>pool.view(n++,[{x:0,y:0,parts:[part]}],Buffer.alloc(208));
  while(!pool.pages.has(9)&&n<20000)add();
- for(const [bank,limit] of [[3,8192],[4,2304],[196,1024],[207,11776],[42,1536],[9,1536]]){
+ for(const [bank,limit] of [[3,8192],[4,2304],[196,1024],[207,11776],[42,768],[9,1536]]){
   const page=pool.pages.get(bank);
   assert.ok(page&&page.bytes<=limit);
   if(bank!==9)assert.ok(page.bytes+20>limit);
  }
- while(pool.pages.get(9).bytes+20<=1536)add();
+ while(!pool.pages.has(52))add();
+ assert.equal(pool.pages.get(232).bytes,16380);
+ while(pool.pages.get(52).bytes+20<=8192)add();
  assert.throws(add,/Death cell index bank capacity/);
  assert.equal(maskBanks.filter(b=>b===5).length*256*10,2560);
 });
@@ -183,9 +185,9 @@ test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>
   const s=pool.stamp(i,Buffer.alloc(10240,i));
   assert.equal(s.bank,i<28?17+Math.floor(i/7):i===28?17:19);
  }
- for(const i of [30,31])assert.equal(pool.stamp(i,Buffer.alloc(10240,i)).bank,255);
- assert.equal(pool.stampSets.size,32);
- assert.throws(()=>pool.stamp(32,Buffer.alloc(10240)),/edge bank capacity/);
+ for(let i=30;i<40;i++)assert.equal(pool.stamp(i,Buffer.alloc(10240,i)).bank,255);
+ assert.equal(pool.stampSets.size,40);
+ assert.throws(()=>pool.stamp(40,Buffer.alloc(10240)),/edge bank capacity/);
 });
 
 test('An odd number of edge patterns preserves the next party DMA alignment',()=>{
@@ -225,7 +227,7 @@ test('Native cell reader expands both owners in place and skips rows for erased 
 typedef struct {uint8_t bank,*cells;} DeathAsset;
 static uint8_t cell[41],resident_dead,calls,banks[3],storage[2560],death_rows[16384];
 static uint8_t death_duals[16320],death_duals_extra[16320],death_duals_tail[16320];
-static uint8_t *death_masks[82],death_mask_banks[]={${maskBanks.join(',')}};
+static uint8_t *death_masks[91],death_mask_banks[]={${maskBanks.join(',')}};
 static void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t size){
  assert(calls<3);banks[calls++]=bank;memcpy(dst,src,size);
 }
@@ -233,8 +235,8 @@ ${reader}
 int main(void){
  uint8_t entries[8]={0,0,0,0,219,8,0,0};
  DeathAsset a={183,entries};
- for(int i=0;i<82;i++)death_masks[i]=storage;
- for(int n=0;n<20992;n++){
+ for(int i=0;i<91;i++)death_masks[i]=storage;
+ for(int n=0;n<23296;n++){
   int key=n+(n>=12288?4096:0),row=n&2047,at=(n&255)*10;
   entries[6]=key;entries[7]=key>>8;
   storage[at]=row;storage[at+1]=row>>8;
@@ -253,7 +255,7 @@ int main(void){
   for(int j=0;j<34;j++)pair[j]=j+n;
   pair[0]=8;pair[17]=4;entries[5]=12;entries[6]=key;entries[7]=key>>8;
   calls=0;read_cell(&a,1);
-  assert(calls==2&&banks[1]==(n<480?68:n<960?158:30));
+  assert(calls==2&&banks[1]==(n<480?68:n<960?158:156));
   assert(!memcmp(cell+6,pair,34)&&cell[40]==0xaa);
  }
  return 0;

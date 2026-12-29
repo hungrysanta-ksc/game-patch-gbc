@@ -6,14 +6,14 @@ import {check} from './source.mjs';
 
 // Full pages use 10 low bits. Sparse extension keys leave a gap
 // after each 512-tile tail so contiguous DMA runs never cross banks.
-export const chrTails=[203,204,208,197,202,215,153,155,33,44,75,229,249];
+export const chrTails=[203,204,208,197,202,215,153,155,33,44,75,229,249,151,154];
 export function chrBank(key){
  const page=key>>>10;
  return page<38?128+page:chrTails[page-38];
 }
-class Dictionary {
- constructor(first,limit,bits,size,name){
-  Object.assign(this,{first,limit,bits,size,name,records:[],ids:new Map()});
+class TileDictionary {
+ constructor(){
+  Object.assign(this,{limit:24960,size:16,name:"chr_pool",records:[],ids:new Map()});
  }
  index(bytes){
   check(bytes.length%this.size===0,'Incomplete '+this.name);
@@ -22,40 +22,33 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    // Leave 6 KiB for masks and death cells on 157.
-    // Masks no longer share 154. Keep the existing slot numbers, including unused gaps.
     check(id<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
    const id=this.ids.get(key);
    check(this.records[id].equals(row),'Pattern mismatch');
-   // Keep the original 128/137 address bases in the hot row and tile
-   // readers. Additional pages follow the original row pool.
    result.writeUInt16LE(this.key(id),at/this.size*2);
   }
   return result;
  }
  key(id){
-  if(this.first===156)return id<192?id:id<313?256+id-192:id<505?512+id-313:768+id-505;
-  if(this.first===137)return Math.floor(id/341)*512+id%341;
-  if(this.first===128&&id>=20864)return 49*1024+id-20864;
-  if(this.first===128&&id>=19840)return (47+((id-19840)>>9))*1024+(id-19840)%512;
-  if(this.first===128&&id>=18816)return 46*1024+id-18816;
-  if(this.first===128&&id>=18304)return 45*1024+id-18304;
-  if(this.first===128&&id>=17280)return 44*1024+id-17280;
-  if(this.first===128&&id>=16768)return 43*1024+id-16768;
-  if(this.first===128&&id>=14720)return 33*1024+id-14720;
-  if(this.first===128&&id>=12288)return (38+((id-12288)>>9))*1024+(id&511);
-  if(this.first===128&&id>=11*1024)return id+26*1024;
-  if(this.first===128&&id>=9*1024)return id+22*1024;
+  if(id>=20864)return 49*1024+id-20864;
+  if(id>=19840)return (47+((id-19840)>>9))*1024+(id-19840)%512;
+  if(id>=18816)return 46*1024+id-18816;
+  if(id>=18304)return 45*1024+id-18304;
+  if(id>=17280)return 44*1024+id-17280;
+  if(id>=16768)return 43*1024+id-16768;
+  if(id>=14720)return 33*1024+id-14720;
+  if(id>=12288)return (38+((id-12288)>>9))*1024+(id&511);
+  if(id>=11*1024)return id+26*1024;
+  if(id>=9*1024)return id+22*1024;
   return id;
  }
  async emit(dir){
-  const files=[];let stride=this.first===137?341:this.first===156?192:1<<this.bits;
+  const files=[];let stride=1024;
   for(let i=0;i<this.records.length;i+=stride){
-   if(this.first===128&&i>=12288)stride=(i>=19840&&i<20864)||i===18304||i===16768?512:i>=14720?1024:Math.min(512,14720-i);
-   if(this.first===156)stride=i===192?121:i===505?195:192;
-   const bank=this.first===128?chrBank(this.key(i)):this.first===137&&i===16*341?52:this.first===156&&i===313?154:this.first===156&&i===505?232:this.first+(this.key(i)>>this.bits);
+   if(i>=12288)stride=(i>=19840&&i<20864)||i===18304||i===16768?512:i>=14720?1024:Math.min(512,14720-i);
+   const bank=chrBank(this.key(i));
    const bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
@@ -103,38 +96,59 @@ export function flashPatches(rows,hits){
  return Buffer.concat(parts);
 }
 
-export function profilePool(compact=false){
- const tiles=new Dictionary(128,19840+2*512+2*1024,10,16,'chr_pool'),short=new Dictionary(137,16*341+272,9,48,'row_pool'),wide=new Dictionary(156,192+121+192+195,8,84,'row_pool');
- // The A247 ring scrolls through 56 cells. Omit only a proven blank
- // suffix. Back attacks and off-screen reserves can occupy either end.
- const rows={
-  index(bytes){
-   const refs=Buffer.alloc(bytes.length/56);
-   for(let at=0;at<bytes.length;at+=112){
-    const r=bytes.subarray(at,at+112);
-    const compact=r.subarray(32,56).every(v=>!v)&&r.subarray(88).every(v=>v===8);
-    const width=compact?32:56,packed=Buffer.alloc(width*3/2);
-    r.copy(packed,0,0,width);
-    // Only palette and VRAM bank bits occur. Do not discard priority or flip.
-    for(let x=0;x<width;x+=2){
-     const lo=r[56+x],hi=r[57+x];
-     check((lo|hi)<16,'Unsupported ring attribute');
-     packed[width+(x>>1)]=lo|(hi<<4);
+// A247 can display either end of the 56-column ring. Elide only pairs
+// whose tile and attribute bytes are precisely the clear values. Keep
+// single-pass addressing: 4-bit page, 12-bit offset in four-byte units.
+// Every record is wholly inside one bank. No per-row WRAM directory.
+class RingRows {
+ ids=new Map();
+ pages=[];
+ bytes=0;
+ index(bytes){
+  check(bytes.length===1232,'Ring width');
+  const refs=Buffer.alloc(22);
+  for(let at=0;at<bytes.length;at+=112){
+   const row=bytes.subarray(at,at+112),key=row.toString('hex');
+   if(!this.ids.has(key)){
+    const clear=i=>!row[i]&&!row[i+1]&&row[56+i]===8&&row[57+i]===8;
+    let l=0,r=56;
+    while(l<r&&clear(r-2))r-=2;
+    while(l<r&&clear(l))l+=2;
+    const n=r-l,len=(2+n*3/2+3)&~3;
+    let page=this.pages.at(-1);
+    if(!page||page.used+len>16384){
+     check(this.pages.length<9,'No free ring page');
+     page={data:Buffer.alloc(16384),used:0};
+     this.pages.push(page);
     }
-    // An already interned short row keeps its key forever. Once the
-    // last short page fills, a new row can use the existing 56-column
-    // reader without another bank table or a runtime branch.
-    if(compact&&short.records.length===short.limit&&!short.ids.has(packed.toString('hex'))){
-     const full=Buffer.alloc(84);
-     r.copy(full,0,0,56);packed.copy(full,56,32);
-     full.fill(0x88,72);
-     refs.writeUInt16LE(0x8000|wide.index(full).readUInt16LE(),at/56);
-    }else if(compact)short.index(packed).copy(refs,at/56);
-    else refs.writeUInt16LE(0x8000|wide.index(packed).readUInt16LE(),at/56);
+    const offset=page.used,data=page.data;
+    data[offset]=l;data[offset+1]=n;
+    row.copy(data,offset+2,l,r);
+    for(let x=0;x<n;x+=2){
+     const lo=row[56+l+x],hi=row[57+l+x];
+     check((lo|hi)<16,'Unsupported ring attribute');
+     data[offset+2+n+x/2]=lo|(hi<<4);
+    }
+    this.ids.set(key,(this.pages.length-1)*4096+offset/4);
+    page.used+=len;this.bytes+=len;
    }
-   return refs;
+   refs.writeUInt16LE(this.ids.get(key),at/56);
   }
- };
+  return refs;
+ }
+ async emit(dir){
+  const files=[];
+  for(const [i,{data,used}]of this.pages.entries()){
+   const bank=137+i,file=dir+'/pool'+bank+'.c';
+   await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t row_pool'+bank+'[]={'+data.subarray(0,used).join()+'};\n');
+   files.push(file);
+  }
+  return files;
+ }
+}
+
+export function profilePool(compact=false){
+ const tiles=new TileDictionary(),rows=new RingRows();
  let before=0,after=0;
  return {
   pack(values){
@@ -170,9 +184,9 @@ export function profilePool(compact=false){
    after+=sum();
   },
   async emit(dir){
-   const files=[...await tiles.emit(dir),...await short.emit(dir),...await wide.emit(dir)];
-   return {files,stats:{tiles:tiles.records.length,rows:short.records.length+wide.records.length,before,after,
-    bytes:after+tiles.records.length*16+short.records.length*48+wide.records.length*84}};
+   const files=[...await tiles.emit(dir),...await rows.emit(dir)];
+   return {files,stats:{tiles:tiles.records.length,rows:rows.ids.size,rowPages:rows.pages.length,rowBytes:rows.bytes,before,after,
+    bytes:after+tiles.records.length*16+rows.bytes}};
   }
  };
 }

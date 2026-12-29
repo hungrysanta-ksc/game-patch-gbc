@@ -30,84 +30,50 @@ test('Blank suffixes restore the entire transfer including interior holes and ex
  }
 });
 
-test('Compact and wide rows have independent keys and bounded pages',()=>{
- const pool=profilePool();
- for(const wide of [true,false]){
-  const limit=wide?700:16*341+272;
-  function pack(i){
-   const maps=Buffer.alloc(1232);
-   for(let j=0;j<11;j++){
-    maps.writeUInt16LE(i===limit?i:(i+j)%limit,j*56);
-    maps.fill(8,616+j*56+32,616+j*56+56);
-    if(wide)maps[j*56+55]=1;
-   }
-   const v={maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64),patterns:Buffer.alloc(16)};
-   pool.pack(v);return v.maps;
-  }
-  for(let i=0;i<limit;i+=11){
-   const keys=pack(i);
-   for(let j=0;j<11;j++){
-    const row=(i+j)%limit;
-    const id=row<192?0x8000+row:row<313?0x8100+row-192:row<505?0x8200+row-313:0x8300+row-505;
-    assert.equal(keys.readUInt16LE(j*2),wide?id:Math.floor(row/341)*512+row%341);
-   }
-  }
-  assert.throws(()=>pack(limit),/No free page/);
- }
-});
-
-test('A new compact row can use a wide page without renumbering existing rows',async t=>{
- const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-rollover-'));
- t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const pool=profilePool(),pages=new Map();
- let fields,raw;
- for(let i=0;i<5729;i+=11){
-  const maps=Buffer.alloc(1232);
-  for(let j=0;j<11;j++){
-   maps.writeUInt16LE((i+j)%5729,56*j);
-   maps.fill(8,616+j*56+32,616+j*56+56);
-  }
-  raw={patterns:Buffer.alloc(16),maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),
-   hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)};
-  fields={...raw};pool.pack(fields);
- }
- assert.equal(fields.maps.readUInt16LE(2*(5728%11)),0x8000);
- assert.equal(fields.maps.readUInt16LE(2*(5728%11+1)),0);
- for(const file of (await pool.emit(dir)).files){
-  const text=await fs.readFile(file,'utf8'),bank=Number(text.match(/bank (\d+)/)[1]);
-  pages.set(bank,Buffer.from(text.match(/\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number)));
- }
- assert.deepEqual(expandProfile(fields,pages),raw);
-});
-
-test('Wide ring extension owns the full third page and preserves every row at capacity',async t=>{
+test('A247 spans keep interior holes, odd edges, palette-only cells and page tails',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-rings-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const pool=profilePool(),views=[],pages=new Map();
- for(let i=0;i<700;i+=11){
-  const maps=Buffer.alloc(1232);
-  for(let j=0;j<11;j++){
-   maps.writeUInt16LE((i+j)%700,56*j+54);
-   maps[616+j*56+55]=15;
-  }
-  const raw={patterns:Buffer.alloc(16),maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),
-   hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)};
-  const fields={...raw};pool.pack(fields);views.push({fields,raw});
+ const wrap=maps=>({patterns:Buffer.alloc(16),maps,hit_maps:Buffer.alloc(704).fill(8,352),hit_normal:Buffer.alloc(64),
+  hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)});
+ function pack(maps){
+  const raw=wrap(maps),fields={...raw};pool.pack(fields);views.push({fields,raw});
+  return fields.maps;
  }
- for(const file of (await pool.emit(dir)).files){
+ const empty=Buffer.alloc(1232);empty.fill(8,616);
+ const keys=pack(empty);
+ assert.deepEqual(keys,Buffer.alloc(22));
+ const one=Buffer.from(empty);
+ one[55]=4;one[616+56+37]=13;one[616+112]=0;one[616+112+55]=0;
+ const special=pack(one);
+ assert.deepEqual([...new Set([...Array(11).keys()].map(i=>special.readUInt16LE(i*2)))],[1,3,5,0]);
+ assert.deepEqual(pack(one),special);
+ const bad=Buffer.from(empty);bad[616+53]=16;
+ assert.throws(()=>pool.pack(wrap(bad)),/Unsupported ring attribute/);
+ // An entire page of unique 56-column records, more than twice
+ // the former large-row capacity over nine pages.
+ let records=0;
+ assert.throws(()=>{
+  for(;;){
+   const maps=Buffer.from(empty);
+   for(let j=0;j<11;j++){
+    maps.writeUInt16LE(++records,56*j);
+    maps[56*j+55]=1;
+   }
+   pack(maps);
+  }
+ },/No free ring page/);
+ assert.equal(records,1683);
+ const {files,stats}=await pool.emit(dir);
+ assert.equal(stats.rowPages,9);
+ for(const file of files){
   const text=await fs.readFile(file,'utf8'),bank=Number(text.match(/bank (\d+)/)[1]);
   pages.set(bank,Buffer.from(text.match(/\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number)));
  }
- assert.equal(pages.get(156).length,192*84);
- assert.equal(pages.get(157).length,121*84);
- assert.equal(pages.get(154).length,192*84);
- assert.equal(pages.get(232).length,195*84);
- assert.ok(pages.get(154).length<=16384);
+ for(let bank=137;bank<=145;bank++)assert.ok(pages.get(bank).length<=16384);
  for(const {fields,raw}of views)assert.deepEqual(expandProfile(fields,pages),raw);
- for(const key of [0x80c0,0x8179,0x82c0,0x83c3,0x8400]){
-  views[0].fields.maps.writeUInt16LE(key);
-  assert.throws(()=>expandProfile(views[0].fields,pages),/Wide ring key/);
- }
+ keys.writeUInt16LE(0x9000);
+ assert.throws(()=>expandProfile(views[0].fields,pages),/Ring page/);
 });
 
 test('Shared tile and row IDs leave palette, wrapped columns and attack slots exact',async t=>{
@@ -136,7 +102,7 @@ test('Last CHR and row pages never alias and decode at the 8-bit bank register',
  const pool=profilePool(),patterns=Buffer.alloc(11265*16);
  for(let i=0;i<11265;i++)patterns.writeUInt16LE(i,16*i);
  let values;
- for(let n=0;n<303;n++){
+ for(let n=0;n<241;n++){
   const maps=Buffer.alloc(1232);
   for(let j=0;j<11;j++)maps.fill(8,616+j*56+32,616+j*56+56);
   for(let j=0;j<11;j++)maps.writeUInt16LE(n*11+j,j*56);
@@ -144,15 +110,15 @@ test('Last CHR and row pages never alias and decode at the 8-bit bank register',
   pool.pack(values);
  }
  assert.equal(128+(values.patterns.readUInt16LE(0)>>10),165);
- assert.equal(137+(values.maps.readUInt16LE(20)>>9),146);
+ assert.equal(137+(values.maps.readUInt16LE(20)>>12),145);
 });
 
 test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- // 128..136, 159..162, 165, 153, 33, 229 and 249 hold 18 full CHR pages.
- const limit=18*1024+8*512+384,patterns=Buffer.alloc((limit+1)*16);
+ // 128..136, 159..162, 165, 153, 33, 229, 249, 151 and 154 hold 20 full CHR pages.
+ const limit=20*1024+8*512+384,patterns=Buffer.alloc((limit+1)*16);
  for(let i=0;i<=limit;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
 });
@@ -160,8 +126,8 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
 test('Extension CHR keys skip every unused half-page and round trip at capacity',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-chr-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const pool=profilePool(),patterns=Buffer.alloc(22912*16);
- for(let i=0;i<22912;i++)patterns.writeUInt16LE(i,16*i);
+ const pool=profilePool(),patterns=Buffer.alloc(24960*16);
+ for(let i=0;i<24960;i++)patterns.writeUInt16LE(i,16*i);
  const raw={patterns,maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)};
  const fields={...raw};pool.pack(fields);
  for(let i=12288;i<14720;i++)assert.equal(fields.patterns.readUInt16LE(i*2),
@@ -184,7 +150,7 @@ test('Extension CHR keys skip every unused half-page and round trip at capacity'
   assert.equal(pages.get(b).length,8192);
   assert.equal(fields.patterns.readUInt16LE((19840+512*i)*2),(47+i)*1024);
  }
- for(const [i,b]of [229,249].entries()){
+ for(const [i,b]of [229,249,151,154].entries()){
   assert.equal(pages.get(b).length,16384);
   assert.equal(fields.patterns.readUInt16LE((20864+1024*i)*2),(49+i)*1024);
   assert.equal(fields.patterns.readUInt16LE((20864+1024*i+1023)*2),(50+i)*1024-1);
@@ -208,7 +174,6 @@ test('Ring origins and page ends preserve both planes, merged CHR reads preserve
 #include <string.h>
 #define BANKED
 static uint8_t pg[16384],keys[22],owner;
-#define FF3_ROW_BASE(bank) ((bank)==52?pg+3328:pg)
 static uint16_t storage[17];
 #define ids (storage+1)
 static struct {uint8_t bank;const uint8_t* maps,*patterns;} ff3_current_bg={26,keys,(const uint8_t*)ids-1};
@@ -253,21 +218,22 @@ int main(void){
   until=draws=0;ff3_pool_upload(0x9000,256);assert(draws==1);
   memset(dst,0xff,16);ff3_pool_tile(i,dst);assert(!memcmp(dst,pg,16));
  }
- for(int b=0;b<21;b++){
-  int w=b<17?32:56,last=b<16?340:b==16?271:b==17?191:b==18?120:b==19?191:194;
-  owner=b<16?137+b:b==16?52:b==19?154:b==20?232:156+b-17;
-  int id=b<17?512*b+last:32768+256*(b-17)+last;
+ for(int left=0;left<=56;left+=2)for(int right=left;right<=56;right+=2){
+  int w=right-left,b=(left+right)%9;
+  owner=137+b;
+  int at=(16384-(2+3*w/2))&~3;
+  int id=b*4096+at/4;
   keys[20]=id&255;keys[21]=id>>8;
   memset(pg,0,sizeof pg);
-  p=(owner==52?pg+3328:pg)+last*(w+w/2);
+  pg[at]=left;pg[at+1]=w;p=pg+at+2;
   for(int j=0;j<w;j++){p[j]=j+178;p[w+j/2]|=((j*7+2)&15)<<(4*(j&1));}
   for(int origin=0;origin<56;origin++){
    memset(dst,254,sizeof dst);
    ff3_pool_row(10,origin,dst+1);
    for(int j=0;j<32;j++){
-    int x=(origin+j)%56;
-    assert(dst[1+j]==(x<w?178+x:0));
-    assert(dst[353+j]==(x<w?(x*7+2)&15:8));
+    int x=(origin+j)%56-left;
+    assert(dst[1+j]==(x>=0&&x<w?178+x:0));
+    assert(dst[353+j]==(x>=0&&x<w?(x*7+2)&15:8));
    }
    assert(dst[0]==254&&dst[385]==254);
    for(int j=33;j<353;j++)assert(dst[j]==254);

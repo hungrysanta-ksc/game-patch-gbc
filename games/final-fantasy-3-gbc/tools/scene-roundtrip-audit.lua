@@ -206,6 +206,9 @@ emu.addEventCallback(function()
  -- Keep observing every bus write and request, but serialize long
  -- tower journeys only at the summit or beyond the portal.
  if towerAudit and (read(sym.scene_phase)~=1 or read(sym.field+24)~=(towerDestination or 204)) then return end
+ -- Log the long four-way itinerary only after returning to the hub.
+ -- Observation and serial capture continue throughout the entire route.
+ if warriorAudit and ((read(sym.ff3_game_state+43)&120)~=120 or read(sym.field)~=9 or read(sym.field+1)~=5) then return end
  if journeyAudit and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) then bossSeen=true end
  if bossSeen and read(sym.scene_phase)==1 then fieldPoll=fieldPoll+1 end
  if worldAudit or read(sym.native_done)~=0 or (bossSeen and read(sym.scene_phase)==1 and read(sym.npc_active)==0 and fieldPoll%8==0) or (dungeonAudit and read(sym.scene_cycles)>=3) then

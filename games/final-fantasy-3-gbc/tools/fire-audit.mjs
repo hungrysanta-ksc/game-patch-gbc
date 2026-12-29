@@ -67,24 +67,38 @@ export function auditWarpDma(pages,expected,log,prior){
  const digest=page=>page.reduce((h,b)=>(h*33+b)>>>0,0);
  const hashes=expected.map(digest);
  // EF can own the script one DMA before A20C resets the field clock.
- // Admit exactly one old page only if it is still physically visible
- // at the first clock-1 LCD stop. Require the whole new sequence below.
+ // Admit a single old page only with a physical sample of it.
+ // Require the whole new sequence below.
  if(!stars[0].startsWith('1:')){
   const [clock,hash]=stars.shift().split(':').map(Number);
-  check(clock>1&&clock<=112&&stars[0].startsWith('1:')&&pages[0]?.clock===1&&
-   prior&&buf(pages[0].oam).equals(prior)&&digest(prior)===hash,'Previous field DMA at warp entry');
+  // The old DMA can be observed at the reset, or one frame before
+  // it. In the latter case clock 1 can already show star 1, provided
+  // the samples are contiguous and that next DMA is in the trace.
+  const first=pages.findIndex(p=>p.clock===1);
+  check(clock>1&&clock<=112&&stars[0].startsWith('1:')&&
+   (first===0||first===1&&pages[0].clock===clock)&&prior&&digest(prior)===hash&&
+   buf(pages[0].oam).equals(prior)&&
+   (first===0||buf(pages[1].oam).equals(prior)||
+    (Number.isInteger(pages[0].frames)&&pages[1].frames===pages[0].frames+1&&
+     stars[0]==='1:'+hashes[0]&&buf(pages[1].oam).equals(expected[0]))),'Previous field DMA at warp entry');
  }
+ const transitions=new Set();
+ let last;
  for(const line of stars){
   const [clock,hash]=line.split(':').map(Number);
-  if(warpFrames<112&&clock===warpFrames+1&&hash===hashes[warpFrames])warpFrames++;
+  if(warpFrames<112&&clock===warpFrames+1&&hash===hashes[warpFrames]){
+   if(last===warpFrames+':'+hashes[warpFrames-1])transitions.add(clock);
+   warpFrames++;
+  }
   else check(warpFrames>0&&[warpFrames,warpFrames+1].includes(clock)&&hash===hashes[warpFrames-1],'Warp DMA '+line+' after '+warpFrames);
+  last=line;
  }
  check(warpFrames===expected.length&&warpFrames===112,'All EF 0D pages '+warpFrames);
- auditWarpOam(pages,expected,log);
+ auditWarpOam(pages,expected,log,transitions);
  return warpFrames;
 }
 
-export function auditWarpOam(pages,expected,log){
+export function auditWarpOam(pages,expected,log,transitions){
  // EF is already active while the previous field clock still owns OAM.
  // Start at the first star. Require the last physical page independently
  // of whether the debugger stopped between its DMA and the return DMA.
@@ -93,9 +107,22 @@ export function auditWarpOam(pages,expected,log){
  const last=[...log.matchAll(/world-last-star:([a-f0-9]{320})/g)].at(-1);
  const finalPage=last?buf(last[1]):observed.at(-1)?.clock===112?buf(observed.at(-1).oam):null;
  check(start>=0&&observed.length>=112&&finalPage?.equals(expected[111]),'Physical OAM through final warp frame');
- for(const {clock,oam} of observed){
+ for(const [i,{clock,oam,frames}] of observed.entries()){
   const page=buf(oam);
   if(clock===1&&!page.equals(expected[0]))continue;
-  check([clock-1,clock-2].some(i=>i>=0&&page.equals(expected[i])),'Warp LCD sample '+clock);
+  const from=expected[clock-2],to=expected[clock-1];
+  if(page.equals(to)||(from&&page.equals(from)))continue;
+  // A debugger stop can land inside FF46. Both complete source DMAs
+  // must already be verified in sequence. Require consecutive stops,
+  // the preceding physical page and a completed next sample. Only the
+  // exact new prefix followed by the old suffix is possible mid-copy.
+  const before=observed[i-1],after=observed[i+1];
+  check(transitions?.has(clock)&&Number.isInteger(frames)&&
+   before?.frames===frames-1&&before.clock===clock-1&&buf(before.oam).equals(from)&&
+   after?.frames===frames+1&&[clock,clock+1].includes(after.clock)&&
+   buf(after.oam).equals(expected[after.clock-1])&&page.length===160,'Warp LCD sample '+clock);
+  let n=0;
+  while(n<160&&page[n]===to[n])n++;
+  check(n>0&&n<160&&page.subarray(n).equals(from.subarray(n)),'Warp DMA prefix '+clock);
  }
 }

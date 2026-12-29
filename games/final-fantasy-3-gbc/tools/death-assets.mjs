@@ -71,7 +71,7 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const stamps=split?Buffer.concat([deathStamps(back,a.glyphs,back?-8:8),deathStamps(back,a.glyphs,back?-12:12)]):Buffer.concat([deathStamps(false,a.glyphs,dx,gap,a.p.columns),deathStamps(true,a.glyphs,-dx,gap,a.p.columns)]);
   if(paired){
    const stamp=shared.stamp(stampKey,stamps),view=shared.view(p.profile,cells,bounds);
-   rows.push('{'+['death_cells'+p.profile,stamp.index,view.bank,view.count,pool,present]+'}');
+   rows.push('{'+['death_cells'+p.profile,stamp.index,view.bank,view.count,present]+'}');
    proof.push({profile:p.profile,replaced:p.replaced,key:p.key,...view,pool,half,present,stampBank:stamp.bank,stampName:stamp.name,ownershipSha256:a.sha256,...capacity});
    if(division)divisionViews.set(back,{row:rows.at(-1),proof:proof.at(-1)});
    continue;
@@ -119,7 +119,7 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const path=gen+'/'+name.replaceAll('_','-')+'.c';await fs.writeFile(path,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+name+'[]={'+[...stamps]+'};\n');generated.push(path);
   decl.push('extern const uint8_t '+name+'[];');
  }
- const fields=paired?'const uint8_t*cells;uint8_t stamp,bank,count,pool,present;':
+ const fields=paired?'const uint8_t*cells;uint8_t stamp,bank,count,present;':
   'const uint8_t*cells,*bounds,*stamps;uint8_t bank,count,pool,half,back,present,stamp_bank,second_mask;';
  await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n#define DEATH_PROFILES '+views.length+'\n'+decl.join('\n')+'\ntypedef struct {'+fields+'} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n');
  await fs.writeFile(gen+'/../death-resources.json',JSON.stringify({source:'2F/B33E,BB0A..BDB9; 33/BF1E resource 13; no timed frame assets',profiles:proof,pooledPages:paired?pooledPages:undefined},null,2));return generated;

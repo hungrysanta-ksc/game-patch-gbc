@@ -48,7 +48,7 @@ uint8_t ff3_command_reservations(Ff3BattleResult*s,uint8_t*bag,uint8_t*running) 
 /* 34/9FD6 -> 35/A101. Resolve after the turn status gate. The
  * reservation has no user-selected target. Restore the RNG cursor so
  * an impossible random draw cannot partially commit the action. */
-static uint8_t summon(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,const uint8_t*party,uint8_t level){
+static uint8_t prepare_summon(Ff3BattleResult*s,FF3BattleRng*r,Ff3BattleCommand*c,Ff3StatusCast*v,const uint8_t*party,uint8_t level){
  uint8_t *a=s->records[s->actor],job,i=0,kind=2,flags,mask,start,draw;
  if(!party||level>=8||a[46]!=255-level*7||a[47]||a[48]||!a[7+level])return 0;
  job=party[(uint16_t)s->actor*64];
@@ -71,11 +71,8 @@ static uint8_t summon(Ff3BattleResult*s,FF3BattleRng*r,Ff3Fight*f,Ff3BattleComma
  a[7+level]--;a[47]=128>>s->actor; /* 9E9F self before the recursive call */
  memset(s->actor_status,0,32);s->target=flags;s->escape=0;s->script=1;
  v->mask=ff3_status_targets(s,mask,flags&128,v->spell,0);
- ff3_status_cast_calculate(s,r,f,v,party);
  memset(c,0,sizeof(*c));c->attacker=s->actor;c->flags=(flags&128)?64:0;
- c->target=(flags&64)?136:128+i;c->name=33+v->spell-91;c->sub_name=v->status_message;
- c->mask=v->mask;c->hit=v->hit;c->effect=v->effect;
- memcpy(f->messages,v->messages,20);f->split_id=255;return v->effect!=255;
+ c->target=(flags&64)?136:128+i;c->name=33+v->spell-91;return 1;
 }
 /* The validation copy belongs only to ordinary A367/A3BB. Release it
  * before AF77, and never hold it underneath the recursive A101 summon. */
@@ -88,10 +85,14 @@ static uint8_t stage_cast(Ff3BattleResult*s,Ff3StatusCast*v,const uint8_t*party,
  memcpy(v,&candidate,sizeof(*v));return 1;
 }
 uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3BattleCommand*c,Ff3StatusCast*v,uint8_t*bag,uint8_t level,const uint8_t*party) FF3_STATE_BANKED {
- uint8_t*a,cmd,item,id,hits=0,slot=255,i,t,none=0,debit=0,mask,flags;
+ uint8_t*a,cmd,item,id,hits=0,slot=255,i,t,none=0,debit=0,mask,flags,summoned=0;
  if(s->actor>=12||s->result)return 0;a=s->records[s->actor];cmd=a[46];mask=a[47];flags=a[48];
- if(s->actor<4&&!(a[44]&24)&&(a[44]&135)==s->actor&&cmd>=206&&(cmd-206)%7==0&&!(a[1]&192)&&!(a[2]&225))
-  return summon(s,rng,f,c,v,party,level);
+ if(s->actor<4&&!(a[44]&24)&&(a[44]&135)==s->actor&&cmd>=206&&(cmd-206)%7==0&&!(a[1]&192)&&!(a[2]&225)){
+  /* A101 selects the summon before entering AF77. Release the job,
+   * mask and draw temporaries before nested evasion and audio service. */
+  if(!prepare_summon(s,rng,c,v,party,level))return 0;
+  id=v->spell;summoned=1;goto resolve;
+ }
  /* 9E9F reserves the actor itself only at execution. A7E4 has no target. */
  if(s->actor>=4&&cmd==77&&(a[44]&159)==s->actor+140&&!(a[1]&192)&&!(a[2]&193)&&!mask&&!flags){
   mask=a[47]=128>>(s->actor-4);flags=a[48]=128;
@@ -125,7 +126,12 @@ uint8_t ff3_command_cast(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Battle
  memset(s->actor_status,0,32);s->target=flags;s->escape=0;s->script=1;
  memset(f,0,sizeof(*f));memset(f->messages,255,20);memset(f->target_number,255,4);f->split_id=f->status_message=255;
  if(none){v->hit=c->mask=c->hit=v->mask;v->effect=c->effect=24;v->status_message=255;memset(v->numbers,255,32);memset(v->messages,255,20);v->messages[0]=f->messages[0]=81;return 1;}
+resolve:
  ff3_status_cast_calculate(s,rng,f,v,party);
+ if(summoned){
+  c->sub_name=v->status_message;c->mask=v->mask;c->hit=v->hit;c->effect=v->effect;
+  memcpy(f->messages,v->messages,20);f->split_id=255;return v->effect!=255;
+ }
  if(v->effect==255){
   /* Records and RNG are local to the caller until publication. The bag
    * alone points into the live game state. Roll back its debit on failure. */

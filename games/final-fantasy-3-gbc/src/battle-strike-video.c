@@ -2,7 +2,14 @@
 #ifdef FF3_WORLD
 #include <stdint.h>
 #include "strike-layouts.h"
+#ifdef FF3_PAIRED
+static uint8_t strike_angle_profile(uint16_t profile){
+ return strike_layouts[profile>>1]+(profile<4?0:(profile&1));
+}
+#define ANGLE_PROFILE strike_angle_profile(party_profile)
+#else
 #define ANGLE_PROFILE strike_layouts[party_profile]
+#endif
 #define CONTACT_PROFILE(ranged,kind) ((ranged)||(kind)!=1?ANGLE_PROFILE:FF3_CENTER_PROFILE)
 #define CONTACT_BANK(ranged,kind) ((ranged)||(kind)!=1?29:FF3_CENTER_BANK)
 #else

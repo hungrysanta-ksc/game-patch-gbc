@@ -185,6 +185,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(table==0x880&&((world==3&&field.map==219&&id==62&&npc_event==92)||
 #ifdef FF3_PAIRED
                     (world==3&&field.map==121&&id==75&&npc_event==106)||
+                    (world==3&&field.map>=220&&field.map<=223&&id==field.map-153&&npc_event==field.map-123)||
 #endif
                     (!world&&field.map==149&&id==43&&npc_event==71))){
    /* 3F/E1E1 services the music between field frames. This GBC
@@ -204,6 +205,14 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     * during validation, before the first stop-music opcode is executed. */
    ff3_native_service();
    if(!supported(op)&&!(op>=0xc0&&op<=0xc9)&&op!=0xd1&&op!=0xe2&&op!=0xef&&op!=0xf8&&op!=0xfa&&op!=0xfd)return fail(32);
+#ifdef FF3_PAIRED
+  }else if(table==0x400&&world==3&&field.map>=220&&field.map<=223&&
+           id==(field.map==220?201:field.map-13)&&npc_event==field.map-21){
+   /* A second interaction with the crystal selects event 01 instead.
+    * Only the first visit summons slot 6 and sets the warrior switch. */
+   if(!supported(op)&&op!=0xc6&&op!=0xd1&&op!=0xe2)return fail(32);
+   ff3_native_service();
+#endif
   }else if(table==0x830&&npc_event==178){
    if(op!=0xe7&&op!=0xf2&&op!=0xf1)return fail(32);
   }else if(table==0x830&&world==3&&(npc_event==105||npc_event==183)){
@@ -401,6 +410,9 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
+ if(npc_world==3&&npc_event>=199&&npc_event<=202&&op==0xc6){
+  ff3_story_player(op);return !field.error;
+ }
  if(npc_event==162&&op>=192){
   extern uint8_t ff3_claim_event(uint8_t op,uint8_t arg) BANKED;
   if(ff3_claim_event(op,arg))return !field.error;

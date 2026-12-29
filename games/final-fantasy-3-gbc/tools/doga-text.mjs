@@ -19,7 +19,13 @@ export function dogaText(story){
  // resurrection in script order (F1 D4 precedes F1 D2).
  const tower=(scene,first,last=first)=>Array.from({length:last-first+1},(_,i)=>line('E0092_0'+scene+'_314_a_',first+i))
   .join('\\n').replace(/\(PC([1-4])\)/g,(_,i)=>['루네스','아르크','레피아','잉구스'][i-1]);
+ // F1 50..57 alternate between the four guardian encounters and the
+ // four independently selected crystal conversations. Repeats use F0 00 → 07.
+ const dark=(event,room,count=1)=>Array.from({length:count},(_,i)=>
+  line('E'+String(event).padStart(4,'0')+'_00_'+room+'_a_',i+1)).join('\\n');
  return [
+  [80,dark(93,327)],[81,dark(94,327,4)],[82,dark(95,329)],[83,dark(96,329,3)],
+  [84,dark(97,331)],[85,dark(98,331,2)],[86,dark(99,333)],[87,dark(100,333,2)],
   [204,tower(0,1)],[205,tower(1,1)],[206,tower(1,2,3)],[207,tower(2,1,7)],
   [208,tower(2,8,10)],[212,tower(2,11,19)],[210,tower(2,20,23)],
   // 167..169 call the local F0 slot then a direct F1. Amon's pair

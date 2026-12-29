@@ -50,7 +50,16 @@ export function storyPlacement(formation,counts=[],back){
  // Keep the two far-edge slots inside the visible page in both directions.
  if(formation===336)return {dx:back?-16:16,dy:4,gap:0};
  if(formation>=366&&formation<=368)return {dx:back?-2:2,dy:4,gap:0};
- if(formation===371)return {dx:back?-6:6,dy:4,gap:0};
+ if(formation===372||formation===375)return {dx:back?-2:2,dy:4,gap:0};
+ // F5A1 traps draw Xande's static layout. Keep the exact same
+ // projection and CHR addresses as his completed B909 plane.
+ if(formation===373)return {dx:back?-10:10,dy:4,gap:0};
+ // The stacked A738 masks would otherwise split five cells on row 40.
+ if(formation===350)return {dx:back?-12:12,dy:4,gap:0};
+ if(formation===374)return {dx:back?-12:12,dy:2,gap:0};
+ if(formation===355||formation===356)return {dx:back?-12:12,dy:0,gap:0};
+ if(formation===354)return {dx:back?-2:2,dy:4,gap:0};
+ if(formation===371||(formation>=495&&formation<=498))return {dx:back?-6:6,dy:4,gap:0};
  if(formation===377)return {dx:back?-4:4,dy:4,gap:0};
  if(formation===313)return {dx:back?-10:10,dy:2,gap:0};
  if(formation===312)return {dx:back?-12:12,dy:4,gap:0};
@@ -122,7 +131,7 @@ export function sourceColumn(p,x){
  }
  // Garuda, General and Scylla use two attributes that differ at shade 2. Keep the boundary
  // on a cell edge in both directions, including every rising row.
- if((p.formation===361||p.formation===367||p.formation===368)&&u%224>=42&&u%224<98){
+ if((p.formation===354||p.formation===361||p.formation===372||p.formation===375||p.formation===367||p.formation===368)&&u%224>=42&&u%224<98){
   const i=u%224;
   sx=256*Math.floor(u/224)+(i<54?48+Math.floor((i-42+.5)*4/3):i<86?i+10:96+Math.floor((i-86+.5)*4/3));
  }
@@ -153,11 +162,11 @@ export function sourceColumn(p,x){
 export function sourceRow(p,x,y){
  const base=48+Math.floor((y+.5)*8/7);
  // The first 16 source rows fit before y=16. Preserve the next band.
- if(p.formation===371||p.formation===377)return 48+(y<12?Math.floor((y+.5)*4/3):y<28?y+4:32+Math.floor((y-28+.5)*8/7));
+ if(p.formation===371||p.formation===377||(p.formation>=495&&p.formation<=498))return 48+(y<12?Math.floor((y+.5)*4/3):y<28?y+4:32+Math.floor((y-28+.5)*8/7));
  // Preserve the two 16-row attribute bands at their original scale.
   // General uses 28/16/16/24, Scylla uses 44/16/16/8.
- if(p.formation===367)return 48+(y<28?Math.floor((y+.5)*8/7):y<60?y+4:64+Math.floor((y-60+.5)*4/3));
- if(p.formation===368)return 48+(y<44?Math.floor((y+.5)*12/11):y<76?y+4:80+(y-76)*2+1);
+ if(p.formation===367||p.formation===372||p.formation===375)return 48+(y<28?Math.floor((y+.5)*8/7):y<60?y+4:64+Math.floor((y-60+.5)*4/3));
+ if(p.formation===354||p.formation===368)return 48+(y<44?Math.floor((y+.5)*12/11):y<76?y+4:80+(y-76)*2+1);
  // 48/16/32 rows -> 44/16/24. The two horizontal attribute edges
  // lie on the y=48 and y=64 GBC cell boundaries after the 4px inset.
  if(p.formation===381)return 48+(y<44?Math.floor((y+.5)*12/11):y<60?y+4:64+Math.floor((y-60+.5)*4/3));

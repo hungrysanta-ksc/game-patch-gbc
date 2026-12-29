@@ -412,6 +412,8 @@ class Program {
    }
    void Battle(bool boss,bool retreat=false){
     bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&summitRoute.TryGetProperty("xande",out _);
+    bool guardian=lastTower&&summitRoute.TryGetProperty("guardians",out _)&&Num("scene_formation",2) is >=372 and <=375;
+    string summitLabel=guardian?"guardian-"+Num("scene_formation",2):Num("scene_formation",2)==377?"cloud":"xande";
     bool cloud=lastTower&&Num("scene_formation",2)==377,terminal=false,beam=false,lossMessage=false,showMenu=false,beamOam=false;
     uint summitSerial=0;
     bool caveParty=retreat&&c.TryGetProperty("tozus",out var continuing)&&continuing.TryGetProperty("flame",out _)&&
@@ -487,7 +489,7 @@ class Program {
     bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
     // A loose A pulse after a victory notice can land the Nautilus.
     // Acknowledge the exact message and release before world input.
-    bool growthCheck=sky||jobProbe&&c.TryGetProperty("jobGrowth",out _);
+    bool growthCheck=sky||guardian||jobProbe&&c.TryGetProperty("jobGrowth",out _);
     if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
     if(jobProbe)JobRound(jobPlan);
     // A controlled cross-species reuse trial. Leave initiative, hit
@@ -540,10 +542,10 @@ class Program {
      awaitCall=false;
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     if(lastTower&&Num("scene_phase")==3&&Num("scene_formation",2) is 371 or 377){
+     if(lastTower&&Num("scene_phase")==3&&(guardian||Num("scene_formation",2) is 371 or 377)){
       if(!showMenu&&Num("menu_enabled")==1&&Num("live_ui_transfer")==0&&
          Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
-       StoryShot(cloud?"cloud-menu":"xande-menu");showMenu=true;
+       StoryShot(summitLabel+"-menu");showMenu=true;
       }
       if(Num("command_serial",2)>summitSerial){
        summitSerial=Num("command_serial",2);
@@ -557,7 +559,7 @@ class Program {
        StoryShot("cloud-beam",new{animation=Bytes("animation_state",109),oam=Mem(44,0,160)});beamOam=true;
       }
       if(!terminal&&(JobByte(816)&192)!=0){
-       StoryShot(cloud?"cloud-outcome":"xande-outcome",new{result=JobByte(816),party=Mem(39,0x5000,256),enemies=Mem(39,0x5100,512)});
+       StoryShot(summitLabel+"-outcome",new{result=JobByte(816),party=Mem(39,0x5000,256),enemies=Mem(39,0x5100,512)});
        terminal=true;
       }
       if(cloud&&!lossMessage&&Num("defeat_phase")==2&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Num("live_ui_transfer")==0){
@@ -912,15 +914,44 @@ class Program {
      }
      if((boss&&!hein||summon)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
       keys=new Audit.Buttons{Down=push}; // Summoner, highest learned level
-     // B74A counts all learned names before bit six. These Sages
-     // select their own highest-tier summon using the ordinary pad.
-     if(lastTower&&Num("scene_formation",2)==371&&Num("turn_phase")==1){
+     // B74A counts all learned names before the chosen bit. Against
+     // the guardians, let the first available Sage select Arise on
+     // a fallen member. Prefer the other Sage if both an attacker
+     // and a caster are down. Otherwise choose the learned summon.
+     if(lastTower&&(Num("scene_formation",2)==371||guardian)&&Num("turn_phase")==1){
       int sage=JobByte(1440);
-      if((sage==1||sage==3)&&JobByte(64*sage+14)>0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256u+64u*(uint)sage)==20){
+      // B74A keeps the seventh row selectable when tier eight is
+      // spent. Use the actual book and MP for both healing and attack.
+      bool lower=(sage==1||sage==3)&&guardian&&JobByte(64*sage+14)==0&&JobByte(64*sage+13)>0;
+      if((sage==1||sage==3)&&(lower||JobByte(64*sage+14)>0)&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256u+64u*(uint)sage)==20){
        uint learned=Core.GetMemoryValue(7,Addr("ff3_game_state")+526u+64u*(uint)sage);
-       if((learned&64)!=0){
+       if((learned&64)!=0&&(!lower||(Core.GetMemoryValue(7,Addr("ff3_game_state")+525u+64u*(uint)sage)&64)!=0)){
+        int revive=-1;
+        if(!lower&&guardian&&(learned&16)!=0&&(sage==1||(JobByte(65)&192)!=0||JobByte(78)==0)){
+         if((JobByte(65)&128)!=0)revive=1;
+         else if((JobByte(193)&128)!=0)revive=3;
+         else if((JobByte(1)&128)!=0)revive=0;
+         else if((JobByte(129)&128)!=0)revive=2;
+        }
+        // On the fourth arm successive group spells can wipe out the
+        // party. Have one Sage use the seventh-tier group cure instead
+        // of accepting another summon while several members are hurt.
+        int hurt=0;
+        for(int j=0;j<256;j+=64){
+         int hp=JobByte(j+3)+256*JobByte(j+4),max=JobByte(j+5)+256*JobByte(j+6);
+         if(hp>0&&hp*3<max*2)hurt++;
+        }
+        uint row=Core.GetMemoryValue(7,Addr("ff3_game_state")+525u+64u*(uint)sage);
+        bool finalArm=guardian&&Num("scene_formation",2)==375&&cycle==5;
+        // On a late visit, keep tier eight for Arise. The other Sage
+        // can keep attacking with the highest available summon.
+        bool heal=guardian&&Num("scene_formation",2)==375&&sage==1&&hurt>=(finalArm?1:2)&&revive<0&&JobByte(64*sage+13)>0&&(row&8)!=0;
+        if(finalArm&&sage==1&&revive<0&&JobByte(78)<=2&&JobByte(77)>0&&(row&64)!=0)lower=true;
         if(Num("menu_enabled")==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
-        else if(Num("menu_enabled")==9&&JobByte(1506)<System.Numerics.BitOperations.PopCount(learned&63))keys=new Audit.Buttons{Right=push};
+        else if((heal||lower)&&Num("menu_enabled")==9&&JobByte(1504)-JobByte(1505)>6)keys=new Audit.Buttons{Down=push};
+        else if(Num("menu_enabled")==9&&JobByte(1506)<System.Numerics.BitOperations.PopCount(heal?row&7u:lower?row&63u:learned&(revive>=0?15u:63u)))keys=new Audit.Buttons{Right=push};
+        else if(heal&&Num("menu_enabled")==6&&JobByte(1508)==4&&JobByte(1510)!=0)keys=new Audit.Buttons{Right=push};
+        else if(revive>=0&&Num("menu_enabled")==6&&JobByte(1508)==4&&JobByte(1509)!=revive)keys=new Audit.Buttons{Down=push};
        }
       }
      }
@@ -1103,7 +1134,8 @@ class Program {
      // always retains ordinary encounters, including the sealed cavern.
      if((id is >=103 and <=106&&c.TryGetProperty("sealIsolation",out _))||
         (id is >=105 and <=120&&c.TryGetProperty("keyIsolation",out _))||
-        (id is >=187 and <=196&&c.TryGetProperty("towerMirror",out var summit)&&summit.GetProperty("isolate").GetBoolean())||
+        (c.TryGetProperty("towerMirror",out var summit)&&summit.GetProperty("isolate").GetBoolean()&&
+         (id is >=187 and <=196||summit.TryGetProperty("guardians",out _)&&id is 205 or 206 or 210 or 211 or 212))||
         (c.TryGetProperty("earthSeals",out var gateProbe)&&
          ((id is >=231 and <=240&&gateProbe.TryGetProperty("descent",out _)&&c.GetProperty("lowerIsolation").GetBoolean())||
           (id==156&&gateProbe.GetProperty("mode").GetString()=="both"&&c.GetProperty("mirrorIsolation").GetBoolean())))||
@@ -1304,6 +1336,84 @@ class Program {
         MenuKey('S');Assert(Num("field_menu_phase")==1,"Control after 96 "+Status());
         MenuKey('B');Assert(Num("field_menu_phase")==0,"Exit field menu");
         Snapshot("dark-return");
+        if(mirrorPlan.TryGetProperty("guardians",out var guardians)){
+         // Walk up to E6BE, then let D219 own both C3 steps. Stop the
+         // pad until the program returns from F7, or until the actor
+         // finishes its release script. F0 on a second contact must
+         // not enter either of these paths again.
+         void CrystalEvent(string label,int script,int battle=0){
+          bool started=false,fought=false;
+          int lines=0;
+          for(int j=0;;j++){
+           Assert(j<5000,"Crystal event "+script+" "+Status());
+           if(Num("scene_phase")==1&&Num("scene_request")==4){JourneyFrame();continue;}
+           if(Num("scene_phase")!=1){
+            Assert(started&&!fought&&battle!=0&&Num("scene_event_id")==script&&Num("scene_formation",2)==battle,"Guardian F7 "+Status());
+            StoryShot("call-"+battle,new{resume=Num("scene_event_resume",2),index=Num("scene_event_index"),world=Num("scene_event_world")});
+            Battle(false);fought=true;
+            Assert(Num("scene_result")==64&&Num("npc_active")!=0,"Guardian continuation "+Status());
+            continue;
+           }
+           if(Num("npc_active")!=0){
+            Assert(Num("npc_event")==script,"Crystal script owner "+Status());
+            started=true;
+           }
+           if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+            Idle(3);StoryShot(label+"-text-"+lines++,new{hidden=Num("cabin_hidden")});PageButton();
+           }else if(started&&Num("npc_active")==0&&F(19)==0&&Num("text_visible")==0&&Num("story_transition")==0){
+            Assert(fought==(battle!=0)&&lines>0,"Crystal sequence "+label);return;
+           }else JourneyFrame();
+          }
+         }
+         // Use the learned field book after each return, including MP
+         // costs. No healing between actions or editing battle records.
+         void RestoreParty(){
+          byte Party(int index)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)index);
+          for(int who=0;who<4;who++){
+           int at=256+64*who;
+           int Hp()=>Party(at+12)+256*Party(at+13);
+           // 99EB ignores petrified targets for HP spells. Restore life
+           // and remove stone before asking the book for a single cure.
+           foreach(int spell in new[]{0xcc,0xe1,0xd3,0xd2}){
+            int mask=spell switch{0xcc or 0xe1=>128,0xd3=>64,_=>0};
+            if(mask!=0?(Party(at+2)&mask)==0:(Party(at+2)&192)!=0||Hp()==Party(at+14)+256*Party(at+15))continue;
+            int level=7-(spell-200)/7,bit=1<<((spell-200)%7);
+            int mage=Enumerable.Range(0,4).FirstOrDefault(n=>(Party(258+64*n)&240)==0&&
+             Party(304+level*2+64*n)>0&&(Party(519+level+64*n)&bit)!=0,-1);
+            if(mage<0)continue;
+            int column=System.Numerics.BitOperations.PopCount((uint)(Party(519+level+64*mage)&(bit-1)));
+            int mp=304+level*2+64*mage,charges=Party(mp),before=Hp();
+            foreach(char key in "SDA"+new string('D',mage)+"AA"+new string('D',level)+new string('R',column)+"A")MenuKey(key);
+            Assert(Num("field_menu_phase")==11,"Healing target "+Status());
+            foreach(char key in new string('R',who)+"ABB")MenuKey(key);
+            Assert(Num("field_menu_phase")==0&&Party(mp)+1==charges&&
+             (mask!=0?(Party(at+2)&mask)==0:Hp()>before),"Healing "+who+" "+spell+" "+Status());
+           }
+          }
+         }
+         foreach(var branch in guardians.EnumerateArray()){
+          int n=branch.GetProperty("index").GetInt32();
+          byte arm=branch.GetProperty("map").GetByte(),roomId=(byte)(220+n);
+          string hub=branch.GetProperty("hub").GetString()!,corridor=branch.GetProperty("path").GetString()!;
+          Walk(205,hub);Snapshot("arm-"+n);
+          Walk(arm,corridor);Snapshot("crystal-"+n);
+          Walk(roomId,"UUUU");Snapshot("approach-"+n);
+          MenuKey('U');CrystalEvent("guardian-"+n,97+n,372+n);Snapshot("won-"+n);
+          Walk(roomId,"UUUU");Snapshot("sealed-"+n);
+          MenuKey('A');CrystalEvent("warrior-"+n,199+n);Snapshot("free-"+n);
+          Walk(roomId,"DDDDDDDDDD");Snapshot("left-"+n);
+          // Re-enter from the parent stair. Reread both the floor
+          // switch and the NPC script after a fresh 918A/B2FD load.
+          Walk(arm,"DU");Snapshot("reenter-"+n);
+          Walk(roomId,"UUUUUUUUUU");MenuKey('A');CrystalEvent("again-"+n,1);Snapshot("again-"+n);
+          Walk(roomId,"DDDDDDDDDD");
+          RestoreParty();Snapshot("ready-"+n);
+          Walk(arm,ReverseRoute(corridor));Snapshot("back-"+n);
+          Walk(205,ReverseRoute(hub));Snapshot("hub-"+n);
+         }
+         MenuKey('S');Assert(Num("field_menu_phase")==1,"Control after crystals");
+         MenuKey('B');Snapshot("all-free");
+        }
        }
        done=true;return;
       }
