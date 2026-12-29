@@ -134,6 +134,7 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  * and death owners. Only the entry and death owners can use
  * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
 #ifdef FF3_PAIRED
+void ff3_kraken_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
 void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
 void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 #endif
@@ -155,6 +156,10 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   bank=218;source=wind_rise_raw;colors=wind_pal;
   index=back?wind_index1:wind_index0;code=back?wind_rise_code1:wind_rise_code0;
   tail=back?wind_fall_code1:wind_fall_code0;
+ }else if((s->graphic&31)==19&&s->chunk<9){
+  bank=220;source=kraken_rise_raw;colors=kraken_pal;
+  index=back?kraken_index1:kraken_index0;code=back?kraken_rise_code1:kraken_rise_code0;
+  tail=back?kraken_fall_code1:kraken_fall_code0;
  }else if((s->graphic&31)==16&&s->chunk<9){
   bank=220;source=gutsco_rise_raw;colors=gutsco_pal;
   index=back?gutsco_index1:gutsco_index0;code=back?gutsco_rise_code1:gutsco_rise_code0;
@@ -198,7 +203,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   if(!fading)memcpy(text_staging,resident_map+3,size);
   r=resident_map+3+size;
 #ifdef FF3_PAIRED
-  if(bank==205)ff3_dragon_rows(back,n,r);else
+  if((s->graphic&31)==19)ff3_kraken_rows(back,n,r);else if(bank==205)ff3_dragon_rows(back,n,r);else
 #endif
   while(n--){
    dst=text_staging+*r++;k=*r++;tag=*r++;lut=luts+((uint16_t)(tag&127)<<8);
@@ -258,7 +263,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81){
+  if(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81||scene_formation==359){
    if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
    if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
     memset(oam+96,0,64);rise(&status_tail,0);return;

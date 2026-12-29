@@ -126,7 +126,8 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #endif
 #ifdef FF3_PAIRED
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==8&&effect_keep_head==1)effect_keep_head=seam_policy();
+  /* Kraken also leaves one mixed palette for the party after a KO. */
+  if((scene_formation==8||scene_formation==359)&&effect_keep_head==1)effect_keep_head=seam_policy();
  }
 #endif
  /* Slots 32..39 extend the enemy BG, not the party. Keep the

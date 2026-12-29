@@ -57,6 +57,7 @@ class Program {
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
  bool castle=story&&eventId.GetByte()==142;
  var storyShots=new List<object>();
+ var waterFrames=new List<string>();
  string Status()=> $"frame={frames} pos={(F(0)+7)&63},{(F(1)+7)&63} map={F(24)} mode={F(19)} step={F(5)} revision={Num("story_revision")} cmd={Num("npc_pc",2)} text={Num("npc_text_id",2)} npc={Num("npc_error")} fault={Num("scene_fault")} field={F(16)} video={F(39)} asset={Num("asset_error")} textError={Num("text_error")}";
  bool journeyBoss=false;
  int shotIndex=0;
@@ -216,6 +217,7 @@ class Program {
     Keys("");
     // SELECT chooses a save slot, not the current world recorded in it.
     int expected=crossing?(c.GetProperty("worldBoot").GetInt32()==1?0:passage.GetProperty("world").GetInt32()):hein?0:3;
+    if(c.TryGetProperty("tozus",out var wreckRoute)&&wreckRoute.TryGetProperty("wreck",out _))expected=2;
     Assert(F(23)==expected,"Paired boot world "+Status());
    }
    audioBase=Bytes("native_consumed",12);
@@ -302,7 +304,7 @@ class Program {
       records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} freeze={Num("effect_freeze_error")} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
     }
    }
    // 34/9951, 9975, 9996 and 99C6 are exercised with joypad input only.
@@ -704,7 +706,9 @@ class Program {
        escaping=command==6||command==7;
       }
      }
-     bool run=escaping&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1515)<2;
+     // The Hunter has Magic in row three. Guard while the Thief escapes.
+     int fleeRow=escaping&&JobByte(1440)<4&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256+64u*JobByte(1440))==6?1:2;
+     bool run=escaping&&Num("menu_enabled")==1&&JobByte(1515)<fleeRow;
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
      byte push=(byte)(!inject&&i%10<5?1:0);
@@ -831,6 +835,45 @@ class Program {
       Num("scene_formation",2)==343&&Core.GetMemoryValue(39,0x5047)>0;
      if((boss&&!hein||summon)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
       keys=new Audit.Buttons{Down=push}; // Summoner, highest learned level
+     if(Num("scene_formation",2)==359&&c.TryGetProperty("tozus",out var krakenPlan)&&krakenPlan.TryGetProperty("kraken",out _)){
+      int member=JobByte(1440);
+      // One companion can cover an injured ally with the save's Hi-Potions.
+      if(krakenPlan.TryGetProperty("support",out var aid)&&member==aid.GetInt32()&&
+         Num("turn_phase")==1&&Core.GetMemoryValue(7,Addr("ff3_game_state")+203)==167&&
+         Core.GetMemoryValue(7,Addr("ff3_game_state")+235)!=0){
+       int who=-1,lowest=260;
+       for(int target=0;target<4;target++){
+        int at=64*target,hp=JobByte(at+3)+256*JobByte(at+4);
+        if(hp!=0&&hp<lowest&&(JobByte(at+1)&192)==0){who=target;lowest=hp;}
+       }
+       if(who>=0){
+        uint mode=Num("menu_enabled");
+        if((mode==1&&JobByte(1515)<3)||(mode==5&&JobByte(1520)<3)||
+           (mode==6&&JobByte(1508)==4&&JobByte(1509)!=who))keys=new Audit.Buttons{Down=push};
+        else if(mode==5&&JobByte(1521)<3)keys=new Audit.Buttons{Right=push};
+       }
+      }
+      // The Hunter can spend the actual attack items from the wreck save.
+      // Selection only. Consumption and targeting belong to the game.
+      if(member==3&&krakenPlan.TryGetProperty("items",out _)&&Num("turn_phase")==1){
+       for(int k=0;k<3;k++){
+        if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=179-k||
+           Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))==0)continue;
+        if((Num("menu_enabled")==1&&JobByte(1515)<3)||(Num("menu_enabled")==5&&JobByte(1520)<k))keys=new Audit.Buttons{Down=push};
+        else if(Num("menu_enabled")==5&&JobByte(1521)<1)keys=new Audit.Buttons{Right=push};
+        break;
+       }
+      }
+      int tier=member==1&&JobByte(73)>0?2:1;
+      int column=member==1&&tier==2?2:0;
+      if((member==1||(member==3&&!krakenPlan.TryGetProperty("wreck",out _)))&&JobByte(member*64+7+tier)>0){
+       if(Num("menu_enabled")==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
+       if(Num("menu_enabled")==9){
+        if(JobByte(1504)-JobByte(1505)>tier)keys=new Audit.Buttons{Down=push};
+        else if(JobByte(1506)<column)keys=new Audit.Buttons{Right=push};
+       }
+      }
+     }
      if(boss&&hein){
       // Pick from the party's learned level-three spells and held attack
       // items using the regular command, inventory and target cursors.
@@ -870,11 +913,19 @@ class Program {
     }
     Keys("");JourneyFrame();Note("return");
    }
-   void AltarEvent(string label){
+   void AltarEvent(string label,Action<string>? captureWorld=null){
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label=="water-end"?12000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+     if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
+      if(Num("story_transition")!=0){
+       if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
+        waterFrames.Add(Mem(43,0x1000,2048)+Mem(43,0x800,2048));
+       JourneyFrame();continue;
+      }
+      captureWorld!("surface");title++;
+     }
      if(label=="upgrade"&&title==0&&Num("npc_active")!=0&&
         Core.GetMemoryValue(7,Addr("object_part1")+96)==217&&Core.GetMemoryValue(7,Addr("object_part1")+99)==13){
       StoryShot("mechanic");title++;
@@ -1079,10 +1130,14 @@ class Program {
       }
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
+      bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(wreck){Snapshot("flood");Walk(255,"DRRRRUULD");}
+      else{
       Snapshot("edge");Walk(255,"R");Snapshot("flood");
       Walk(255,"DL"+new string('D',97)+new string('L',116));Snapshot("wreck-air");
       MenuKey('A');Snapshot("wreck-sea");
-      Walk(255,"LD");Snapshot("deck");
+      Walk(255,"LD");}
+      Snapshot("deck");
       Walk(63,"DDDDDRRDDDDDLLLL");Walk(64,"DDDRRDDRRRRRRRRRRRRRR");Snapshot("cabin");
       Walk(65,"DDDDDDRRDRRRRURRRRRR");Speak("elder",'R');
       Walk(65,"URRRDDRRUUR");Speak("sick",'R');
@@ -1103,7 +1158,15 @@ class Program {
       Walk(66,"UU");Speak("restore",'R');Snapshot("rested");
       Walk(66,"D"+new string('L',11)+new string('U',18));Walk(163,"UUUU");Speak("shard",'U');Snapshot("blessed");
       Walk(163,"DDDDDD");Walk(66,new string('D',23));Snapshot("island");
-      recover=()=>Tend(95);
+      void Supply(){
+       for(int i=0;i<4;i++){
+        uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+        if(hp==0&&PartyByte(233)>0)Tap("SADDDDRAA"+new string('D',i)+"ABB");
+        if(hp+100<PartyByte(270+64*i)+256*PartyByte(271+64*i)&&PartyByte(235)>0)
+         Tap("SADDDDDRAA"+new string('D',i)+"ABB");
+       }
+      }
+      recover=()=>{if(wreck)Supply();else Tend(95);};
       Walk(255,"DRRUUUUURRU");Snapshot("cave");
       Walk(67,"DDDDLDDDDDDDDLDLDDDDDDDDDDLLLLLUU");Snapshot("door");
       Keys("U");Until(()=>Num("npc_active")!=0,"Seal "+Status(),240);Keys("");AltarEvent("seal");Snapshot("open");
@@ -1113,6 +1176,43 @@ class Program {
       Walk(69,"DDDDDDDDDLLLULLLLLLULLUULLLLLUUUULLLLLLLLLLDDDDDDDDDDDLLDLDDDDDDRRRDD");Snapshot("water3");
       Walk(70,"DDDDRRRRRRRUURRRRDDLDDDDLLDLDDLDDDDDDDRDRRRRURRUUUUURRDRDDRRRRDD");Snapshot("water4");
       Walk(71,"DDDDDDDDRDRRRUURURUURRUURRRRRDRRRRDRRDRDRDRRRDDRDDDDDDLDDDLDLDDLDLDLLLLLLLULLLULUUUUUU");Snapshot("sanctum");
+      if(miniRoute.TryGetProperty("kraken",out _)){
+       // Use medicine from this party if Cure has run out.
+       if(wreck){
+        Supply();
+        // Change the thief back to the party's trained bare-handed Monk.
+        Tap("SDDDDDAADAAB");Assert(PartyByte(256)==2,"Monk restored "+Status());
+        // Restore the Monk's original head and body pieces from the bag.
+        Tap("SDDAAR");
+        for(int piece=0;piece<2;piece++){
+         int id=piece==0?103:121;
+         int slot=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==id);
+         Tap((piece==0?"A":"DA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+         Assert(PartyByte(512+piece)==id,"Monk equipment "+Status());
+        }
+        Tap("BB");
+       }else for(int i=0;i<4;i++){
+        uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+        if(hp==0||hp+120>PartyByte(270+64*i)+256*PartyByte(271+64*i)||PartyByte(227)==0)continue;
+        Assert(PartyByte(195)==166,"Potion stack");
+        Tap("SADRAA"+new string('D',i)+"ABB");
+       }
+       Walk(218,"UUUUU");Snapshot("altar");
+       File.AppendAllText(Text("output")+".progress","HP "+string.Join(",",Enumerable.Range(0,4).Select(i=>PartyByte(268+i*64)+256*PartyByte(269+i*64)))+"\n");
+       Keys("U");Until(()=>Num("npc_active")!=0,"Water platform "+Status(),240);Keys("");
+       int waterPages=0;
+       for(int t=0;Num("scene_phase")==1;t++){
+        Assert(t<3200,"Water approach "+Status());
+        if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){Idle(3);StoryShot("water-intro-"+waterPages++);PageButton();}
+        else JourneyFrame();
+       }
+       Assert(Num("scene_formation",2)==359,"F7 Kraken");
+       Battle(false);AltarEvent("water-end",Snapshot);Snapshot("amur");
+       Assert(F(23)==3&&F(24)==80,"FB 1D "+Status());
+       Tap("SDDDDDA"+new string('D',Enumerable.Range(0,4).First(i=>(PartyByte(258+i*64)&192)==0))+"A");Assert(Num("field_menu_phase")==3,"Water jobs");
+       Tap("DDDDDDDD");Assert(Num("field_menu_pick")==16,"Seventeen jobs");StoryShot("jobs17");Tap("BB");
+       Snapshot("returned");
+      }
       done=true;return;
      }
      if(miniRoute.TryGetProperty("argus",out _)){
@@ -3226,7 +3326,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }

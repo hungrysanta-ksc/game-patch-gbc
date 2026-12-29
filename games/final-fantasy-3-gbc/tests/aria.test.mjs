@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {stateCpu} from '../tools/state-source.mjs';
-import {worldDoors} from '../tools/story-field-source.mjs';
+import {worldDoors,restoredPatterns,waterReveal} from '../tools/story-field-source.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
 import {packEventText} from '../tools/battle-victory-source.mjs';
+import {sourceColumn,sourceRow} from '../tools/battle-resident-bg.mjs';
+import {krakenRoom} from '../tools/encounter-catalog.mjs';
 import {attributePatches} from '../tools/profile-pool.mjs';
 
 import {commandCase,sourceCommand} from '../tools/battle-command-source.mjs';
@@ -48,9 +50,54 @@ test('EB16 matches the bedside object before 9319 reads conditions',()=>{
   c.m[0x6029]=flags;
   assert.equal(select(0x58890,48),id);
  }
+ for(const [flags,id] of [[0,79],[32,0]]){
+  c.m[0x6021]=flags;
+  assert.equal(select(0x58890,49),id);
+ }
  assert.equal(commands(78).filter(t=>t.op===194).length,2);
  assert.ok(commands(151).some(t=>t.op===242&&t.operand===79));
  assert.ok(commands(77).some(t=>t.op===242&&t.operand===78));
+});
+test('Water altar separates guest departure, F7, overworld replacement and job grant',()=>{
+ const sequence=commands(79).filter(t=>[0xee,0xf7,0xd9,0xf2,0xde,0xf9,0xfb].includes(t.op));
+ assert.deepEqual(sequence.map(t=>[t.op,t.operand??0]),[
+  [238,0],[247,103],[217,0],[242,13],[222,0],[249,24],[251,29],[242,10]
+ ]);
+ const c=stateCpu(data);
+ c.banks=[58,59,62,63];
+ c.m[0x78]=c.m[0x6008]=2;c.m[0x6020]=18;c.m[0x6021]=3;c.m[0x6011]=4;
+ c.call(0xb5ba);c.call(0xb5ef);
+ assert.deepEqual([...c.m.slice(0x6000,0x6004)],[1,169,184,3]);
+ assert.deepEqual([0x78,0x6008,0x6020,0x6021,0x6011].map(i=>c.m[i]),[3,2,50,3,132]);
+});
+test('F7 selects Kraken and both nametables use the same palette seams',()=>{
+ const {formation,monster,background}=krakenRoom(data);
+ assert.deepEqual([formation,monster,background],[359,211,15]);
+ for(const back of [false,true]){
+  const p={formation,back},x=i=>back?167-i:i-8;
+  const columns=Array.from({length:42},(_,i)=>sourceColumn(p,x(42+i)));
+  assert.equal(new Set(columns).size,42);
+  assert.deepEqual(columns.map((v,i)=>sourceColumn(p,x(266+i))-v),Array(42).fill(back?-256:256));
+  const rows=Array.from({length:42},(_,i)=>sourceRow(p,x(42),14+i));
+  assert.equal(new Set(rows).size,42);
+  assert.deepEqual([rows[0],rows[14],rows[30],rows[41]],[64,80,96,111]);
+ }
+});
+test('939B reveals the whole restored graphics page in 512 strided writes',()=>{
+ const {masks,tiles}=waterReveal(data),page=Buffer.alloc(4096,tiles);
+ const src=Buffer.concat([data.subarray(0x14c10,0x15410),data.subarray(0x15c10,0x16410)]);
+ let frame=0;
+ for(const actual of restoredPatterns(data)){
+  if(frame){
+   const n=frame-1,row=n>>2&15,mask=masks[(n>>6)*8+(row&7)];
+   for(let i=(n&3)*1024+row*2,j=0;j<32;j++,i+=32)for(let b=0;b<2;b++){
+    const at=(i&~15)+(row&7)+8*b;
+    page[i+b]=(src[at]&mask)|(tiles[(i+b)&63]&~mask);
+   }
+  }
+  assert.ok(actual.equals(page),'VRAM update '+frame++);
+ }
+ assert.equal(frame,513);
 });
 test('918A and E2AF resolve the flooded room page separately',()=>{
  assert.deepEqual(worldDoors(data,true).filter(d=>d[0]===2).map(d=>d.slice(1)),[

@@ -47,6 +47,12 @@ export function neptoSea(rom){
   resumeOffset:call.resumeOffset,formation:87,monster:114,background:5};
 }
 export const owenMaps=Array.from({length:11},(_,i)=>124+i);
+export function krakenRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===79);
+ check(call?.index===53&&call.candidates[1]===359&&call.after[0].op===248,'Water Crystal F7');
+ return {world:1,map:218,npc:49,event:79,index:call.index,operand:call.operand,
+  resumeOffset:call.resumeOffset,formation:call.candidates[1],monster:211,background:rom[at(57,0xbc00)+256+218]};
+}
 export function gutscoRoom(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===136);
  check(call?.index===3&&call.operand===81&&call.candidates[0]===81,'F7 Gutsco');

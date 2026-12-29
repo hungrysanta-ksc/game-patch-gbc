@@ -209,6 +209,11 @@ uint8_t ff3_story_change(void) BANKED {
   if(!submap(op==64?RETURN_FRAME.map:story_destination,op==64)||!ff3_field_restore_display())return 0;
  }
  ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
+ #ifdef FF3_PAIRED
+ if(story_world&&field.world==3&&(ff3_game_state[17]&128)){
+  ff3_event_audio(4);ff3_event_audio(136);water_reveal();SHOW_SPRITES;
+ }else
+#endif
  if(op!=32){
 #ifdef FF3_WORLD
   /* E8CE..E8FD evaluates a song trigger without replacing the event PC. */
@@ -222,7 +227,7 @@ uint8_t ff3_story_change(void) BANKED {
   ff3_scene_song(map_workspace.properties[10]);
  }
 #ifdef FF3_WORLD
- if(story_world&&op!=32)ff3_event_audio(world_sound);
+ if(story_world&&op!=32&&!(field.world==3&&npc_active&&npc_event==79))ff3_event_audio(world_sound);
 #else
  if(story_world)ff3_event_audio(255);
 #endif

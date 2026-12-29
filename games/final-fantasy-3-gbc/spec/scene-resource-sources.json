@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "48763e3c697c3711b9e6d07c01bae97646e27e5630b832d233f4ff417a8c0687",
+      "sha256": "bb935367f791640ccc40568bbc4f9e3ef96e7d620837f802eb05b89f114ea5c4",
       "sites": [
         {
           "line": 48,
@@ -480,7 +480,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "804822c511169b2c65e48d9f988da13592931fa38b0477ea511687fe3553c942",
+      "sha256": "eba185e1b2b253d0262db6aa72c6da852c98b090d9563543fdcd963940f82305",
       "sites": [
         {
           "line": 43,
@@ -499,7 +499,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 140,
+          "line": 141,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -592,7 +592,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "c8f7d222bee342bd9b77836052a67f01ec3a2a97d97642c021417f660520d024",
+      "sha256": "e733fdf6abc861b23818988bce03ebf0dde61ee044a78cf53a60ef4dc9c30b5c",
       "sites": [
         {
           "line": 46,
@@ -602,7 +602,7 @@
     },
     {
       "path": "src/battle-script-video.c",
-      "sha256": "73978ee03cc3ca44d1aeda253adbd45a08fabdea1a5cf0491675070793365536",
+      "sha256": "d9279ae7692f385142b0f180da3cd67a033dd73d2bdd15bff7fe19ce4499ae8c",
       "sites": [
         {
           "line": 23,
@@ -620,7 +620,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "6db6acb5dbabd3056852df692a2e66a35d83ebe3b5d78cd6b747f0e340d2c71f",
+      "sha256": "a66f7d6e25a480abcf900b3b573141a1394207a6d706100482ed7a4d6be3976c",
       "sites": [
         {
           "line": 44,
@@ -1018,7 +1018,7 @@
     },
     {
       "path": "src/dragon-rows.inc",
-      "sha256": "a6c259287907437289a39128f561aae4aa9342b791e95783b54ee8203be1b65e",
+      "sha256": "1be10e7db14f629ed1d0c43a5973c7679b61632d0fb286f2e7dbff0329f456c8",
       "sites": []
     },
     {
@@ -1305,7 +1305,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "3ff08c3784b459b806b93e79e8f79fe1becd5f3aa8d6dc5f8ce4d53a4ec43992",
+      "sha256": "5e3b4d1bdd1bd1506e58e2f92ab8c9966d0650818e5c2d1ea906050218d85cde",
       "sites": []
     },
     {
@@ -1418,7 +1418,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "f0f170e0dcf5cff5fbf319286d5bba1216fbceccf49b50765c7b925fe1388e13",
+      "sha256": "55a6ec310e3dec8c71522c8d753c9dc9998decdb6324e5794333cb2affdf9e9d",
       "sites": [
         {
           "line": 199,
@@ -1432,10 +1432,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "7e70dec4ca215b67594416b64f70b1ac8b657819bd879210c727f988da20d737",
+      "sha256": "4cae30c5a76e3c5f42be5dfbbba38c53dd90f071c1f54bd87494e5a56ec43b8b",
       "sites": [
         {
-          "line": 503,
+          "line": 544,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1447,7 +1447,7 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "126a8bc7ccad833923b90102e630cf8901edab172ed8b7b921ad1ec54d864916",
+      "sha256": "c9a52cf57c1a47f378ea4bb29815f877b0b73245aac2b6ee313711be61609eb6",
       "sites": [
         {
           "line": 10,
@@ -1474,23 +1474,23 @@
           "text": "extern uint8_t __at(0xd870) effect_palettes[128];"
         },
         {
-          "line": 147,
+          "line": 176,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 151,
+          "line": 180,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 224,
+          "line": 257,
           "text": "void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}"
         },
         {
-          "line": 266,
+          "line": 305,
           "text": "if(pending||!(KEY1_REG&128)||(SVBK_REG&7)!=1||cells>80){text_transfer_fault=1;return 0;}"
         },
         {
-          "line": 273,
+          "line": 312,
           "text": "if(pending||!(KEY1_REG&128)||(SVBK_REG&7)!=1||page>1||pairs>1){text_transfer_fault=1;return 0;}"
         }
       ]
@@ -1541,7 +1541,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "87bc999cd1eb1938e7b0131bb592233f04c45b7e734c6af1d0d2432547a98ae5",
+      "sha256": "e6e260acd00558958b4eaeef449cad2f999d1fa11565eaa0cbb18f81532a0542",
       "sites": []
     },
     {
