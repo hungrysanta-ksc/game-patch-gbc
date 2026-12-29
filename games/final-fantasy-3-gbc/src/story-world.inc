@@ -162,6 +162,9 @@ uint8_t ff3_cabin_event(uint8_t op) BANKED {
  else return 0;
  return 1;
 }
+#ifdef FF3_PAIRED
+void ff3_enterprise(uint8_t mode) BANKED;
+#endif
 static void action(uint8_t b){
  uint8_t v=field.vehicle,f=ff3_game_state[32],t=ground(0),l;
  if(!v){
@@ -180,10 +183,18 @@ static void action(uint8_t b){
   ff3_event_audio(0xac);return;
  }else if(v>=4){
   region(TRAVEL_BASE+2+7*v,&l,1);
-  if(map_workspace.collision[(uint16_t)t*2]&l)return;
+  if(map_workspace.collision[(uint16_t)t*2]&l){
+#ifdef FF3_PAIRED
+   if(v==4)ff3_enterprise(2);
+#endif
+   return;
+  }
   park();ff3_event_audio(v==4?0xd3:0xa4);v=v==4?3:0;
  }else return;
  if(v>=4&&v<=6){ff3_event_audio(v==4?0xaa:0xad);field.direction=2;}
+#ifdef FF3_PAIRED
+ if(v==4||field.vehicle==4)ff3_enterprise(v==4);
+#endif
  field.vehicle=v;fast=0;select_ride(v,1);
 }
 /* D622/D97E hold at the apex during two CA67 moves. B66F
@@ -207,7 +218,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 #ifdef FF3_PAIRED
  /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
   * D219 after the accepted flight step has completed. */
- if(npc_active&&(npc_event==35||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
+ if(npc_active&&(npc_event==35||npc_event==37||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
  if(world_jump){
@@ -264,11 +275,23 @@ static uint8_t travel(uint8_t x,uint8_t y){
   /* C6DF/C911 consumes a world event before C1CE checks the gate.
    * A vacant trigger is walkable. FB supplies an entrance; EF 01
    * runs on the next idle tile, not at the instant of collision. */
-  if(field.world==3&&field.property==143&&v<4){
+  if(field.world==3&&field.property==143){
    /* C911 / 9319, trigger 15. With switch 42 set the swamp
     * has no script. Without it FB 1F enters the sinking scene. */
    if(!ff3_npc_trigger(3,15,ff3_game_state))return 0;
    a=0;
+  }else if(field.world==3&&(field.property==145||field.property==146)){
+   /* 92CB sets switch 7B only for airborne Enterprise. Both the
+    * 3x6 artillery area and the southern gate have a bare FF
+    * fallback. Do not reinterpret it as a blocked landing. */
+   if(!ff3_npc_trigger(3,field.property&127,ff3_game_state))return 0;
+   if(npc_event==38){
+    if(!ff3_npc_frame()||!ff3_npc_frame()||npc_active||story_destination>=64)return 0;
+    field.property=story_destination;
+   }else{
+    if(npc_event==15&&(!ff3_npc_frame()||npc_active))return 0;
+    a=0;
+   }
   }else if(!field.world&&field.property>=128&&(field.property<=132||field.property==134)){
    if(!ff3_npc_trigger(0,field.property&127,ff3_game_state))return 0;
    if(field.property==134){
@@ -379,9 +402,9 @@ static void world_video(uint8_t retain){
   region(0x6200,(void*)0x8800,1024);
  }
  if(field.world||(ff3_game_state[32]&5)==4)region(0x6600,(void*)0x8000,256);
- else if(ff3_game_state[32]&1){
-  /* BDE0 writes the same CHR group on reload. Share the continent's
-   * idle VBK1 slots with the explosion and its overworld boulder. */
+ if(field.world==3||(!field.world&&(ff3_game_state[32]&1))){
+  /* BDE0 shares explosions between Cid and the Enterprise. The
+   * surface uses a separate row so the island remains resident. */
   extern void ff3_boulder_upload(void) BANKED;
   ff3_boulder_upload();
  }

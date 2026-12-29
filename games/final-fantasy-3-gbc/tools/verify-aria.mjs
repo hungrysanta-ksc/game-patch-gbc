@@ -13,7 +13,7 @@ import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyResidentViews} from './verify-profile-pool.mjs';
 import {restoredPatterns} from './story-field-source.mjs';
-import {makeMapAssets} from './map-assets.mjs';
+import {makeMapAssets,convertTiles} from './map-assets.mjs';
 import {sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
 import {originalTreasure} from './treasure-source.mjs';
 import {auditLandings} from './division-route.mjs';
@@ -33,15 +33,17 @@ const amur=process.argv.includes('--amur');
 const town=process.argv.find(v=>v.startsWith('--town='))?.slice(7);
 check(!town||amur,'Town checkpoint requires --kraken --amur');
 const goldor=process.argv.find(v=>v.startsWith('--goldor='))?.slice(9);
+const saronia=process.argv.find(v=>v.startsWith('--saronia='))?.slice(10);
+check(!saronia||(!town&&!amur&&!goldor&&!kraken),'Choose one checkpoint');
 const vault=process.argv.includes('--vault');
 check(!vault||goldor,'--vault requires --goldor');
 check(!goldor||(!town&&!amur&&!kraken),'Choose one checkpoint');
-const wreck=goldor||town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
+const wreck=saronia||goldor||town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
 const support=wreck?process.argv.find(v=>v.startsWith('--support='))?.slice(10):null;
 const items=wreck&&process.argv.includes('--items');
 check(!amur||kraken,"Amur follows the Water Crystal");
-const tozus=goldor?{goldor:true,...(vault?{vault:true}:{}),mage:3,aria:true}:town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
-const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(goldor?vault?'-vault':'-goldor':town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
+const tozus=saronia?{saronia:true,mage:3,aria:true}:goldor?{goldor:true,...(vault?{vault:true}:{}),mage:3,aria:true}:town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
+const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(saronia?'-saronia':goldor?vault?'-vault':'-goldor':town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
 const output=out+'/result.json',config=out+'/boot.json',reuse=process.argv.includes('--reuse');
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-aria-');
 const symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
@@ -50,18 +52,27 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local bossFormation=83\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 if(!reuse&&!process.argv.includes('--built'))await promisify(execFile)(local.dotnet,['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],{env});
-const prior=goldor?await read(goldor):town?await read(town):null,returned=prior?.storyShots.find(s=>s.label===(goldor?'goldor':'returned'));
+const prior=saronia||goldor||town?await read(saronia||goldor||town):null;
+const returned=prior?.storyShots.find(s=>s.label===(saronia?'air':goldor?'goldor':'returned'));
+let air;
+if(saronia){
+ check(prior.done&&returned?.world,'Finished Goldor party');
+ const v=Buffer.from(returned.field,'hex');
+ air=returned.origin.map((o,i)=>(o+v[i])&255);
+ check(v[23]===3&&v[24]===255&&v[79]===4&&air.join()==='162,177','Enterprise over the surface');
+}
 if(goldor)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,91)),'Finished sewer party');
 if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,80)),'Finished Water Crystal party');
 // AE5C stores the top left, seven tiles northwest of the player.
-// Resume one step south of the manor (184,207) or Amur (171,182).
-const supplied=goldor?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,177,201]):town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
+// Continue in flight at the recorded position, or resume on foot
+// one step south of the manor (184,207) or Amur (171,182).
+const supplied=saronia?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,4,...air]):goldor?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,177,201]):town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
 const spec={tozus,paired:true,worldBoot:wreck?2:0,journey:wreck?'surface':'hein',towerBattles:true,wait:0,dll,home,rom:file,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
 if(!reuse){
  if(wreck){
   const {sourceValid}=await import('./state-source.mjs');
-  check((kraken||goldor)&&sourceValid(data,supplied,2)&&((town||goldor)?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
+  check((kraken||goldor||saronia)&&sourceValid(data,supplied,2)&&((town||goldor||saronia)?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
   const ram=Buffer.alloc(32768,255);
   supplied.copy(ram,1024);
   await fs.mkdir(home+'/Saves',{recursive:true});
@@ -99,7 +110,7 @@ const event=(a,b,id)=>{
 const captures=q.storyShots.filter(s=>s.flight?.submitted||s.flight?.sewer);
 let pixels=0;
 const waterEnd=q.entries.findIndex(e=>e.formation===359);
-if(!town&&!goldor){
+if(!town&&!goldor&&!saronia){
 if(wreck){
  check(f('flood')[23]===2&&state('flood').equals(supplied)&&xy('flood').join()==='167,65','Real NES wreck party');
 }else{
@@ -136,11 +147,11 @@ const surface=state('flood');surface[8]=2;
 pixels=(wreck?0:await auditLandings(data,region,{home,storyShots:[shot('edge')]}))+
  await auditLandings(data,worldRegion(data,surface),{home,storyShots:captures.slice(wreck?0:1).filter(s=>f(s.label)[23]===2)});
 }
-if(kraken||goldor){
- const restored=state(goldor?'manor-road':town?'town-start':'amur');restored[8]=3;
+if(kraken||goldor||saronia){
+ const restored=state(saronia?'saronia-air':goldor?'manor-road':town?'town-start':'amur');restored[8]=3;
  pixels+=await auditLandings(data,worldRegion(data,restored),{home,storyShots:captures.filter(s=>f(s.label)[23]===3)
-  .map(s=>({...s,hideLeader:s.label==='surface'}))},(g,map)=>{
-  if(map!==336&&map!==261)return;
+  .map(s=>({...s,hideLeader:s.label==='surface'}))},(g,map,s)=>{
+  if(map!==336&&map!==261&&!([272,276].includes(map)&&s.label.endsWith('-rested')))return;
   // D6 and D7 change the first matching metatiles in the live room.
   g.layout=[...g.layout];
   const id=g.selection[map][0],t=g.layout[id]=Buffer.from(g.layout[id]);
@@ -282,6 +293,92 @@ if(goldor){
   check(state('defeated')[32]&32&&state('defeated')[40]&2&&!(state('free')[32]&32),'Chain removed only by the key');
   check(xy('ship').join()==='169,184'&&f('ship')[79]===3&&f('air')[79]===4,'Enterprise boarding and takeoff');
  }
+}
+if(saronia){
+ const {urAssets,dusterShops,replitoShops}=await import('./ur-town.mjs');
+ const shops=[...urAssets(data,dusterShops).shops,...urAssets(data,replitoShops).shops];
+ const labels=['duster-weapons','duster-armor','duster-items','replito-items','replito-summons'];
+ for(const [i,name]of labels.entries()){
+  const before=state(name+'-list'),item=shops[i].list[0],ids=before.subarray(192,224);
+  const slot=ids.includes(item)?ids.indexOf(item):ids.indexOf(0);
+  check(slot>=0&&f(name+'-list')[24]===shops[i].map-224&&
+   shot(name+'-desk').screen.oam.startsWith('4708e80f4710e90f4f08ea0f4f10eb0f'),'Counter and hand '+name);
+  before[192+slot]=item;before[224+slot]++;
+  before.writeUIntLE(before.readUIntLE(28,3)-data.readUInt16LE(0x21e10+2*item),28,3);
+  check(before.equals(state(name+'-purchase')),'B281 one-unit purchase '+name);
+ }
+ const fees=[];
+ for(const [name,id] of [['duster',225],['replito',224]]){
+  const start=state(name+'-inn-desk'),c=stateCpu(data),m=c.m;
+  m.set(start,0x6000);m[0x7b00]=data[0x50010+data.readUInt16LE(0x58410+2*id)];
+  c.call(0x8e27);const fee=m[97]+256*m[98]+65536*m[99];fees.push(fee);
+  start.writeUIntLE(start.readUIntLE(28,3)-fee,28,3);
+  m.set(start,0x6000);c.banks=[58,59,62,63];
+  c.call(0xb881);c.call(0xb862);m[0x71]=232;c.call(0xb7b0);
+  check(state(name+'-rested').equals(m.subarray(0x6000,0x6400))&&shot(name+'-sleep-text-0').text===227,'8E27 and D4 D5 E8 '+name);
+ }
+ const pageIds=prefix=>[...new Set(q.storyShots.filter(s=>s.label.startsWith(prefix+'-text-')).map(s=>s.text))].join();
+ check(pageIds('duster-bard')==='863,845'&&pageIds('replito-conjurer')==='848,849'&&pageIds('replito-elder')==='821','Surface conversations');
+ const {groups}=makeMapAssets(data,{verify:false});
+ const box=originalTreasure(data,state('replito-box'),3,25,16,4,groups);
+ check(box?.tile===125&&box.state.equals(state('replito-open'))&&shot('replito-loot-text-0').text===box.text,'Hidden chest');
+ const world={ 'saronia-air':[169,184,4],'duster-land':[115,120,4],'duster-denied':[115,120,4],'duster-coast':[115,121,4],'duster-ship':[115,121,3],
+  'duster-out':[114,120,0],'duster-aboard':[115,121,3],'replito-coast':[37,28,4],'replito-ship':[37,28,3],
+  'replito-out':[37,37,0],'replito-aboard':[37,28,3],'saronia-near':[80,71,4],'saronia-cannon':[81,71,4],'saronia-out':[82,74,0]};
+ for(const [name,coords] of Object.entries(world))
+  check(shot(name).world&&[...xy(name),f(name)[79]].join()===coords.join(),'Vehicle and position '+name);
+ const rooms={duster:13,'duster-smith':14,'duster-armor-shop':15,'duster-lodge':16,replito:17,
+  'replito-house':25,'replito-magic':21,'replito-lodge':20,'saronia-crash':73,'saronia-arrival':48,'saronia-back':48};
+ for(const [name,id]of Object.entries(rooms)){
+  const field=f(name),properties=groups.properties[256+id];
+  check(!shot(name).world&&field[24]===id&&[0,1].every(i=>((field[i]+7)&63)===(properties[i]&31)),'Room and spawn '+name);
+ }
+ const surface=worldRegion(data,supplied);
+ for(const [gate,name] of [[18,'duster'],[19,'replito'],[31,'saronia-crash'],[27,'saronia-back']])
+  check(surface.gates[gate]===rooms[name],'Surface gate '+gate);
+ const exit=groups.properties[256+rooms['saronia-arrival']][11]&63;
+ check([surface.exits[exit],surface.exits[exit+64]].join()===xy('saronia-out').join(),'South exit');
+ check(captures.every(s=>f(s.label)[23]===3)&&supplied.equals(state('saronia-air')),'Original surface party');
+ // Transformation draws run outside the normal field tick. Subtract
+ // the ordinary flight draws on both sides of the rejected descent.
+ const delta=off=>(f('duster-denied').readUInt16LE(off)-f('duster-land').readUInt16LE(off))&65535;
+ check(!delta(28)&&[37,38].includes(delta(34)-delta(32))&&state('duster-land').equals(state('duster-denied'))&&calls('duster-land','duster-denied')===''&&
+  (surface.collision[2*surface.cells[120*256+115]]&surface.travel[4][2])!==0,'D710 landing rejected over land');
+ const airSteps=q.commands.filter(t=>Buffer.from(t.before,'hex')[79]===4);
+ check(airSteps.length===119+171+96+1&&airSteps.every(t=>t.speed===surface.travel[4][1]&&Buffer.from(t.after,'hex')[10]!==32),'Enterprise speed and encounter exclusion');
+ const {boulderTiles,auditShoots}=await import('./boulder.mjs');
+ const resident=Buffer.concat([boulderTiles(data).subarray(0,160),convertTiles(data.subarray(0x17f60,0x17f70))]);
+ for(const name of ['saronia-air','duster-coast','replito-coast','saronia-near','saronia-cannon','saronia-barrage'])
+  check(Buffer.from(shot(name).screen.vram,'hex').subarray(0x2100,0x21b0).equals(resident),'Resident explosion and shot '+name);
+ const shoots=auditShoots(data,log);
+ const stream=commands(37),trigger=stateCpu(data);
+ trigger.m.set(state('saronia-near'),0x6000);trigger.m[0x42]=4;trigger.call(0x9274);
+ // EF 04 clears the Enterprise after parking at the source event's
+ // fixed coordinate. F2 7E rearms the 64-draw spin. D8F4 clears
+ // that temporary bit before control returns to the player.
+ trigger.m.set([0,83,71,3],0x6000);
+ const expected=scriptState(data,{fieldWorld:3},trigger.m.slice(0x6000,0x6400),stream);
+ const steps=stream.filter(t=>t.op===194).length;
+ check(stream.find(t=>t.op===251).operand===31&&stream.find(t=>t.op===250).operand===48&&steps===7&&
+  f('saronia-arrival').readUInt16LE(28)-f('saronia-crash').readUInt16LE(28)===steps,'FB 1F, seven C2 steps and FA 30');
+ check(state('saronia-crash').equals(expected)&&(expected[47]&64),'Saronia spin');
+ expected[47]&=~64;
+ check(state('saronia-arrival').equals(expected)&&f('saronia-arrival')[79]===0&&
+  shot('saronia-text-0').text===stream.find(t=>t.op===241).operand,'9274, EF 04, F2, FA and F1');
+ check(calls('duster','duster-smith').startsWith('5/127,2/4,4/126')&&
+  calls('replito-conjurer-text-0','replito-conjurer-text-1')==='7/89,2/8,4/126'&&
+  calls('replito-house','replito-passage')==='7/88,7/88,7/3','Bard, conjurer and hidden passage audio');
+ for(const name of ['duster','replito']){
+  check(calls(name+'-inn-desk',name+'-rested')==='7/5,7/5,5/127,2/0,4/126','Inn sound '+name);
+  check(calls(name+'-coast',name+'-ship')==='7/83,2/34,7/4','Enterprise landing sound '+name);
+ }
+ check(calls('duster-aboard','replito-coast')==='7/42,2/10,7/38'&&calls('replito-aboard','saronia-near')==='7/42,2/10,7/38','Enterprise liftoff sound');
+ check(calls('saronia-near','saronia-arrival')==='7/80,7/19,2/48,7/62,7/62,7/62,7/19,2/46,7/88','EF 04 and F8 sound sequence');
+ const reentry=stateCpu(data);
+ reentry.m.set(expected,0x6000);reentry.m[0x42]=0;reentry.call(0x9274);
+ check(commands(38)[0].operand===27&&state('saronia-out').equals(expected)&&state('saronia-back').equals(reentry.m.subarray(0x6000,0x6400))&&
+  f('saronia-back')[79]===0&&calls('saronia-arrival','saronia-back')==='7/20,2/30,8/127,7/19,2/46','Foot gate FB 1B without repeating the barrage');
+ console.log({airSteps:airSteps.length,shops:shops.length,fees,shoots});
 }
 check(pixels===captures.length*160*144,'Complete picture set');
 const link=await readRegion(ROOT,'paired'),residentViews=verifyResidentViews(link);

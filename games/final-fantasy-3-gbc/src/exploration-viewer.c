@@ -191,13 +191,13 @@ BANKED
     #ifdef FF3_PAIRED
     /* The cutscene owns its own VBlanks. Resume at the next field
      * deadline even when its duration exceeded one clock wrap. */
-    if(((npc_event==40||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
+    if(((npc_event==37||npc_event==40||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif
 #ifdef FF3_PAIRED
     if(ff3_game_state[11])ff3_guest_tick();
-    if(story_world&&(field.vehicle>=4||(ff3_game_state[47]&64)))field.render_dirty=1;
+    if((story_world&&field.vehicle>=4)||((story_world||npc_event==37)&&(ff3_game_state[47]&64)))field.render_dirty=1;
 #endif
     event_pixels();if(!npc_active){field.mode=0;field.face=0xff;field.pressed=0;field.previous=neskeys(k);
 #ifdef FF3_SCENE_LAYOUT

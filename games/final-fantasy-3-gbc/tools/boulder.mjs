@@ -53,6 +53,12 @@ export function boulderHeader(rom){
   paths.push(directions[i+1]*16);
  }
  check(directions[16]===255,'9B73 debris terminator');
+ const shipDirections=bytes(0x9b3f,9);
+ for(let i=0;i<8;i+=2){
+  check(shipDirections[i]===(i>>1)&&shipDirections[i+1]<14,'9A94 ship fragmentation');
+  paths.push(shipDirections[i+1]*16);
+ }
+ check(shipDirections[8]===255,'9A94 debris terminator');
  const delta=bytes(0x9cb4,224);
  check(paths.every(i=>i+16<=delta.length)&&delta.every(v=>[0,1,255].includes(v)),'9BBC motion range');
  // 9AF2 copies the first four OBJ entries. Their XY is invariant
@@ -64,7 +70,7 @@ export function boulderHeader(rom){
  const initial=Buffer.alloc(160);
  for(let i=0;i<16;i+=4)initial.set([m[512+i]-31,m[515+i]-32,m[513+i],12],i);
  const origin=initial.subarray(0,16).filter((v,i)=>!(i&2));
- const budget=boulderFrames(rom,initial).slice(1).map(page=>{
+ const budget=boulderFrames(rom,initial).slice(1).concat(saroniaFrames(rom,2,0).slice(325)).map(page=>{
   let count=0;
   const lines=new Uint8Array(168);
   for(let i=0;i<160;i+=4)if(page[i]){
@@ -75,10 +81,59 @@ export function boulderHeader(rom){
   check(count>=20&&count<=28&&peak<=10,'9B14 sprite limits');
   return (count-20)*16+peak;
  });
+ // 3D/BE55 loads B0..BF from 0B/9F00 on the surface. Only B5 is used.
+ const tile=16+11*8192+0x1f50;
  const data={blast_origin:origin,blast_budget:budget,blast_tiles:boulderTiles(rom),blast_rock:rock,
-  blast_fire:fire,blast_rows:rows,blast_paths:paths,blast_bits:bytes(0x9c1c,8),
+  blast_ball:convertTiles(rom.subarray(tile,tile+16)),
+  blast_fire:Buffer.concat([fire,fire.map((v,i)=>v+(i&1?0:16))]),blast_rows:rows,blast_paths:paths,blast_bits:bytes(0x9c1c,8),
   blast_mask:bytes(0x9c24,16),blast_dy:bytes(0x9c34,128),blast_delta:delta};
- return Object.entries(data).map(([k,v])=>'static const uint8_t '+k+'[]={'+[...v].join(',')+'};\n').join('');
+ // D799 / D81E. Include the ship's original 4 tiles followed by
+ // 16 contiguous 4-tile poses from the same PRG bank. 0B:AC00 is
+ // also the resident BDE0 CHR, so the final landing restores it.
+ const base=16+11*8192;
+ const shipTiles=convertTiles(Buffer.concat([rom.subarray(base+0xc00,base+0xc40),rom.subarray(base+0x1100,base+0x1500)]));
+ return '#ifdef FF3_ENTERPRISE_TILES\nstatic const uint8_t ship_tiles[]={'+[...shipTiles].join(',')+'};\n#else\n'+
+  Object.entries(data).map(([k,v])=>'static const uint8_t '+k+'[]={'+[...v].join(',')+'};\n').join('')+'#endif\n';
+}
+
+// Execute A520, all four A433 loops, then 8527 -> 9A7B. Observe the
+// outgoing NES OAM at each A85A / 9B5D call and advance F0 in place of
+// waiting for video and sound. The first DMA holds the pre-event page;
+// the first 9B5D still shows the last shot, not a fire frame.
+export function saroniaFrames(rom,direction,clock){
+ const c=stateCpu(rom),m=c.m,frames=[];
+ c.banks=[58,59,62,63];c.pc=0xa520;c.push(0x4f);c.push(255);
+ m[0x33]=direction;m[0xf0]=clock;m[0x42]=m[0x46]=4;m[0x6000]=1;
+ let shots=0,blast=0;
+ while(c.pc!==0x5000){
+  if(c.pc===0xa437||c.pc===0x9a7f){
+   if(c.pc===0xa437)shots++;else blast++;
+   if(shots+blast>1){
+    const page=Buffer.alloc(160);
+    let n=0;
+    for(let j=512;j<768;j+=4){
+     // 9A70 leaves slots 0..3 in place. Off-screen pieces keep a
+     // zero reservation ahead of the dense fire groups at NES slot 24.
+     if(blast>1&&j<528)n=j-512;
+     if(blast>1&&j===528)n=16;
+     const [y,t,a,x]=m.subarray(j,j+4);
+     if(y<=39||y>=191||x<=32||x>=200)continue;
+     const fire=t>=132&&t<142;
+     check((a&63)===(fire?2:3)&&(fire||t===181||t===192||t>=104&&t<128),'A520 OBJ');
+     const tile=fire?t-132+16:t===181?26:t===192?128:t;
+     page.set([y-31,x-32,tile,(fire?8:12)+((a&192)>>1)],n);n+=4;
+    }
+    frames.push(page);
+   }
+   m[0xf0]++;c.pc+=3;
+  }
+  if(c.steps>600000)throw Error('A520 step budget');
+  c.step();
+ }
+ check(shots===325&&blast===128&&m[0x42]===0&&m[0x46]===0&&
+  !m[0x6000]&&m[0x6001]===83&&m[0x6002]===71&&m[0x6003]===3&&
+  (m[0x602f]&64)&&!m[0x19],'A520 transfer count / landing state');
+ return frames;
 }
 
 // Test oracle only. Start from the airship pose actually on screen before
@@ -129,7 +184,7 @@ function pendingShip(rom,initial,actual,clock){
 
 // Use the FF46 bus observer rather than sampling OAM once per debugger
 // stop. Duplicates must be byte-identical, including the unused tail.
-export function auditBoulder(rom,log){
+function blastRecords(log){
  const prior=[...log.matchAll(/boulder-prior:([0-9a-f]{320})/g)].at(-1);
  check(prior,'Missing pre-blast OAM');
  const records=new Map();
@@ -140,13 +195,58 @@ export function auditBoulder(rom,log){
    records.set(k,row);
   }
  }
- let initial=Buffer.from(prior[1],'hex'),frames=boulderFrames(rom,initial);
- let next=0,held=0,peak=0,pending=false;
+ const pages=[];
  for(let k=1;k<=records.size;k++){
   check(records.has(k),'Missing boulder transfer '+k);
   const [op,clock,bytes]=records.get(k).split(':');
-  if(+op!==239)continue;
-  const actual=Buffer.from(bytes,'hex');
+  if(+op===239)pages.push({k,clock:+clock,actual:Buffer.from(bytes,'hex')});
+ }
+ return {initial:Buffer.from(prior[1],'hex'),pages};
+}
+
+// The 9B5D handoff to fire is unique even if the first projectile is
+// outside the LCD. Recover F0 at A520 from the final A484 publication.
+export function auditShoots(rom,log){
+ const {initial,pages}=blastRecords(log);
+ const direction=({121:1,120:2,112:4,104:8})[initial[2]&251];
+ const fire=pages.findIndex(({actual})=>actual[18]>=16&&actual[18]<26);
+ check(direction&&fire>=326&&pages[fire].clock===0,'A520 approach / transfer count '+fire);
+ const start=(pages[fire-1].clock-325)&255;
+ const frames=saroniaFrames(rom,direction,start);
+ let next=0,held=0,peak=0,lead=0,walk=0;
+ for(const {k,clock,actual}of pages){
+  if(!next&&(clock!==((start+1)&255)||!lead)){
+   // An E0 publication may complete while EF is already fetched.
+   // Only a rotor/shadow phase of the *same* airship is legal.
+   const c=stateCpu(rom);c.y=c.m[0x42]=4;c.m[0x33]=direction;c.m[0xf0]=clock;c.call(0xd8d3);
+   const pose=Buffer.alloc(160);
+   for(let i=0;i<c.m[38];i+=4){
+    const [y,t,a,x]=c.m.subarray(512+i,516+i);
+    pose.set([y-31,x-32,t===192?128:t,12+((a&192)>>1)],i);
+   }
+   check(actual.equals(initial)||actual.equals(pose),'A85A hold '+k);lead++;continue;
+  }
+  if(next===452&&actual[2]>=192&&actual[2]<208&&actual.subarray(16).every(v=>!v)){walk++;continue;}
+  const expected=next<325?(start+1+next)&255:next-325;
+  if(next<452&&clock===expected&&actual.equals(frames[next])){
+   const lines=new Uint8Array(160);
+   for(let i=0;i<160;i+=4){
+    const y=actual[i];
+    for(let row=Math.max(16,y);row<y+8&&row<160;row++)peak=Math.max(peak,++lines[row]);
+   }
+   next++;continue;
+  }
+  check(next&&actual.equals(frames[next-1]),'A520 transfer '+k+' clock '+clock+' expected '+expected+' index '+next);
+  held++;
+ }
+ check(lead&&next===452&&peak<=10,'A520 pages / OAM '+next+'/'+peak);
+ return {frames:453,shots:325,fire:127,held:held+lead-1,walk,peak};
+}
+
+export function auditBoulder(rom,log){
+ let {initial,pages}=blastRecords(log),frames=boulderFrames(rom,initial);
+ let next=0,held=0,peak=0,pending=false;
+ for(const {k,clock,actual} of pages){
   if(!next&&actual.equals(initial))continue;
   // ff3_field_flush can complete one pending E0 airship publication
   // after EF has been fetched. Reproduce the entire D8D3/D537 page

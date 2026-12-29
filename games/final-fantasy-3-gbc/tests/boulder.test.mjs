@@ -89,7 +89,7 @@ async function compareC(header,bytes){
 #include <stdlib.h>
 #define BANKED
 ${header}
-struct{uint8_t vehicle,oam_page,render_busy,frame,error,render_dirty,camera_x,camera_y,draws;}field;
+struct{uint8_t world,vehicle,oam_page,render_busy,frame,error,render_dirty,camera_x,camera_y,draws;}field;
 uint8_t world_oam_clock,field_oam[160],shadow_OAM[160],text_staging[256],ff3_game_state[1024],
  _shadow_OAM_base,object_oam_count,object_line_peak;
 FILE *in;

@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 import {worldRegion} from './world-source.mjs';
-import {makeMapAssets} from './map-assets.mjs';
+import {convertTiles,makeMapAssets} from './map-assets.mjs';
 import {makeObjectAssets} from './object-assets.mjs';
 import {fieldOam,fieldPixels} from './exploration-pixels.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
@@ -16,7 +16,11 @@ export async function verifyCrossingPixels(data,out,results,only=null){
  const files=(await fs.readdir(directory)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  let photo=0,verified=0;
  for(const [pass,actual] of results.entries()){
+  // BDE0 starts each boot with the ship. Taking off overwrites four
+  // CHR slots at $1600. C966 preserves them across the world boundary.
+  let lifted=false;
   for(const s of actual.storyShots){
+   if(s.label==='takeoff')lifted=true;
    if(only&&!only.has(s.label))continue;
    if(s.label==='saved')continue; // acknowledgement window still over the map
    const label='boot-'+pass+'-'+s.label,party=buf(s.state),f=buf(s.field);
@@ -25,6 +29,13 @@ export async function verifyCrossingPixels(data,out,results,only=null){
    party[8]=f[23];
    const r=worldRegion(data,party),v=buf(s.screen.vram),o=buf(s.screen.objPalette);
    check(r.graphics.equals(Buffer.concat([v.subarray(4096,6144),v.subarray(2048,4096)])),'World background CHR '+label);
+   if(lifted){
+    check(f[79]===4,'Enterprise after D77D '+label);
+    // D81E, lift tick 127 reads the final 64-byte pose of the
+    // 16-pose strip in PRG page $0B. Compare all other tiles too.
+    const end=16+11*8192+0x1500;
+    convertTiles(data.subarray(end-64,end)).copy(r.vehicles,0x400);
+   }
    check(r.vehicles.equals(v.subarray(8704,11264)),'Airship CHR '+label);
    if(r.world)check(r.continent.equals(v.subarray(8192,8448)),'Continent CHR '+label);
    check(r.player.equals(o.subarray(16,32))&&r.vehiclePalette.equals(o.subarray(32,40)),'Object palettes '+label);
