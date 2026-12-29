@@ -165,7 +165,10 @@ BANKED
 #endif
   if(world_save||field_menu_phase||(((pressed&J_START)||
 #ifdef FF3_PAIRED
-   (!story_world&&field.world==2&&field.map==65&&(pressed&J_B))||
+   /* E35B allows Select indoors, even on the Nautilus's page.
+    * C25C requires an unmounted player only on the world map. */
+   ((pressed&(J_A|J_B|J_SELECT))==J_SELECT&&(!story_world||!field.vehicle))||
+   (!story_world&&((field.world==2&&field.map==65)||(field.world==4&&field.map==122))&&(pressed&J_B))||
    (!story_world&&!field.world&&(field.map==114||field.map==33||field.map==44||field.map==86||field.map==96||field.map==184)&&(pressed&J_B))||
 #endif
    (!story_world&&field.world==3&&(field.map==58||field.map==91||field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){

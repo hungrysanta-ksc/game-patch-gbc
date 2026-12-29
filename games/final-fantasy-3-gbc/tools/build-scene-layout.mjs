@@ -12,7 +12,7 @@ import {fieldJobAssets} from './field-jobs-source.mjs';
 import {treasureHeader} from './treasure-source.mjs';
 import {storyHeader} from './story-field-source.mjs';
 import {towerMaps,eurekaMaps} from './encounter-catalog.mjs';
-import {encounterScreenAssets,pairedHands} from './encounter-screen-assets.mjs';
+import {encounterScreenAssets,pairedHands,anchorSource} from './encounter-screen-assets.mjs';
 import {checkEncounterAssets} from './field-encounter-source.mjs';
 import {livePartyAssets} from './live-party-source.mjs';
 import {familyAssets} from './summon-program.mjs';
@@ -151,7 +151,7 @@ const hands=[];let menuHand;
 for(const p of menuProfile){const v=originalSelectionView(data,{reserve:p.reserve,formation:p.key[0],counts:p.key.slice(1,5),back:!!p.key[5]});menuHand??=Buffer.concat([89,90,91,92,93].map(id=>v.menuTiles.subarray(id*16,id*16+16)));hands.push(...v.cursors.flatMap(parts=>parts.length?[Math.min(...parts.map(x=>x.x)),Math.min(...parts.map(x=>x.y))]:[255,255]));}
 const {rowPositions}=await import('./battle-row-source.mjs');
 await fs.writeFile(gen+'/live-menu-assets.h','extern const uint8_t live_menu_hand[],live_menu_anchors[],live_menu_jobs[],live_menu_layouts[];\nstatic const uint8_t row_positions[]={'+[...rowPositions(data).bytes]+'};\n'+learnedSpellAssets(data,paired));
-if(paired)await fs.appendFile(gen+'/live-menu-anchors.c','const uint8_t live_menu_anchors[]={'+[...pairedHands(menuProfile,hands)]+'};\n');
+if(paired)await fs.appendFile(gen+'/live-menu-anchors.c',anchorSource('live_menu_anchors',pairedHands(menuProfile,hands)));
 const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,...(paired?{}:{anchors:Buffer.from(hands)}),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 if(paired){
  const page=gen+'/event-final.c';

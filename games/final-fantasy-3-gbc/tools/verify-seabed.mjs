@@ -11,6 +11,7 @@ import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {campaign,worldRegion} from './world-source.mjs';
+import {depthsPlan,verifyDepths} from './verify-seabed-depths.mjs';
 import {auditLandings} from './division-route.mjs';
 
 const {data,local}=await input(),dir=ROOT+'/build/scene-paired';
@@ -19,6 +20,11 @@ const prior=await read(process.argv[2]),reuse=process.argv.includes('--reuse');
 const target=Number(process.argv.find(v=>v.startsWith('--room='))?.slice(7));
 const gate=({122:[43,145],224:[94,84],133:[231,209]})[target];
 check(gate,'Choose --room=122, --room=224 or --room=133');
+const keyFixture=process.argv.includes('--key-fixture');
+const supplies=process.argv.includes('--supplies');
+const west=process.argv.includes('--west');
+const depths=process.argv.includes('--depths')?depthsPlan(data,target,west,keyFixture):undefined;
+check(depths||!west&&!supplies,'Use --west and --supplies with --depths');
 const approach=[gate[0],gate[1]+(target===133?2:1)];
 
 const argus=process.argv.find(v=>v.startsWith('--argus='))?.slice(8);
@@ -33,10 +39,16 @@ const saved=prior.storyShots.find(s=>s.label==='submerged');
 const joined=unpack(saved.state),origin=unpack(saved.field);
 check(prior.done&&prior.boots===1&&saved.world&&origin[23]===4&&origin[79]===6&&
  (joined[32]&192)===192&&!(joined[47]&1)&&!joined[11],'Completed post-Doga underwater checkpoint required');
-const supplied=sourceSeal(data,joined,[3,6,...approach.map(v=>v-7)]);
+// Optional isolated test. The real post-Doga bag has no Magic Key.
+const inputParty=Buffer.from(joined);
+if(keyFixture){
+ check(target===122&&depths&&inputParty[192]===255&&inputParty[224]===1,'Key fixture slot');
+ inputParty[192]=0x98;
+}
+const supplied=sourceSeal(data,inputParty,[3,6,...approach.map(v=>v-7)]);
 check(sourceValid(data,supplied,2)&&supplied.subarray(256).equals(joined.subarray(256)),'Airborne party checkpoint');
 const battery=Buffer.alloc(32768,255);supplied.copy(battery,1024);
-const out=dir+'/seabed-'+target+'-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(depths?'/seabed-depths-':'/seabed-')+(supplies?'supplied-':'')+(west?'west-':keyFixture?'key-':'')+target+'-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/seabed-');
 if(!reuse){
  await fs.mkdir(home+'/Saves');
@@ -51,7 +63,7 @@ console.log(out);
 await fs.mkdir(out,{recursive:true});
 const run=promisify(execFile);
 if(!reuse)await run(local.dotnet,['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],{env});
-const spec={tozus:{underwater:true,seabed:target,mage:3,aria:true},paired:true,worldBoot:2,journey:'surface',towerBattles:true,wait:0,dll,home,rom,symbols,romSha256,
+const spec={tozus:{underwater:true,seabed:target,...(depths?{depths}:{}),...(supplies?{supplies}:{}),mage:3,aria:true},paired:true,worldBoot:2,journey:'surface',towerBattles:true,wait:0,dll,home,rom,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
 if(!reuse){
  await fs.writeFile(config,JSON.stringify(spec));
@@ -72,8 +84,7 @@ for(const w of [3,4]){
  const state=Buffer.from(supplied);state[8]=w;pages[w]=worldRegion(data,state);
 }
 const {groups:g}=makeMapAssets(data,{verify:false}),key=target+256,props=g.properties[key];
-const layout=g.layout[g.selection[key][0]],collision=g.collision[props[0]>>5];
-const second=[gate[0]+(target===122?1:0),gate[1]],end=[second[0],approach[1]];
+const second=[gate[0]+(!depths&&target===122?1:0),gate[1]],end=[second[0],approach[1]];
 const spawn=[props[0]&31,props[1]&31],pace=[spawn[0],spawn[1]+(target===224?0:1)];
 const locate=(label,w,map,xy,rev)=>{
  const f=field(label),s=shot(label);
@@ -85,19 +96,23 @@ const locate=(label,w,map,xy,rev)=>{
 locate('air',3,255,approach,0);
 locate('dive',4,255,approach,1);
 locate('inside',4,target,spawn,2);
-locate('floor',4,target,pace,2);
-locate('gate',4,255,gate,3);
-locate('again',4,target,spawn,4);
-locate('gate-again',4,255,second,5);
-locate('water',4,255,end,5);
-locate('surface',3,255,end,6);
+if(!depths){
+ if(target===133)locate('equipped',4,target,spawn,2);
+ locate('floor',4,target,pace,2);
+ locate('gate',4,255,gate,3);
+ locate('again',4,target,spawn,4);
+ locate('gate-again',4,255,second,5);
+}else verifyDepths(data,depths,{locate,shot,sound,gate});
+const revision=depths?2+depths.filter(d=>d.action!=='chest').length:5;
+locate('water',4,255,end,revision);
+locate('surface',3,255,end,revision+1);
 const trace=(a,b)=>sound.requests.slice(shot(a).serial,shot(b).serial).map(t=>t.op+'/'+t.arg);
 check(trace('air','dive').join()==='7/41,2/21,7/43'&&trace('water','surface').join()==='7/45,2/10,7/39,7/82,7/39','Dive, ascent and engine changes');
 for(const [from,to,expected]of [
  ['dive','inside',['7/19','2/'+props[10]]],
- ['floor','gate',['7/20','2/21','7/43']],
+ ...(depths?[]:[['floor','gate',['7/20','2/21','7/43']],
  ['gate','again',['7/19','2/'+props[10]]],
- ['again','gate-again',['7/20','2/21','7/43']]
+ ['again','gate-again',['7/20','2/21','7/43']]])
 ]){
  const requests=trace(from,to);
  check(requests.slice(-expected.length).join()===expected.join(),'Gate audio '+from+' '+requests);
@@ -114,14 +129,17 @@ cpu.banks=[46,61,62,63];m.set(supplied,0x6000);m[0x78]=4;m[0x42]=6;m[0x48]=targe
 const counters=[14,15,76],ram=[0xf5,0xf6,0xf7];
 counters.forEach((k,i)=>m[ram[i]]=field('dive')[k]);
 const {profiles}=await read(dir+'/encounter-resources.json');
+const fought=new Set(),stairs=depths?.filter(op=>op.action!=='chest');
+let map=target;
 let [x,y]=approach,door,indoors=false,rolls=0,encounters=0,battles=0,edges=0;
 for(const [i,step] of q.commands.entries()){
  const a=unpack(step.before),b=unpack(step.after),d=b[4],world=!indoors;
+ const key=map+256,layout=g.layout[g.selection[key][0]],collision=g.collision[g.properties[key][0]>>5];
  const dx=(d===1)-(d===2),dy=(d===4)-(d===8);
- check(a[23]===4&&a[24]===(world?255:target)&&a[79]===6&&step.speed===1&&
+ check(a[23]===4&&a[24]===(world?255:map)&&a[79]===6&&step.speed===1&&
   a[25]===(world?sea.travel[6][5]:data[0x73e10+key])&&[1,2,4,8].includes(d),'Movement '+i);
  check(counters.every((k,j)=>a[k]===m[ram[j]]),'RNG before '+i);
- m[0x27]=x-7;m[0x28]=y-7;m[0x6c]=m[0xab]=0;m[0x6a]=a[77];m[0xf8]=a[25];
+ m[0x48]=map;m[0x27]=x-7;m[0x28]=y-7;m[0x6c]=m[0xab]=0;m[0x6a]=a[77];m[0xf8]=a[25];
  x+=dx;y+=dy;
  const col=world?sea.collision:collision,tile=world?sea.cells[256*y+x]:layout[32*y+x];
  const mask=col[2*tile],code=col[2*tile+1];
@@ -130,11 +148,15 @@ for(const [i,step] of q.commands.entries()){
   if(world){
    check(!(mask&sea.travel[6][0])&&b[10]===128&&b[9]===code&&sea.gates[code]===target,'C1D9 gate '+i);
    door=[x,y];[x,y]=spawn;
+  }else if(stairs&&edges<stairs.length){
+   const op=stairs[edges-1];
+   check(op.map===map&&op.x===x&&op.y===y&&b[10]===(code?128:64),'E2AF/E2BC '+i);
+   map=op.next;[x,y]=op.arrival;
   }else{
    check(door&&b[10]===64&&code===0,'E2BC exit '+i);
    [x,y]=door;
   }
-  indoors=world;edges++;
+  indoors=world||Boolean(stairs&&edges<stairs.length);edges++;
  }else{
   if(world){
    check(!(mask&sea.travel[6][0]),'Nautilus collision '+i);
@@ -144,7 +166,10 @@ for(const [i,step] of q.commands.entries()){
    check(!(cpu.p&1)&&m[0xa5]===b[6],'E3B4 '+i);
   }
   if(mask&64){cpu.call(world?0xbc68:0xbdb9);if(!world)rolls++;}
-  check(m[0xab]===b[10]&&m[0x6a]===b[77],'BC68/BDB9 '+i);
+  // BDB9 queues $AB indoors. BC68 advances the formation cursor on
+  // success and lets its world caller dispatch that battle directly.
+  const trigger=world?(a[76]===m[0xf7]?0:32):m[0xab];
+  check(trigger===b[10]&&m[0x6a]===b[77],'BC68/BDB9 '+i);
   if(b[10]===32){
    const e=q.entries[battles],sample=shot('mini-encounter-'+battles++);
    const original=encounterEntryOriginal(data,e.formation,e.seed,unpack(e.party),a[79]);
@@ -156,19 +181,22 @@ for(const [i,step] of q.commands.entries()){
    const active=unpack(sample.flight.records),state=unpack(e.party);
    check(sample.state===e.party&&active.length===256&&[0,64,128,192].every(k=>
     active.subarray(k+3,k+7).equals(state.subarray(k+268,k+272))),'AA00 HP '+i);
-   if(!world)encounters++;
+   if(!world){fought.add(map);encounters++;}
   }
  }
  check(counters.every((k,j)=>b[k]===m[ram[j]]),'RNG after '+i);
 }
 const returns=q.shots.filter(s=>s.label==='return');
-check(!indoors&&edges===4&&[x,y].join()===end.join()&&encounters&&battles===q.entries.length&&
+check(!indoors&&edges===(stairs?1+stairs.length:4)&&[x,y].join()===end.join()&&encounters&&battles===q.entries.length&&
  returns.length===battles&&returns.every(s=>[2,64].includes(s.result)),'Return to ship');
+if(depths)for(const {map}of depths)check(fought.has(map),'Natural encounter on '+map);
 const captures=q.storyShots.filter(s=>s.flight?.submitted);
 let pixels=0;
 for(const w of [3,4]){
  const storyShots=captures.filter(s=>field(s.label)[23]===w);
  pixels+=await auditLandings(data,pages[w],{home,storyShots});
 }
-check(captures.length===9&&pixels===captures.length*160*144,'All approach, room and return LCD captures');
+const pictures=depths?6+depths.length+depths.filter(d=>d.action==='chest').length+
+ (keyFixture?2:Number(target===122)):9+Number(target===133);
+check(captures.length===pictures&&pixels===captures.length*160*144,'All approach, room and return LCD captures');
 console.log({target,edges,rolls,encounters,pixels});

@@ -55,8 +55,8 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
  assert.equal(c.formations.length,152);
- assert.equal(c.maps.length,153);
- assert.equal(c.groups.length,86);
+ assert.equal(c.maps.length,159);
+ assert.equal(c.groups.length,89);
  const tower=c.maps.filter(m=>m.world===3&&dragoonFloors.includes(m.map));
  assert.deepEqual(tower.map(({map,group,background})=>[map,group,background]),[37,38,157,158,159,207].map(m=>[m,91,16]));
  assert.deepEqual(c.groups.find(g=>g.id===91&&g.page===256).slots,[263,264,265,266,263,264,265,266]);

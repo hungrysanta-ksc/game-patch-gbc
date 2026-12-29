@@ -61,11 +61,10 @@ static void pose(uint8_t i){
  art(field_menu_characters+(uint16_t)variant*96,text_staging,96);
  ff3_text_copy(1,0x8d00u+(uint16_t)i*96,text_staging,96);
 }
-static void update_pose(uint8_t i){
- pose(i);
 #ifdef FF3_PAIRED
+static void leader_color(uint8_t i){
  /* During a live job or status update, refresh only the affected
-  * leader. The menu itself uses OBJ 4..7. Entry (phase 0) and a
+  * leader. The menu itself uses OBJ 4..7. Menu entry and a
   * simple save/cancel do not need an extra field palette transfer. */
  uint8_t index=state[14],*c=member(i),job=FF3_LEADER_COLOR(c);
  if(index==i*64){
@@ -73,6 +72,12 @@ static void update_pose(uint8_t i){
   FF3_LOAD_LEADER_COLOR(job,index,text_staging);
   ff3_text_palette_range(0,2,2,text_staging);
  }
+}
+#endif
+static void update_pose(uint8_t i){
+ pose(i);
+#ifdef FF3_PAIRED
+ leader_color(i);
 #endif
 }
 /* A5C9 / A64E call A654 before entering a submenu or returning to
@@ -342,14 +347,20 @@ static void close_menu(void){
  uint8_t *c=state+256+state[14];FF3Asset a;
  uint8_t leader=c[2]&32?22:c[2]&8?23:c[0]&63;
  ff3_field_flush();
- ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5578,text_staging,8);
- ff3_text_palette_range(0,4,1,text_staging);
+#ifdef FF3_PAIRED
+ if(!phase)leader_color(state[14]>>6);
+ else
+#endif
+ {
+  ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)0x5578,text_staging,8);
+  ff3_text_palette_range(0,4,1,text_staging);
+ }
  if(!ff3_asset_open(FF3_NPC_GRAPHICS,leader,&a)||!ff3_asset_read(&a,0,text_staging,256)){text_error=TEXT_ASSET;return;}
  ff3_text_copy(1,0x8c00,text_staging,256);
 #ifdef FF3_PAIRED
- if(state[11])ff3_guest_upload(0);
+ if(phase&&state[11])ff3_guest_upload(0);
 #endif
- ff3_field_render(0);ff3_field_flush();ff3_text_video(0);phase=0;
+ ff3_field_render(0);ff3_field_flush();if(phase)ff3_text_video(0);phase=0;
 }
 static uint8_t move(uint8_t pressed,uint8_t current,uint8_t count,uint8_t stride){
  uint8_t step=(pressed&(J_DOWN|J_UP))?stride:1;
@@ -484,6 +495,21 @@ void ff3_field_menu(uint8_t pressed) BANKED {
 #endif
  if(world_save){ff3_world_menu(pressed);return;}
  if(!phase){
+#ifdef FF3_PAIRED
+  /* F72C rotates the displayed member, leaving party order intact.
+   * F77B updates the same 256 bytes as a job change. Reuse the
+   * existing upload with no menu, guest reload or second CHR copy. */
+  if((pressed&(J_START|J_SELECT|J_B))==J_SELECT){
+   uint8_t next=state[14];
+   for(i=0;i<4;i++){
+    next+=64;
+    if(!(state[258u+next]&192)){
+     state[14]=next;ff3_event_audio(0x97);close_menu();return;
+    }
+   }
+   return;
+  }
+#endif
   /* EA9C checks the facing object before opening the B item selector.
    * The picker never reorders, equips or consumes an item itself. */
   if(!(pressed&J_START)){
@@ -491,14 +517,15 @@ void ff3_field_menu(uint8_t pressed) BANKED {
 #ifdef FF3_PAIRED
    /* EAB0..EAC6 presents to the synthetic object DF only in the
     * absence of a facing NPC. Keep the real object array untouched. */
-   if(field.world==3&&field.map==91){
-    if(ff3_field_talk()||((field.target_x|field.target_y)&32)||
+   if(!ff3_field_talk()){
+    if(((field.target_x|field.target_y)&32)||
        map_workspace.tiles[32u*field.target_y+field.target_x]!=0x71)return;
     focus=223;
    }else
+#else
+   if(!ff3_field_talk())return;
 #endif
    {
-   if(!ff3_field_talk())return;
    i=object_part1[field.slot];
    if(!(i==2&&field.world==2&&field.map==65)&&i!=4&&i!=152&&i!=68&&i!=192&&i!=104&&i!=161&&i!=86&&i!=5
 #ifdef FF3_PAIRED

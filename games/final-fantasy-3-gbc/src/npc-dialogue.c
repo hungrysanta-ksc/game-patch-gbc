@@ -61,7 +61,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
  /* EB16 and 92EE skip the NPC byte only after matching the object. */
  if(table==0x830||table==0x800){
   /* EB16 sees DF for a locked door tile. It has no object slot. */
-  if(record[0]!=(world==3&&field.map==91?223:object_part1[field.slot]))return 1;
+  if(record[0]!=(field.slot==255?223:object_part1[field.slot]))return 1;
   at=1;goto conditions;
  }
 #endif
@@ -167,7 +167,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     * during validation, before the first stop-music opcode is executed. */
    ff3_native_service();
    if(!supported(op)&&!(op>=0xc0&&op<=0xc9)&&op!=0xd1&&op!=0xe2&&op!=0xef&&op!=0xf8&&op!=0xfa&&op!=0xfd)return fail(32);
-  }else if(table==0x830&&world==3&&field.map==91&&npc_event==178){
+  }else if(table==0x830&&npc_event==178){
    if(op!=0xe7&&op!=0xf2&&op!=0xf1)return fail(32);
   }else if(table==0x830&&world==3&&(npc_event==105||npc_event==183)){
    if(op!=0x19&&op!=0xe7&&op!=0xe2&&op!=0xfe&&op!=0xf8&&op!=0xf5&&op!=9)return fail(32);
@@ -247,7 +247,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
  if(field.world==3&&field.map==58&&npc==222&&item==153)return start_record(3,1,state,0x830);
- if(field.world==3&&field.map==91&&npc==223&&item==0x98)return start_record(3,0,state,0x830);
+ if(field.world&&field.slot==255&&npc==223&&item==0x98)return start_record(field.world,0,state,0x830);
  if(field.world==2&&field.map==65&&npc==2&&item>=0x98&&item<0xb0)return start_record(2,item-0x98,state,0x830);
  if(!field.world&&(field.map==96||field.map==184)&&npc==104&&item==155)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==86&&npc==161&&item==154)return start_record(0,item-0x98,state,0x800);

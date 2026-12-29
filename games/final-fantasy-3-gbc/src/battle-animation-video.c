@@ -404,12 +404,16 @@ uint8_t ff3_animation_video(uint8_t op,uint8_t effect,uint8_t result) BANKED {ui
   memcpy(numbers.types,animation_state.types,8); /* AD5B uses live removed slots. */
 #endif
   memcpy(numbers.x,party_state.x,4);memcpy(numbers.y,party_state.y,4);
+#ifdef FF3_PAIRED
+  ff3_number_xy(party_profile,anchors);
+#else
 #ifdef FF3_WORLD
   ff3_party_copy(FF3_NUMBER_BANK,effect_anchors+
 #else
   ff3_party_copy(50,effect_anchors+
 #endif
    (uint16_t)party_profile*16,anchors,16);
+#endif
   if(!ff3_numerals_start(&numbers,animation_source)){animation_video_error=2;goto fault;}
   if(numbers.done){if(!ff3_animation_ack(&animation_state,animation_state.ticket)){animation_video_error=3;goto fault;}party_work=0;return 0;}
   if(!present(0)){if(!effect_signed&&ff3_effect_freeze())lines();if(!effect_signed||!present(0)){animation_video_error=4;goto fault;}}

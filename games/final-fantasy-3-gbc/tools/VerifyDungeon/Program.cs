@@ -1290,6 +1290,90 @@ class Program {
         Snapshot("air");Depth(4);Snapshot("dive");
         Walk(255,room==133?"UU":"U");Snapshot("inside");
         Assert(F(24)==room&&Num("story_world")==0,"Gate "+Status());
+        bool enterDepths=miniRoute.TryGetProperty("depths",out var itinerary);
+        // The short 133 round trip also faces the 308 group with a
+        // fallen party member. Use the same armor before pacing.
+        if(enterDepths||room==133){
+         // The imported Doga party has a full inventory. Use the equipment
+         // menu to make space. No injected keys, treasure flags or gil.
+         void Wear(int who,string move,int id,int part){
+          int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id);
+          Tap("SDDA"+new string('D',who)+"A"+move+"A"+new string('D',slot/2)+(slot%2==1?"R":"")+"ABB");
+          Assert(PartyByte(512+64*who+part)==id&&PartyByte(192+slot)==0,"Equip "+id+" "+Status());
+         }
+         Wear(0,"RDD",144,2);
+         Wear(1,"R",102,0);
+         Wear(3,"RD",123,1);
+         Snapshot("equipped");
+        }
+        if(enterDepths){
+         // Long routes may need both Thieves alive. Phoenix Downs and
+         // Elixirs use no field RNG. Search again after each battle sort.
+         if(miniRoute.TryGetProperty("supplies",out _)){
+          void Restore(){
+           void Use(int id,int member){
+            int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+            if(slot>=0)Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',member)+"ABB");
+           }
+           for(int i=0;i<4;i++){
+            int b=256+64*i;
+            if((PartyByte(b+2)&128)!=0)Use(169,i);
+            uint hp=PartyByte(b+12)+256*PartyByte(b+13);
+            if(hp>0&&hp*2<PartyByte(b+14)+256*PartyByte(b+15))Use(168,i);
+           }
+          }
+          recover=Restore;Restore();
+         }
+         foreach(var op in itinerary.EnumerateArray()){
+          int x=op.GetProperty("x").GetInt32(),y=op.GetProperty("y").GetInt32();
+          string name=op.GetProperty("name").GetString()!;
+          byte map=op.GetProperty("map").GetByte();
+          char key=op.GetProperty("key").GetString()![0];
+          Walk(map,op.GetProperty("walk").GetString()!);
+          uint cell=Addr("map_workspace")+(uint)(y*32+x);
+          switch(op.GetProperty("action").GetString()){
+           case "chest":
+            Assert(Core.GetMemoryValue(7,cell)==124,"Closed chest "+name);
+            Snapshot(name+"-before");Speak(name,key);
+            Assert(Core.GetMemoryValue(7,cell)==125,"Opened chest "+name+" "+Status());
+            string once=Bytes("ff3_game_state",1024);MenuKey('A');
+            Assert(F(19)==0&&Bytes("ff3_game_state",1024)==once,"Already open "+name);
+            break;
+           case "key":
+            MenuKey(key);
+            int magicKey=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==152);
+            Assert(PartyByte(224+magicKey)==1&&PartyByte(14)==192,"Key fixture");
+            string locked=Bytes("ff3_game_state",1024);
+            Tap("BB");Assert(locked==Bytes("ff3_game_state",1024),"Cancel");
+            Tap(magicKey==0?"BRA":"BA");Assert(locked==Bytes("ff3_game_state",1024),"Wrong key");
+            Snapshot("key-before");MenuKey('B');
+            Assert(Num("field_menu_phase")==6,"Key item selector");
+            Tap(new string('D',magicKey/2)+(magicKey%2==1?"R":""));MenuKey('A');AltarEvent("key");Snapshot("key-after");
+            Assert(PartyByte(192+magicKey)==0&&PartyByte(224+magicKey)==0&&(PartyByte(33)&64)!=0,"Spent key");
+            Walk(map,key.ToString());Assert((PartyByte(33)&64)==0,"Lock after key");
+            break;
+           case "lock":
+            Assert(Core.GetMemoryValue(7,cell)==113&&(PartyByte(33)&64)==0,"Lock "+name);
+            if(PartyByte(256+(int)PartyByte(14))!=8){
+             Speak("reject",key);
+             Assert((PartyByte(33)&64)==0,"Reject");
+             for(int j=0;j<4&&PartyByte(256+(int)PartyByte(14))!=8;j++)
+              Press(new Audit.Buttons{Select=1});
+             Assert(PartyByte(256+(int)PartyByte(14))==8,"Thief leader "+Status());
+             Snapshot("thief");
+            }
+            Speak(name+"-lock",key);Assert((PartyByte(33)&64)!=0,"Open "+name);
+            Walk(map,key.ToString());Assert((PartyByte(33)&64)==0,"One step "+name);
+            break;
+           case "stair":Walk(map,key.ToString());break;
+           default:throw new Exception("Depth operation "+name);
+          }
+          Snapshot(name);
+         }
+         Assert(F(24)==255&&F(23)==4&&F(79)==6,"Return to ship "+Status());
+         Walk(255,room==133?"DD":"D");Snapshot("water");
+         Depth(3);Snapshot("surface");return;
+        }
         int previous=entries.Count;
         if(room!=224)Walk(room,"D");
         // Pace on reachable encounter cells. Never write probability,
