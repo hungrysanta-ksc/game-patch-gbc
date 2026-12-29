@@ -101,7 +101,9 @@ static void shop_page(void){
 uint8_t ff3_shop_open(uint8_t id) BANKED {
  uint8_t i;
  if(id<252&&!ff3_merchant(id))return 0;
- if(id>=252&&(field.world!=3||(field.map!=18&&field.map!=58)))return 0;
+ /* E9E8 sends all four parts of a visible storage bird to B383.
+  * The same cabin placement occurs on both world pages. */
+ if(id>=252&&field.map!=180&&(field.world!=3||(field.map!=18&&field.map!=58)))return 0;
  ff3_field_flush();ff3_event_audio(0x97);
  HIDE_SPRITES;
  for(i=0;i<4;i++){

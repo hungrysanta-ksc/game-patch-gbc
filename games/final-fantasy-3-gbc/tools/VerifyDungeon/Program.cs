@@ -54,6 +54,10 @@ class Program {
  var crossingFrames=new List<object>();
  bool sweepBatch=false;
  bool towerRoute=c.TryGetProperty("towerBattles",out var towerRun)&&towerRun.GetBoolean();
+ bool darkJourney=c.TryGetProperty("tozus",out var south)&&south.TryGetProperty("dark",out _);
+ // Aerial encounters on the surface and the long, unescapable
+ // 316..321 sequence need a whole-route budget independent of a turn.
+ int frameLimit=!journeyMode?24000:darkJourney?1600000:towerRoute?800000:180000;
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
  bool castle=story&&eventId.GetByte()==142;
  var storyShots=new List<object>();
@@ -176,7 +180,7 @@ class Program {
  void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)&&!TraceRow()){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
-  Assert(frames<(journeyMode?(towerRoute?800000:180000):24000),"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
+  Assert(frames<frameLimit,"Bounded route");Assert(Num("scene_fault")+Num("scene_arena_fault")+Num("memory_fault")+Num("text_transfer_fault")+Num("ff3_error")+Num("native_underruns",2)+Num("native_max_late",2)==0,(story?Status():"")+" Shared runtime/audio scene="+Num("scene_fault")+" arena="+Num("scene_arena_fault")+" memory="+Num("memory_fault")+" transfer="+Num("text_transfer_fault")+" engine="+Num("ff3_error")+" underrun="+Num("native_underruns",2)+" late="+Num("native_max_late",2));
   if(Num("scene_phase")==1)Assert((F(16)==0||F(16)==4)&&F(39)+Num("asset_error")+Num("npc_error")+Num("text_error")==0,"Field runtime npc="+Num("npc_error")+" event="+Num("npc_event")+" text="+Num("npc_text_id",2)+" error="+Num("text_error")+" asset="+Num("asset_error")+" "+(story?Status():""));
   if(Num("scene_phase")==3)Assert(Num("party_error")==0,"Battle runtime party="+Num("party_error")+" defeat="+Num("defeat_error")+" victory="+Mem(7,0xd810,32)+" actors="+Bytes("party_state",32)+" status="+Mem(39,0x5000,2)+Mem(39,0x5040,2)+Mem(39,0x5080,2)+Mem(39,0x50c0,2)+" resident="+Num("resident_error")+" death="+Num("death_video_error")+" terrain="+Num("terrain_fault")+" stone="+Num("stone_error")+" live="+Num("live_party_error"));
   uint serial=Num("native_external_serial",2);if(serial!=external){Assert(serial==external+1||(story||journeyMode)&&serial>external,"Sound request sequence");external=serial;requests.Add(new{tick=Num("native_external_tick",2),op=Num("native_external_op"),arg=Num("native_external_arg")});}
@@ -294,7 +298,7 @@ class Program {
      if(activeCast&&!publishedCast)denseRuns.Add(new{frames,formation=Num("scene_formation",2),initial=Bytes("dense_initial",32),records=Bytes("dense_records",144),count=Num("dense_count")});
      publishedCast=activeCast;
     }
-    if(recordingBoundary)crossingFrames.Add(new{
+    if(recordingBoundary&&!darkJourney)crossingFrames.Add(new{
      frame=frames,world=F(23),bank=Num("world_first_bank"),transition=Num("story_transition"),revision=Num("story_revision"),
      lcdc=Core.GetMemoryValue(7,0xff40),scroll=Mem(7,0xff42,2),bgPalette=Mem(45,0,64),objPalette=Mem(46,0,64),sound=Num("world_sound")
     });
@@ -426,7 +430,7 @@ class Program {
     bool diving=c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     bool odinFight=diving&&Num("scene_formation",2)==381;
     bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
-    if(sky||ruinsFight)retreat=false;
+    if(sky||ruinsFight||darkJourney)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
@@ -957,10 +961,10 @@ class Program {
        else if(Core.GetMemoryValue(39,0x5000+1506)<column)keys=new Audit.Buttons{Right=push};
       }
      }
-     if(garudaFight||odinFight||ruinsFight){
+     if(garudaFight||odinFight||ruinsFight||darkJourney){
       if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0)
        keys=new Audit.Buttons{Down=push};
-      if(!ruinsFight&&Num("command_phase")==1){
+      if(!ruinsFight&&!darkJourney&&Num("command_phase")==1){
        uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
        if(owner==24&&!rise&&picture>=11){rise=true;StoryShot(odinFight?"odin-takeoff":"garuda-takeoff");}
        if(owner==25&&!fall&&picture>=7){fall=true;StoryShot(odinFight?"odin-landing":"garuda-landing");}
@@ -970,9 +974,9 @@ class Program {
         Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(256+64*JobByte(1440)))==16&&JobByte(1515)<2)
       keys=new Audit.Buttons{Down=push}; // Bard has no Fight. Use Cheer on later turns.
      // Once escape commits, release A before field input resumes.
-     // Another A edge would immediately land or surface the Nautilus.
-     if(diving&&(Num("scene_phase")!=3||((Num("command_phase")==3||Num("turn_phase")==7)&&JobByte(816)!=64)))keys=new Audit.Buttons();
-     if(diving&&Num("command_phase")==3&&Num("scene_phase")==3)
+     // Another A would land or surface the Nautilus, or lift the Invincible.
+     if((diving||darkJourney&&F(24)==255)&&(Num("scene_phase")!=3||((Num("command_phase")==3||Num("turn_phase")==7)&&JobByte(816)!=64)))keys=new Audit.Buttons();
+     if((diving||darkJourney)&&Num("command_phase")==3&&Num("scene_phase")==3)
       Assert(JobByte(816)!=128,"Party defeated "+Status());
      Audit.SetInputOverrides(0,keys);JourneyFrame();
     }
@@ -1056,7 +1060,7 @@ class Program {
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
       if(t>=((id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
-         (id is 13 or 17 or 43 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+         (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        if(id==85&&F(10)==0&&F(5)==0)Keys(direction.ToString());
@@ -1856,6 +1860,141 @@ class Program {
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("dark",out var voyage)){
+       Snapshot("air");
+       string Pick(int id){
+        int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+        Assert(slot>=0,"Missing supply "+id+" "+Bytes("ff3_game_state",256));
+        return new string('D',slot/2)+(slot%2==1?"R":"");
+       }
+       void Restore(){
+        for(int i=0;i<4;i++){
+         int off=268+64*i;
+         uint hp=PartyByte(off)+256*PartyByte(off+1),max=PartyByte(off+2)+256*PartyByte(off+3);
+         for(int j=0;j<8&&hp>0&&hp+200<max;j++){
+          int item=new[]{167,166}.FirstOrDefault(id=>Enumerable.Range(0,32).Any(k=>PartyByte(192+k)==id&&PartyByte(224+k)>0));
+          if(item==0)break;
+          Tap("SA"+Pick(item)+"AA"+new string('D',i)+"ABB");
+          var changed=PartyByte(off)+256*PartyByte(off+1);
+          if(changed<=hp)break;
+          hp=changed;
+         }
+        }
+       }
+       void Fly(string path){
+        // Lower case marks a blocked direction and a separate A edge.
+        // Sample all three real steps. Do not edit field or collision RAM.
+        for(int index=0;index<path.Length;index++){
+         char key=path[index];
+         if(char.IsUpper(key)){
+          int start=index;
+          while(index+1<path.Length&&char.IsUpper(path[index+1]))index++;
+          Walk(255,path[start..(index+1)]);continue;
+         }
+         Keys("");
+         Until(()=>Num("world_jump")==0&&F(5)==0,"Wait for ride",360);
+         int steps=F(28)|(F(29)<<8),originSteps=steps;
+         MenuKey(char.ToUpperInvariant(key));
+         Assert(steps==(F(28)|(F(29)<<8))&&F(5)==0,"Expected ridge "+Status());
+         string prior=Bytes("field",80);
+         Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+         Until(()=>Num("world_jump")!=0,"A at ridge",100);Keys("");
+         for(int j=0;Num("world_jump")!=0;j++){
+          Assert(j<340,"Stalled jump "+Status());JourneyFrame();
+          int next=F(28)|(F(29)<<8);
+          if(next==steps)continue;
+          var after=Bytes("field",80);
+          commands.Add(new{before=prior,after,speed=1,jump=Num("world_jump"),oam=Mem(44,0,160)});
+          steps=next;prior=after;
+         }
+         Assert(steps==originSteps+3,"Short ridge "+Status()+" "+Bytes("field",80));
+         Idle(5);
+         // C6F7 is also reached by the last step of a successful lift.
+         if(F(10)==32||Num("scene_phase")!=1){Battle(false);recover?.Invoke();}
+        }
+       }
+       void Cabin(){
+        Press(new Audit.Buttons{B=1});
+        Until(()=>F(24)==180&&Num("story_transition")==0,"Flying cabin",600);
+       }
+       void Challenge(string name,uint formation){
+        if(formation==382){
+         uint actor=Addr("object_part1")+(uint)(16*Enumerable.Range(0,12).First(j=>Core.GetMemoryValue(7,Addr("object_part1")+(uint)(16*j))==147));
+         // E3F1 reserves a destination before EA35 can address the visible NPC there.
+         uint Cell(uint axis)=>(Core.GetMemoryValue(7,actor+4+axis)+(Core.GetMemoryValue(7,actor+6+axis)>=8?1u:0u))&63;
+         for(int t=0;Num("npc_active")==0;t++){
+          Assert(t<6000,"Shinobi in reach "+Status());
+          if(Cell(0)==27&&Cell(1)==5&&Core.GetMemoryValue(7,actor+2)==27&&Core.GetMemoryValue(7,actor+3)==5){
+           if(F(4)!=8){Keys("U");Until(()=>F(4)==8,"Face the Shinobi",30);}
+           Press(new Audit.Buttons{A=1});
+          }else Idle(1);
+         }
+        }else{
+         MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+        }
+        Until(()=>Num("npc_active")!=0,name+" activation "+Status(),220);Keys("");
+        int page=0;
+        for(int i=0;Num("scene_phase")==1;i++){
+         Assert(i<3200,name+" approach "+Status());
+         if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+          Idle(3);StoryShot(name+"-text-"+page++);PageButton();
+         }else JourneyFrame();
+        }
+        Assert(Num("scene_formation",2)==formation,name+" F7 "+Status());
+        Battle(false);AltarEvent(name+"-end");StoryShot(name+"-award");
+       }
+       if(miniRoute.TryGetProperty("shore",out _)){
+        Assert(F(24)==255&&F(79)==0&&F(23)==3,"Resumed shore "+Status());
+        recover=Restore;
+       }else{Cabin();Snapshot("cabin");}
+       foreach(var leg in voyage.EnumerateArray()){
+        string name=leg.GetProperty("name").GetString()!;
+        string path=leg.GetProperty("path").GetString()!;
+        byte map=leg.GetProperty("map").GetByte();
+        File.AppendAllText(Text("output")+".progress",name+" "+frames+" "+string.Join(",",Enumerable.Range(0,4).Select(i=>PartyByte(268+i*64)+256*PartyByte(269+i*64)))+"\n");
+        if(map==255&&F(79)==7)Fly(path);else Walk(map,path);
+        if(name is "shinobi" or "fang" or "kotetsu")StoryShot(name+"-arrival");
+        switch(name){
+         case "summon":MenuKey('L');Tap("B"+Pick(153)+"A");AltarEvent(name);break;
+         case "vault":
+          MenuKey('U');MenuKey('A');
+          Assert(Num("field_menu_phase")==18,"Storage owner "+Status());StoryShot("storage");
+          Tap("A"+Pick(167)+"A");StoryShot("deposit");
+          Tap("BRA");StoryShot("withdraw-list");Tap("A");StoryShot("withdraw");
+          Tap("BB");break;
+         case "depart":case "restart":
+          Press(new Audit.Buttons{A=1});
+          Until(()=>Num("text_visible")!=0,"Helm message",360);
+          Assert(Num("npc_event")==163&&Num("npc_text_id",2)==953,"Helm switch");
+          Idle();StoryShot(name+"-helm");Press(new Audit.Buttons{A=1});
+          Until(()=>F(24)==255&&Num("story_transition")==0,"CB FD takeoff",600);
+          Assert(F(79)==7,"Invincible active");break;
+         case "pass":case "ridge":
+          Snapshot(name+"-flight");Cabin();Snapshot(name+"-cabin");
+          Keys("L");Until(()=>Num("npc_active")!=0,"Ladder",140);Keys("");
+          Assert(Num("npc_event")==91,"5B ladder");
+          Until(()=>Num("cabin_hidden")==1,"C9 hide",180);
+          Until(()=>F(24)==255&&Num("story_transition")==0,"CE FD landing",600);
+          Assert(F(79)==0,"Disembark "+Status());break;
+         case "ship":
+          Press(new Audit.Buttons{A=1});
+          Until(()=>F(24)==180&&Num("story_transition")==0,"Gate zero",600);break;
+         case "revive":Speak(name,'U');Restore();recover=Restore;break;
+         case "shinobi":Challenge(name,382);Restore();break;
+         case "coffer":{
+          uint cell=Addr("map_workspace")+13*32+15;
+          Assert(Core.GetMemoryValue(7,cell)==124,"Closed "+name);
+          Speak(name,'U');Assert(Core.GetMemoryValue(7,cell)==125,"Opened "+name+" "+Status());
+          string once=Bytes("ff3_game_state",1024);MenuKey('A');
+          Assert(F(19)==0&&Bytes("ff3_game_state",1024)==once,"Already open "+name);break;
+         }
+         case "kotetsu":Speak(name,'U');break;
+         case "fang":Challenge(name,388);break;
+        }
+        Snapshot(name);
+       }
+       done=true;return;
+      }
       if(miniRoute.TryGetProperty("une",out var legs)){
        // AE5C resumes the actual Lute route. Only button input from here,
        // including healing, the guest trigger and the whole cabin event.

@@ -39,7 +39,7 @@ static void fade(uint8_t restore){
  * Keep D6/D7 and the bards on the common passage and sound paths. */
 uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
  uint8_t e=npc_event;
- if(table==0x830&&field.map==58&&id==1&&e==179)
+ if((table==0x830||table==0x800)&&(field.map==58||field.map==180)&&id==1&&e==179)
   return op==231||op==248||op==226||op==208||op==252||op==241||(op<64&&(op&15)==8);
  if(table==0x400){
   if(field.map==26&&(id==104||id==105)&&e==138)return op==240||op==248||op==252;

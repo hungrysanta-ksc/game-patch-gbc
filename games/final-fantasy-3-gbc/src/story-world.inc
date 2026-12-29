@@ -220,8 +220,16 @@ static void action(uint8_t b){
 #endif
  field.vehicle=v;fast=0;select_ride(v,1);
 }
-/* D622/D97E hold at the apex during two CA67 moves. B66F
- * tests three cells ahead even though AF only schedules two. */
+/* D622/D97E. B66F tests three tiles ahead. D622 advances only on
+ * odd frames, but D97E runs every frame. Both visits to pose 15 set
+ * AF=2, replenishing it just after C218 consumed the first step. */
+static void jump_pose(void){
+ if(field.frame&1){
+  if((world_jump&31)!=16||(!field.speed&&!jump_steps))world_jump++;
+  if(!(world_jump&31)){world_jump=0;ff3_event_audio(0xa8);}
+ }
+ if(world_jump==0x8f)jump_steps=2;
+}
 uint8_t ff3_ride_tick(void) BANKED {
  if(field.vehicle>=4)field.render_dirty=1;
 #ifdef FF3_PAIRED
@@ -231,10 +239,17 @@ uint8_t ff3_ride_tick(void) BANKED {
   field.render_dirty=1;
  }
 #endif
- if(world_jump&&(field.frame&1)){
-  if((world_jump&31)!=16||(!field.speed&&!jump_steps))world_jump++;
-  if(world_jump==0x8f)jump_steps=2;
-  if(!(world_jump&31)){world_jump=0;ff3_event_audio(0xa8);}
+ if(world_jump){
+  /* C148 runs input and C21E before D83C draws the ship. C212 BVS
+   * permits ordinary steering on a rejected lift, without bypassing
+   * terrain or arming another A/B action. */
+  if(!field.speed&&field.trigger){world_jump=jump_steps=0;return 0;}
+  if(!field.speed&&jump_steps){
+   ff3_field_step(field.direction);
+   if(jump_steps)jump_steps--;
+  }
+  field.pressed=0;jump_pose();
+  return !(world_jump&64)&&!field.trigger;
  }
  if(field.speed)return 0;
  field.vehicle=riding;
@@ -244,13 +259,9 @@ uint8_t ff3_ride_tick(void) BANKED {
  if(npc_active&&(npc_event==35||npc_event==36||npc_event==37||npc_event==41||npc_event==42||npc_event==9||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
- if(world_jump){
-  if(jump_steps){ff3_field_step(field.direction);if(jump_steps)jump_steps--;}
-  return 1;
- }
  if(ride_wait){ride_wait--;return 1;}
  if(!(field.keys&15))fast=0;
- if(field.pressed&0xc0){action(!(field.pressed&128));field.pressed=0;return 1;}
+ if(field.pressed&0xc0){action(!(field.pressed&128));field.pressed=0;if(world_jump)jump_pose();return 1;}
  return 0;
 }
 #ifdef FF3_PAIRED
@@ -277,7 +288,12 @@ static uint8_t travel(uint8_t x,uint8_t y){
  uint8_t v=field.vehicle,f=ff3_game_state[32],a=field.next,row[7],id,t=ground(1);
  region(TRAVEL_BASE+7*v,row,7);
  if((a&row[0])==row[0]){
-  if(world_jump){a=0;} /* C21E ignores carry over the ridge */
+  if(jump_steps){
+   /* C6B7 leaves $44 intact on carry. C21E ignores carry, but
+    * C224 stops on a gate (floating island 38,30), and C1B0
+    * enters it while mounted. C6B9 strips ordinary flyover gates. */
+   if((a&128)&&field.property<64)goto enter_gate;
+  }
   else if((!v||v==3)&&(ff3_game_state[46]&1)&&!(a&2)){
    if(v==3){park();field.vehicle=2;}
    select_ride(2,1);ride_wait=2;
@@ -341,6 +357,7 @@ static uint8_t travel(uint8_t x,uint8_t y){
    * gate coordinate for E28B's ordinary exit, including both mouths
    * of room 122. Only the indoor camera changes. */
   if(a&&(v<4||field.world==4)){
+enter_gate:
    if(field.property>=64)return 0;
    region(0x5440u+field.property,&id,1);
    if(!find_map(field.world,id))return 0;
@@ -348,15 +365,15 @@ static uint8_t travel(uint8_t x,uint8_t y){
   }
  }else if((a&64)&&row[5]&&(v<4||field.world==4||(ff3_game_state[47]&1))){
   ff3_field_encounter(npc_active);
-  if(world_jump&&field.trigger){world_jump=0x90;jump_steps=0;}
  }
+ if(jump_steps&&field.trigger){world_jump=0x90;jump_steps=0;}
  /* C513/C590 test C603 after C6F7 advances the encounter cursor.
   * A blocked step restores $44 and discards a pending battle. */
- if(!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4)&&!world_jump)return 0;
+ if(!field.world&&(f&1)&&x==81&&y==54&&(v<2||v>=4)&&!jump_steps)return 0;
 #ifdef FF3_PAIRED
  /* C556/C566/C966 follow C65D. A jump calls CA67 directly. Outward
   * the last step completes, inward no movement starts on the old map. */
- if(v>=4&&!world_jump){
+ if(v>=4&&!jump_steps){
   if(!field.world&&t==100){
    ff3_game_state[12]=story_world_x+field.x;ff3_game_state[13]=story_world_y+field.y;
    story_destination=ff3_game_state[33]&32?3:2;
@@ -370,7 +387,7 @@ static uint8_t travel(uint8_t x,uint8_t y){
  /* C4B8 checks the chain after the destination check. */
  if(v==3&&riding==3&&(!field.world?((f&4)&&x==67&&y==32):((f&32)&&x<166)))return 0;
  if(v!=field.vehicle)region(TRAVEL_BASE+7*field.vehicle,row,7);
- field.speed=world_jump?1:row[1];
+ field.speed=(world_jump==0x90||jump_steps)?1:row[1];
  if(field.speed==8){if(!fast)field.speed=4;fast=1;}else fast=0;
  return 1;
 }

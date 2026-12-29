@@ -280,7 +280,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "044f08372217bf1cf027db789045dd137b11127fb52dbdd43813d9bfed08e107",
+      "sha256": "bcf56da8e39778f102f915229d5e817ca4459e477aa57b7f1ddbcbdfca12d6a2",
       "sites": []
     },
     {
@@ -749,7 +749,7 @@
     },
     {
       "path": "src/battle-terrain-load.c",
-      "sha256": "6ee2c32367bfab9c64c60408d8e86e0b3fc89750a8c56f72c9a98dff51d723a4",
+      "sha256": "60be6c1e20cca5c757217b6365ee0e7488107efcfb7056fd9208e92d13b959a8",
       "sites": [
         {
           "line": 14,
@@ -1047,10 +1047,10 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "6c138183e89778fee5c143986f3bf550c8dd205928a0f1e18a08da6782bea3b1",
+      "sha256": "53cbcce93261d2efb2f54db1dba6213b79cf29d9acb2f707fda92786d390feda",
       "sites": [
         {
-          "line": 72,
+          "line": 83,
           "text": "cpu_fast();NR52_REG=0;SVBK_REG=1;rROMB1=0;"
         }
       ]
@@ -1135,7 +1135,7 @@
     },
     {
       "path": "src/field-shop.inc",
-      "sha256": "db6e26b27e78d89ed0a7bbad157c6f250250ebce733fa566589923bb172590bd",
+      "sha256": "4b4d4f8475b8a6ae0229ba8ddd2bf4c45669afbade1b118f4fe8ce0e255b1768",
       "sites": []
     },
     {
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "854b414eb0cb2852c8ac727ace9ba13023b106bafe6ba67e73f99e18223771b0",
+      "sha256": "58b9c72ffb5f87e7eb08f167eb60f7be4a70bde4efe21a6b2accc553e16b3074",
       "sites": []
     },
     {
@@ -1437,10 +1437,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "390215b774be83699b570bd15bb9228bd6d91580ffe9516eba4ad5c53f75cc4e",
+      "sha256": "bffc7c4dcb568ff5000283b48ced6a12858c2bc6e1e88fd5ec7f4cee04864ee4",
       "sites": [
         {
-          "line": 612,
+          "line": 629,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1546,7 +1546,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "622c048e49879221d372d3a433e231b6e9b007cd3702cd09ff2ade31b353172e",
+      "sha256": "ff7b8fa34fd1e05e5230919fe7bdca38c34e634be3cea9b1434f8ac717f5dfc6",
       "sites": []
     },
     {

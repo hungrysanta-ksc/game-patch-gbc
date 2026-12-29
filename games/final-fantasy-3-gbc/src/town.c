@@ -41,9 +41,9 @@ static uint8_t merchant;
 uint8_t shop_count,shop_type;
 /* 3C/8E27. Price all four live records, excluding dead and stone. */
 uint16_t ff3_inn_price(void) BANKED {
- /* $8E55 returns a multi-byte total. Duster can charge 320 gil. */
+ /* $8E55 returns a multi-byte total. Falgabard can charge 640 gil. */
  uint16_t n=0;
- uint8_t i,unit=field.world?((field.map==16||field.map==42||field.map==46)?DUSTER_INN_UNIT:AMUR_INN_UNIT):
+ uint8_t i,unit=field.world?(field.map==56?FALGABARD_INN_UNIT:(field.map==16||field.map==42||field.map==46)?DUSTER_INN_UNIT:AMUR_INN_UNIT):
    field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
  for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=unit;
  return n;
@@ -55,14 +55,18 @@ uint8_t ff3_merchant(uint8_t id) BANKED {
  if(field.world&&room!=180){
   if(field.world!=3)return 0;
   if(room==80)room=5;
-  if(((room==5||room==11||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)){shop_type=2;shop_count=0;return 1;}
-  /* surfaceShopKey uses 246..254 at Saronia and 255 at the manor. */
-  if(room==35)room=22;
-  else if(room>=42&&room<=47)room-=19;
-  else if(room==208||room==209)room-=179;
-  else if(room==58)room=31;
-  else if(room>21)return 0;
-  room+=SURFACE_ROOM;
+  if(((room==5||room==11||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)||(room==56&&id==226)){shop_type=2;shop_count=0;return 1;}
+  /* surfaceShopKey uses 220..223 at Falgabard, 246..254 at Saronia
+   * and 255 at the manor. Keep the one-byte merchant record key. */
+  if(room>=53&&room<=56)room=room-53+SURFACE_ROOM-4;
+  else{
+   if(room==35)room=22;
+   else if(room>=42&&room<=47)room-=19;
+   else if(room==208||room==209)room-=179;
+   else if(room==58)room=31;
+   else if(room>21)return 0;
+   room+=SURFACE_ROOM;
+  }
  }else if(room==163)room=54;
  if(!field.world&&(((field.map==41||field.map==54||field.map==163)&&id==224)||((field.map==46||field.map==87)&&id==225)||(field.map==66&&id==226))){shop_type=2;shop_count=0;return 1;}
  for(i=0;i<sizeof(shops)/sizeof(shops[0]);i++)if(shops[i][0]==room&&shops[i][1]==id){
@@ -191,12 +195,12 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  if(m==180&&table==0x880&&id==81&&e==62)return 1;
  if(field.world==3){
   if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
-    (m==76&&id==54&&e==83)||((m==5||m==80||m==16||m==20||m==42||m==46||m==11)&&id==36&&e==62)||(story_world&&id==15&&e==35);
+    (m==76&&id==54&&e==83)||((m==5||m==80||m==16||m==20||m==42||m==46||m==11||m==56)&&id==36&&e==62)||(story_world&&id==15&&e==35);
   if(table!=0x400)return 0;
   if(m==13)return (id>=62&&id<=65&&e==138)||(id==66&&e==171)||(id==67&&e==170);
   if(m==17)return (id==68&&e==157)||(id==76&&e==145);
   if(m==32)return (id==91&&e==47)||(id==182&&e==174)||((id==159||id==160)&&e==id-114);
-  if(m==33)return (id==191||id==192)&&e==148;
+  if(m==33||m==52)return (id==191||id==192)&&e==148;
   if(m==59)return (id==192&&e==148)||(id==193&&e==149);
   if(m==18)return id==79&&e==44;
   if(m==36)return id==184&&e==146;
@@ -205,7 +209,7 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
    * has its own record, so ending that battle never removes the chain. */
   if(m==98)return (id==37&&e==155)||(id==38&&e==156);
   return (m==4&&id==23&&e==153)||((m==0||m==79)&&id==25&&e==154)||
-    (e==175&&(((m==5||m==80||m==20||m==11)&&id==224)||((m==16||m==42||m==46)&&id==225)))||(m==7&&id==192&&e==148);
+    (e==175&&(((m==5||m==80||m==20||m==11)&&id==224)||((m==16||m==42||m==46)&&id==225)||(m==56&&id==226)))||(m==7&&id==192&&e==148);
  }
  if(field.world==2){
   if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;

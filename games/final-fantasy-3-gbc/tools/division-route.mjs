@@ -262,11 +262,24 @@ export async function auditLandings(data,r,q,projectLayout){
       if(!base.field||(party[11]&&base.guest!==p.guest))break;
       const last=unpack(base.field),delta=(p.clock-last[73])&255;
       if(last[24]!==f[24]||!last.subarray(0,5).equals(f.subarray(0,5)))break;
-      if(delta>(f[24]===31||f[24]===43||f[24]===124?9:3))continue;
+      // One NPC can keep moving through many busy frames in the
+      // waterfall. Bridge at most half of a normal tile interval
+      // and verify both complete object pages at the next clock.
+      const waterfall=f[23]===3&&f[24]===51&&delta>3;
+      if(delta>(waterfall?16:f[24]===31||f[24]===43||f[24]===124?9:3))continue;
       let a=unpack(base.part1),b=unpack(base.part2);
       for(let i=0;i<delta;i++){
        last[73]++;
        ({part1:a,part2:b}=npcOriginal(data,7,last,a,b));
+      }
+      if(waterfall){
+       const end=Buffer.from(last);
+       let part1=a,part2=b;
+       while(end[73]!==clock){
+        end[73]++;
+        ({part1,part2}=npcOriginal(data,7,end,part1,part2));
+       }
+       if(!part1.equals(unpack(p.part1))||!part2.equals(unpack(p.part2)))continue;
       }
       if(fieldOam(data,{groups,world},f,a,b,{...s,guest:p.guest??s.guest,oamClock:p.clock}).oam.equals(unpack(p.oam)))
        return [{...p,part1:a.toString('hex'),part2:b.toString('hex')}];

@@ -46,7 +46,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20||field.map==11))||(id==225&&(field.map==16||field.map==42||field.map==46))))
+    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20||field.map==11))||(id==225&&(field.map==16||field.map==42||field.map==46))||(id==226&&field.map==56)))
     &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&(field.map==46||field.map==87))||(id==226&&field.map==66)))
 #endif
  )return fail(30);
@@ -122,12 +122,17 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    }else if(!supported(op)&&(op<192||op>199)&&op!=0xcd&&op!=0xd2&&op!=0xd3&&
             op!=0xee&&op!=0xef&&op!=0xf4&&op!=0xf5&&op!=0xf8)return fail(32);
    ff3_native_service();
-  }else if(world==4&&table==0x400&&field.map==34&&id==205&&npc_event==87){
-   /* Resolve F7 before F6 reserves the temporary item and F5 hides Odin. */
+  }else if(table==0x400&&((world==4&&field.map==34&&id==205&&npc_event==87)||
+            (world==3&&field.map==51&&id==147&&npc_event==164)||
+            (world==3&&field.map==147&&id==150&&npc_event==165))){
+   /* Resolve F7 before F6 reserves a slot for the summon or sword. */
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
    }else if(!supported(op)&&op!=0xd0&&op!=0xd1&&op!=0xe7&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
+   ff3_native_service();
+  }else if(world==3&&table==0x400&&field.map==137&&id==52&&npc_event==11){
+   if(!supported(op)&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
    ff3_native_service();
   }else if(world==4&&table==0x400&&field.map==131&&id==207&&npc_event==89){
    /* F6 must succeed before D219 plays the lute scene and clears NPC 207. */
@@ -145,7 +150,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    if(op>201&&op!=205&&op!=208&&op!=226&&(op<238||op>242)&&op!=244&&
       op!=248&&op!=249&&op!=251&&op!=252&&op!=254)return fail(32);
    ff3_native_service();
-  }else if(world==3&&ff3_castle_accept(table,id,op)){
+  }else if((world==3||(!world&&field.map==180))&&ff3_castle_accept(table,id,op)){
    ff3_native_service();
   }else if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
@@ -270,7 +275,8 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
  if(field.world==3&&field.map==62&&npc==136&&item==162)return start_record(3,10,state,0x830);
- if(field.world==3&&field.map==58&&npc==222&&item==153)return start_record(3,1,state,0x830);
+ if(((field.world==3&&field.map==58)||field.map==180)&&npc==222&&item==153)
+  return start_record(field.world,1,state,field.world?0x830:0x800);
  if(field.world&&field.slot==255&&npc==223&&item==0x98)return start_record(field.world,0,state,0x830);
  if(field.world==2&&field.map==65&&npc==2&&item>=0x98&&item<0xb0)return start_record(2,item-0x98,state,0x830);
  if(!field.world&&(field.map==96||field.map==184)&&npc==104&&item==155)return start_record(0,item-0x98,state,0x800);
@@ -478,7 +484,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
 #ifdef FF3_PAIRED
-  if(npc_world==3&&(field.map==7||field.map==33)&&npc_text_id==994)npc_text_id=750;
+  if(npc_world==3&&(field.map==7||field.map==33||field.map==52)&&npc_text_id==994)npc_text_id=750;
   if(npc_world==2&&field.map==66&&(npc_text_id==994||npc_text_id==995))npc_text_id-=244;
   if(!npc_world&&(field.map==96||field.map==184)&&npc_text_id==650)npc_text_id=745;
 #endif
