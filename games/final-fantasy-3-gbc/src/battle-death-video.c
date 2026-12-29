@@ -311,7 +311,7 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
  if(owner!=10&&owner!=13)return 2;if(death_video_error)return 3;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81||scene_formation==359||scene_formation==360||scene_formation==361)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
+  if((scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81||scene_formation==359||scene_formation==360||scene_formation==361||scene_formation==381)&&owner==10&&animation_state.layout==9&&(status_tail.flags&64))return disappear();}
 #endif
  if(!active){
   /* The entry tail selects the boss renderer with bit 6, not the

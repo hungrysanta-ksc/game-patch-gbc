@@ -122,6 +122,17 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    }else if(!supported(op)&&(op<192||op>199)&&op!=0xcd&&op!=0xd2&&op!=0xd3&&
             op!=0xee&&op!=0xef&&op!=0xf4&&op!=0xf5&&op!=0xf8)return fail(32);
    ff3_native_service();
+  }else if(world==4&&table==0x400&&field.map==34&&id==205&&npc_event==87){
+   /* Resolve F7 before F6 reserves the temporary item and F5 hides Odin. */
+   if(op==0xf7){
+    story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
+    if(!story_site)return fail(35);
+   }else if(!supported(op)&&op!=0xd0&&op!=0xd1&&op!=0xe7&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
+   ff3_native_service();
+  }else if(world==4&&table==0x400&&field.map==131&&id==207&&npc_event==89){
+   /* F6 must succeed before D219 plays the lute scene and clears NPC 207. */
+   if(!supported(op)&&op!=0xe2&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
+   ff3_native_service();
   }else if(world==3&&ff3_castle_accept(table,id,op)){
    ff3_native_service();
   }else if(ff3_town_site(table,id)){

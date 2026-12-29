@@ -24,7 +24,14 @@ export function relocateField(banks,counts,offsets){
  check(changes.length===entries,'Every descriptor relocated');
  return {banks:out,entries,changedBytes:changes.length,payloads:[...banks].filter(([b])=>b!==12).map(([b,bytes])=>({from:b,to:b+fieldBankDelta,bytes:bytes.length,sha256:hash(bytes)}))};
 }
-export function checkSceneLayout(s){
+export function checkSceneLayout(s){return checkAt(s,overlayBase);}
+// Only the two archived, split cartridges predate the 32-byte move.
+// Never infer the base from the symbols that are being checked.
+export function checkRegionalReference(s){
+ check(s.s__HEAP===0xca64&&s.l__FF3_FIELD===1014&&s.l__FF3_BATTLE===1408,'Regional reference sizes');
+ return checkAt(s,0xca80);
+}
+function checkAt(s,overlayBase){
  check(!Object.keys(s).some(k=>/^_+(malloc|calloc|realloc|aligned_alloc)$/.test(k)),'Heap allocator would alias the scene arena');
  for(const k of ['s__HEAP','s__FF3_FIELD','l__FF3_FIELD','s__FF3_BATTLE','l__FF3_BATTLE','s__INITIALIZER','l__INITIALIZER'])check(Number.isInteger(s[k]),'Missing linker area '+k);
  const commonEnd=s.s__HEAP,fieldBytes=s.l__FF3_FIELD,battleBytes=s.l__FF3_BATTLE;

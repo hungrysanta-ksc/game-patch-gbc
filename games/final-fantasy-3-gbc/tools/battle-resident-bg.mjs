@@ -23,7 +23,7 @@ export function storyPlacement(formation,counts=[],back){
  // Layout 3, two rows of projected 42px bodies. Repeat the first
  // column's attribute phase 48px later, including the A738 hit plane.
  if(formation>=296&&formation<=311){
-  const offsets={296:[12,4],297:[12,4],298:[12,4],301:[12,0,4],302:[12,4],
+  const offsets={296:[12,4],297:[12,4],298:[12,4],299:[14,0,4],301:[12,0,4],302:[12,4],
    303:[10,-1,4],304:[12,2,0],305:[12,2,0],306:[14,0,4],307:[12,2,0],
    308:[10,0,4],309:[12,4],310:[10,0,4],311:[12,4]}[formation];
   if(offsets){
@@ -46,9 +46,16 @@ export function storyPlacement(formation,counts=[],back){
  const pair=formation===335&&counts[0]===2;
  const tower={339:[12,4],341:[10,4],342:[12,4],343:[10,4],344:[10,4],348:[8,2],349:[18,0],351:[10,4],385:[12,4],386:[12,4],387:[12,4],494:[12,4]}[formation];
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
+ // F5A1 trap battles. Layout 3 and layout 7 otherwise wrap their
+ // leading pixels off the plane. Preserve tile phase in both directions
+ // and put the wider layout 7's flash seam two pixels farther in.
+ if(formation>=503&&formation<=510){
+  const inset=formation===508?2:0;
+  return {dx:(back?-1:1)*(16+inset),dy:inset,bottom:inset,gap:0};
+ }
  // Ur. Align the two attribute rows and the 42/28-pixel columns
  // independently so even the A738 flash fits the residual OBJ page.
- const outdoor={272:[4,4],274:[12,4,4,2],294:[4,4],295:[12,0,0,6],361:[2,4],380:[4,4],360:[2,4],290:[4,4],291:[12,-1,4,6],286:[12,-1,4,6],287:[4,4],288:[4,4],289:[12,4,4,2],401:[4,2,2,4],359:[8,4],262:[4,4],43:[4,4],30:[4,4],31:[4,4],32:[4,4,4,6],33:[4,4],34:[4,4],81:[2,4],63:[4,4,2],64:[10,4,4,6],65:[4,4,2],66:[4,4],25:[4,2,0],26:[4,4],27:[4,4],28:[14,2,0,6],29:[4,4],80:[2,4],22:[4,4],23:[4,4],24:[4,4,2],57:[4,4],58:[4,0],16:[4,4],17:[4,4],18:[4,4],19:[4,4],20:[4,4],21:[4,4],79:[2,6],13:[2,4],14:[2,4],15:[12,2,2,4],85:[8,4],3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
+ const outdoor={381:[4,4],272:[4,4],274:[12,4,4,2],294:[4,4],295:[12,0,0,6],361:[2,4],380:[4,4],360:[2,4],290:[4,4],291:[12,-1,4,6],286:[12,-1,4,6],287:[4,4],288:[4,4],289:[12,4,4,2],401:[4,2,2,4],359:[8,4],262:[4,4],43:[4,4],30:[4,4],31:[4,4],32:[4,4,4,6],33:[4,4],34:[4,4],81:[2,4],63:[4,4,2],64:[10,4,4,6],65:[4,4,2],66:[4,4],25:[4,2,0],26:[4,4],27:[4,4],28:[14,2,0,6],29:[4,4],80:[2,4],22:[4,4],23:[4,4],24:[4,4,2],57:[4,4],58:[4,0],16:[4,4],17:[4,4],18:[4,4],19:[4,4],20:[4,4],21:[4,4],79:[2,6],13:[2,4],14:[2,4],15:[12,2,2,4],85:[8,4],3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
   60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6],340:[11,2,2,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
@@ -107,7 +114,13 @@ export function sourceColumn(p,x){
   const i=u%224-42;
   sx=48+256*Math.floor(u/224)+(i<14?Math.floor((i+.5)*8/7):i<30?i+2:32+Math.floor((i-30+.5)*4/3));
  }
- if(p.formation===306&&u%224<84){
+ // Odin has vertical attribute boundaries 32 and 64 pixels from
+ // the plane origin. The same 84 samples put both on 8px edges.
+ if(p.formation===381&&u%224>=28&&u%224<84){
+  const i=u%224;
+  sx=256*Math.floor(u/224)+(i<60?i+4:64+Math.floor((i-60+.5)*4/3));
+ }
+ if((p.formation===306||p.formation===299)&&u%224<84){
   // 10/16/16: both attribute seams on cell edges at x=16 and 32.
   const i=u%224%42;
   sx=48*Math.floor(u%224/42)+256*Math.floor(u/224)+(i<10?Math.floor((i+.5)*16/10):i+6);
@@ -121,6 +134,9 @@ export function sourceColumn(p,x){
 }
 export function sourceRow(p,x,y){
  const base=48+Math.floor((y+.5)*8/7);
+ // 48/16/32 rows -> 44/16/24. The two horizontal attribute edges
+ // lie on the y=48 and y=64 GBC cell boundaries after the 4px inset.
+ if(p.formation===381)return 48+(y<44?Math.floor((y+.5)*12/11):y<60?y+4:64+Math.floor((y-60+.5)*4/3));
  if(p.formation===361&&y>=28&&y<70)return 48+(y<60?y+4:64+Math.floor((y-60+.5)*16/10));
  if(p.formation===359&&y>=28&&y<56)return 48+(y<44?y+4:48+Math.floor((y-44+.5)*4/3));
  // Sewer layout 3 keeps the 42-row projection on each actor.
@@ -132,7 +148,7 @@ export function sourceRow(p,x,y){
  }
  // Preserve 42 samples on both rows. Fit the outer 16px attribute
  // bands to the destination cells before composing the normal/flash maps.
- if(p.formation===306||p.formation===308||p.formation===310){
+ if(p.formation===299||p.formation===306||p.formation===308||p.formation===310){
   if(y<42)return 48+(y<32?y:32+Math.floor((y-32+.5)*16/10));
   return 96+(y<52?Math.floor((y-42+.5)*16/10):y-36);
  }

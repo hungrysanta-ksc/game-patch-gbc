@@ -184,7 +184,7 @@ export const goldorRooms=goldorFloors.map(id=>256+id);
 export const flightRooms=[13,14,15,16,17,20,21,25,48].map(id=>256+id);
 // Tower floors reuse encounter group 91. The gate and tavern keep separate event owners.
 export const saroniaRooms=[18,22,23,24,26,27,28,29,30,31,32,33,35,36,37,38,39,41,42,43,44,45,46,47,57,58,59,61,...circleFloors,76,78,157,158,159,207,208,209].map(id=>256+id);
-const seabedMaps=seabedFloors.map(id=>256+id);
+const seabedMaps=[...seabedFloors,34].map(id=>256+id);
 const waterMaps=[63,64,65,66,163,67,69,70,71,81,82,218].map(id=>256+id);
 export function worldDoors(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];

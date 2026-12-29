@@ -23,7 +23,9 @@ check(gate,'Choose --room=122, --room=224 or --room=133');
 const keyFixture=process.argv.includes('--key-fixture');
 const supplies=process.argv.includes('--supplies');
 const west=process.argv.includes('--west');
-const depths=process.argv.includes('--depths')?depthsPlan(data,target,west,keyFixture):undefined;
+const passage=Number(process.argv.find(v=>v.startsWith('--passage='))?.slice(10)??0);
+check(Number.isInteger(passage)&&(!passage||process.argv.includes('--depths')),'Use --passage with --depths');
+const depths=process.argv.includes('--depths')?depthsPlan(data,target,west,keyFixture,passage):undefined;
 check(depths||!west&&!supplies,'Use --west and --supplies with --depths');
 const approach=[gate[0],gate[1]+(target===133?2:1)];
 
@@ -48,7 +50,7 @@ if(keyFixture){
 const supplied=sourceSeal(data,inputParty,[3,6,...approach.map(v=>v-7)]);
 check(sourceValid(data,supplied,2)&&supplied.subarray(256).equals(joined.subarray(256)),'Airborne party checkpoint');
 const battery=Buffer.alloc(32768,255);supplied.copy(battery,1024);
-const out=dir+(depths?'/seabed-depths-':'/seabed-')+(supplies?'supplied-':'')+(west?'west-':keyFixture?'key-':'')+target+'-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(depths?'/seabed-depths-':'/seabed-')+(passage?'passage-'+passage+'-':'')+(supplies?'supplied-':'')+(west?'west-':keyFixture?'key-':'')+target+'-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/seabed-');
 if(!reuse){
  await fs.mkdir(home+'/Saves');
@@ -103,7 +105,8 @@ if(!depths){
  locate('again',4,target,spawn,4);
  locate('gate-again',4,255,second,5);
 }else verifyDepths(data,depths,{locate,shot,sound,gate});
-const revision=depths?2+depths.filter(d=>d.action!=='chest').length:5;
+const stairs=depths?.filter(op=>['lock','key','stair'].includes(op.action));
+const revision=stairs?2+stairs.length:5;
 locate('water',4,255,end,revision);
 locate('surface',3,255,end,revision+1);
 const trace=(a,b)=>sound.requests.slice(shot(a).serial,shot(b).serial).map(t=>t.op+'/'+t.arg);
@@ -129,9 +132,23 @@ cpu.banks=[46,61,62,63];m.set(supplied,0x6000);m[0x78]=4;m[0x42]=6;m[0x48]=targe
 const counters=[14,15,76],ram=[0xf5,0xf6,0xf7];
 counters.forEach((k,i)=>m[ram[i]]=field('dive')[k]);
 const {profiles}=await read(dir+'/encounter-resources.json');
-const fought=new Set(),stairs=depths?.filter(op=>op.action!=='chest');
+const fought=new Set();
 let map=target;
 let [x,y]=approach,door,indoors=false,rolls=0,encounters=0,battles=0,edges=0;
+function verifyEncounter(formation,terrain,vehicle,i){
+ const e=q.entries[battles],sample=shot('mini-encounter-'+battles++);
+ const original=encounterEntryOriginal(data,e.formation,e.seed,unpack(e.party),vehicle);
+ const profile=profiles.find(p=>p.profile===e.profile);
+ check(!e.boss&&e.formation===formation&&e.terrain===terrain&&
+  e.type===original.type&&e.counts===Buffer.from(original.counts).toString('hex')&&
+  profile?.key.join()===[e.formation,...original.counts,Number(original.type===0x88)].join()&&
+  e.monsters===Buffer.from([...original.types,...original.ids]).toString('hex'),'A02A '+i);
+ const active=unpack(sample.flight.records),state=unpack(e.party);
+ check(sample.state===e.party&&active.length===256&&[0,64,128,192].every(k=>
+  active.subarray(k+3,k+7).equals(state.subarray(k+268,k+272))),'AA00 HP '+i);
+}
+const returns=q.shots.filter(s=>s.label==='return');
+let odin=false;
 for(const [i,step] of q.commands.entries()){
  const a=unpack(step.before),b=unpack(step.after),d=b[4],world=!indoors;
  const key=map+256,layout=g.layout[g.selection[key][0]],collision=g.collision[g.properties[key][0]>>5];
@@ -151,6 +168,16 @@ for(const [i,step] of q.commands.entries()){
   }else if(stairs&&edges<stairs.length){
    const op=stairs[edges-1];
    check(op.map===map&&op.x===x&&op.y===y&&b[10]===(code?128:64),'E2AF/E2BC '+i);
+   if(map===34){
+    // Event 87 calls F7 before returning to the E2BC exit. It must
+    // not advance the ordinary encounter cursors for room 228.
+    const e=q.entries[battles],party=unpack(e.party);
+    check(!odin&&returns[battles]?.result===64&&e.frames>shot('odin-text-0').frames&&
+     e.frames<shot('odin-end-text-0').frames&&!(party[185]&32)&&!(party[38]&1)&&
+     party.subarray(192,224).includes(165)&&unpack(e.monsters)[8]===202,'Odin entry and victory');
+    verifyEncounter(381,data[0x73c10+key],a[79],i);
+    odin=true;
+   }
    map=op.next;[x,y]=op.arrival;
   }else{
    check(door&&b[10]===64&&code===0,'E2BC exit '+i);
@@ -171,32 +198,23 @@ for(const [i,step] of q.commands.entries()){
   const trigger=world?(a[76]===m[0xf7]?0:32):m[0xab];
   check(trigger===b[10]&&m[0x6a]===b[77],'BC68/BDB9 '+i);
   if(b[10]===32){
-   const e=q.entries[battles],sample=shot('mini-encounter-'+battles++);
-   const original=encounterEntryOriginal(data,e.formation,e.seed,unpack(e.party),a[79]);
-   const profile=profiles.find(p=>p.profile===e.profile);
-   check(!e.boss&&e.formation===256+m[0x6a]&&e.terrain===(world?code:data[0x73c10+key])&&
-    e.type===original.type&&e.counts===Buffer.from(original.counts).toString('hex')&&
-    profile?.key.join()===[e.formation,...original.counts,Number(original.type===0x88)].join()&&
-    e.monsters===Buffer.from([...original.types,...original.ids]).toString('hex'),'A02A '+i);
-   const active=unpack(sample.flight.records),state=unpack(e.party);
-   check(sample.state===e.party&&active.length===256&&[0,64,128,192].every(k=>
-    active.subarray(k+3,k+7).equals(state.subarray(k+268,k+272))),'AA00 HP '+i);
+   verifyEncounter(256+m[0x6a],world?code:data[0x73c10+key],a[79],i);
    if(!world){fought.add(map);encounters++;}
   }
  }
  check(counters.every((k,j)=>b[k]===m[ram[j]]),'RNG after '+i);
 }
-const returns=q.shots.filter(s=>s.label==='return');
+check(odin===(passage===34),'Exactly one F7 battle in the Odin itinerary');
 check(!indoors&&edges===(stairs?1+stairs.length:4)&&[x,y].join()===end.join()&&encounters&&battles===q.entries.length&&
  returns.length===battles&&returns.every(s=>[2,64].includes(s.result)),'Return to ship');
-if(depths)for(const {map}of depths)check(fought.has(map),'Natural encounter on '+map);
+if(depths)for(const {map}of depths)if(data[0x73e10+256+map])check(fought.has(map),'Natural encounter on '+map);
 const captures=q.storyShots.filter(s=>s.flight?.submitted);
 let pixels=0;
 for(const w of [3,4]){
  const storyShots=captures.filter(s=>field(s.label)[23]===w);
  pixels+=await auditLandings(data,pages[w],{home,storyShots});
 }
-const pictures=depths?6+depths.length+depths.filter(d=>d.action==='chest').length+
+const pictures=depths?6+depths.length+(depths.length-stairs.length)+
  (keyFixture?2:Number(target===122)):9+Number(target===133);
 check(captures.length===pictures&&pixels===captures.length*160*144,'All approach, room and return LCD captures');
 console.log({target,edges,rolls,encounters,pixels});

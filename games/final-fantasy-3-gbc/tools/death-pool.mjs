@@ -96,9 +96,10 @@ export class DeathPool{
   // 172..181 have five 2560-byte mask pages each, leaving 3584 bytes.
   // Bank 11 ends with the linked job/status directory. Bank 207
   // also holds summon 2 and a 256-mask page added in finish().
-  // Keep 13,824 bytes for the three strike angle tables in bank 29.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,29,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===29?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id>=172&&id<=181?3584:16384));
+  // Leave 29 to the three variable-size strike tables. The same 2560
+  // bytes of indexed records fit beside the Odin row decoder in 45.
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id>=172&&id<=181?3584:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);

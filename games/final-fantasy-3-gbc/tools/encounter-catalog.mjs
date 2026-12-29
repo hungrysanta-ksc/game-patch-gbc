@@ -38,7 +38,18 @@ export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from
 export const sewerFloors=[84,85,86,87,88,89,90];
 // FA 64, then E2AF follows the two ordinary stairs to the circle.
 // The gate keeps $78=4. Rooms still use the high property and BD4D pages.
-export const seabedFloors=[122,224,133,123,124,130,134,225,227];
+export const seabedFloors=[122,224,133,123,124,130,134,225,227,
+ 125,126,127,128,129,131,132,135,228];
+// B2FD in the submerged approach to Saronia resolves object CD.
+// The boss owns its background via the room, independent of the
+// high-page encounter group. Room 34 has no movement encounters.
+export function odinRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===87&&c.index===8);
+ check(call?.operand===125&&call.candidates[1]===381,'Odin F7 site');
+ const {operand,offset,resumeOffset}=call;
+ return {event:87,index:8,operand,offset,resumeOffset,formation:381,world:1,map:34,npc:205,
+  monster:202,background:rom[at(57,0xbc00)+256+34]};
+}
 export const circleFloors=[100,101,103];
 export const dragoonFloors=[37,38,157,158,159,207];
 export function saroniaBattles(rom){

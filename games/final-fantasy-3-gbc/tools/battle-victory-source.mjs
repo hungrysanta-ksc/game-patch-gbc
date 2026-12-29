@@ -118,7 +118,14 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
   rows.push([66,lines('E0089_00_300_a_',2)],[67,crystal(1,2,3,4)],[79,crystal(5,6)],[775,lines('E0320_00_300_a_',2)]);
  }
  if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
- if(paired)rows.push(...urText(story));
+ if(paired){
+  rows.push(...urText(story));
+  // 2C/AB8E and ABC8 use direct F1 IDs, while 107 uses the
+  // high-page F0 table (909, shared with Saronia).
+  const odin='E0282_00_113_a_',lute='E0080_00_252_a_';
+  rows.push([62,lines(odin,2)],[145,[3,4].map(i=>story.get(odin+'0'+i)).join('\\n')],
+   [64,story.get(lute+'01')],[147,story.get(lute+'02')]);
+ }
  const messages=[];
  for(const [id,text] of rows){
   check(text&&!text.includes('undefined'),'Event text '+id);
