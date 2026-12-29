@@ -215,6 +215,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  if(!field.world&&(field.map==96||field.map==184)&&npc==104&&item==155)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==86&&npc==161&&item==154)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==44&&npc==86&&item==175)return start_record(0,item-0x98,state,0x800);
+ if(!field.world&&field.map==33&&npc==192&&item==156)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==33&&npc==68&&item==168)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==114&&npc==5&&item==166)return start_record(0,item-0x98,state,0x800);
 #endif

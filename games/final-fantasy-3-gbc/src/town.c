@@ -182,7 +182,9 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  if(m==185)return table==0x200&&((id==206&&e==148)||(id==207&&e==149)||(id==178&&e==173));
  if(m==31)return (table==0x880&&id==27&&e==52)||(table==0x200&&id==26&&e==115);
  if(m==32)return table==0x200&&id==206&&e==148;
- if(m==33)return (table==0x800&&id==16&&(e==181||e==14))||(table==0x200&&((id==67&&e==193)||((id==2||id==66)&&e==113)));
+ if(m==81)return table==0x200&&id==183&&(e==143||e==2||e==3);
+ if(m==33)return (table==0x800&&((id==16&&e==181)||(id==4&&e==180)||((id==4||id==16)&&e==14)))||
+  (table==0x200&&id==192&&(e==1||e==2))||(table==0x200&&((id==67&&e==193)||((id==2||id==66)&&e==113)));
  /* EB16 checks the facing NPC. E7 consumes the antidote only on
   * event 182. After switch 22, the item record selects event 14. */
  if(m==44)return (table==0x800&&id==23&&(e==182||e==14))||

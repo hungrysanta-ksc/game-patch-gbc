@@ -58,6 +58,7 @@ export function shopMasks(rom,shops){
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
 export const miniMaps=[185,43,44,45,46,47,50,122,123,164,179,183,51,52,53,54,160,161,162,163,96,97,98,99,100,184,...Array.from({length:12},(_,i)=>55+i),67,68,...Array.from({length:11},(_,i)=>124+i),85,86,87,88,89,90,91,116,117,118,119,...Array.from({length:12},(_,i)=>135+i),173];
 export const tozusFacilities=[46,47,50];
+export const argusMaps=[78,79,80,81,82,83,84,171,172];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export const ancientShops=[61,62,63,65,66];
 export function urAssets(rom,maps=urMaps){
@@ -219,6 +220,14 @@ export function urText(story){
   [737,story.get('N101_C04_194_06_01')],[738,story.get('N101_C04_194_08_01')],
   [739,story.get('N101_C04_194_03_01')],[740,'도깨비 방망이로 소인이 되어라.\\n왼쪽 구석의 구멍으로 나가라….'],
   [741,story.get('N101_C04_194_04_01')],[742,row('E0059_00_194_a_',1,2,3,4)],
+  [752,row('E0062_00_070_a_',1,2,3,4)],
+  [753,story.get('N010_C00_070_01_01')],
+  [754,story.get('N010_C00_070_01_02')],
+  // Object 192 selects F0 01 (short hint) before F2 04, F0 00 afterwards.
+  [516,story.get('E0063_00_043_a_01')],
+  [765,story.get('N002_C00_043_01_02')],
+  [139,row('E0063_00_043_a_',2,3)],
+  [140,row('E0063_00_043_a_',4,5)],
   [743,story.get('E0058_00_194_a_01')],
   [202,row('E0054_00_084_a_',1,2,3)],[203,story.get('E0054_00_084_a_04')],
   [649,story.get('N112_C01_085_07_03')],
