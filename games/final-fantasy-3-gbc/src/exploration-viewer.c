@@ -168,7 +168,7 @@ BANKED
    (!story_world&&field.world==2&&field.map==65&&(pressed&J_B))||
    (!story_world&&!field.world&&(field.map==114||field.map==33||field.map==44||field.map==86||field.map==96||field.map==184)&&(pressed&J_B))||
 #endif
-   (!story_world&&field.world==3&&(field.map==91||field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
+   (!story_world&&field.world==3&&(field.map==58||field.map==91||field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
    ff3_field_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
   }
 #endif
@@ -200,7 +200,7 @@ BANKED
     #ifdef FF3_PAIRED
     /* The cutscene owns its own VBlanks. Resume at the next field
      * deadline even when its duration exceeded one clock wrap. */
-    if(((npc_event==37||npc_event==40||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
+    if(((npc_event==37||npc_event==40||npc_event==86||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if((npc_event==158||npc_event==84)&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();

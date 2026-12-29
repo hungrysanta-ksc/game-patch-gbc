@@ -17,27 +17,53 @@ static void price(uint8_t x,uint8_t y,uint32_t v){
   if(d||seen||i==6){cells(y)[x+i]=tile(128+d);seen=1;}
  }
 }
-uint8_t ff3_shop_eligible(uint8_t index) BANKED;
+uint8_t ff3_shop_eligible(uint8_t item) BANKED;
 /* Reuse the leader's 16 tiles until close_menu reloads them. The last
  * twelve tiles follow the hand. Keep all four jump frames resident. */
 static const uint8_t shop_jump[]={192,198,236,242};
-static void point_shop(void){
+static void shop_cursor(uint8_t x,uint8_t y,uint8_t mask){
  uint8_t page=_shadow_OAM_base==0xc0?0xdc:0xc0,*o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
- uint8_t x=phase==STORE?action:anchor,y=7;
  ff3_field_flush();memset(o,0,160);
- if(phase>=WARES){x=0;y=10+(pick&3)*2;}
- obj(o,x*48,y*8-1,232,3,4);
- if(phase==WARES&&!action&&focus==11){
-  uint8_t i,mask=ff3_shop_eligible(pick);
-  actor=sys_time&16;
+ obj(o,x,y,232,3,4);
+ if(mask!=255){
+  uint8_t i;
   for(i=0;i<4;i++){
    uint8_t *p=o+16+24*i,j;
-   portrait(p,i,24+i*32,24);
-   if(!actor&&(mask&(1<<i))&&!(member(i)[2]&232))
+   portrait(p,i,phase>=18?88+i*18:24+i*32,24);
+   if(!(actor&16)&&(mask&(1<<i))&&!(member(i)[2]&232))
     for(j=0;j<6;j++)p[4*j+2]=shop_jump[i]+j;
   }
  }
  ff3_field_publish(page,SCX_REG,SCY_REG);ff3_field_flush();
+}
+static void point_shop(void){
+ uint8_t x=phase==STORE?action:anchor,y=7,mask=255;
+ if(phase>=WARES){x=0;y=10+(pick&3)*2;}
+ if(phase==WARES&&!action&&focus==11){mask=ff3_shop_eligible(ff3_stock(pick));actor=sys_time&16;}
+ shop_cursor(x*48,y*8-1,mask);
+}
+uint8_t ff3_storage_input(uint8_t key) BANKED;
+void ff3_storage_point(uint8_t x,uint8_t y,uint8_t mask) BANKED {shop_cursor(x,y,mask);}
+void ff3_storage_row(uint8_t i,uint8_t id,uint8_t n) BANKED {
+ bag_entry(2+(i&1)*10,7+((i>>1)*5>>1),id,n);
+}
+void ff3_storage_screen(uint8_t part,uint8_t message) BANKED {
+ uint8_t i;
+ if(part==1){upload();return;}
+ if(part==2){sync_menu();SHOW_SPRITES;text_transfer_busy=0;return;}
+ text_transfer_busy=1;cover();
+ memset(text_cells,0,320);memset(text_lookup,0,256);text_cache_count=0;tile(255);
+ box(4,0,16,3);label(5,1,356+message-0x51);
+ box(0,6,20,12);
+ if(phase==18){
+  label(2,7,354);label(8,7,355);label(14,7,338);
+ }else{
+  label(1,4,354+action);
+  number(5,4,1+(pick>>3),2);cells(4)[7]=tile(0xc7);
+  i=phase==19?4:32;number(8,4,i,2);
+ }
+ /* 3C/80D9 order, with the four animated tiles first. */
+ for(i=0;i<16;i++)cells(i>>2)[i&3]=111+(i>=8?i:(i&1)+((i&2)<<1)+((i&4)>>1));
 }
 static void shop_page(void){
  uint8_t i,k,y,id,n;
@@ -74,7 +100,8 @@ static void shop_page(void){
 }
 uint8_t ff3_shop_open(uint8_t id) BANKED {
  uint8_t i;
- if(!ff3_merchant(id))return 0;
+ if(id<252&&!ff3_merchant(id))return 0;
+ if(id>=252&&(field.world!=3||(field.map!=18&&field.map!=58)))return 0;
  ff3_field_flush();ff3_event_audio(0x97);
  HIDE_SPRITES;
  for(i=0;i<4;i++){
@@ -83,6 +110,7 @@ uint8_t ff3_shop_open(uint8_t id) BANKED {
   ff3_text_copy(1,0x8000u+16u*shop_jump[i],text_staging,96);
  }
  art(field_menu_hand,text_staging,64);ff3_text_copy(1,0x8e80,text_staging,64);
+ if(id>=252)return ff3_storage_input(255);
  /* An inn has no quantity selector. Keep the selected object ID in
   * that same byte until 8ED0 resumes its script after confirmation. */
  phase=STORE;focus=10;pick=action=field_menu_message=0;anchor=shop_type==2?id:0;

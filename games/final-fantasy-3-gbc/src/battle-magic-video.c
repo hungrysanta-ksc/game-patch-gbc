@@ -132,6 +132,10 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
   /* A738 leaves two seam palettes active on the manor plane.
    * Keep one party color in OBJ across the spell. */
   if((scene_formation==8||scene_formation==289||scene_formation==359)&&effect_keep_head==1)effect_keep_head=seam_policy();
+  /* Circle: four y=24 fragments and a full B765 row already occupy
+   * ten objects. Let the stationary Mini feet share the frozen BG.
+   * The original conflict and footer checks still retain unsafe cells. */
+  if(scene_formation==295&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_BLIZZARD;
   if(scene_formation==260&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_COAST;
  }
 #endif
@@ -183,7 +187,8 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
    orient(tile,q[3]);
    read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
    orient(tile+16,below[3]);
-  }else if((lower>2&&((i<40-residual&&q[0]==16+74)||(i>=40-residual&&q[0]==16+88)))||
+  }else if((effect_keep_head==FF3_FREEZE_BLIZZARD&&i>=40-residual&&q[0]==16+24)||
+      (lower>2&&((i<40-residual&&q[0]==16+74)||(i>=40-residual&&q[0]==16+88)))||
       ((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16||
         (effect_keep_head>=4&&effect_keep_head<FF3_FREEZE_PRONE&&residual==6&&q[0]==16+50)))||
       (effect_keep_head>=4&&i>=40-residual&&i<39&&q[0]==16+40&&

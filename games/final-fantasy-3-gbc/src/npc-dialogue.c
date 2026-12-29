@@ -122,9 +122,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    }else if(!supported(op)&&(op<192||op>199)&&op!=0xcd&&op!=0xd2&&op!=0xd3&&
             op!=0xee&&op!=0xef&&op!=0xf4&&op!=0xf5&&op!=0xf8)return fail(32);
    ff3_native_service();
-  }else if(world==3&&(npc_event==84||npc_event==159||npc_event==113||npc_event==138||
-             (story_world&&(npc_event==36||npc_event==41||npc_event==42||npc_event==9)))&&
-           ff3_castle_accept(table,id,op)){
+  }else if(world==3&&ff3_castle_accept(table,id,op)){
    ff3_native_service();
   }else if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
@@ -211,6 +209,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
   if(npc_event==83&&op==0xee&&arg!=6)return fail(32);
   if(npc_event==84&&op==0xee&&arg!=7)return fail(32);
+  if(npc_event==86&&((op==0xee&&arg)||(op==0xef&&arg!=13)))return fail(32);
   if(npc_event==158&&((op==0xee&&arg)||(op==0xef&&arg!=14)))return fail(32);
   if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
   if(npc_event==37&&((op==0xef&&arg!=4)||(op==0xfb&&arg!=31)||(op==0xfa&&arg!=48)))return fail(32);
@@ -247,6 +246,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
+ if(field.world==3&&field.map==58&&npc==222&&item==153)return start_record(3,1,state,0x830);
  if(field.world==3&&field.map==91&&npc==223&&item==0x98)return start_record(3,0,state,0x830);
  if(field.world==2&&field.map==65&&npc==2&&item>=0x98&&item<0xb0)return start_record(2,item-0x98,state,0x830);
  if(!field.world&&(field.map==96||field.map==184)&&npc==104&&item==155)return start_record(0,item-0x98,state,0x800);
@@ -344,11 +344,13 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_WORLD
  /* D261 advances once. Map changes preserve this interpreter and its
   * repeat state, including during the five visits in event 5F. */
- if(npc_world==3&&(npc_event==94||npc_event==95||npc_event==108)){
+ if(npc_world==3&&(npc_event==80||npc_event==86||npc_event==94||npc_event==95||npc_event==108)){
   if(op>=192&&op<=199){ff3_story_player(op);return !field.error;}
   if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
   if(op==250){story_destination=arg;story_transition=128;return 1;}
-  if(op==253){story_transition=64;return 1;}
+  /* The eighth FD of event 86 runs after the seventh has already
+   * returned to the world. There is no further room to unload. */
+  if(op==253){if(npc_event!=86||!story_world)story_transition=64;return 1;}
   if(op==0xef&&arg==13){ff3_fire_warp();return !field.error;}
  }
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
@@ -356,11 +358,11 @@ uint8_t ff3_npc_frame(void) BANKED {
  #ifdef FF3_PAIRED
  if(npc_world==3&&story_world&&(npc_event==36||npc_event==41||npc_event==42||npc_event==9)&&
     (op==194||op==195)){ff3_story_player(op);return !field.error;}
- if(npc_world==3&&npc_event==84&&(op==210||op==211)){
+ if(npc_world==3&&((npc_event==84&&(op==210||op==211))||(npc_event==86&&(op==205||op==238)))){
   extern void ff3_castle_action(uint8_t op) BANKED;
   ff3_castle_action(op);return !field.error;
  }
- if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||(npc_event>=81&&npc_event<=84)||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||(npc_event>=81&&npc_event<=84)||npc_event==175||npc_event==148||npc_event==149||npc_event==62)))&&ff3_town_command(op))return !field.error;
  /* 3B/A1C2 sets both the active and pending ride before FD returns
   * to the world. The scene loader publishes the new vehicle together. */
  if(npc_world==3&&npc_event==146){
@@ -400,7 +402,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   if(op==0xef){ff3_fire_warp();return !field.error;}
   if(op==0xf9){story_destination=arg;story_transition=192;return 1;}
  }
- if((npc_event==79||npc_event==113||npc_event==175||npc_event==182||npc_event==126)&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
+ if((npc_event==79||npc_event==113||npc_event==175||npc_event==182||npc_event==126||npc_event==196)&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
  /* B7B0, B881, B862. E8 has a keep mask. Stone and KO still
   * exclude HP restoration, while the eight MP pairs always refill. */
 #ifdef FF3_PAIRED

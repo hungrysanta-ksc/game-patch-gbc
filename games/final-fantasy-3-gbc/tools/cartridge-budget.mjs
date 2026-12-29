@@ -137,10 +137,10 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||!chr&&bank===207&&local<=2048&&data.length<=10240||chr&&[203,204,208,197,202,215,4].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
-    data.length%(chr?16:bank===207||bank<156?64:112)===0,'Packed VRAM page '+key);
+   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+    data.length%(chr?16:bank<156?48:84)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
-   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank===207||bank<156?64:112);}
+   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?48:84);}
   }
  }
  if(pooled)check(chrBytes&&rowBytes,'Missing shared CHR or map rows');

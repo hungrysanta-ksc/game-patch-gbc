@@ -236,9 +236,9 @@ export async function liveCommandAssets(rom,gen,profiles,paired=false){
    const bank=paired&&owners.size>=7*perPage+20?
     (owners.size<7*perPage+48?214:owners.size<7*perPage+72?52:
      owners.size<7*perPage+88?75:owners.size<7*perPage+104?44:owners.size<7*perPage+118?51:owners.size<7*perPage+129?50:owners.size<7*perPage+131?15:
-     owners.size<7*perPage+137?49:owners.size<7*perPage+142?46:owners.size<7*perPage+148?15:
+     owners.size<7*perPage+137?49:owners.size<7*perPage+141?46:owners.size<7*perPage+142?154:owners.size<7*perPage+148?15:
      // A738 attribute deltas free these former encounter tails.
-     [56,76,78,210,119,67,226][Math.floor((owners.size-7*perPage-148)/8)]):
+     [56,76,78,210,119,67,226,154,154][Math.floor((owners.size-7*perPage-148)/8)]):
     profiles.length>72?[121,122,123,30,paired?196:218,219,33,58][Math.floor(owners.size/perPage)]:121+Math.floor(owners.size/24);
    check(Number.isInteger(bank),'Enemy record page capacity');
    const name='live_enemy_records'+p.profile;
