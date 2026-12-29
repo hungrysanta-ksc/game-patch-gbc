@@ -195,6 +195,7 @@ files.push('docs/battle-live-retarget.md','docs/battle-knight-cover.md');
 files.push('tools/cartridge-inventory.mjs','tools/cartridge-budget.mjs','tools/cartridge-directory.mjs','tools/audit-cartridge.mjs','tools/verify-cartridge.mjs');
 files.push('tests/inventory.test.mjs','tests/cartridge-budget.test.mjs','tests/cartridge-pair.test.mjs');
 files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartridge-integration.md');
+files.push('tests/seabed-branches.test.mjs','tests/seabed-passages.test.mjs');
 files.push('src/battle-coordinates.inc','tests/battle-coordinates.test.mjs','tests/seabed-doors.test.mjs','tools/verify-seabed-depths.mjs','tests/seabed-gates.test.mjs','tests/seabed-placements.test.mjs','tools/verify-seabed.mjs','src/nautilus.c','src/underwater.c','tools/nautilus.mjs','tools/verify-underwater.mjs','tests/underwater.test.mjs');
 files.push('src/battle-white-grid.c','src/field-storage.c','tests/nautilus-dive.test.mjs','tests/doga-manor.test.mjs','tests/doga-circle.test.mjs','tools/verify-doga.mjs');
 files.push('tests/nautilus-castle.test.mjs','tests/nautilus-flight.test.mjs','tools/doga-text.mjs');

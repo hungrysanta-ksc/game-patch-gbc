@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {hash,check,checkGbc} from './source.mjs';
-import {parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
+import {parseSymbols,checkSceneLayout,checkRegionalReference} from './scene-link-layout.mjs';
 import {checkEncounterIndex} from './encounter-catalog.mjs';
 import {expandProfile} from './verify-profile-pool.mjs';
 
@@ -79,7 +79,8 @@ export async function readRegion(root,area){
  ]);
  check(hash(bytes)===r.romSha256,'Stale cartridge '+area);
  checkGbc(bytes,PAGES,0x1b,3);
- const symbols=parseSymbols(noi.toString()),layout=checkSceneLayout(symbols),banks=areas(map.toString(),symbols);
+ const symbols=parseSymbols(noi.toString()),banks=areas(map.toString(),symbols);
+ const layout=area!=='paired'&&r.layout.overlayBase===0xca80?checkRegionalReference(symbols):checkSceneLayout(symbols);
  check(Object.keys(layout).every(k=>layout[k]===r.layout[k]),'Stale memory report '+area);
  const inputs=new Map(r.inputs.map(i=>[i.path,i.sha256])),sources=new Map(),staleSources=[];
  for(const [p,sha] of inputs){
@@ -134,6 +135,18 @@ export async function readRegion(root,area){
   }
   for(const name of ['_ff3_hand_xy','_ff3_number_xy'])
    check(symbols[name]>>>16===7,'Coordinate reader bank '+name);
+ }
+ if(pooled&&manifest.events.some(e=>e.formation===381)){
+  const page=arrays(sources.get('odin-entry.c'),bytes,symbols,banks);
+  check(page.get('odin_rise_raw')?.data.length===14*64&&[...page.values()].every(v=>v.bank===45)&&
+   symbols._ff3_odin_rows>>>16===45&&symbols._ff3_odin_map>>>16===45,'Odin CHR and row bank');
+  for(const side of [0,1]){
+   const fall=page.get('odin_fall_code'+side);
+   check(page.has('odin_rise_code'+side)&&fall?.data.readUInt16LE(28)===fall?.data.length&&
+    page.has('odin_luts'+side)&&page.has('odin_updates'+side),'Odin shift stream '+side);
+  }
+  const planes=profiles.filter(p=>p.key[0]===381);
+  check(planes.length===2&&planes.every(p=>p.reveal.length===112&&p.fallHashes.length===112&&!p.residualObjects),'Odin shift count');
  }
  if(pooled&&manifest.events.some(e=>e.formation===361)){
   for(const i of [1,2,3,4,5])check(symbols['_text_audio_bank'+i]===i*65536+0x4000,'Native audio page '+i);

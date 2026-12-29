@@ -12,8 +12,9 @@ import {slashPlan,summonProgram} from '../tools/summon-program.mjs';
 const {data}=await input(),catalog=pairedCatalog(data);
 const maps=catalog.maps.filter(m=>m.world===4&&seabedFloors.includes(m.map));
 test('Indoor BDB9 keeps distinct BD4D weights on floors that reuse all enemy art',()=>{
- assert.deepEqual(maps.map(m=>m.map).sort((a,b)=>a-b),[122,123,124,130,133,134,224,225,227]);
- assert.ok(!catalog.chests.some(r=>seabedFloors.includes(r.index-256)));
+ assert.deepEqual(maps.map(m=>m.map).sort((a,b)=>a-b),[122,123,124,125,126,127,128,129,130,131,132,133,134,135,224,225,227,228]);
+ const direct=catalog.chests.filter(r=>seabedFloors.includes(r.index-256));
+ assert.deepEqual(direct.map(r=>r.formation).sort((a,b)=>a-b),Array.from({length:12},(_,i)=>499+i));
  const battle=battleCpu(data);
  battle.m[0x7ed8]=4;segment(battle,0x9e8e,0x9e98);
  const page=battle.m[0x7cee]<<8;
@@ -80,5 +81,5 @@ test('Seabed A02A count ranges, A247 death coverage and every A738/Odin target',
    }
   }
  }
- assert.deepEqual([drawn.size,views,targets],[14,80,226]);
+ assert.deepEqual([drawn.size,views,targets],[15,86,244]);
 });

@@ -112,7 +112,7 @@ uint8_t ff3_status_video_advance(void) BANKED {
 #ifdef FF3_WORLD
  extern volatile uint16_t scene_formation;
  /* ff3_resident_prepare consumes this exact work ticket before ack. */
- if(status_tail.phase==FF3_TAIL_BOSS&&(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81||scene_formation==359||scene_formation==360||scene_formation==361))return 0;
+ if(status_tail.phase==FF3_TAIL_BOSS&&(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81||scene_formation==359||scene_formation==360||scene_formation==361||scene_formation==381))return 0;
 #endif
 #ifdef FF3_BOSS
  if(status_tail.phase==FF3_TAIL_BOSS)return ff3_boss_queue(status_tail.graphic&31,status_tail.chunk,status_tail.shift)?0:5;

@@ -2,6 +2,8 @@
 // symbol to the linked bytes, then undo references in the order used by
 // the scene consumers. The two unpooled regional links are the oracles.
 import {check} from './source.mjs';
+import {columnShift} from './battle-resident-bg.mjs';
+import {strikeSliceAnchor,strikeArrowAnchor,strikeImpactAnchor} from './battle-strike-assets.mjs';
 
 const PAGE=16384;
 function slice(data,at,n,label){
@@ -286,7 +288,26 @@ function linkedTables({linked,parts}){
 export function verifyResidentViews(paired){
  check(paired.linked.pooled&&!paired.stats.staleSources.length,'Rebuild the paired cartridge first');
  const tables=linkedTables(paired);
- for(const profile of paired.linked.profiles)tables.read(profile);
+ // The packed CHR and the action tables have independent lifetimes.
+ // Bounds checks alone miss a valid anchor from a superseded placement.
+ for(const p of paired.linked.profiles){
+  const view=tables.read(p),back=!!p.key[5],dx=p.enemyXOffset??0;
+  for(let i=0;i<8;i++){
+   if(p.types[i]===255)continue;
+   const j=4*i,x=view.centers[j],y=view.centers[j+1];
+   const [id,count]=p.key,dy=id===340&&count===2&&i===1?3:p.enemyYOffsets[i&1];
+   const shift=p.enemyYOffsets.some(Boolean)||id===46||id===48?columnShift(id,p.key.slice(1,5),back,i):0;
+   for(const [k,project,min,max] of [['centers',strikeSliceAnchor,15,111],['arrow_centers',strikeArrowAnchor,14,117],['impact_centers',strikeImpactAnchor,15,116]]){
+    const [a,b]=project(x,y,back,dx);
+    check(view[k][j]===x&&view[k][j+1]===y&&view[k][j+2]===a+shift&&view[k][j+3]===Math.max(min,Math.min(max,b+dy)),
+     'Stale '+k+' for '+p.profile+'/'+i);
+   }
+   const left=Math.floor((x-16)*7/8)-8;
+   const original=Math.max(0,Math.min(128,(back?159-left:left)+dx-16));
+   check(view.anchors[i*2]===Math.max(0,Math.min(128,original+shift)),
+    'Stale number anchor for '+p.profile+'/'+i);
+  }
+ }
  return paired.linked.profiles.length;
 }
 

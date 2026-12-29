@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "cfc5297e14c7381e2ee9de6906f38e6ca7c71810c33fae485b8193ff1a9e8e21",
+      "sha256": "b07109211bde0c8fb4e60711908eaeec180f445ee0faa1e44e56d60350ad9e18",
       "sites": [
         {
           "line": 48,
@@ -597,7 +597,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "c1bf44fcbebf498ac7aa2f9cf5922aa7b4c8c9777ca7cfda79adcb4b5922a04e",
+      "sha256": "f983375a3ce0d41a52a8c398ad369c3c84b16fb63686119714a21d415c6ca998",
       "sites": [
         {
           "line": 46,
@@ -625,7 +625,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "e4d1e6551e38ea0408158b9673a02e190f40ec713ce8439f7fb3adb94fee713a",
+      "sha256": "d926b56add7a87c96b9ab781d79d9109c295480a682b5b70b39387531e178fc1",
       "sites": [
         {
           "line": 44,
@@ -1023,7 +1023,7 @@
     },
     {
       "path": "src/dragon-rows.inc",
-      "sha256": "848a86ae8635ee2c51f1d07d99018be10db990740ee397fa75b82bfcd9c7974d",
+      "sha256": "d534af4731d8f708bf7769a23fa95ae5bdea01712f5534d18c4523a18d1c4800",
       "sites": []
     },
     {
@@ -1047,7 +1047,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "74c79b86b5f9f4ed59d299c80398106a342777eb5d3351aa7a8b97f3eef45958",
+      "sha256": "50f9323122350f900ba31834463dcc99c20634b9b788bac97e0c6eb7f1b7d92b",
       "sites": [
         {
           "line": 72,
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "172ce5ccd541ef30fd73a348cfc6f57596064dec8d060a191945b0110a4c87a8",
+      "sha256": "3a077c00a3808d029043f1bda69b53a11e5f72598e1c1aef1f4d25485d72902a",
       "sites": []
     },
     {

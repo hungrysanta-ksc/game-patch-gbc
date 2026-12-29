@@ -424,6 +424,7 @@ class Program {
     // encounters through Fight on the actual target menu.
     bool sky=towerParty&&F(24)==255&&F(79)==6;
     bool diving=c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
+    bool odinFight=diving&&Num("scene_formation",2)==381;
     if(sky)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
@@ -955,13 +956,13 @@ class Program {
        else if(Core.GetMemoryValue(39,0x5000+1506)<column)keys=new Audit.Buttons{Right=push};
       }
      }
-     if(garudaFight){
+     if(garudaFight||odinFight){
       if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0)
        keys=new Audit.Buttons{Down=push};
       if(Num("command_phase")==1){
        uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
-       if(owner==24&&!rise&&picture>=11){rise=true;StoryShot("garuda-takeoff");}
-       if(owner==25&&!fall&&picture>=7){fall=true;StoryShot("garuda-landing");}
+       if(owner==24&&!rise&&picture>=11){rise=true;StoryShot(odinFight?"odin-takeoff":"garuda-takeoff");}
+       if(owner==25&&!fall&&picture>=7){fall=true;StoryShot(odinFight?"odin-landing":"garuda-landing");}
       }
      }
      if(jobProbe&&Num("menu_enabled")==1&&JobByte(1440)<4&&
@@ -980,7 +981,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga" or "diving"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga" or "diving" or "lute"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
       if(Num("story_transition")!=0){
        if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
@@ -1087,6 +1088,7 @@ class Program {
       // Capture submitted buffers and their clocks ahead of the LCD DMA.
       var pages=new List<object>();
       var published=new HashSet<string>();var visible=new List<string>();
+      var settled=new HashSet<string>();
       for(int t=0;;t++){
        if(t>=90)throw new Exception("Physical field OAM did not catch up "+label+" "+Status()+" pages="+string.Join(",",published.Select(x=>x[..32]))+" last="+string.Join(",",visible.TakeLast(6).Select(x=>x[..32])));
        Idle(1);
@@ -1099,6 +1101,14 @@ class Program {
        }
        // While rendering, the clock may already describe the next page.
        visible.Add(Mem(44,0,160));
+       // On return from Odin, 9442 can already be updating the fish
+       // coordinates for the next transfer. Wait for both the current
+       // and preceding physical pages to match complete publications.
+       if((label=="room-224-255"||label=="water")&&F(79)==6&&F(24)==255){
+        if(F(64)==0&&F(46) is 192 or 220&&Core.GetMemoryValue(7,Addr("object_part2")+136)==Num("world_oam_clock"))
+         settled.Add(Mem(7,(uint)F(46)<<8,160));
+        if(visible.Count<2||!settled.Contains(visible[^1])||!settled.Contains(visible[^2]))continue;
+       }
        // The airship shadow blinks and Canaan's NPCs keep walking.
        // Require samples on both sides of the LCD boundary.
        if(t>=(miniShot?20:9)&&published.Contains(visible[^1])&&((!miniShot&&F(79) is not (5 or 6)&&F(24)!=31)||published.Contains(visible[^2])))break;
@@ -1338,6 +1348,52 @@ class Program {
             Assert(Core.GetMemoryValue(7,cell)==125,"Opened chest "+name+" "+Status());
             string once=Bytes("ff3_game_state",1024);MenuKey('A');
             Assert(F(19)==0&&Bytes("ff3_game_state",1024)==once,"Already open "+name);
+            break;
+           case "odin":{
+            // Use the regular equipment and job menus at the end of
+            // the corridor. The two Thieves can escape on the way in.
+            string Held(int id){
+             int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
+             return new string('D',slot/2)+(slot%2==1?"R":"");
+            }
+            for(int i=1;i<4;i++){
+             string who=new string('D',i);
+             Tap("SDDA"+who+"ADDAABDDDA"+who+"ADDDDDRAAB");
+             Assert(PartyByte(256+i*64)==11,"Change to Dragoon "+i+" "+Status());
+             Tap("SDDA"+who+"AA"+Held(26)+"ABB");
+             Tap("SDDA"+who+"ADA"+Held(26)+"AURA"+Held(108)+"ADA"+Held(127)+"ABB");
+             int k=512+i*64;
+             Assert(PartyByte(k)==108&&PartyByte(k+1)==127&&PartyByte(k+3)==26&&PartyByte(k+5)==26,
+              "Odin weapons and armour "+i+" "+Status());
+            }
+            Snapshot("odin-before");MenuKey(key);
+            Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+            Until(()=>Num("npc_active")!=0,"Odin "+Status(),240);Keys("");
+            int page=0;
+            for(int i=0;Num("scene_phase")==1;i++){
+             Assert(i<3200,"Odin approach "+Status());
+             if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+              Idle(3);StoryShot("odin-text-"+page++);PageButton();
+             }else JourneyFrame();
+            }
+            Assert(Num("scene_formation",2)==381&&(PartyByte(185)&32)==0,"F7 Odin");
+            Battle(false);AltarEvent("odin-end");
+            Assert((PartyByte(38)&1)!=0,"Odin award");
+            recover?.Invoke();
+            // Remove the lances and armour and switch back at the
+            // original job cost. Escape is useful on the walk back.
+            for(int i=1;i<=2;i++){
+             if((PartyByte(258+64*i)&192)!=0)continue;
+             string who=new string('D',i);
+             Tap("SDDA"+who+"ADDAABDDDA"+who+"ADDDDAAB");
+             Assert(PartyByte(256+64*i)==8,"Return Thief "+i+" "+Status());
+            }
+            break;
+           }
+           case "lute":
+            Assert((PartyByte(185)&128)!=0&&(PartyByte(41)&2)==0,"Lute entrance");
+            Snapshot("lute-before");Speak(name,key);
+            Assert((PartyByte(185)&128)==0&&(PartyByte(41)&2)!=0,"Lute flags "+Status());
             break;
            case "key":
             MenuKey(key);
