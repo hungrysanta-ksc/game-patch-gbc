@@ -85,7 +85,7 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215].includes(bank)&&data.length<=(bank===202?6144:bank===215?4096:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
     data.length%(chr?16:bank<156?64:112)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
    if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?64:112);}
@@ -119,6 +119,14 @@ export async function readRegion(root,area){
   const declared=manifest.poolStats;
   check(declared&&declared.tiles*16===chrBytes&&declared.rows===rowCount&&
    declared.bytes===sum([...pages.values()])-kernelBytes&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
+ }
+ // The shared strike center index follows the final CHR tail and
+ // precedes the overflow mask page in bank 215.
+ if(pooled&&pages.has(215)){
+  for(const row of arrays(sources.get('strike-centers.c'),bytes,symbols,banks).values()){
+   check(row.bank===215&&row.local===pages.get(215),'Shared strike centers');
+   pages.set(215,row.local+row.data.length);kernelBytes+=row.data.length;
+  }
  }
  // Legacy deathAssets() reuses holes after the DMA-aligned encounter bundles.
  // Compare actual link occupancy, not the intermediate packer estimate.
@@ -184,10 +192,11 @@ export async function readRegion(root,area){
   check(Math.max(names,surface,items)<=127&&ui.get('live_ui_glyphs').data.length===16*glyphs&&
    arrays(sources.get('live-names.c'),bytes,symbols,banks).get('live_name_tiles').data.length===16*(names+surface+items),'Resident UI page extent');
   const enemy=new Set(manifest.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255));
+  // Monster zero uses the resident cave label even on the surface (401).
   const ground=new Set(manifest.bounds.filter(b=>b[14]).flatMap(b=>b.slice(6,10)));
   for(let i=0;i<msg.length;i+=5){
    const id=msg.readUInt16LE(i)-0x520,off=msg.readUInt16LE(i+2),n=msg[i+4]&63,upper=!!(msg[i+4]&128);
-   check(off+n<=words.length&&upper===(enemy.has(id)&&ground.has(id)),'Window page selector '+id);
+   check(off+n<=words.length&&upper===(id!==0&&enemy.has(id)&&ground.has(id)),'Window page selector '+id);
    if(msg[i+4]&64)check(!upper&&n<14&&(id+0x520===0x649||id+0x520>=0x400&&id+0x520<0x500)&&
     words.subarray(off,off+n).every(v=>v<128+items),'Item page extent '+id);
    if(enemy.delete(id))check(n&&words.subarray(off,off+n).every(v=>v<128+(upper?surface:names)),'Window name extent '+id);

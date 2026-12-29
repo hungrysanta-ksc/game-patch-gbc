@@ -917,7 +917,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="water-end"?12000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label=="water-end"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
       if(Num("story_transition")!=0){
        if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
@@ -1015,7 +1015,9 @@ class Program {
      // Allow the guest to complete the trailing step before sampling idle OAM.
      bool miniShot=c.TryGetProperty("tozus",out _);
      if(miniShot)Idle(36);
-     if(miniShot||opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
+     if(miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128){
+      Idle(3);before=new{first=Mem(7,(uint)F(46)<<8,160),second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48),sewer=true};
+     }else if(miniShot||opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
         (c.TryGetProperty("ur",out _)&&((label.StartsWith("ur-")||label.StartsWith("kazus-")||c.TryGetProperty("sasune",out _)&&Num("story_revision")>26)&&F(24)!=255||F(79)==5)))){
       // During idle the two spring objects still alternate their OAM order.
       // Capture submitted buffers and their clocks ahead of the LCD DMA.
@@ -1128,9 +1130,73 @@ class Program {
        Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
        Tap("LABB");Snapshot(label);
       }
+      void Amur(){
+       void Shop(byte room,byte kind,string name){
+        Tap("UAAA");Assert(Num("field_menu_phase")==16&&Num("shop_type")==kind&&Num("shop_count")>0,name+" "+Status());
+        StoryShot(name);Tap("BBB");
+       }
+       // Use the current bag after the rescue. Equipment changes and
+       // the preceding battles can move the Hi-Potion to another slot.
+       void SewerMedicine(){
+        for(int i=0;i<4;i++){
+         int at=256+64*i;uint hp=PartyByte(at+12)+256*PartyByte(at+13);
+         if(hp==0||hp+100>=PartyByte(at+14)+256*PartyByte(at+15))continue;
+         int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==167&&PartyByte(224+j)>0,-1);
+         if(slot>=0)Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',i)+"ABB");
+        }
+       }
+       recover=null;
+       Walk((byte)F(24),F(24)==80?"RRUURRRU":"UUURRRRU");Shop(80,9,"amur-items");
+       Walk((byte)F(24),"LDLLLDDDDD");Snapshot("amur-town");
+       Walk(79,"DDRDDLLLLDDDDDDDRRU");Snapshot("amur-spring");
+       Walk(7,"UUUUU");Speak("amur-raise",'U');Walk(7,"DDDDD");
+       Walk(79,"DLLUUUUURRRURUUULUU");Walk(5,"UUUU");
+       Tap("UAAA");AltarEvent("amur-inn");Snapshot("amur-rested");
+       Walk(5,"D");
+       Walk(79,"DDRRRRUUURRDDRRUU");Walk(3,"UU");Shop(3,8,"amur-armor");Walk(3,"DDDD");
+       Walk(79,"DDRRRRURRUU");Walk(2,"UU");Shop(2,7,"amur-weapons");Walk(2,"DDDD");
+       Walk(79,"DDRRUURRRDDDDDRRRU");Snapshot("amur-house");
+       Walk(4,"UU");Speak("amur-gate",'U');Snapshot("amur-open");
+       Assert((PartyByte(40)&4)!=0,"Jill did not unlock the sewer");
+       Tap("SDDAADDAABDDDAADDDDAAB");
+       Assert(PartyByte(256)==8,"Sewer thief "+Status());
+       Walk(79,"LLLLUUUUURRDDDRRRDDDDDDDDDDLLDD");Snapshot("sewer");
+       Walk(84,"DDDDRRURRRRRRRRRRRDD");Snapshot("sewer2");
+       Walk(85,"DDLLLDLLLLUULLLLLLLLLLLLDDD");Snapshot("sewer3");
+       Walk(86,"DDDDRRUUUURRRRRR");Snapshot("rescue");
+       Keys("R");Until(()=>Num("npc_active")!=0,"Sewer platform "+Status(),240);Keys("");
+       int pages=0;
+       for(int i=0;Num("scene_phase")==1;i++){
+        Assert(i<2800,"Rescue trigger "+Status());
+        if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+         Idle(3);StoryShot("rescue-intro-"+pages++);PageButton();
+        }else JourneyFrame();
+       }
+       Assert(Num("scene_formation",2)==401,"Sewer F7");
+       Battle(false);AltarEvent("rescue-end");Snapshot("rescued");
+       Assert((PartyByte(40)&128)!=0,"Sewer rescue switch");
+       SewerMedicine();recover=SewerMedicine;
+       // The Hunter has no Run. Free the hands and helm, then use the
+       // ordinary job screen for a second Escape command in the lower sewers.
+       Tap("SDDADDDADDAABDDDADDDADDDDAAB");
+       Assert(PartyByte(448)==8,"Second sewer thief "+Status());
+       // Verify the event stays consumed when crossing the trigger again.
+       Walk(86,"LLRR");
+       Assert((PartyByte(40)&128)!=0,"Repeat crossing");
+       Walk(86,new string('R',17-((F(0)+7)&63))+"DDRRRRUURRDDDD");Snapshot("sewer4");
+       Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
+       Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");
+       AltarEvent("shoes");Snapshot("shod");
+       Assert((PartyByte(37)&4)!=0&&F(24)==0,"Shoes FA 00 "+Status());
+       Walk(0,"DD");Snapshot("amur-out");
+       Walk(255,"DDDDDDDDDDRRDRDDDDDDDDDDDDDDLDDDDDLDDDDDRRRRRRRRRRRRRUUUUU");Snapshot("swamp");
+       Walk(255,"UUULUU");Snapshot("goldor");
+       Assert(F(24)==91,"Goldor's mansion "+Status());
+      }
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("townStart",out _)){Walk(255,"U");Snapshot("town-start");Walk(0,"UULULLLLLLUUULLLUUULUU");Amur();done=true;return;}
       if(wreck){Snapshot("flood");Walk(255,"DRRRRUULD");}
       else{
       Snapshot("edge");Walk(255,"R");Snapshot("flood");
@@ -1212,6 +1278,7 @@ class Program {
        Tap("SDDDDDA"+new string('D',Enumerable.Range(0,4).First(i=>(PartyByte(258+i*64)&192)==0))+"A");Assert(Num("field_menu_phase")==3,"Water jobs");
        Tap("DDDDDDDD");Assert(Num("field_menu_pick")==16,"Seventeen jobs");StoryShot("jobs17");Tap("BB");
        Snapshot("returned");
+       if(miniRoute.TryGetProperty("amur",out _))Amur();
       }
       done=true;return;
      }

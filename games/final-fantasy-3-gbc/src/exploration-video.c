@@ -144,12 +144,16 @@ static void publish_irq(void) NONBANKED {
 #ifdef FF3_PAIRED
  /* This scratch belongs to the field overlay only. Latch the same
   * page as the DMA that just completed, until the next VBlank. */
- if((_shadow_OAM_base==0xdc||_shadow_OAM_base==0xc0)&&field.map==67&&!field.world&&
-    *(uint8_t*)(_shadow_OAM_base==0xdc?0xcf60:0xcf40)){
-  *(uint8_t*)0xcf41=_shadow_OAM_base==0xdc?32:0;
+ if((_shadow_OAM_base==0xdc||_shadow_OAM_base==0xc0)&&
+    ((!field.world&&field.map==67)||(field.world==3&&field.map==86))&&
+    *(uint8_t*)(_shadow_OAM_base==0xdc?0xcf61:0xcf60)){
+  *(uint8_t*)0xcf62=_shadow_OAM_base==0xdc?(field.world?48:32):0;
+  *(uint8_t*)0xcf63=field.world?112:128;
+  *(uint8_t*)0xcf64=field.world?2:4;
+  *(uint8_t*)0xcf65=0;
   /* The previous owner drains STAT in ff3_scene_lcd_stop. During
-   * VBlank LY != 44. Never race the timer by rewriting IF here. */
-  LYC_REG=44;STAT_REG=0x40;IE_REG|=LCD_IFLAG;
+   * VBlank LY exceeds the first split line. Never race the timer by rewriting IF here. */
+  LYC_REG=*(uint8_t*)(_shadow_OAM_base==0xdc?0xcf61:0xcf60);STAT_REG=0x40;IE_REG|=LCD_IFLAG;
  }else if(IE_REG&LCD_IFLAG){IE_REG&=~LCD_IFLAG;STAT_REG=0;}
 #endif
  if(field.pending){SCX_REG=field.scroll_x;SCY_REG=field.scroll_y;field.pending=0;}
@@ -180,23 +184,52 @@ void ff3_field_flush(void) NONBANKED {
 
 #ifdef FF3_PAIRED
 /* Entry from the shared STAT vector with AF saved. Lines 44..72
- * replace one retired object each. The last upper pixel is at 36,
- * the first lower one at 110. CF00..CF60 is rebuilt, never saved. */
+ * replace eight objects in the valley. In the sewer, retire four
+ * entries per eight lines, starting below the upper goblins. The
+ * two buffers and current cursor at CF00..CF65 are field-only. */
 void ff3_valley_lcd(void) NONBANKED __naked {__asm
  push hl
  push de
- ldh a,(_LYC_REG)
- sub #44
+ ld a,(#0xcf65)
  ld e,a
- ld a,(#0xcf41)
+ ld a,(#0xcf62)
  add a,e
  ld l,a
  ld h,#0xcf
- set 7,e
+ ld a,(#0xcf63)
+ add a,e
+ ld e,a
  ld d,#0xfe
- ; A timer ISR may have consumed part of HBlank. Observe mode 3
- ; first, then take the entire next blank for the four-byte write.
+ ; Arm the next slot before waiting. Only the timer can preempt
+ ; this handler, as in the dense damage display.
+ ldh a,(_IE_REG)
+ push af
+ and #4
+ ldh (_IE_REG),a
+ push de
+ ld a,e
+ cp #156
+ jr z,94511$
+ ld a,(#0xcf65)
+ add a,#4
+ ld (#0xcf65),a
+ ld a,(#0xcf64)
+ ld e,a
+ ldh a,(_LYC_REG)
+ add a,e
+ jr 94512$
+94511$:
+ ld a,#255
+94512$:
+ ldh (_LYC_REG),a
+ pop de
 94509$:
+ ei
+ ldh a,(_STAT_REG)
+ and #3
+ cp #3
+ jr nz,94509$
+ di
  ldh a,(_STAT_REG)
  and #3
  cp #3
@@ -216,13 +249,8 @@ void ff3_valley_lcd(void) NONBANKED __naked {__asm
  inc e
  ld a,(hl)
  ld (de),a
- ldh a,(_LYC_REG)
- add a,#4
- cp #76
- jr c,94511$
- ld a,#44
-94511$:
- ldh (_LYC_REG),a
+ pop af
+ ldh (_IE_REG),a
  pop de
  pop hl
  pop af

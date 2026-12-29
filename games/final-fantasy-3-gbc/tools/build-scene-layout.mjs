@@ -197,6 +197,8 @@ if(paired)for(const name of ['_strike_jobs','_strike_restore','_strike_guard_til
  check((at>>>16)===54&&!(at&15),'Bank 54 ROM DMA alignment '+name);
 }
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
+if(paired)for(const [name,address] of Object.entries(s))if(/^_magic_resources\d+$/.test(name))
+ check(!(address&15),'Magic CHR DMA alignment '+name);
 if(paired)check(s._event_return_final>>>16===79&&s._event_return_tail>>>16===32,'Banked field text reader expects banks 32 and 79');
 if(paired)for(const first of Object.values(pairedPages)){
  for(let i=first;i<first+5;i++)check(!s['l__CODE_'+i]&&bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255),'Reserve pair bank '+i);
@@ -216,7 +218,7 @@ if(paired){
  }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
   check(name==='_chr_pool202'?address>>>16===202&&(address&65535)>=0x4000&&(address&65535)<=0x6800:
-   /^_chr_pool(203|204|208|197)$/.test(name)?
+   /^_chr_pool(203|204|208|197|215)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x6000:
    /^_row_pool(207|226|220)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x4800:

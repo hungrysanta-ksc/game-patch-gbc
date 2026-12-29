@@ -45,6 +45,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
+    &&!(world==3&&table==0x400&&id==224&&(field.map==5||field.map==80))
     &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&(field.map==46||field.map==87))||(id==226&&field.map==66)))
 #endif
  )return fail(30);
@@ -103,7 +104,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-  if((!world||world==2)&&ff3_town_site(table,id)){
+  if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
@@ -310,7 +311,7 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
- if((!npc_world||npc_world==2)&&ff3_town_command(op))return !field.error;
+ if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==81||npc_event==82||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
  if(npc_event==75){
   if(op==0xdb){
    extern uint8_t ff3_prologue(void) BANKED;
@@ -372,6 +373,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
 #ifdef FF3_PAIRED
+  if(npc_world==3&&field.map==7&&npc_text_id==994)npc_text_id=750;
   if(npc_world==2&&field.map==66&&(npc_text_id==994||npc_text_id==995))npc_text_id-=244;
   if(!npc_world&&(field.map==96||field.map==184)&&npc_text_id==650)npc_text_id=745;
 #endif

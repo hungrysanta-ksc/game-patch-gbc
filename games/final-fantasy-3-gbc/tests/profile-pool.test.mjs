@@ -69,8 +69,8 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- // 128..136, 159..162 and 165 hold 14 full CHR pages, plus four half pages and 384 tiles.
- const limit=14*1024+4*512+384,patterns=Buffer.alloc((limit+1)*16);
+ // 128..136, 159..162 and 165 hold 14 full CHR pages, plus four half pages, 384 tiles and a quarter page.
+ const limit=14*1024+4*512+384+256,patterns=Buffer.alloc((limit+1)*16);
  for(let i=0;i<=limit;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
 });
@@ -78,8 +78,8 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
 test('Extension CHR keys skip every unused half-page and round trip at capacity',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-chr-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const pool=profilePool(),patterns=Buffer.alloc(16768*16);
- for(let i=0;i<16768;i++)patterns.writeUInt16LE(i,16*i);
+ const pool=profilePool(),patterns=Buffer.alloc(17024*16);
+ for(let i=0;i<17024;i++)patterns.writeUInt16LE(i,16*i);
  const raw={patterns,maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)};
  const fields={...raw};pool.pack(fields);
  for(let i=12288;i<14720;i++)assert.equal(fields.patterns.readUInt16LE(i*2),
@@ -91,6 +91,7 @@ test('Extension CHR keys skip every unused half-page and round trip at capacity'
  }
  for(const b of [203,204,208,197])assert.equal(pages.get(b).length,8192);
  assert.equal(pages.get(202).length,6144);
+ assert.equal(pages.get(215).length,4096);
  for(const b of [161,162])assert.equal(pages.get(b).length,16384);
  assert.deepEqual(expandProfile(fields,pages),raw);
  assert.throws(()=>pool.pack({...raw,patterns:Buffer.alloc(16,255)}),/No free page/);

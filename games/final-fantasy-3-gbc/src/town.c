@@ -40,13 +40,21 @@ uint8_t shop_count,shop_type;
 /* 3C/8E27. Price all four live records, excluding dead and stone. */
 uint8_t ff3_inn_price(void) BANKED {
  uint8_t i,n=0;
- for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
+ for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=field.world?AMUR_INN_UNIT:field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
  return n;
 }
 uint8_t ff3_merchant(uint8_t id) BANKED {
  uint8_t i;
+ uint8_t room=field.map;
+ if(field.world){
+  if(field.world!=3)return 0;
+  if(room==80)room=5;
+  if(room!=2&&room!=3&&room!=5)return 0;
+  if(room==5&&id==224){shop_type=2;shop_count=0;return 1;}
+  room+=240;
+ }else if(room==163)room=54;
  if(!field.world&&(((field.map==41||field.map==54||field.map==163)&&id==224)||((field.map==46||field.map==87)&&id==225)||(field.map==66&&id==226))){shop_type=2;shop_count=0;return 1;}
- for(i=0;i<sizeof(shops)/sizeof(shops[0]);i++)if(!field.world&&shops[i][0]==(field.map==163?54:field.map)&&shops[i][1]==id){
+ for(i=0;i<sizeof(shops)/sizeof(shops[0]);i++)if(shops[i][0]==room&&shops[i][1]==id){
   merchant=i;shop_type=shops[i][2];shop_count=shops[i][3];return 1;
  }
  return 0;
@@ -120,7 +128,7 @@ static void motion(uint8_t op){
 static void darken(uint8_t restore){
  /* D3AF runs sound between palette steps. The GBC transfer
   * itself consumes one VBlank, so wait for three before queuing it. */
- uint8_t group=field.map==87?4:(field.map==54||field.map==163)?3:(field.map==41||field.map==46||field.map==66)?0:field.map>=187?2:field.map>=20?1:0;
+ uint8_t group=field.world?0:field.map==87?4:(field.map==54||field.map==163)?3:(field.map==41||field.map==46||field.map==66)?0:field.map>=187?2:field.map>=20?1:0;
  uint8_t i=inn_steps[group*2],n=inn_steps[group*2+1],j;
  if(restore)i+=n;
  uint16_t tick=sys_time;
@@ -171,6 +179,13 @@ uint8_t ff3_shop_eligible(uint8_t index) BANKED {
 }
 uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
+ if(field.world==3){
+  if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
+    ((m==5||m==80)&&id==36&&e==62)||(story_world&&id==15&&e==35);
+  if(table!=0x400)return 0;
+  return (m==4&&id==23&&e==153)||((m==0||m==79)&&id==25&&e==154)||
+    ((m==5||m==80)&&id==224&&e==175)||(m==7&&id==192&&e==148);
+ }
  if(field.world==2){
   if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;
   if(m==218)return table==0x880&&id==49&&e==79;
@@ -229,6 +244,15 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
 }
 uint8_t ff3_town_command(uint8_t op) BANKED {
  uint8_t i,*a;
+ if(npc_world==3){
+  if(npc_event==153&&op==253){story_transition=64;return 1;}
+  if(npc_event==82&&op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
+  if(npc_event==35){
+   if(op==251&&story_world){ff3_dragon_gate(npc_execution[2]);return 1;}
+   if(op==201){cabin_hidden=1;field.render_dirty=1;return 1;}
+   if(op==216){ff3_field_flush();ff3_text_drain();reset();return 1;}
+  }
+ }
  if(npc_event==79){
   if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
   if(op==217){
@@ -266,7 +290,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  /* C9 hides the abducted party until C8 on the other side of FA. */
  if(npc_event==58&&(op==200||op==201)){cabin_hidden=op&1;field.render_dirty=1;return 1;}
  if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
- if(npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==81||npc_event==82||npc_event==153||npc_event==154||npc_event==35||npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -299,6 +323,8 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
+ if(npc_world==3&&(npc_event==81||npc_event==82||npc_event==153||npc_event==154||npc_event==35))
+  return op<=199||op==201||op==208||op==209||op==216||op==226||(op>=240&&op<=245)||op==247||op==248||op>=250;
  if(npc_event==79)return op<192||(op>=192&&op<=201)||op==204||op==205||
   op==208||op==209||(op>=212&&op<=215)||op==217||op==222||op==226||op==232||
   op==238||op==241||op==242||op==244||(op>=247&&op<=249)||op==251||op==252||op==254;

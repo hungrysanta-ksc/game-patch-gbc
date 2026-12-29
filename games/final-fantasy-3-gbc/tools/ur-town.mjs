@@ -67,21 +67,21 @@ export function urAssets(rom,maps=urMaps){
  for(const map of maps){
   const p=g.properties[map],t=g.layout[g.selection[map][0]],k=g.collision[p[0]>>5],o=placement(rom,p[4]).data;
   for(let i=0;i<o.length-1;i+=4)if(o[i]>=227){
-   const id=o[i],at=0x50010+rom.readUInt16LE(0x58210+2*id),type=rom[at];
+   const id=o[i],at=0x50010+rom.readUInt16LE((map>=256?0x58410:0x58210)+2*id),type=rom[at];
    const list=[];
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
    check(id>=227&&type>=7&&type<=10&&list.length&&list.length<=8,'B220 stock');
-   shops.push({map,id,type,list});
+   shops.push({map:map>=256?240+(map&255):map,id,type,list});
   }
   const c=stateCpu(rom),m=c.m;c.banks=[58,59,62,63];
-  m.set(p,0x780);m.set(t,0x7400);c.call(0x918a);
+  m[120]=map>=256?3:0;m.set(p,0x780);m.set(t,0x7400);c.call(0x918a);
   for(let j=0;j<1024;j++)if(k[2*t[j]+1]===240){
    const id=m[0x720+(m[0x500+m[0x7400+j]]&15)],at=0x50010+rom.readUInt16LE(0x58890+2*id);
    m.set(rom.subarray(at,at+64),0x7b00);c.banks=[60,61,62,63];c.call(0x9319);
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- check(shops.length===(maps.includes(66)?5:maps.includes(54)?2:maps.includes(46)||maps.includes(87)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
+ check(shops.length===(maps.includes(261)?3:maps.includes(66)?5:maps.includes(54)?2:maps.includes(46)||maps.includes(87)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -107,12 +107,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46,66],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -130,7 +130,9 @@ export function townHeader(rom){
  check(rom[tozus+1]===175,'Tozus inn continuation');
  const ancient=0x50010+rom.readUInt16LE(0x58210+226*2);
  check(rom[ancient+1]===175,'Ancient inn continuation');
- return '#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
+ const amur=0x50010+rom.readUInt16LE(0x58410+224*2);
+ check(rom[amur+1]===175,'Surface inn event');
+ return '#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
@@ -247,6 +249,30 @@ export function urText(story){
   [36,row('E0067_00_211_a_',6,7).replace('(PC1)','루네스')],[37,row('E0067_00_211_a_',8,9,10)],
   [38,row('E0067_01_211_a_',1,2,3,4,5)],[42,row('E0067_01_211_a_',6,7,8,9,10)],
   [39,row('E0067_01_211_a_',11,12,13,14)],
+  // F1 direct lines and the surface 8400 speaker table. F2 2A is
+  // the actual shoes award, after the speech, not a bag allocation.
+  [43,row('E0069_00_214_a_',1,2,3)],[44,row('E0069_01_214_a_',1,2)],
+  [143,row('E0072_00_218_a_',1,2)],[45,row('E0072_00_218_a_',3,4)],
+  [46,row('E0072_00_218_a_',5)],[47,row('E0072_00_218_a_',6,7,8,9,10)],
+  [48,row('E0072_00_218_a_',11,12)],[49,row('E0072_00_218_a_',13,14,15,16,17,18)],
+  [228,story.get('N999_C12_999_01_01')],
+  [777,row('E0312_00_100_a_',1,2)],[778,story.get('N104_C07_100_04_01')],
+  [780,row('E0313_00_101_a_',1,2)],
+  [781,story.get('N011_C00_101_08_01')],[782,story.get('N011_C00_101_08_02')],
+  [783,story.get('N102_C01_101_03_01')],[784,story.get('N102_C01_101_03_02')],
+  [785,story.get('N104_C07_101_01_')],[786,row('E0311_00_097_a_',1,2,3)],
+  [787,story.get('N104_C02_097_04_01')],[788,story.get('N105_C00_097_02_01')],
+  [789,story.get('N105_C00_097_02_02')],[790,story.get('N102_C01_101_02_01')],
+  [791,story.get('N108_C03_101_04_01')],[792,story.get('N104_C07_101_05_01')],
+  [793,story.get('N108_C01_097_05_01')],[794,story.get('N103_C01_097_03_01')],
+  [796,row('E0070_00_099_a_',1,2,3,4,5)],[797,row('E0070_00_099_a_',6,7,8,9,10,11)],
+  [798,row('E0070_00_099_a_',12)],[799,story.get('E0070_01_097_a_04')],
+  [164,row('E0070_01_097_a_',1,2)],[165,row('E0070_01_097_a_',3)],
+  [801,story.get('N999_C01_097_01_01')],[802,row('E0069_00_097_a_',1)],
+  [803,row('E0069_00_097_a_',2).replace('~','')],[804,row('E0069_00_097_a_',3,4)],
+  ...[6,7,8,9].map((n,i)=>[805+i,story.get('N011_C00_097_0'+n+'_01')]),
+  ...[9,10,11,12].map((n,i)=>[809+i,story.get('N011_C00_214_'+String(n).padStart(2,'0')+'_01')]),
+  [813,story.get('N012_C00_218_01_01')],
   [40,row('E0067_03_100_a_',1,2)],[41,row('E0067_03_100_a_',3,4)],
   [33,row('E0066_00_260_a_',1)],[32,row('E0066_00_260_a_',2,3)],[142,row('E0066_00_260_a_',4,5)],
   ...[196,197,198,199,200].map((id,i)=>[id,row('E'+(1024+i)+'_00_999_a_',1)]),

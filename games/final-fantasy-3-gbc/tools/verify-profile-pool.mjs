@@ -176,7 +176,7 @@ function linkedTables({linked,parts}){
   present(name,124,pointers);
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,20,163,163,163,163][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,62,163,163,163,163,79,125,157,215][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){

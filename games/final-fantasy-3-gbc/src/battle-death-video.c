@@ -122,7 +122,9 @@ static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,ui
 #endif
  SWITCH_ROM(saved);return i;
 }
-static void read_cell(const DeathAsset*a,uint8_t i){
+/* Called with bank 124 selected. ff3_party_copy restores it before
+ * the next directory lookup. Keep one fixed reader across all mask banks. */
+static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
 #ifdef FF3_PAIRED
  /* Expand only a selected cell into the original D600 workspace. Keep
   * both slot masks together so the base tile is masked exactly once. */
@@ -135,7 +137,7 @@ static void read_cell(const DeathAsset*a,uint8_t i){
   page=key>>10;cell[23]=0;
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
   else if(key>=12800u){
-   static const uint8_t banks[]={73,182,9,20,163,163,163,163};
+   static const uint8_t banks[]={73,182,9,62,163,163,163,163,79,125,157,215};
    page=(key-12800u)>>8;
    ff3_party_copy(banks[page],death_masks[15+page]+(key&255u)*16u,cell+7,16);
   }else{

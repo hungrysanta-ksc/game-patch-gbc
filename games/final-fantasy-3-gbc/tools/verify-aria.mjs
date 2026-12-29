@@ -25,11 +25,16 @@ check(x===120&&y===59&&field[79]===4&&!party[11],'Enterprise checkpoint');
 const resume={state:sourceSeal(data,party,[0,4,x,y]),counter:Buffer.from([field[14],field[15],field[76]])};
 const {bytes,symbols:all,region,file}=await campaign(data,{write:true,resume});
 const kraken=process.argv.includes('--kraken');
-const wreck=process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
+// Optional short run from the last completed Water Crystal result.
+const amur=process.argv.includes('--amur');
+const town=process.argv.find(v=>v.startsWith('--town='))?.slice(7);
+check(!town||amur,'Town checkpoint requires --kraken --amur');
+const wreck=town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
 const support=wreck?process.argv.find(v=>v.startsWith('--support='))?.slice(10):null;
 const items=wreck&&process.argv.includes('--items');
-const tozus={mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
-const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(kraken?'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
+check(!amur||kraken,"Amur follows the Water Crystal");
+const tozus=town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
+const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
 const output=out+'/result.json',config=out+'/boot.json',reuse=process.argv.includes('--reuse');
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-aria-');
 const symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
@@ -38,13 +43,16 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local bossFormation=83\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 if(!reuse&&!process.argv.includes('--built'))await promisify(execFile)(local.dotnet,['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],{env});
-const supplied=wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
+const prior=town?await read(town):null,returned=prior?.storyShots.find(s=>s.label==='returned');
+if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,80)),'Finished Water Crystal party');
+// Seal the same 1 KiB party just south of Amur using AE5C, outside the town gate.
+const supplied=town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
 const spec={tozus,paired:true,worldBoot:wreck?2:0,journey:wreck?'surface':'hein',towerBattles:true,wait:0,dll,home,rom:file,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
 if(!reuse){
  if(wreck){
   const {sourceValid}=await import('./state-source.mjs');
-  check(kraken&&sourceValid(data,supplied,3)&&sourceValid(data,supplied,2)&&supplied[8]===2,'AE97 wreck slot');
+  check(kraken&&sourceValid(data,supplied,2)&&(town?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
   const ram=Buffer.alloc(32768,255);
   supplied.copy(ram,1024);
   await fs.mkdir(home+'/Saves',{recursive:true});
@@ -79,7 +87,10 @@ const event=(a,b,id)=>{
  for(const {op,operand} of stream)if(op===0xee)expect[11]=operand;
  check(expect.equals(state(b)),'Original state '+id);
 };
-const captures=q.storyShots.filter(s=>s.flight?.submitted);
+const captures=q.storyShots.filter(s=>s.flight?.submitted||s.flight?.sewer);
+let pixels=0;
+const waterEnd=q.entries.findIndex(e=>e.formation===359);
+if(!town){
 if(wreck){
  check(f('flood')[23]===2&&state('flood').equals(supplied)&&xy('flood').join()==='167,65','Real NES wreck party');
 }else{
@@ -89,7 +100,7 @@ check(f('flood')[23]===ref.world&&xy('flood').join()==='32,222'&&ref.state.equal
  calls('edge','flood')==='2/'+ref.song+',7/'+(ref.sound&127),'C556 flooded world');
 check(['wreck-air','wreck-sea'].map(l=>f(l)[79]).join()==='4,3','Enterprise landing');
 }
-check(captures.slice(1).every(s=>f(s.label)[23]===(kraken&&s.frames>shot('sanctum').frames&&['surface','amur','returned'].includes(s.label)?3:2)),'Keep flooded page across gates');
+check(captures.slice(1).every(s=>f(s.label)[23]===(kraken&&s.frames>=shot('surface').frames?3:2)),'Keep flooded page across gates');
 check(['deck','cabin','joined','outside','aboard','temple','blessed','island','cave','passage','bridge','water2','water3','water4','sanctum'].map(l=>f(l)[24]).join()==='63,65,65,255,255,66,163,255,67,81,82,69,70,71,218','Room sequence');
 check(['deck','aboard','temple'].map(l=>f(l)[79]).join()==='0,3,0','Enterprise and walking');
 check(['elder','sick','aria','shard','seal'].map(l=>shot(l+'-text-0').text).join()==='769,771,237,773,32','Source text selectors');
@@ -109,16 +120,18 @@ event('door','open',77);
 check(state('open')[41]&64&&state('sanctum')[11]===5,'Opened seal and retained guest');
 check(((f('sanctum')[0]+7)&63)===6,'Sanctum x');
 check(((f('sanctum')[1]+7)&63)===21,'Sanctum y');
-check(q.entries.length&&(kraken?q.entries.slice(0,-1):q.entries).every(e=>!e.boss&&
+check(!kraken||waterEnd>=0,'Kraken encounter');
+check(q.entries.length&&(kraken?q.entries.slice(0,waterEnd):q.entries).every(e=>!e.boss&&
  ((e.formation>=259&&e.formation<=262)||(e.formation>=279&&e.formation<=283))),'Flood encounter groups');
 const surface=state('flood');surface[8]=2;
-let pixels=(wreck?0:await auditLandings(data,region,{home,storyShots:[shot('edge')]}))+
+pixels=(wreck?0:await auditLandings(data,region,{home,storyShots:[shot('edge')]}))+
  await auditLandings(data,worldRegion(data,surface),{home,storyShots:captures.slice(wreck?0:1).filter(s=>f(s.label)[23]===2)});
+}
 if(kraken){
- const restored=state('amur');restored[8]=3;
+ const restored=state(town?'town-start':'amur');restored[8]=3;
  pixels+=await auditLandings(data,worldRegion(data,restored),{home,storyShots:captures.filter(s=>f(s.label)[23]===3)
   .map(s=>({...s,hideLeader:s.label==='surface'}))},(g,map)=>{
-  if(map!==336)return;
+  if(map!==336&&map!==261)return;
   // D6 and D7 change the first matching metatiles in the live room.
   g.layout=[...g.layout];
   const id=g.selection[map][0],t=g.layout[id]=Buffer.from(g.layout[id]);
@@ -126,6 +139,8 @@ if(kraken){
    const i=t.indexOf(tile);check(i>=0,'Inn passage');t[i]+=2;
   }
  });
+}
+if(kraken&&!town){
  const writes=[...restoredPatterns(data)];
  // Polling can stop the CPU between two stores in the same VBlank.
  // Accept only a prefix of the next ascending write and an untouched
@@ -162,7 +177,7 @@ if(kraken){
  const step=poisoned('water-intro-0')?',7/22':'';
  const inn=poisoned('surface')?',7/22'.repeat(7):'';
  const stream=commands(79);
- check(calls('water-intro-0','mini-encounter-'+(q.entries.length-1))==='2/14,7/3'+step+step+',7/47,7/89,7/90'+step+',2/42','Kraken music and ambush effects');
+ check(calls('water-intro-0','mini-encounter-'+waterEnd)==='2/14,7/3'+step+step+',7/47,7/89,7/90'+step+',2/42','Kraken music and ambush effects');
  check(calls('water-end-text-0','surface').endsWith('5/127,7/14,7/20,2/4,7/8,7/14,5/127,7/14')&&
   calls('surface','amur')==='8/127,7/19,2/6,2/6'+inn,'F8, C0F3, 939B and inn requests');
  const pages=q.storyShots.filter(s=>/^water-(intro-|end-text-)/.test(s.label));
@@ -182,7 +197,29 @@ if(kraken){
   end[i+2]&=232;
  }
  check(end.equals(state('amur'))&&(before[33]&31)===3&&(expected[33]&31)===3&&(end[33]&31)===7,'Amur healing and delayed jobs');
- check(q.entries.at(-1).monsters.slice(16,18)==='d3'&&q.entries.at(-1).formation===359&&f('amur')[24]===80&&state('amur')[11]===0,'Water Crystal return');
+ check(q.entries[waterEnd].monsters.slice(16,18)==='d3'&&q.entries[waterEnd].formation===359&&f('amur')[24]===80&&state('amur')[11]===0,'Water Crystal return');
+}
+if(amur){
+ const labels=['amur-town','amur-spring','amur-rested','amur-house','amur-open','sewer','sewer2','sewer3','rescue','rescued','sewer4','delilah','shod','amur-out','swamp','goldor'];
+ check(labels.map(l=>f(l)[24]).join()==='79,7,5,4,79,84,85,86,86,86,89,90,0,255,255,91'&&labels.every(l=>f(l)[23]===3),'Surface sewer route');
+ check(shot('amur-raise-text-0').text===750&&shot('amur-inn-text-0').text===227,'Amur facilities');
+ const rested=state('amur-rested'),start=state('amur-spring');
+ check(start.readUIntLE(28,3)-rested.readUIntLE(28,3)===200,'Four guests at the inn');
+ const raised=state('amur-inn-text-0');
+ for(let at=256;at<512;at+=64){
+  if(start[at+2]&128)check(!(raised[at+2]&128)&&raised.readUInt16LE(at+12)>0,'Spring revival');
+  if(!(rested[at+2]&192))check(rested.readUInt16LE(at+12)===rested.readUInt16LE(at+14),'Amur inn HP');
+  for(let j=48;j<64;j+=2)check(rested[at+j]===rested[at+j+1],'Amur inn MP');
+ }
+ const flags=(label,id)=>scriptState(data,{fieldWorld:3},state(label),commands(id));
+ for(const [a,b,id] of [['amur-house','amur-open',153],['rescue-end-text-0','rescued',81],['shoes-text-0','shod',82]]){
+  const expected=flags(a,id),after=state(b);
+  check(expected.equals(after),'NES event state '+id);
+ }
+ check(!(state('delilah')[37]&4)&&state('goldor')[37]&4&&
+  state('delilah').subarray(192,256).equals(state('shod').subarray(192,256)),'Shoes switch without bag mutation');
+ const battles=q.entries.slice(waterEnd+1);
+ check(battles.filter(e=>e.formation===401).length===1&&battles.some(e=>e.formation>=284&&e.formation<=289),'Sewer F7 and ordinary encounters');
 }
 check(pixels===captures.length*160*144,'Complete picture set');
 const link=await readRegion(ROOT,'paired'),residentViews=verifyResidentViews(link);
