@@ -7,7 +7,7 @@ uint8_t ff3_stock(uint8_t n) BANKED;
 uint32_t ff3_purse(void) BANKED;
 uint32_t ff3_quote(uint8_t item,uint8_t count,uint8_t selling) BANKED;
 uint8_t ff3_trade(uint8_t selling,uint8_t index,uint8_t n) BANKED;
-uint8_t ff3_inn_price(void) BANKED;
+uint16_t ff3_inn_price(void) BANKED;
 static uint8_t units(void){return anchor==2?10:anchor?4:1;}
 static void price(uint8_t x,uint8_t y,uint32_t v){
  static const uint32_t scale[]={1000000,100000,10000,1000,100,10,1};
@@ -83,7 +83,10 @@ uint8_t ff3_shop_open(uint8_t id) BANKED {
   ff3_text_copy(1,0x8000u+16u*shop_jump[i],text_staging,96);
  }
  art(field_menu_hand,text_staging,64);ff3_text_copy(1,0x8e80,text_staging,64);
- phase=STORE;focus=10;pick=action=anchor=field_menu_message=0;shop_page();return 1;
+ /* An inn has no quantity selector. Keep the selected object ID in
+  * that same byte until 8ED0 resumes its script after confirmation. */
+ phase=STORE;focus=10;pick=action=field_menu_message=0;anchor=shop_type==2?id:0;
+ shop_page();return 1;
 }
 static void shop_input(uint8_t key){
  uint8_t old=pick,id;
@@ -98,7 +101,7 @@ static void shop_input(uint8_t key){
     focus=ff3_purse()<ff3_inn_price()?16:12;shop_page();return;
    }
    close_menu();
-   if(focus==12&&ff3_npc_start(field.world,field.map==66?226:(field.map==46||field.map==87)?225:224,state)&&npc_active){
+   if(focus==12&&ff3_npc_start(field.world,anchor,state)&&npc_active){
     uint32_t gil=ff3_purse()-ff3_inn_price();
     state[28]=gil;state[29]=gil>>8;state[30]=gil>>16;
     for(id=0;id<4;id++){

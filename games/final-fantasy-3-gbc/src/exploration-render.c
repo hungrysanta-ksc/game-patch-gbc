@@ -5,6 +5,9 @@
 #include "text-vblank.h"
 #include "platform.h"
 #include "exploration-art.h"
+#ifdef FF3_PAIRED
+#include "npc-dialogue.h"
+#endif
 #ifdef FF3_SCENE_LAYOUT
 #include "scene-loop.h"
 void ff3_native_service(void) NONBANKED;
@@ -201,7 +204,7 @@ static uint8_t whirlpool(uint8_t*o,uint8_t n,uint8_t f,uint8_t clock){
 }
 #endif
 uint8_t world_oam_clock;
-static uint8_t fleet(uint8_t*o,uint8_t n){
+static uint8_t fleet(uint8_t*o,uint8_t n,uint8_t move){
  uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
 #ifdef FF3_PAIRED
  /* D8AA/D8B3 -> 8887. Rotate the first six NES entries before clipping.
@@ -216,6 +219,14 @@ static uint8_t fleet(uint8_t*o,uint8_t n){
 #endif
  if(v){
   uint8_t pose=(v-1)*8+((d&1)?0:(d&2)?2:(d&4)?4:6);
+#ifdef FF3_PAIRED
+  /* D7DF jitters the ship for 96 ticks, then raises it. D761
+   * uses bit 3 for the rotor, whereas D8E8 normally uses bit 2. */
+  if(move<96)n=parts(o,n,18,move&4?73:71,64);
+  else if(move<128)n=parts(o,n,18,72,57+((128-move)>>2));
+  else if(move!=255)n=parts(o,n,26+!!(clock&8),72,64+move-128);
+  else
+#endif
   if(world_jump)n=parts(o,n,pose+14+!!(clock&4),72,64-(j<16?j:31-j));
   else n=parts(o,n,pose+!!(v>=4?(clock&4):((field.subx|field.suby)&8)),72,64);
   if(v>=4&&(clock&1))n=parts(o,n,v==7?61:56,world_jump?71:72,64);
@@ -256,15 +267,16 @@ static uint8_t objects(uint8_t *o){
  if(phase){if(field.suby)px--;else py--;}
 #ifdef FF3_WORLD
  world_oam_clock=field.frame;
- if(story_world&&field.vehicle)return fleet(o,0);
+ if(story_world&&field.vehicle)return fleet(o,0,255);
 #ifdef FF3_PAIRED
- /* D8F4 increments $19 by four per spin draw. The NPC terrain
-  * scratch byte has no room owner during overworld travel. Keep
-  * the player's actual movement direction intact. */
- if(story_world&&!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1)&&(ff3_game_state[47]&64)){
+ /* D8F4 increments $19 by four per draw. NPC scheduling is idle
+  * during both EF 01 and Saronia's scripted fall. F2 7E re-arms
+  * the switch, not the counter. Retain C2's actual direction. */
+ if((ff3_game_state[47]&64)&&((story_world&&!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))||
+    (field.world==3&&npc_active&&npc_event==37))){
   pose=field_player_poses[spin_dirs[(field.frame>>3)&3]]+16;
   px=72;py=61;
-  if(++field.npc_tile==64)ff3_game_state[47]&=0xbf;
+  if(++field.npc_tile==64){ff3_game_state[47]&=0xbf;if(field.world)field.npc_tile=0;}
  }
 #endif
 #endif
@@ -276,12 +288,12 @@ static uint8_t objects(uint8_t *o){
  if(ff3_game_state[11]){
   /* D849 places the guest before regular NPCs. D864 swaps the guest
    * and parked vehicles every other frame on the floating continent. */
-  if(story_world&&(field.frame&1))return guest_object(o,fleet(o,n));
+  if(story_world&&(field.frame&1))return guest_object(o,fleet(o,n,255));
   n=guest_object(o,n);
  }
 #endif
 #ifdef FF3_WORLD
- if(story_world)return fleet(o,n);
+ if(story_world)return fleet(o,n,255);
 #endif
  if(!field.mode&&npc_draw_valid)swap_npc_draw();
 #ifdef FF3_PAIRED
@@ -376,13 +388,81 @@ static uint8_t line_peak(const uint8_t *o,uint8_t n){
  return peak;
 }
 #ifdef FF3_WORLD
+/* 3A/9DA4. Fold one quadrant of 9E3E, then take the high product
+ * byte before applying sign. +$100 turns the same lookup into Y. */
+static int16_t projection(uint16_t angle,uint8_t radius){
+ uint8_t a=(uint8_t)angle;
+ int16_t d;
+ if(angle&256)a=255-a;
+ d=((uint16_t)warp_sine[a]*radius)>>8;
+ return (angle&512)?-d:d;
+}
+#ifdef FF3_PAIRED
+/* D73E and D799 share the world owner. Queue tile and OAM changes
+ * together during active display so neither page can lead by a tick. */
+void ff3_enterprise_frame(uint8_t pose,uint8_t copy) BANKED {
+ uint8_t page=field.oam_page,*o,n;
+ if(pose!=255){
+  page=_shadow_OAM_base==0xc0?0xdc:0xc0;
+  o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
+  memset(o,0,160);n=fleet(o,0,pose);
+  object_oam_count=n;object_line_peak=line_peak(o,n);
+  if(object_line_peak>10)field.error=9;
+ }
+ while(LY_REG>=144){ff3_native_service();__asm halt __endasm;}
+ world_oam_clock=field.frame;
+ ff3_field_publish(page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
+ if(copy)ff3_text_copy(1,0x8600,text_staging+176,64);
+ field.oam_page=page;field.draws++;field.frame++;
+ ff3_native_service();ff3_field_flush();
+}
+/* A520 -> A3EA. A85A publishes the previous page before the first
+ * shot. D8D3 owns both ship and shadow, 9B5D publishes shot four's
+ * final pose before 9A70 splits the first four OBJ into fragments. */
+void ff3_shootdown(void) BANKED {
+ extern void ff3_boulder(void) BANKED;
+ uint8_t i,speed,radius,d,clock,spin=0,n,page,*o,*p;
+ uint16_t angle;
+ int16_t x,y;
+ ff3_field_flush();field.render_busy=1;
+ ff3_field_publish(field.oam_page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
+ ff3_native_service();ff3_field_flush();
+ for(i=0;i<sizeof(cannon_arcs);i+=4){
+  angle=cannon_arcs[i]|((uint16_t)cannon_arcs[i+1]<<8);
+  radius=cannon_arcs[i+2];speed=cannon_arcs[i+3];
+  do{
+   clock=++field.frame;
+   page=_shadow_OAM_base==0xc0?0xdc:0xc0;
+   o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
+   memset(o,0,160);
+   d=spin?spin_dirs[(clock>>3)&3]:field.direction;
+   n=parts(o,0,24+(d==1?0:d==2?2:d==4?4:6)+(!spin&&!!(clock&4)),72,64);
+   if(clock&1)n=parts(o,n,56,72,64);
+   if(spin&&!--spin)ff3_game_state[47]&=0xbf;
+   x=116-32+projection(angle,radius);y=116-31+projection(angle+256,radius);
+   if(x>0&&x<168&&y>8&&y<160){
+    p=o+(n++<<2);p[0]=y;p[1]=x;p[2]=26;p[3]=12;
+   }
+   object_oam_count=n;object_line_peak=line_peak(o,n);
+   world_oam_clock=clock;
+   ff3_field_publish(page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
+   field.oam_page=page;field.draws++;
+   ff3_native_service();ff3_field_flush();
+   angle+=speed&128?-2:2;radius-=speed&15;
+  }while(radius>=32);
+  spin=64;ff3_game_state[47]|=64;
+ }
+ field.npc_tile=0;
+ ff3_boulder();
+}
+#endif
 /* 3B/A1F7..A263. EF 0D borrows the hidden slot-zero star. The field
  * owner keeps its OAM pages and timer; no NPC movement or BG updates.
  * 3A/9DA4 takes the high byte of each unsigned product before rotation. */
 void ff3_fire_warp(void) BANKED {
- uint8_t frame,page,*o,n,i,a,radius=234;
+ uint8_t frame,page,*o,n,i,radius=234;
  uint16_t angle;
- int16_t dx,dy,tmp;
+ int16_t dx,dy;
  const uint8_t *pose,*tail;
  ff3_field_flush();
  /* The mirror has twelve NPC slots. Wait until the last dragon has
@@ -403,11 +483,8 @@ void ff3_fire_warp(void) BANKED {
   pose=field_npc_poses+16+(((frame+1)>>1)&8);
   angle=(uint16_t)frame<<2;
   for(i=0;i<(frame<103?8:2);i++,angle+=128){
-   a=(uint8_t)angle;
-   dx=((uint16_t)warp_sine[a]*radius)>>8;
-   dy=((uint16_t)warp_sine[255-a]*radius)>>8;
-   if(angle&256){tmp=dx;dx=dy;dy=-tmp;}
-   if(angle&512){dx=-dx;dy=-dy;}
+   dx=projection(angle,radius);
+   dy=projection(angle+256,radius);
    n=quad(o,n,72+dx,65+dy,0,pose,0);
   }
   /* Preserve all six back stars, including their transparent pixels.

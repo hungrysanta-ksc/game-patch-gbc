@@ -40,9 +40,12 @@ uint8_t ff3_guest_chat(void) BANKED {
 static uint8_t merchant;
 uint8_t shop_count,shop_type;
 /* 3C/8E27. Price all four live records, excluding dead and stone. */
-uint8_t ff3_inn_price(void) BANKED {
- uint8_t i,n=0;
- for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=field.world?AMUR_INN_UNIT:field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
+uint16_t ff3_inn_price(void) BANKED {
+ /* $8E55 returns a multi-byte total. Duster can charge 320 gil. */
+ uint16_t n=0;
+ uint8_t i,unit=field.world?(field.map==16?DUSTER_INN_UNIT:AMUR_INN_UNIT):
+   field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
+ for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=unit;
  return n;
 }
 uint8_t ff3_merchant(uint8_t id) BANKED {
@@ -51,9 +54,9 @@ uint8_t ff3_merchant(uint8_t id) BANKED {
  if(field.world){
   if(field.world!=3)return 0;
   if(room==80)room=5;
-  if(room!=2&&room!=3&&room!=5)return 0;
-  if(room==5&&id==224){shop_type=2;shop_count=0;return 1;}
-  room+=240;
+  if(room>255-SURFACE_ROOM)return 0;
+  if(((room==5||room==20)&&id==224)||(room==16&&id==225)){shop_type=2;shop_count=0;return 1;}
+  room+=SURFACE_ROOM;
  }else if(room==163)room=54;
  if(!field.world&&(((field.map==41||field.map==54||field.map==163)&&id==224)||((field.map==46||field.map==87)&&id==225)||(field.map==66&&id==226))){shop_type=2;shop_count=0;return 1;}
  for(i=0;i<sizeof(shops)/sizeof(shops[0]);i++)if(shops[i][0]==room&&shops[i][1]==id){
@@ -183,13 +186,16 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
  if(field.world==3){
   if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
-    ((m==5||m==80)&&id==36&&e==62)||(story_world&&id==15&&e==35);
+    ((m==5||m==80||m==16||m==20)&&id==36&&e==62)||(story_world&&id==15&&e==35);
   if(table!=0x400)return 0;
+  if(m==13)return (id>=62&&id<=65&&e==138)||(id==66&&e==171)||(id==67&&e==170);
+  if(m==17)return (id==68&&e==157)||(id==76&&e==145);
+  if(m==25)return (id==183||id==202)&&e==113;
   /* 2C/9DCE and 9DD4. F7 suspends event 155 before C7. The key
    * has its own record, so ending that battle never removes the chain. */
   if(m==98)return (id==37&&e==155)||(id==38&&e==156);
   return (m==4&&id==23&&e==153)||((m==0||m==79)&&id==25&&e==154)||
-    ((m==5||m==80)&&id==224&&e==175)||(m==7&&id==192&&e==148);
+    (e==175&&(((m==5||m==80||m==20)&&id==224)||(m==16&&id==225)))||(m==7&&id==192&&e==148);
  }
  if(field.world==2){
   if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;
@@ -250,6 +256,9 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
 uint8_t ff3_town_command(uint8_t op) BANKED {
  uint8_t i,*a;
  if(npc_world==3){
+  /* Replito: the summoned actor belongs to object slot 1. FE repeats
+   * its previous step, and $1F invokes the existing AC25 spin. */
+  if(npc_event==157&&op==0x1f){motion(op);return 1;}
   if(npc_event==153&&op==253){story_transition=64;return 1;}
   if(npc_event==82&&op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
   if(npc_event==35){
@@ -328,6 +337,8 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
+ if(npc_world==3&&(npc_event==145||npc_event==157))
+  return op<192||op==208||op==209||op==226||op==240||op==248||op==252||op>=254;
  if(npc_world==3&&(npc_event==81||npc_event==82||(npc_event>=153&&npc_event<=156)||npc_event==35))
   return op<=199||op==201||op==208||op==209||op==216||op==226||(op>=240&&op<=245)||op==247||op==248||op>=250;
  if(npc_event==79)return op<192||(op>=192&&op<=201)||op==204||op==205||

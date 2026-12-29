@@ -1002,7 +1002,7 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
-      if(t>=((id is 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if(t>=((id is 13 or 17 or 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        if(id==85&&F(10)==0&&F(5)==0)Keys(direction.ToString());
@@ -1083,6 +1083,12 @@ class Program {
      for(int i=0;Num("text_transfer_busy")!=0;i++){if(i>=240)throw new Exception("Window transfer "+Status());Idle(1);}
      Idle(3);
     }
+    void Enterprise(byte mode){
+     MenuKey('A');
+     // D77D/D789 share field.render_busy with D73E. During a
+     // lift the new vehicle becomes visible before the last tick.
+     Until(()=>F(79)==mode&&F(64)==0,"Enterprise change "+Status(),540);
+    }
     void Menu(uint target){
      MenuKey('S');MenuKey('U');
      Assert(Num("field_menu_phase")==1&&Num("field_menu_choice")==5+target,"A597 save exclusion "+Status());
@@ -1152,6 +1158,78 @@ class Program {
        int col=Enumerable.Range(0,4).Count(b=>(PartyByte(520+3*64)&(1<<b))!=0);
        Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
        Tap("LABB");Snapshot(label);
+      }
+      void Saronia(){
+       // AE5C resume after Goldor. Each leg is a held direction per
+       // tile, including the Enterprise's real water landing and boarding.
+       void Goods(string label,uint type){
+        MenuKey('U');ListStock(label,type);Assert(Num("shop_count")>0,label+" stock");
+        Tap("A");StoryShot(label+"-purchase");Tap("BBB");
+       }
+       void Inn(byte room,string label){
+        Walk(room,"UUURRRUR");Goods(label+"-items",9);
+        Walk(room,"DLLLUL");MenuKey('U');Counter(label+"-inn",2);
+        Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,label+" rest",160);
+        AltarEvent(label+"-sleep");Snapshot(label+"-rested");Walk(room,"D");
+       }
+       Snapshot("saronia-air");
+       Walk(255,"LLLLLL"+new string('U',63)+new string('L',48)+"U");Snapshot("duster-land");
+       Enterprise(4);Snapshot("duster-denied");
+       Walk(255,"D");Snapshot("duster-coast");
+       Enterprise(3);Snapshot("duster-ship");Walk(255,"UL");Snapshot("duster");
+       Walk(13,"UUUUUUUUUUU");Speak("duster-bard",'U');
+       Walk(13,"DDDDDDDLLLLLLLLU");Snapshot("duster-smith");
+       Walk(14,"UU");Goods("duster-weapons",7);Walk(14,"DDDD");
+       Walk(13,"DRRRRU");Snapshot("duster-armor-shop");
+       Walk(15,"UU");Goods("duster-armor",8);Walk(15,"DDDD");
+       Walk(13,"DRRRRDDRRU");Snapshot("duster-lodge");
+       Inn(16,"duster");Walk(13,"DLLDDD");Snapshot("duster-out");
+       Walk(255,"RD");Snapshot("duster-aboard");Enterprise(4);
+       Walk(255,new string('U',93)+new string('L',78));Snapshot("replito-coast");
+       Enterprise(3);Snapshot("replito-ship");Walk(255,"DDDDDDDDD");Snapshot("replito");
+       Walk(17,"UUUURRRRRUUR");Speak("replito-conjurer",'U');
+       Walk(17,"LUUUUUUUULLLUUUURRRR");Snapshot("replito-house");
+       Walk(25,"DDDRR");Speak("replito-switch",'U');StoryShot("replito-passage");
+       Walk(25,new string('R',10));StoryShot("replito-box");
+       Speak("replito-loot",'R');StoryShot("replito-open");
+       Walk(25,new string('L',12)+new string('D',12));
+       // Follow the roaming elder in the one-tile hall. E494 rounds
+       // the visible pose at half a tile, unlike movement reservation.
+       int ElderX()=> (int)Core.GetMemoryValue(7,Addr("object_part1")+4)+(Core.GetMemoryValue(7,Addr("object_part1")+6)>=8?1:0);
+       int LeaderX()=> (F(0)+7)&63;
+       char facing=LeaderX()<ElderX()?'R':'L';
+       Keys(facing.ToString());
+       Until(()=>F(5)==0&&F(4)==(facing=='R'?1:2)&&Math.Abs(LeaderX()-ElderX())==1,"Replito elder",500);
+       Keys("");Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+       Until(()=>F(19)!=0,"Replito elder dialogue",200);AltarEvent("replito-elder");
+       if(LeaderX()!=3)Walk(25,new string(LeaderX()<3?'R':'L',Math.Abs(LeaderX()-3)));
+       Walk(25,new string('U',15));
+       Walk(17,"LLLLDDDDRRRDDDDDDDDRDDDDRDRRU");Snapshot("replito-magic");
+       Walk(21,"UU");Goods("replito-summons",10);Walk(21,"DDDD");
+       Walk(17,"DLLULUULLLLUU");Snapshot("replito-lodge");
+       Inn(20,"replito");Walk(17,"DDLLDDDDD");Snapshot("replito-out");
+       Walk(255,"UUUUUUUUU");Snapshot("replito-aboard");Enterprise(4);
+       Walk(255,new string('R',48)+new string('D',35)+"LLLLLDDDDDDDD");Snapshot("saronia-near");
+       Walk(255,"R");
+       int flight=0;
+       for(int i=0;F(24)==255;i++){
+        Assert(i<2400,"EF 04 "+Status());
+        if(Num("npc_active")!=0&&Num("npc_event")==37&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==239){
+         if(flight==38)StoryShot("saronia-cannon");
+         if(flight==216)StoryShot("saronia-barrage");
+         flight++;
+        }
+        JourneyFrame();
+       }
+       Assert(flight>0,"Missing EF 04 "+Status());
+       Until(()=>F(24)==73&&Num("story_transition")==0,"Saronia FB 1F "+Status(),700);
+       StoryShot("saronia-crash");
+       Until(()=>F(24)==48&&Num("story_transition")==0,"Saronia FA 30 "+Status(),1800);
+       AltarEvent("saronia");Snapshot("saronia-arrival");
+       Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia landing "+Status());
+       Walk(48,"DDDDDDDD");Snapshot("saronia-out");
+       Walk(255,"DU");Snapshot("saronia-back");
+       Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia reentry "+Status());
       }
       void Goldor(){
        void Supply(){
@@ -1247,7 +1325,7 @@ class Program {
        Tap("SDDAADDAABDDDAADDDDAAB");
        Assert(PartyByte(256)==8,"Return Thief "+Status());
        Walk(255,"DDRDDDDDDDDLLLLLLLLLLLLLUUUUURUUUUURUUUUUUUUUUUUUULULLUUUUUUUULL");
-       Snapshot("ship");MenuKey('A');Snapshot("air");
+       Snapshot("ship");Enterprise(4);Snapshot("air");
        Assert(F(79)==4,"Enterprise takeoff "+Status());
       }
       void Amur(){
@@ -1316,13 +1394,14 @@ class Program {
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("saronia",out _)){Saronia();done=true;return;}
       if(miniRoute.TryGetProperty("goldor",out _)){Goldor();done=true;return;}
       if(miniRoute.TryGetProperty("townStart",out _)){Walk(255,"U");Snapshot("town-start");Walk(0,"UULULLLLLLUUULLLUUULUU");Amur();done=true;return;}
       if(wreck){Snapshot("flood");Walk(255,"DRRRRUULD");}
       else{
       Snapshot("edge");Walk(255,"R");Snapshot("flood");
       Walk(255,"DL"+new string('D',97)+new string('L',116));Snapshot("wreck-air");
-      MenuKey('A');Snapshot("wreck-sea");
+      Enterprise(3);Snapshot("wreck-sea");
       Walk(255,"LD");}
       Snapshot("deck");
       Walk(63,"DDDDDRRDDDDDLLLL");Walk(64,"DDDRRDDRRRRRRRRRRRRRR");Snapshot("cabin");
@@ -1405,6 +1484,15 @@ class Program {
      }
      if(miniRoute.TryGetProperty("argus",out _)){
       Snapshot("released");
+      // The inherited leader can leave Hein on 13 HP, below one
+      // ordinary hit. Use a carried Potion before boarding, keeping
+      // the remaining stock for Aria. Leave --no-cure unchanged.
+      if(miniRoute.GetProperty("heal").GetBoolean()&&PartyByte(268)+256*PartyByte(269)<30){
+       int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==166&&PartyByte(224+j)>1);
+       uint count=PartyByte(224+slot);
+       Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AAABB");
+       Assert(PartyByte(224+slot)+1==count&&PartyByte(268)+256*PartyByte(269)>=90,"Argus Potion");
+      }
       Walk(255,"RRRRDDDDDDDDDDDDDDDDDRRRRRRRRRRRRRURURRU");Snapshot("ship");
       MenuKey('A');Snapshot("before-upgrade");
       Walk(255,new string('U',27)+"L");Snapshot("harbor");
@@ -1430,9 +1518,9 @@ class Program {
       Speak("pilot",'U');Snapshot("after");
       Walk(33,"DDDDD");Walk(31,"DDDDRRDDDDDDRDRRRRDDDDDDDDDRRDDD");Snapshot("port");
       Walk(255,"LLL");Snapshot("sea");
-      MenuKey('A');Snapshot("lift");
-      MenuKey('A');Snapshot("landed");
-      MenuKey('A');Walk(255,"R");MenuKey('A');Snapshot("land-blocked");
+      Enterprise(4);Snapshot("lift");
+      Enterprise(3);Snapshot("landed");
+      Enterprise(4);Walk(255,"R");Enterprise(4);Snapshot("land-blocked");
       Walk(255,"ULURRRRRRRDRD"+new string('R',36));Snapshot("edge");
       recordingBoundary=true;
       Walk(255,"R");Snapshot("flood");
@@ -2236,7 +2324,7 @@ class Program {
     if(crossing){
      if(pass==0&&passage.GetProperty("world").GetInt32()==2){
       Walk(255,"D");Idle();Assert(F(79)==3,"Board Enterprise "+Status());
-      MenuKey('A');Assert(F(79)==4,"Launch Enterprise "+Status());Snapshot("takeoff");
+      Enterprise(4);Snapshot("takeoff");
      }
      Assert(paired&&pass>=0&&pass<=2&&F(79)>=4,"Paired airborne travel "+Status());
      void Cross(string button,string arrival){

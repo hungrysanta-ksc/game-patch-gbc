@@ -120,6 +120,22 @@ export function fireWarpAssets(rom,direction=8){
  check(oam.length===112&&index.length===9&&patterns.length===112&&m[0x704a]===0,'EF 0D trajectory and VBK1 space');
  return {oam,tiles:Buffer.concat(patterns),sine,index,tail};
 }
+// A3EA loads angle low/high, radius and signed speed for each call
+// to A433. Only the radius uses the magnitude; angle advances by 2.
+export function saroniaShots(rom){
+ const rows=[];
+ for(const at of [0xa3ea,0xa3fd,0xa410,0xa423]){
+  const a=16+59*8192+at-0xa000,row=[];
+  for(const [i,zp] of [0x66,0x67,0x65,0x62].entries()){
+   const j=a+4*i;
+   check(rom[j]===0xa9&&rom[j+2]===0x85&&rom[j+3]===zp,'A3EA cannon parameters');
+   row.push(rom[j+1]);
+  }
+  check(row[1]<=3&&(row[3]&15)>0&&row[2]>=32,'A433 arc range');
+  rows.push(...row);
+ }
+ return rows;
+}
 export function vehicleHeader(rom,paired=false){
  const pieces=[],poses=[];let boulder='';
  for(let v=1;v<=13;v++)for(const d of v<=7||v===13?[1,2,4,8]:[1])for(let phase=0;phase<(v<=7||v===11||v===13?2:1);phase++){
@@ -138,6 +154,7 @@ export function vehicleHeader(rom,paired=false){
   c.m[0x7c]=1;c.m[0x600b]=2;c.call(0x9091);
   const palette=cgbPalette([...c.m.subarray(0x3d8,0x3dc)]);
   boulder='static const uint8_t blast_colors[]={'+[...palette]+'},spin_dirs[]={'+[...rom.subarray(0x7dd12,0x7dd16)]+'};\n';
+  boulder+='static const uint8_t cannon_arcs[]={'+saroniaShots(rom)+'};\n';
  }
  const {tiles,index,sine,tail}=fireWarpAssets(rom);
  return boulder+'static const uint16_t vehicle_index[]={'+poses+'};\nstatic const uint8_t vehicle_parts[]={'+pieces+'};\n'+

@@ -45,7 +45,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&!(world==3&&table==0x400&&id==224&&(field.map==5||field.map==80))
+    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20))||(id==225&&field.map==16)))
     &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&(field.map==46||field.map==87))||(id==226&&field.map==66)))
 #endif
  )return fail(30);
@@ -105,7 +105,14 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-  if(ff3_town_site(table,id)){
+  /* C911 -> 9319 selects the anti-air script or the ordinary entrance.
+   * Check the split FB / FA transfer before EF can remove the ship. */
+  if(world==3&&story_world&&table==0x880&&id==17&&npc_event==37){
+   if(op!=0xf8&&op!=0xe0&&op!=0xe1&&op!=0xef&&op!=0xfb&&op!=0xf2&&
+      op!=0xc2&&op!=0xfc&&op!=0xfa&&op!=0xd0&&op!=0xf1)return fail(32);
+  }else if(world==3&&story_world&&table==0x880&&id==18&&npc_event==38){
+   if(op!=0xfb)return fail(32);
+  }else if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
@@ -189,6 +196,8 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(op==0xfa)destination=arg;
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
   if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
+  if(npc_event==37&&((op==0xef&&arg!=4)||(op==0xfb&&arg!=31)||(op==0xfa&&arg!=48)))return fail(32);
+  if(npc_event==38&&op==0xfb&&arg!=27)return fail(32);
   if(npc_event==112&&((op==0xef&&arg!=13)||(op==0xe9&&arg)))return fail(32);
 #endif
   if((npc_event==188||npc_event==187)&&((op==0xef&&arg!=13)||(op==0xf9&&arg>=64)))return fail(32);
@@ -315,7 +324,20 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
- if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==81||npc_event==82||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||npc_event==81||npc_event==82||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ if(npc_world==3&&npc_event==38&&op==0xfb){story_destination=arg;return 1;}
+ if(npc_world==3&&npc_event==37){
+  extern void ff3_shootdown(void) BANKED;
+  extern void ff3_boulder_palette(uint8_t guest) BANKED;
+  extern void ff3_dragon_gate(uint8_t gate) BANKED;
+  if(op==0xe0||op==0xe1){ff3_boulder_palette(op&1);return 1;}
+  if(op==0xef){ff3_shootdown();return !field.error;}
+  if(op==0xfb){ff3_dragon_gate(arg);return 1;}
+  /* Continue on the landing map using D219's saved cursor and wait.
+   * The seven C2 moves, three F8 BE and F2 7E pairs are in the ROM. */
+  if(op==0xc2){ff3_story_player(op);return !field.error;}
+  if(op==0xfa){story_destination=arg;story_transition=128;return 1;}
+ }
  if(npc_event==75){
   if(op==0xdb){
    extern uint8_t ff3_prologue(void) BANKED;

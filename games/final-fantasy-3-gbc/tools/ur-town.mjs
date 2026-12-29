@@ -61,6 +61,10 @@ export const tozusFacilities=[46,47,50];
 export const argusMaps=[78,79,80,81,82,83,84,171,172];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export const ancientShops=[61,62,63,65,66];
+export const dusterShops=[270,271,272],replitoShops=[276,277];
+// Merchant records are keyed by a single byte. The upper 32 rooms are
+// reserved for surface villages so room 16 cannot wrap back to room 0.
+const surfaceRoom=224;
 export function urAssets(rom,maps=urMaps){
  const {groups:g}=makeMapAssets(rom,{verify:false}),shops=[],beds=[];
  check(rom[0x810+19]===114,'Ur world gate');
@@ -71,7 +75,9 @@ export function urAssets(rom,maps=urMaps){
    const list=[];
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
    check(id>=227&&type>=7&&type<=10&&list.length&&list.length<=8,'B220 stock');
-   shops.push({map:map>=256?240+(map&255):map,id,type,list});
+   const key=map>=256?surfaceRoom+map-256:map;
+   check(map>=256?key<=255:key<surfaceRoom,'Merchant room '+map);
+   shops.push({map:key,id,type,list});
   }
   const c=stateCpu(rom),m=c.m;c.banks=[58,59,62,63];
   m[120]=map>=256?3:0;m.set(p,0x780);m.set(t,0x7400);c.call(0x918a);
@@ -81,7 +87,9 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- check(shops.length===(maps.includes(261)?3:maps.includes(66)?5:maps.includes(54)?2:maps.includes(46)||maps.includes(87)?3:4)&&beds.length===4&&beds.every(b=>b[4]===62),'Ur facilities');
+ const expected=maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
+  maps.some(m=>m===46||m===87||m===261||m===272)?3:4;
+ check(shops.length===expected&&beds.length===4&&beds.every(b=>b[4]===62),'Town facilities '+maps);
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -107,12 +115,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,272,276,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -131,8 +139,9 @@ export function townHeader(rom){
  const ancient=0x50010+rom.readUInt16LE(0x58210+226*2);
  check(rom[ancient+1]===175,'Ancient inn continuation');
  const amur=0x50010+rom.readUInt16LE(0x58410+224*2);
- check(rom[amur+1]===175,'Surface inn event');
- return '#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
+ const duster=0x50010+rom.readUInt16LE(0x58410+225*2);
+ check(rom[amur+1]===175&&rom[duster+1]===175,'Surface inn event');
+ return '#define SURFACE_ROOM '+surfaceRoom+'u\n#define DUSTER_INN_UNIT '+5*rom[duster]+'u\n#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
@@ -281,6 +290,24 @@ export function urText(story){
   [814,row('E0073_00_226_a_',1)],[194,row('E0073_01_226_a_',1)],
   [195,row('E0073_01_226_a_',2,3,4,5)],
   [818,row('E0073_01_226_a_',6)],[819,row('E0073_01_226_a_',7,8)],
+  // 2C/8400: this page is selected by $78, not by local room number.
+  // The bards share the first byte $5F, and only F0 01 varies by singer.
+  [821,story.get('N104_C06_141_01_01')],
+  [837,story.get('N029_C00_134_05_01')],[838,story.get('N029_C00_134_04_01')],
+  [839,story.get('N114_C03_134_02_01')],[840,story.get('N124_C01_134_01_01')],
+  [841,story.get('N114_C01_134_03_01')],[863,row('E0219_00_134_a_',1)],
+  [842,row('E0257_00_134_a_',2)],[843,row('E0219_00_134_a_',2)],
+  [844,row('E0255_00_134_a_',2)],[845,row('E0256_00_134_a_',2,3)],
+  [846,row('E0253_00_134_a_',2).replaceAll('~','ー')],
+  [847,row('E0254_00_134_a_',2).replaceAll('~','ー')],
+  [848,row('E0220_00_138_a_',1)],[849,row('E0220_00_138_a_',2)],
+  [850,row('E0066_00_260_a_',1)],
+  ...[5,2,6,8,7].map((n,i)=>[852+i,story.get('P020_C00_138_0'+n+'_01')]),
+  [857,row('E0221_00_138_a_',1)],[858,row('E0221_00_138_a_',2,3)],
+  [859,story.get('N104_C06_138_01_01')],[860,story.get('P020_C00_138_03_01')],
+  [868,story.get('N102_C02_115_01_01')],[869,story.get('N102_C02_115_01_02')],
+  [999,story.get('N999_C10_999_1_01')],[1004,story.get('N028_C00_999_06_03')],
+  [129,row('E0074_01_105_00_',1)],
   [40,row('E0067_03_100_a_',1,2)],[41,row('E0067_03_100_a_',3,4)],
   [33,row('E0066_00_260_a_',1)],[32,row('E0066_00_260_a_',2,3)],[142,row('E0066_00_260_a_',4,5)],
   ...[196,197,198,199,200].map((id,i)=>[id,row('E'+(1024+i)+'_00_999_a_',1)]),

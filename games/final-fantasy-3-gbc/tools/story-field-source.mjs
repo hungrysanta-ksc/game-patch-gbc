@@ -180,15 +180,17 @@ export function sasuneSteps(rom){
 export const amurRooms=[0,2,3,4,5,6,7,73,79,80,84,85,86,87,88,89,90].map(n=>256+n);
 // 91–99 have four locked doors and a shared layout selected by entrance.
 export const goldorRooms=goldorFloors.map(id=>256+id);
+// FB 1F uses the shared landing room 73 already registered above. FA 30 then enters Saronia.
+export const flightRooms=[13,14,15,16,17,20,21,25,48].map(id=>256+id);
 const waterMaps=[63,64,65,66,163,67,69,70,71,81,82,218].map(id=>256+id);
 export function worldDoors(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
- for(const index of [...dungeonMaps,330,331,...(paired?[181,115,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...divisionMaps.map(i=>256+i)]:[])]){
+ for(const index of [...dungeonMaps,330,331,...(paired?[181,115,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...divisionMaps.map(i=>256+i)]:[])]){
   const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
   c.banks=[58,59,62,63];m.set(t,0x7400);m.set(p,0x780);m.fill(255,0x6040,0x6080);m[0x78]=waterMaps.includes(index)?2:index>=256?3:0;
   c.call(0x918a);
   // E2BC can only restore the parent through a type-zero exit.
-  if(!waterMaps.includes(index)&&!amurRooms.includes(index)&&!goldorRooms.includes(index)&&index>=256&&index<256+188&&!divisionMaps.includes(index-256)){
+  if(!waterMaps.includes(index)&&!amurRooms.includes(index)&&!goldorRooms.includes(index)&&!flightRooms.includes(index)&&index>=256&&index<256+188&&!divisionMaps.includes(index-256)){
    const collision=g.collision[p[0]>>5];
    check(!t.some(n=>(collision[2*n]&128)&&!collision[2*n+1]),'Maze requires retained parent frames');
   }
@@ -383,7 +385,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
  const mirrors=worldRoute?mirrorRooms(rom,paired):null;
- const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
+ const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [waterMaps.includes(id)?2:id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
@@ -397,7 +399,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
    // 918A reads the trigger table on the surface page. Only include
    // cells actually present in the clipped room after loading.
    const {groups:g}=makeMapAssets(rom,{verify:false});
-   for(const [map,trigger,event] of [[5,36,62],[80,36,62],[86,52,81],[90,53,82]]){
+   for(const [map,trigger,event] of [[5,36,62],[80,36,62],[16,36,62],[20,36,62],[86,52,81],[90,53,82]]){
     const n=map+256,c=stateCpu(rom),m=c.m;
     c.banks=[58,59,62,63];m[120]=3;m.set(g.properties[n],0x780);
     m.set(g.layout[g.selection[n][0]],0x7400);c.call(0x918a);
@@ -407,7 +409,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
      if((prop&240)!==240||m[0x720+(prop&15)]!==trigger)continue;
      mirrors.steps.push([map,j&31,j>>5,trigger,event]);count++;
     }
-    check(count===(trigger===36?4:1),'Amur floor trigger '+map);
+    check(count===(trigger===36?4:1),'Surface floor trigger '+map);
    }
   }
   return (water?'static const uint8_t water_tiles[]={'+[...water.tiles]+'},water_masks[]={'+[...water.masks]+'};\n':'')+(intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...enterpriseSteps(rom),...owenSteps(rom),...dwarfSteps(rom),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+

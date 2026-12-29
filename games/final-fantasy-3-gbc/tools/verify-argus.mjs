@@ -9,6 +9,7 @@ import {scriptState} from './story-field-audit.mjs';
 import {worldBoundary,boundaryFade} from './world-boundary-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {cgbPalette} from './field-source.mjs';
+import {convertTiles} from './map-assets.mjs';
 import {sourceSeal} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
@@ -92,7 +93,16 @@ for(const l of ['edge','flood']){
 const captures=q.storyShots.filter(s=>s.flight?.submitted);
 const surface=state('flood');surface[8]=ref.world;
 const flooded=worldRegion(data,surface),vram=Buffer.from(shot('flood').screen.vram,'hex');
-check(flooded.continent.equals(vram.subarray(8192,8448))&&flooded.vehicles.equals(vram.subarray(8704,11264))&&
+// D81E modifies exactly four tiles during the transformation. A
+// rejected landing and C966 preserve them. D789 restores the ship.
+const lastLift=convertTiles(data.subarray(0x174d0,0x17510));
+for(const label of ['sea','lift','landed','land-blocked','edge','flood']){
+ const party=state(label);party[8]=f(label)[23];
+ const expected=Buffer.from(worldRegion(data,party).vehicles);
+ if(f(label)[79]===4)lastLift.copy(expected,0x400);
+ check(expected.equals(Buffer.from(shot(label).screen.vram,'hex').subarray(8704,11264)),'BDE0/D81E resident vehicles '+label);
+}
+check(flooded.continent.equals(vram.subarray(8192,8448))&&
  flooded.graphics.equals(Buffer.concat([vram.subarray(4096,6144),vram.subarray(2048,4096)])),'Resident and replaced CHR');
 const pixels=await auditLandings(data,region,{home,storyShots:captures.filter(s=>s.label!=='flood')})+
  await auditLandings(data,flooded,{home,storyShots:[shot('flood')]});

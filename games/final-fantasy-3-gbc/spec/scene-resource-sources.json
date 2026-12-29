@@ -808,7 +808,7 @@
     },
     {
       "path": "src/boulder.c",
-      "sha256": "936b0661d9b7c034aef8152bcb65da3440abcc2f6705d99437e2748c5b4e63ef",
+      "sha256": "a1b4f3e5c7cc177e16bd075dc114759cfecb658051718d094ce00b2b6cf9f0d3",
       "sites": []
     },
     {
@@ -1023,7 +1023,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "96157a99e8cd8aabd7790d3deb985f5b2c0d80ad9c5c749644d27cfab8b761a4",
+      "sha256": "11e014e2475fb8387663404ecc2e8bd0b17a93c3d1e6c78cb95bdd623dcbd948",
       "sites": []
     },
     {
@@ -1042,7 +1042,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "fab85a7cd8a7ee56dbd0ab6d29ce080dd24deb2fc1a33e6bc3bc97f32451e463",
+      "sha256": "dce69a2cb5438a74dcc7739027d7f5e7851a9cdc21798d9fe804c73a8b9a55fd",
       "sites": [
         {
           "line": 70,
@@ -1130,7 +1130,7 @@
     },
     {
       "path": "src/field-shop.inc",
-      "sha256": "99eccb06aa02464b61c2eab1c5d70e901b713dafa06cfabaaefd56ddc588a4b1",
+      "sha256": "72f5ce4c2acca94ab6bd1df5d912aea2c2fd719bccbef77d0dd5d77678ac68bb",
       "sites": []
     },
     {
@@ -1155,10 +1155,10 @@
     },
     {
       "path": "src/map-display.c",
-      "sha256": "101a5709f19392db7c06939e23e371ce2254882bd21e73f147d9557ec8a361df",
+      "sha256": "e77bbaa2d50e39b158c51dc55be1502d45fc710ccaaec6db509dede365abafeb",
       "sites": [
         {
-          "line": 6,
+          "line": 45,
           "text": "FF3MapWorkspace __at(0xd000) map_workspace;"
         }
       ]
@@ -1305,7 +1305,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "f3265e3a6e66556d308051660f7c4e695bf261365922109d5458917474b4d94c",
+      "sha256": "586eb9a683ef3cec2bf4d1f4af4af25424c643ed47dda712ef765424c7cd45c1",
       "sites": []
     },
     {
@@ -1432,10 +1432,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "ce5bdc4b2995d17b0b67d22d508b688faca32aa7495069b6d93e0f7d59a96e02",
+      "sha256": "cfb14277967e1d6a1dbe7a3145d4fd7a4897fd77704ae4008cc1eba9c6f0242c",
       "sites": [
         {
-          "line": 549,
+          "line": 572,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1541,7 +1541,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "c75da5761a0e8b38b267db938800f0ffe89b94f29d6ca7721d84d8ba390a9a4b",
+      "sha256": "9b3c74b2921e1e8ef4e3a1c863d36e7a0a474cd070824684715c7ad3b6e07afc",
       "sites": []
     },
     {

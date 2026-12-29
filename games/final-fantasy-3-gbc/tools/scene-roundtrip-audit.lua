@@ -14,7 +14,7 @@ local secondRise,secondFall,secondPrefix={},{},0
 -- An LCD-frame debugger stop can straddle two different OAM DMAs.
 -- Capture the actual 160 source bytes at FF46, including held pages.
 local stars,desert={},{}
--- Record actual FF46 transfers through E0, EF 01 and E1. The LCD
+-- Record actual FF46 transfers through E0, EF 01, EF 04 and E1. The LCD
 -- debugger can miss a publication between two consecutive frame stops.
 local blast,prior={},nil
 -- 3B/A8A9: observe actual DMA, including repeated pages during a slow tick.
@@ -22,7 +22,7 @@ local blast,prior={},nil
 if worldAudit and sym.npc_event then
  emu.addMemoryCallback(function(_,page)
   if read(sym.scene_phase)~=1 or read(sym.field+24)~=255 then return end
-  if read(sym.npc_event)==17 and read(sym.npc_active)~=0 then
+  if (read(sym.npc_event)==17 or read(sym.npc_event)==37) and read(sym.npc_active)~=0 then
    local function contents(base)
     local row={}
     for i=0,159 do row[#row+1]=string.format('%02x',read(base+i)) end

@@ -3,6 +3,45 @@
 #include <string.h>
 #include <stddef.h>
 #include "map-display.h"
+#ifdef FF3_PAIRED
+#include "exploration.h"
+#include "text-vblank.h"
+#include "platform.h"
+#define FF3_ENTERPRISE_TILES
+#include "boulder-data.h"
+void ff3_enterprise_frame(uint8_t pose,uint8_t copy) BANKED;
+/* D77D / D789 -> D799. Each VBlank publishes the previous OAM
+ * with the current four CHR tiles. D81E rewrites the same tiles
+ * for eight ticks. On GBC only a change needs another transfer.
+ * D710 carries a rejected landing straight back to D6BE. */
+void ff3_enterprise(uint8_t mode) BANKED {
+ uint8_t t,i,last=255,index,pose=255;
+ ff3_field_flush();ff3_text_drain();field.render_busy=1;
+ field.render_dirty=1;field.vehicle=4;
+ if(mode!=1){
+  for(t=95;t<104;){
+   ff3_enterprise_frame(pose,0);pose=128+t-95;
+   if(!(field.frame&1))t++;
+  }
+ }
+ if(mode!=2){
+  for(i=0;i<128;i++){
+   t=mode?i:127-i;
+   index=t?1+(t>>3):0;
+   if(last!=index)memcpy(text_staging+176,ship_tiles+((uint16_t)index<<6),64);
+   ff3_enterprise_frame(pose,last!=index);last=index;pose=t;
+  }
+ }
+ if(mode){
+  for(t=104;t>=95;){
+   ff3_enterprise_frame(pose,0);pose=128+t-95;
+   if(!(field.frame&1))t--;
+  }
+ }
+ field.direction=2;field.render_busy=0;
+ field.deadline=ff3_clock_now()+FF3_LOGIC_STEP;field.fraction=0;
+}
+#endif
 FF3MapWorkspace __at(0xd000) map_workspace;
 typedef char workspace_contract[(sizeof(FF3MapWorkspace)==2031&&offsetof(FF3MapWorkspace,collision)==0x687&&offsetof(FF3MapWorkspace,properties)==0x787)?1:-1];
 #define map_tiles map_workspace.tiles
