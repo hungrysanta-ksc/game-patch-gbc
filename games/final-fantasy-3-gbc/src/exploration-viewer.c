@@ -137,7 +137,7 @@ BANKED
   /* Dispatch only registered F7 sites. Do not roll a random formation or
    * overwrite the map/return context with the event caller's page. */
   if(scene_mode==3&&scene_request==3&&scene_rng_ready&&!field.mode&&!field.error&&!field.trigger&&!field.speed&&!field.subx&&!field.suby&&!field.request&&!npc_active&&!text_visible){
-   scene_formation=ff3_encounter_event(scene_event_id,scene_event_index,scene_event_world);
+   scene_formation=ff3_encounter_event(scene_event_id,scene_event_index,scene_event_world,0);
    if(scene_formation==0xffff||!ff3_encounter_map(field.world,field.map)){scene_fault=7;return;}
    field.battle=(uint8_t)scene_formation;field.trigger=0x20;field.error=4;ff3_field_battle_background();
   }
@@ -215,7 +215,7 @@ BANKED
     #ifdef FF3_PAIRED
     /* The cutscene owns its own VBlanks. Resume at the next field
      * deadline even when its duration exceeded one clock wrap. */
-    if(((npc_event==37||npc_event==40||npc_event==86||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
+    if(((npc_event==37||npc_event==40||npc_event==85||npc_event==86||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if((npc_event==158||npc_event==84)&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();

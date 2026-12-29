@@ -27,6 +27,14 @@ test('combined layout rejects every RAM/ROM ownership boundary crossing',()=>{
  const bad=layout();delete bad.l__FF3_FIELD;assert.throws(()=>checkSceneLayout(bad));
  assert.throws(()=>checkSceneLayout({...layout(),_malloc:0x1234}));
 });
+test('paired HP and five labels live outside both DMA pages and stack guards',()=>{
+ const paired={...layout(),_ff3_merchant:1,_effect_members:0xd380,_status_source:0xd4c0,_terrain_pixels:0xd500,
+  _party_oam0:0xdc00,_party_oam1:0xdd00,_live_ui_hp:0xdcb0,_live_ui_lengths:0xdcec,_live_ui_words:0xdda0};
+ assert.deepEqual(checkSceneLayout(paired),checkSceneLayout(layout()));
+ for(const key of ['_party_oam0','_party_oam1','_live_ui_hp','_live_ui_lengths','_live_ui_words'])
+  for(const value of [undefined,paired[key]-1,paired[key]+16])
+   assert.throws(()=>checkSceneLayout({...paired,[key]:value}),/WRAM1 battle UI/);
+});
 test('each linked runtime module has one reviewed DATA lifetime',()=>{
  const all=[...commonModules,...fieldModules,...battleModules];assert.equal(new Set(all).size,all.length);
  for(const n of ['platform','audio-native','memory','text-vblank','scene-video','scene-memory'])assert.ok(commonModules.includes(n));

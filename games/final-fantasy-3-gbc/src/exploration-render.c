@@ -167,6 +167,8 @@ static uint8_t parts(uint8_t*o,uint8_t n,uint8_t pose,int16_t x,int16_t y){
  const uint8_t*p=vehicle_parts+vehicle_index[pose];
  uint8_t count=*p++;
  int16_t xx,yy;
+ /* D666 masks the first four parked Invincible pieces only for $42 < 4. */
+ if((pose==59||pose==60)&&field.vehicle<4){p+=16;count-=4;}
  while(count--){
   xx=x+(int8_t)p[0];yy=y+(int8_t)p[1];
   if(xx>-8&&xx<160&&yy>-8&&yy<144){
@@ -494,7 +496,7 @@ void ff3_fire_warp(void) BANKED {
  ff3_field_flush();
  /* The mirror has twelve NPC slots. Wait until the last dragon has
   * disappeared before borrowing slots 4..10 for the overlapping stars. */
- if((field.world==3&&(field.map==203||field.map==59))||(!field.world&&(field.map==148||field.map==6||field.map==11||field.map==29))){
+ if((field.world==3&&(field.map==203||field.map==59||field.map==57))||(!field.world&&(field.map==148||field.map==6||field.map==11||field.map==29))){
   for(i=0;i<sizeof(warp_tiles)/256;i++){
    memcpy(text_staging,warp_tiles+((uint16_t)i<<8),256);
    ff3_text_copy(1,0x8400u+((uint16_t)i<<8),text_staging,256);

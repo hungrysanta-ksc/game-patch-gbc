@@ -42,6 +42,11 @@ uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
  if((table==0x830||table==0x800)&&(field.map==58||field.map==180)&&id==1&&e==179)
   return op==231||op==248||op==226||op==208||op==252||op==241||(op<64&&(op&15)==8);
  if(table==0x400){
+  /* F6 must succeed before the key holder vanishes (F5).
+   * Slot 2 owns event FD, slot 3 owns FC. Both may be revisited. */
+  if(field.map==121&&((id==195&&e==253)||(id==196&&e==252)))
+   return op==241||op==242||op==245||op==246||op==248||op==252||
+          (e==253?(op==0x28||op==0x29||op==0xc6):(op==0x38||op==0x39));
   if(field.map==26&&(id==104||id==105)&&e==138)return op==240||op==248||op==252;
   /* Room 59 has a front candle and a return switch behind the wall. */
   if(field.map==59&&id==126&&e==196)return op==208||op==226||op==214||op==215||op==242;
@@ -63,6 +68,8 @@ uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
   }else if(field.map==61&&id==56&&e==86)
    return (op>=16&&op<=25)||(op>=192&&op<=199)||op==205||op==209||op==226||
           op==238||op==239||op==241||op==242||op==245||op==248||op>=252;
+  else if(field.map==57&&id==55&&e==85)
+   return op==195||op==198||op==209||op==226||op==239||op==241||op==250||op==252||op==254;
   else if(field.map==57&&id==55&&e==84)
    return op<80||(op>=192&&op<=199)||op==204||op==210||op==211||op==238||
           op==241||op==242||op==248||op==252||op==254;

@@ -280,7 +280,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "bcf56da8e39778f102f915229d5e817ca4459e477aa57b7f1ddbcbdfca12d6a2",
+      "sha256": "47601a9e4ea5e92ed0f68e5aed56a4a2290ef83be5551f12d3ad751a3a82f925",
       "sites": []
     },
     {
@@ -480,8 +480,21 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "e52e032ad2f7ccc9aab03843371b749f353dfb8a554499a7a4b645c4d95ae78a",
-      "sites": []
+      "sha256": "b31e2b1a306a4ff7e9e3e45ab7af1fd87e1aacf4482ac31841d9b0c2a1de4e6a",
+      "sites": [
+        {
+          "line": 29,
+          "text": "uint8_t __at(0xdcb0) live_ui_hp[60];"
+        },
+        {
+          "line": 30,
+          "text": "uint8_t __at(0xdcec) live_ui_lengths[5];"
+        },
+        {
+          "line": 31,
+          "text": "uint8_t __at(0xdda0) live_ui_words[5][14];"
+        }
+      ]
     },
     {
       "path": "src/battle-magic-video.c",
@@ -675,7 +688,7 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "bf9d0ac79ec3654bf66e2ee540ac76723325fdad0a20c4b54b3204e8b1d5de53",
+      "sha256": "e377f21533d69994e9408b7ec996fdf36621c1e3500558931adedd14a767ccb3",
       "sites": [
         {
           "line": 20,
@@ -702,15 +715,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 74,
+          "line": 80,
           "text": "if(!ff3_wram_copy(3,at,text_staging,64,write))return 0;"
         },
         {
-          "line": 91,
+          "line": 97,
           "text": "if(!ff3_wram_copy(3,1792+at,battle_workspace.map+at,64,1))return 0;"
         },
         {
-          "line": 96,
+          "line": 102,
           "text": "if(!ff3_wram_copy(3,1792+at,battle_workspace.map+at,64,0))return 0;"
         }
       ]
@@ -1028,7 +1041,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "0f6686b0774efd888883974f971b23752e37de85824753a146ad438898b035f8",
+      "sha256": "6fcedc377220fde6b5b78ec743964d05c3434dc4a191ba1e366c551298b52d07",
       "sites": []
     },
     {
@@ -1047,7 +1060,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "53cbcce93261d2efb2f54db1dba6213b79cf29d9acb2f707fda92786d390feda",
+      "sha256": "93fde6eaf9395446565d77099b5b4b7405350831c7e531e57d7a6a765a4b5193",
       "sites": [
         {
           "line": 83,
@@ -1155,7 +1168,7 @@
     },
     {
       "path": "src/game-state.c",
-      "sha256": "a2475be0c6407bf908e1a53fc7b82d974f9adb24547b10f5567486ac2c5269d5",
+      "sha256": "7d34666dc6eaf9eb10e7c5dc5ab56787bc12b4259db4e5c891c6b4841340689e",
       "sites": []
     },
     {
@@ -1264,7 +1277,7 @@
     },
     {
       "path": "src/memory.c",
-      "sha256": "3ab0df3b107ddefdb7f3f4626a47a96cfb56c310a5c82ee9a7a2b3e764032756",
+      "sha256": "aa5853a4da1b2afe4f45e39b95b326c0b8911639547b64e5fb95286fd8a6a6ea",
       "sites": [
         {
           "line": 107,
@@ -1290,10 +1303,10 @@
     },
     {
       "path": "src/memory.h",
-      "sha256": "0d255ea2105d88fed9db2ac2798cfc84f7f47ac48105dc537012f4a72887d2d5",
+      "sha256": "ce1d52ae96ab4489e156a906fd76cb33842b9fbb85160ad0643493077526ad7e",
       "sites": [
         {
-          "line": 20,
+          "line": 22,
           "text": "uint8_t ff3_wram_copy(uint8_t bank,uint16_t offset,void *buffer,uint16_t count,uint8_t write) NONBANKED;"
         }
       ]
@@ -1310,7 +1323,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "58b9c72ffb5f87e7eb08f167eb60f7be4a70bde4efe21a6b2accc553e16b3074",
+      "sha256": "f8996792e73592827e01cc041d679b1ef6eef8c50b890323fe6f4bb32090c277",
       "sites": []
     },
     {
@@ -1437,10 +1450,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "bffc7c4dcb568ff5000283b48ced6a12858c2bc6e1e88fd5ec7f4cee04864ee4",
+      "sha256": "bec9521d4f03bab8bc1f710561fdc9969660a0fbaf814b78a2c33490097962c5",
       "sites": [
         {
-          "line": 629,
+          "line": 632,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

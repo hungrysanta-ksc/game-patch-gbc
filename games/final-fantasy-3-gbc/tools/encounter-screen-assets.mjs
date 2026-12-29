@@ -5,7 +5,7 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {profilePool,chrTails} from './profile-pool.mjs';
-import {darkBattles,odinRoom,saroniaBattles,goldorRoom,sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {grottoBattles,darkBattles,odinRoom,saroniaBattles,goldorRoom,sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -165,12 +165,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  // World 4 shares ROM property page 1, not the surface room whitelist.
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world===4?512:m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom),odinRoom(rom),...darkBattles(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom),odinRoom(rom),...darkBattles(rom),...grottoBattles(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>n===382||n===388?23:n===381?22:n>=499&&n<=510?21:n===299?20:n>=296&&n<=311?19:[271,272,274].includes(n)?18:n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>(n>=322&&n<=325)||n===363||n===384?24:n===382||n===388?23:n===381?22:n>=499&&n<=510?21:n===299?20:n>=296&&n<=311?19:[271,272,274].includes(n)?18:n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -265,7 +265,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   function slotPlans(flash){
    const slots=[];
    for(let slot=0;slot<8;slot++){
-    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&[59,279,280,281,283,289,306,308].includes(p.formation)?coastOdin:paired&&[28,41,42,47].includes(p.formation)?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
+    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&[59,279,280,281,283,289,306,308,323,324,325].includes(p.formation)?coastOdin:paired&&[28,41,42,47].includes(p.formation)?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
     let k=plans.findIndex(q=>q.equals(plan));
     if(k<0){k=plans.length;plans.push(plan);}
     slots.push(k);
@@ -307,7 +307,10 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // tails of the same byte-addressed pages, never DMA or map slots.
   // 230 also owns the summon code and the high bits of the Odin index.
   // Reserve growing index space here and flash descriptors in 214.
-  const tails=[12800,13200,13800,13000,15000,15000,14500,14500,14200,13700,14000,12400,12400,10240,10240,7168,8704,8704,9000,8192,2304,2304,2304,2400,2304,2304,1024,5300,7400,5000,3200,4100,6000,5200,5100,5000,5200,4700,6000,6000];
+  // Reserve the state/save code in 11 and keep the first 80 enemy
+  // prototypes in 196 addressable by their existing 64-byte indices.
+  // The last 1 KiB of that page is reserved for death cell indices.
+  const tails=[12800,13200,13800,13000,15000,15000,14500,14500,14200,13700,14000,12400,12400,10240,10240,7168,8704,8704,9000,8192,2304,2304,2304,2400,2304,2304,1024,5300,7400,5000,3200,4100,6000,5200,5100,5000,5200,4700,3328,7680,4480,10240];
   const capacity=j=>!paired||j<36?16384:(tails[j-36]??0);
   let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=capacity(j)):-1;
   if(page<0){page=packed.length;packed.push(0);}
@@ -315,7 +318,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // Paired CHR and row IDs occupy 128..165. Both world bindings
   // (37..41 and 190..194) must stay blank. Only bank-addressed records
   // may share a code bank. Leave 4 KiB for the kernels in 47 and 48.
-  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,155,21,22,23,205,8,16,230,214,51,50,49,15,67,210,78,76,56,119,11,73][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,155,21,22,23,205,8,16,230,214,51,50,49,15,67,210,78,76,56,119,11,73,125,196][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   const motion=paired?motions.get(p.seed.toString('hex')+'/'+p.initial.toString('hex')):i;
   const partyBank=motion===i?bank:proof[motion-4].bank;
   // Keep tail and status in one bank. No additional read at runtime.

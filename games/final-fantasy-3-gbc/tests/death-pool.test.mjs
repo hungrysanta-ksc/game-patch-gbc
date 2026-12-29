@@ -29,7 +29,7 @@ test('Shared row pages, masks and mixed records preserve each 256-record boundar
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  const banks=[...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
   ...Array(6).fill(31),...Array(6).fill(123),25,25,25,26,26,26,27,27,27,
-  73,182,9,207,79,125,157,54,5,5,154];
+  73,182,9,207,79,5,157,54,5,5,154];
  for(const [i,b] of banks.entries()){
   const data=pages.get(b)['death_mask_'+i];
   assert.equal(data.length,256*10);
@@ -154,6 +154,23 @@ test('Undersea cells straddle the first shared bank and the third mixed page',()
  assert.equal(pages.find(p=>p.bank===26).arrays.death_mask_65.length,10);
  assert.equal(pages.find(p=>p.bank===30).arrays.death_duals_tail.length,34);
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,909,i)),cells);
+});
+
+test('Late death entries stay within audio and enemy prototype page tails',()=>{
+ const pool=new DeathPool(),part={owner:1,sy:Buffer.alloc(8),bits:Buffer.alloc(8,255)};
+ // Pack 20-byte views so every tail is reached, including the last
+ // 1 KiB after the prototype and encounter records in 196.
+ let n=0;
+ const add=()=>pool.view(n++,[{x:0,y:0,parts:[part]}],Buffer.alloc(208));
+ while(!pool.pages.has(196)&&n<20000)add();
+ for(const [bank,limit] of [[3,8192],[4,2304],[196,1024]]){
+  const page=pool.pages.get(bank);
+  assert.ok(page&&page.bytes<=limit);
+  if(bank!==196)assert.ok(page.bytes+20>limit);
+ }
+ while(pool.pages.get(196).bytes+20<=1024)add();
+ assert.throws(add,/Death cell index bank capacity/);
+ assert.equal(maskBanks.filter(b=>b===5).length*256*10,7680);
 });
 
 test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>{

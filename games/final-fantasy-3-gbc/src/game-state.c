@@ -1,6 +1,8 @@
 #ifndef STATE_HOST
 #ifdef FF3_PAIRED
-#pragma bank 42
+/* Keep AE5C/AE97 and their save callers together, away from the
+ * growing event directory and the battle window renderer in 42. */
+#pragma bank 11
 #else
 #pragma bank 10
 #endif

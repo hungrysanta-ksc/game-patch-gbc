@@ -12,7 +12,7 @@ import {parseSymbols} from './scene-link-layout.mjs';
 // D8D3/DA07 and 8857 select the original OBJ parts. Retain their offsets,
 // order and flips, not a frame stream. The world owns VBK1 $8200..8BFF,
 // leaving the field leader at $8C00. C0..FF move to 80..BF.
-export function vehiclePose(rom,v,d,phase){
+export function vehiclePose(rom,v,d,phase,ride=0){
  const c=stateCpu(rom),m=c.m;
  m[0x33]=d;m[0x35]=v<=3?phase*8:0;m[0xf0]=phase*4;
  if(v<=7){m[0x42]=c.y=v;c.call(0xd8d3);}
@@ -24,7 +24,7 @@ export function vehiclePose(rom,v,d,phase){
  else if(v===13){m[0x40]=112;m[0x41]=95;c.call(0x87a1);}
  else{
   m[0x6000]=m[0x6004]=1;m[0x6001]=m[0x6002]=m[0x6005]=m[0x6006]=7;
-  m[0x6020]=v===10?64:0;m[0xf0]=phase*16;
+  m[0x6020]=v===10?64:0;m[0xf0]=phase*16;m[0x42]=ride;
   c.call(v===9?0xdad4:v===10?0xdb2f:0xd666);
  }
  const parts=[];
@@ -139,7 +139,10 @@ export function saroniaShots(rom){
 export function vehicleHeader(rom,paired=false){
  const pieces=[],poses=[];let boulder='';
  for(let v=1;v<=13;v++)for(const d of v<=7||v===13?[1,2,4,8]:[1])for(let phase=0;phase<(v<=7||v===11||v===13?2:1);phase++){
-  const a=vehiclePose(rom,v,d,phase);
+  // D666 hides the parked Invincible's first four objects on land.
+  // Keep the full airborne pose once, then address its suffix on foot.
+  const a=vehiclePose(rom,v,d,phase,v===11?6:0);
+  if(v===11)check(a.length===16&&a.slice(4).flat().join()===vehiclePose(rom,v,d,phase).flat().join(),'D666 parked Invincible');
   poses.push(pieces.length);pieces.push(a.length,...a.flat().map(x=>x&255));
  }
  if(paired){

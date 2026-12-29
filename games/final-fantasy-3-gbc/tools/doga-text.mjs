@@ -8,7 +8,13 @@ export function dogaText(story){
  // 2C/8400 F0 offsets are in actor order, not translation file order.
  const moogle=(map,n,page=1)=>line('N119_C00_'+map+'_0'+n+'_',page);
  const end=(start,last=start)=>Array.from({length:last-start+1},(_,i)=>line('E0079_00_241_a_',start+i)).join('\\n');
+ // The exchange in event 106 ends after F1 96. The two F1
+ // messages for the keys belong to the subsequent object calls.
+ const cave=(name,first,last)=>Array.from({length:last-first+1},(_,i)=>line(name+'_298_a_',first+i)).join('\\n');
  return [
+  [59,line('E0085_00_131_a_',1)],[159,[1,2].map(i=>line('E0085_01_291_a_',i)).join('\\n')],
+  [93,cave('E0086_00',1,3)],[94,cave('E0086_00',4,8)],[95,cave('E0086_01',1,4)],
+  [96,cave('E0087_00',1,1)],[97,cave('E0087_00',2,6)],[98,cave('E0087_00',7,10)],
   [120,line('N028_C00_999_06_',4)],
   [930,moogle(132,4)],[932,moogle(132,2)],[933,moogle(132,1)],[934,moogle(132,3)],
   [935,moogle(133,3)],[936,moogle(133,2)],[937,moogle(133,1)],[940,moogle(133,1,2)],

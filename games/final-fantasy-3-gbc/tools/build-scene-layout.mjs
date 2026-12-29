@@ -196,6 +196,14 @@ for(const obj of audioHeads){
  check(obj&&assetObjects.includes(obj),'Native audio page');
  assetObjects.unshift(...assetObjects.splice(assetObjects.indexOf(obj),1));
 }
+// The battle reader indexes enemy prototypes from 4000 by slot.
+// Place the last dictionary first so variable-size profiles can use its tail.
+if(paired){
+ const page=out+'/asset-'+generated.indexOf(gen+'/live-command196.c')+'.o';
+ const index=assetObjects.indexOf(page);
+ check(index>=0,'Missing enemy prototype page');
+ assetObjects.unshift(...assetObjects.splice(index,1));
+}
 // Keep storage after the native audio page in 4. The B129 star grid
 // and field display restore share bank 59 after its aligned job CHR.
 // Move the object by name so the entries array keeps its compile order.

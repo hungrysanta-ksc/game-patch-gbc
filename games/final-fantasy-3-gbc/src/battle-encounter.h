@@ -9,7 +9,9 @@ extern volatile uint16_t scene_formation;
 /* request=3 publishes an F7 caller at the settled field boundary. */
 extern volatile uint8_t scene_event_id,scene_event_index,scene_event_world;
 uint8_t ff3_encounter_site(uint8_t world,uint8_t map,uint8_t npc,uint8_t event,uint16_t resume) BANKED;
-uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED;
+/* Live calls use D261's post-operand PC. Only direct diagnostic requests
+ * pass zero and supply the command index instead. */
+uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world,uint16_t resume) BANKED;
 extern volatile uint8_t scene_background,scene_rng_seed,scene_rng_ready;
 #ifdef FF3_WORLD
 /* Before the first action there are no summon row assignments. */

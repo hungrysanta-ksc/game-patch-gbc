@@ -196,7 +196,10 @@ static void mark_stack(void) __naked {
  ld b,h
  ld c,l
  __endasm;
-#ifdef FF3_EXPLORATION
+#ifdef FF3_SCENE_LAYOUT
+ /* Two OAM pages and their live UI tails precede the DDF0 guard. */
+ __asm ld hl,#0xde00 __endasm;
+#elif defined(FF3_EXPLORATION)
  __asm ld hl,#0xdcb0 __endasm;
 #else
  __asm ld hl,#0xdb70 __endasm;

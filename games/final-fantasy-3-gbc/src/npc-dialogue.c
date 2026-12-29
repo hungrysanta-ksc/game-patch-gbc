@@ -179,16 +179,20 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   }else
 #endif
   if(table==0x880&&((world==3&&field.map==219&&id==62&&npc_event==92)||
+#ifdef FF3_PAIRED
+                    (world==3&&field.map==121&&id==75&&npc_event==106)||
+#endif
                     (!world&&field.map==149&&id==43&&npc_event==71))){
    /* 3F/E1E1 services the music between field frames. This GBC
     * preflight walks ahead of F8, while the room song is still live. */
    ff3_native_service();
-   /* Both rooms use a tile selector. Validate the advanced F7 PC
+   /* Each room uses a tile selector. Validate every advanced F7 PC
     * before the first movement, flag change or text request. */
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
-   }else if(!supported(op)&&op!=0xc3&&op!=0xf5&&op!=0xf8&&!(npc_event==71&&op==0xf4))return fail(32);
+   }else if(!supported(op)&&op!=0xc3&&op!=0xf5&&op!=0xf8&&!(npc_event==71&&op==0xf4)&&
+            !(npc_event==106&&(op==0xc4||op==0xc5||op==0xc7||op==0xf4)))return fail(32);
   }else if(table==0x880&&world==3&&((field.map==203&&npc_event==95)||
           ((field.map==74||field.map==75)&&npc_event==94)||(field.map==231&&npc_event==108))){
    /* Event 5F spans 184 operations. Keep the audio producer running
@@ -237,6 +241,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
   if(npc_event==83&&op==0xee&&arg!=6)return fail(32);
   if(npc_event==84&&op==0xee&&arg!=7)return fail(32);
+  if(npc_event==85&&((op==0xfa&&arg!=105)||(op==0xef&&arg!=13)))return fail(32);
   if(npc_event==86&&((op==0xee&&arg)||(op==0xef&&arg!=13)))return fail(32);
   if(npc_event==158&&((op==0xee&&arg)||(op==0xef&&arg!=14)))return fail(32);
   if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
@@ -374,7 +379,7 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_WORLD
  /* D261 advances once. Map changes preserve this interpreter and its
   * repeat state, including during the five visits in event 5F. */
- if(npc_world==3&&(npc_event==80||npc_event==86||npc_event==94||npc_event==95||npc_event==108||npc_event==162)){
+ if(npc_world==3&&(npc_event==80||npc_event==85||npc_event==86||npc_event==94||npc_event==95||npc_event==108||npc_event==162||npc_event==253)){
   if(op>=192&&op<=199){ff3_story_player(op);return !field.error;}
   if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
   if(op==250){story_destination=arg;story_transition=128;return 1;}
@@ -458,8 +463,8 @@ uint8_t ff3_npc_frame(void) BANKED {
 #endif
  if(story_site){
   if(op==0xf7){
-   scene_event_id=npc_event;scene_event_world=npc_world;scene_event_index=story_site-1;
-   scene_formation=ff3_encounter_event(npc_event,scene_event_index,npc_world);
+   scene_event_id=npc_event;scene_event_world=npc_world;
+   scene_formation=ff3_encounter_event(npc_event,0,npc_world,npc_pc);
    if(scene_formation==65535||scene_event_resume!=npc_pc||(uint8_t)scene_formation!=arg)return fail(35);
    npc_active=0;scene_request=4;return 1;
   }
