@@ -12,7 +12,7 @@ export function gbcPoses(bytes,palette=0){const out=Buffer.alloc(bytes.length);f
 export function guestArt(rom){
  const at=offset(0x3e,0xdc6a),poses=gbcPoses(rom.subarray(at,at+64));
  const start=offset(13,0x8f80),shadow=convertTiles(rom.subarray(start,start+32));
- const colors=Buffer.concat([1,2,3,4,5,6].map(id=>{
+ const colors=Buffer.concat([1,2,3,4,5,6,7].map(id=>{
   const c=stateCpu(rom);c.banks=[58,59,62,63];c.m[0x600b]=id;c.call(0x9091);
   return cgbPalette([...c.m.subarray(0x3d8,0x3dc)]);
  }));

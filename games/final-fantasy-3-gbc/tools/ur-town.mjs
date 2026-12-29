@@ -1,3 +1,4 @@
+import {dogaText} from './doga-text.mjs';
 import {saroniaText} from './saronia-text.mjs';
 import {itemUseTables} from './battle-item-use-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
@@ -163,7 +164,7 @@ export function urText(story){
  const town=n=>[...story].find(([k])=>k.endsWith('_005_'+String(n).padStart(2,'0')+'_01')&&k.startsWith('N'))?.[1];
  const elder=(...n)=>row('E0010_00_020_a_',...n);
  return [
-  ...saroniaText(story),
+  ...saroniaText(story),...dogaText(story),
   // 2C/8400 city NPC suffixes and direct F1 messages in event 83.
   [50,row('E0075_00_119_a_',1)],[51,row('E0075_00_119_a_',2,3)],
   [52,row('E0075_00_119_a_',4)],[53,row('E0075_01_119_a_',1)],

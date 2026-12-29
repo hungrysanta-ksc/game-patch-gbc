@@ -416,6 +416,10 @@ class Program {
     bool towerParty=F(23)==3&&c.TryGetProperty("tozus",out var tavern)&&tavern.TryGetProperty("garuda",out _);
     if(towerParty&&F(24) is 37 or 38 or 76 or 157 or 158 or 159 or 207)caveParty=true;
     if(caveParty)retreat=false;
+    // All four Dragoons still have their two spears. Resolve corridor
+    // encounters through Fight on the actual target menu.
+    bool sky=towerParty&&F(24)==255&&F(79)==6;
+    if(sky)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
@@ -467,7 +471,9 @@ class Program {
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     bool garudaFight=Num("scene_formation",2)==361&&c.TryGetProperty("tozus",out var bird)&&bird.TryGetProperty("garuda",out _);
     bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
-    bool growthCheck=jobProbe&&c.TryGetProperty("jobGrowth",out _);
+    // A loose A pulse after a victory notice can land the Nautilus.
+    // Acknowledge the exact message and release before world input.
+    bool growthCheck=sky||jobProbe&&c.TryGetProperty("jobGrowth",out _);
     if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
     if(jobProbe)JobRound(jobPlan);
     // A controlled cross-species reuse trial. Leave initiative, hit
@@ -964,7 +970,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
       if(Num("story_transition")!=0){
        if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
@@ -1077,7 +1083,7 @@ class Program {
        // In flight the renderer can already be building the OTHER page
        // on every debugger stop. Record the last published page even then.
        // The audit checks the clock, the full OAM and the LCD independently.
-       if((F(64)==0||F(79) is 4 or 5)&&F(46) is 192 or 220){
+       if((F(64)==0||F(79) is 4 or 5 or 6)&&F(46) is 192 or 220){
         string oam=Mem(7,(uint)F(46)<<8,160);
         pages.Add(new{clock=Num("world_oam_clock"),oam,guest=addresses.ContainsKey("field_guest")?Bytes("field_guest",12):null,field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)});published.Add(oam);
        }
@@ -1085,7 +1091,7 @@ class Program {
        visible.Add(Mem(44,0,160));
        // The airship shadow blinks and Canaan's NPCs keep walking.
        // Require samples on both sides of the LCD boundary.
-       if(t>=(miniShot?20:9)&&published.Contains(visible[^1])&&((!miniShot&&F(79)!=5&&F(24)!=31)||published.Contains(visible[^2])))break;
+       if(t>=(miniShot?20:9)&&published.Contains(visible[^1])&&((!miniShot&&F(79) is not (5 or 6)&&F(24)!=31)||published.Contains(visible[^2])))break;
       }
       before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
      }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
@@ -1286,10 +1292,57 @@ class Program {
          if(hp>0&&hp+80<PartyByte(270+64*i)+256*PartyByte(271+64*i))Tap("SA"+Bag(167)+"AA"+new string('D',i)+"ABB");
         }
        }
+       void Nautilus(){
+        // Retain the exact event return stack across the bedroom entrance.
+        Walk(23,"UUUUU");Snapshot("gallery");
+        Walk(24,"LLDDDDDDRRUU");Snapshot("throne");Walk(26,"UUUU");
+        Speak("king",'U');Walk(26,"DDDD");Walk(24,"DDLLUUUUUURR");
+        Walk(23,"DDDDDRRRRRR"+new string('D',24)+"LL");Snapshot("treasury");
+        // Only collect as much as the unmodified party can carry.
+        Speak("vault-s",'L');Walk(23,"U");Speak("vault-m",'L');Walk(23,"U");Speak("vault-n",'L');
+        Walk(23,"DDRRRRR");Snapshot("vault-lower");
+        Walk(39,new string('D',11)+new string('R',12));
+        Speak("vault-inner",'R');Snapshot("vault-full");
+        Walk(39,new string('L',12)+new string('U',11));
+        Walk(23,"LLL"+new string('U',24)+"LLLLLLLDDDDDD");Snapshot("courtyard");
+        Walk(22,"DDDDDRRRRRU");Snapshot("hangar");
+        Walk(31,"UL");Speak("engineers",'U');Snapshot("received");Speak("engineers-again",'U');
+        Walk(31,"RDDD");Snapshot("unlocked");
+        Walk(22,"DLLLLL"+new string('D',12));Snapshot("castle-exit");
+        Walk(255,"DDR");Snapshot("nautilus-port");
+        Enterprise(6);Snapshot("nautilus-air");
+        // World rows wrap at 255. C3 in event 41 owns the step from
+        // (96,218) to (96,217); no second Up press is sent there.
+        Walk(255,"UUUUUUUURR"+new string('U',98)+new string('R',10)+"URU");Snapshot("wind-gate");
+        Walk(255,"U");
+        Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)!=0,"Wind entry "+Status(),720);
+        Snapshot("wind-inside");
+        Walk(255,"UURRRRURRRRRRURUURURURURUUUUUUURURURRRRRURURUUUUUURRRRRRD");
+        Snapshot("doga-overhead");Enterprise(0);Snapshot("doga-parked");
+        Walk(255,"UR");Snapshot("doga-manor");
+        Walk(57,"D");Keys("D");Until(()=>Num("npc_active")!=0,"Doga trigger "+Status(),180);
+        AltarEvent("doga");Snapshot("doga-follow");
+        for(int i=0;i<2;i++){
+         Audit.SetInputOverrides(0,new Audit.Buttons{B=1});
+         Until(()=>Num("npc_active")!=0,"Guest advice "+Status(),180);AltarEvent("advice"+i);
+        }
+        Snapshot("doga-ready");
+       }
        // Separate castle-only diagnostic from a sealed world save.
+       if(miniRoute.TryGetProperty("westProbe",out _)){
+        Snapshot("castle-probe");Walk(255,"DU");Snapshot("castle");
+        Walk(22,new string('U',11)+"LLLLLU");Snapshot("west");
+        Walk(27,"UURRRUUU");Speak("switch",'U');Snapshot("secret");
+        Walk(27,"DDD"+new string('R',12));Snapshot("west2");
+        Walk(28,"LLUUURRRRRRDDDLL");Snapshot("west3");
+        Walk(29,"LL");Snapshot("west4");
+        Walk(30,new string('R',9)+new string('D',10)+"L");Speak("westbox",'L');Snapshot("west-end");return;
+       }
        if(miniRoute.TryGetProperty("castleProbe",out _)){
         Snapshot("castle-probe");Walk(255,"DU");Snapshot("castle");
-        Walk(48,new string('U',16));Walk(22,"U");Snapshot("guards");Forced("garuda",361,'A');return;
+        Walk(48,new string('U',16));Walk(22,"U");Snapshot("guards");Forced("garuda",361,'A');
+        if(!done&&miniRoute.TryGetProperty("nautilus",out _))Nautilus();
+        return;
        }
        // Resume the actual post-barrage party. Sell the unused equipment
        // from earlier dungeons to clear inventory slots for the tower.

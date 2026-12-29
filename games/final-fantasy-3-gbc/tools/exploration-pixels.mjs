@@ -132,7 +132,7 @@ export function fieldPixels(rom,assets,report,s){
  if(s.guest&&s.state){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){
-   check(id<=6,'Supported field guest');
+   check(id<=7,'Supported field guest');
    const cpu=stateCpu(rom);cpu.banks=[58,59,62,63];
    cpu.m.set(Buffer.from(s.state,'hex'),0x6000);
    segment(cpu,0xba5d,0xbaf1);

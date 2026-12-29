@@ -183,7 +183,7 @@ export const goldorRooms=goldorFloors.map(id=>256+id);
 // FB 1F uses the shared landing room 73 already registered above. FA 30 then enters Saronia.
 export const flightRooms=[13,14,15,16,17,20,21,25,48].map(id=>256+id);
 // Tower floors reuse encounter group 91. The gate and tavern keep separate event owners.
-export const saroniaRooms=[18,22,23,32,33,35,36,37,38,41,42,43,44,45,46,47,76,78,157,158,159,207,208,209].map(id=>256+id);
+export const saroniaRooms=[18,22,23,24,26,27,28,29,30,31,32,33,35,36,37,38,39,41,42,43,44,45,46,47,57,76,78,157,158,159,207,208,209].map(id=>256+id);
 const waterMaps=[63,64,65,66,163,67,69,70,71,81,82,218].map(id=>256+id);
 export function worldDoors(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
@@ -401,7 +401,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
    // 918A reads the trigger table on the surface page. Only include
    // cells actually present in the clipped room after loading.
    const {groups:g}=makeMapAssets(rom,{verify:false});
-   for(const [map,trigger,event] of [[5,36,62],[80,36,62],[16,36,62],[20,36,62],[42,36,62],[46,36,62],[76,54,83],[86,52,81],[90,53,82]]){
+   for(const [map,trigger,event] of [[5,36,62],[80,36,62],[16,36,62],[20,36,62],[42,36,62],[46,36,62],[57,55,84],[76,54,83],[86,52,81],[90,53,82]]){
     const n=map+256,c=stateCpu(rom),m=c.m;
     c.banks=[58,59,62,63];m[120]=3;m.set(g.properties[n],0x780);
     m.set(g.layout[g.selection[n][0]],0x7400);c.call(0x918a);

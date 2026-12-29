@@ -1023,7 +1023,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "f16274f004a3680626b5c14a4906387be3afc7870ed85e4d1ba6254a74f67f35",
+      "sha256": "2f9ba036a55dfe83f07bad587633e351dfc44f9d37f848ebf466e81f7c3846c3",
       "sites": []
     },
     {
@@ -1042,7 +1042,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "a5274ee7bfcd9a2d6788df78b397dcfcf3eb1e55a5e3e40f632fa40c880c258f",
+      "sha256": "222fa3ae869279ed175d06b360553a53c09c68f313868a6bd3e9f4116b429c9f",
       "sites": [
         {
           "line": 72,
@@ -1085,7 +1085,7 @@
     },
     {
       "path": "src/field-guest.inc",
-      "sha256": "ae66bda685b217df55a95cc5ef4e3bb10c3aee039ea180a8e0858eeaf995d45b",
+      "sha256": "85203fb4aa366228c2ca711328dfb808aeae3d33a800fb253f68f06f382ce454",
       "sites": []
     },
     {
@@ -1155,10 +1155,10 @@
     },
     {
       "path": "src/map-display.c",
-      "sha256": "e77bbaa2d50e39b158c51dc55be1502d45fc710ccaaec6db509dede365abafeb",
+      "sha256": "7627c027a8bfd6888e9321984f7fa1e9b09a47f95611746b7ddca773313e2d24",
       "sites": [
         {
-          "line": 45,
+          "line": 50,
           "text": "FF3MapWorkspace __at(0xd000) map_workspace;"
         }
       ]
@@ -1305,7 +1305,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "8ec1af6cdeb4bc8f95875224b119efbd37263f50a9201105664efdf6c10e80a8",
+      "sha256": "55a71daf301fb9c41ed8c5d7e3fd64d0e9f69bfef2ee2f1ef2cdfa779ddf549f",
       "sites": []
     },
     {
@@ -1432,10 +1432,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "cfb14277967e1d6a1dbe7a3145d4fd7a4897fd77704ae4008cc1eba9c6f0242c",
+      "sha256": "894df1a43a19f1cbc1573733e708139722f54faf0d554358517a52da8103bdda",
       "sites": [
         {
-          "line": 572,
+          "line": 575,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1541,7 +1541,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "b8a7f0f617f6cd917ad30d9a034bf104f618852c40737cb46486de11821a0395",
+      "sha256": "16564a7d2fd504417f770a8e450885c04124909b4bce371b06e712b1f9e2cc2e",
       "sites": []
     },
     {

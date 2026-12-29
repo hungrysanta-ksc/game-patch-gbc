@@ -209,7 +209,7 @@ export async function auditLandings(data,r,q,projectLayout){
     // page pointer. In idle flight the captured pointer can still name
     // the preceding page. Only accept the complete preceding 160 bytes
     // during an active render with the same stationary camera.
-    if(s.world&&(f[79]===4||f[79]===5)&&f[64]&&clock===p.clock&&!f[2]&&!f[3]){
+    if(s.world&&(f[79]===4||f[79]===5||f[79]===6)&&f[64]&&clock===p.clock&&!f[2]&&!f[3]){
      const prior=(clock-1)&255;
      f[73]=prior;
      if(fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),

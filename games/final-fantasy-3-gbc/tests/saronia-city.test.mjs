@@ -44,8 +44,8 @@ test('The pub floor selects event 83 until the battle, guest and switch have com
 
 test('BA5D skips shadow guest 4 when choosing the Aria and Alus graphics pages',()=>{
  const palette=Buffer.from(guestArt(r).split('guest_colors[]={')[1].split('}')[0].split(',').map(Number));
- assert.equal(palette.length,6*8);
- for(const [id,page] of [[1,152],[2,153],[3,154],[5,155],[6,156]]){
+ assert.equal(palette.length,7*8);
+ for(const [id,page] of [[1,152],[2,153],[3,154],[5,155],[6,156],[7,157]]){
   for(const [status,expected] of [[0,page],[8,151],[32,150],[40,150]]){
    const c=stateCpu(r),m=c.m;c.banks=[58,59,62,63];m[0x600b]=id;
    for(let i=0;i<4;i++)m[0x6102+64*i]=status;

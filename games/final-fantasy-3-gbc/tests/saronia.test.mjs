@@ -94,9 +94,11 @@ function start(direction,clock,v){
 // D81E PPU loop. The isolated camera has no island or other vehicles;
 // skip the independent water, input and audio owners at their boundaries.
 function transform(mode,d,clock){
- const c=start(d,clock,mode===1?3:4),m=c.m;
+ const nautilus=mode>=4;
+ mode&=3;
+ const c=start(d,clock,nautilus?6:mode===1?3:4),m=c.m;
  const frames=[],step=c.step.bind(c),write=c.write.bind(c),chr=Buffer.alloc(64);
- m[0x42]=m[0x46]=4;c.p=(c.p&254)|+(mode===2);
+ m[0x42]=m[0x46]=nautilus?6:4;c.p=(c.p&254)|+(mode===2);
  let at=0;
  c.write=(k,v)=>{
   if(k===0x2006)at=((at*256)+v)&65535;
@@ -117,10 +119,10 @@ function transform(mode,d,clock){
   step();
  };
  c.call(mode===1?0xd6a7:0xd710);
- assert.equal(m[51],2);
- assert.equal(frames.length,[146,148,38][mode]-(clock&1));
+ assert.equal(m[51],nautilus&&mode===0?1:2);
+ assert.equal(frames.length,(nautilus?[34,34,70]:[146,148,38])[mode]-(clock&1));
  const writes=frames.filter(f=>f.chr);
- if(mode===2)assert.equal(writes.length,0);
+ if(nautilus||mode===2)assert.equal(writes.length,0);
  else{
   assert.equal(writes.length,128);
   assert.deepEqual(writes.at(mode?0:-1).chr,convertTiles(data.subarray(0x16c10,0x16c50)));
@@ -143,9 +145,9 @@ test('A520 / A433 / 9A7B: 325 shots and 127 fire transfers including all four fr
  assert.throws(run,/A520/);
 });
 
-test('D77D / D789 / D710: directional takeoff, water landing, denied landing and A520 against host C',async()=>{
+test('D6A7 / D77D / D710: Enterprise and Nautilus flight, denied landing and A520 against host C',async()=>{
  const cases=[];
- for(const d of [1,2,4,8])for(const clock of [0,7])for(let mode=0;mode<4;mode++){
+ for(const d of [1,2,4,8])for(const clock of [0,7])for(let mode=0;mode<7;mode++){
   const frames=mode===3?[page(start(d,clock,4).m),...saroniaFrames(data,d,clock)].map(o=>({o})):transform(mode,d,clock);
   cases.push(Buffer.from([d,clock,mode,frames.length&255,frames.length>>8]));
   for(const {o,chr}of frames)cases.push(o,Buffer.from([+!!chr]),...(chr?[chr]:[]));
@@ -204,7 +206,7 @@ ${part(render,'static uint8_t parts(','\n#endif\n/* Separate composition')}
 ${part(render,'static uint8_t line_peak(','\n#ifdef FF3_WORLD')}
 void ff3_field_publish(uint8_t page,uint8_t x,uint8_t y){
  uint8_t expected[160],*actual=page==0xdc?field_oam:shadow_OAM;
- if(fread(expected,1,160,in)!=160||field.vehicle!=4||!field.render_busy||dma>=frames)exit(2);
+ if(fread(expected,1,160,in)!=160||field.vehicle!=(mode>=4?6:4)||!field.render_busy||dma>=frames)exit(2);
  if(dma&&mode==3&&world_oam_clock!=(dma>325?dma-326:((clock0+dma)&255)))exit(3);
  if(dma&&(object_line_peak>10||object_oam_count>40))exit(4);
  for(int i=0;i<160;i++)if(expected[i]!=actual[i]){
@@ -219,20 +221,20 @@ ${part(render,'static int16_t projection(','\n#endif\n/* 3B/A1F7')}
 ${part(map,'void ff3_enterprise(uint8_t mode)','\n#endif')}
 int main(void){
  in=fopen("frames.bin","rb");if(!in)return 1;
- for(int i=0;i<32;i++){
+ for(int i=0;i<56;i++){
   memset(&field,0,sizeof(field));memset(ff3_game_state,0,1024);
   field.direction=fgetc(in);clock0=field.frame=fgetc(in);mode=fgetc(in);
   frames=fgetc(in);frames+=256*fgetc(in);changed=dma=ppu=0;
   field.world=3;field.vehicle=4;field.oam_page=_shadow_OAM_base=0xdc;
   if(fread(field_oam,1,160,in)!=160||fseek(in,-160,SEEK_CUR))return 9;
-  ff3_game_state[0]=1;ff3_game_state[32]=16;ff3_game_state[47]=8;
+  ff3_game_state[0]=1;ff3_game_state[32]=mode>=4?64:16;ff3_game_state[47]=mode>=4?16:8;
   if(mode==3){
    ff3_shootdown();
    if(field.vehicle||ff3_game_state[0]||ff3_game_state[1]!=83||ff3_game_state[2]!=71||
     ff3_game_state[3]!=3||ff3_game_state[47]!=72)return 10;
   }else{
    ff3_enterprise(mode);
-   if(changed!=(mode==2?0:17)||field.direction!=2||field.deadline!=138)return 11;
+   if(changed!=(mode==2||mode>=4?0:17)||field.direction!=(mode==4?1:2)||field.deadline!=138)return 11;
   }
   if(field.error||field.render_busy||dma!=frames||changed>17)return 12;
  }

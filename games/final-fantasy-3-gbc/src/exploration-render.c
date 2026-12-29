@@ -100,7 +100,7 @@ void ff3_guest_upload(uint8_t boot) BANKED {
  if(id==4){
   memset(text_staging,0,256);
   memcpy(text_staging+32,guest_shadow,sizeof(guest_shadow));
- }else if(id>6||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&a)||
+ }else if(id>7||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&a)||
     !ff3_asset_read(&a,0,text_staging,256)){field.error=7;return;}
  if(boot){
   VBK_REG=1;memcpy((void*)0x8d00,text_staging,256);VBK_REG=0;
@@ -158,7 +158,7 @@ static uint8_t npc_object(uint8_t *o,uint8_t n,uint8_t i){
 void ff3_boulder_colors(uint8_t guest) BANKED {
  uint8_t id=ff3_game_state[11];
  ff3_field_flush();ff3_text_drain();
- if(guest&&id>6){field.error=7;return;}
+ if(guest&&id>7){field.error=7;return;}
  memcpy(text_staging,guest&&id?guest_colors+8*(id-1):blast_colors,8);
  ff3_text_palette_range(0,0,1,text_staging);
 }
@@ -219,7 +219,16 @@ static uint8_t fleet(uint8_t*o,uint8_t n,uint8_t move){
  }
 #endif
  if(v){
-  uint8_t pose=(v-1)*8+((d&1)?0:(d&2)?2:(d&4)?4:6);
+  uint8_t pose;
+#ifdef FF3_PAIRED
+  /* D8F4 rotates the displayed heading while C2 still moves south. */
+  if(field.world==3&&(ff3_game_state[47]&64)){
+   d=spin_dirs[(clock>>3)&3];
+   if(v<7)clock&=0xfb; /* D911/D91A replace the small ship's rotor bit. */
+   if(++field.npc_tile==64){ff3_game_state[47]&=0xbf;field.npc_tile=0;}
+  }
+#endif
+  pose=(v-1)*8+((d&1)?0:(d&2)?2:(d&4)?4:6);
 #ifdef FF3_PAIRED
   /* D7DF jitters the ship for 96 ticks, then raises it. D761
    * uses bit 3 for the rotor, whereas D8E8 normally uses bit 2. */
@@ -273,7 +282,7 @@ static uint8_t objects(uint8_t *o){
  /* D8F4 increments $19 by four per draw. NPC scheduling is idle
   * during both EF 01 and Saronia's scripted fall. F2 7E re-arms
   * the switch, not the counter. Retain C2's actual direction. */
- if((ff3_game_state[47]&64)&&((story_world&&!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))||
+ if((ff3_game_state[47]&64)&&((story_world&&(field.world==3||(!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))))||
     (field.world==3&&npc_active&&npc_event==37))){
   pose=field_player_poses[spin_dirs[(field.frame>>3)&3]]+16;
   px=72;py=61;
