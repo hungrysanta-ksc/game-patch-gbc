@@ -4,7 +4,7 @@
 import {reinforcementPlane} from './reinforcement-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {cgbPalette} from './field-source.mjs';
-import {divides,divisionAxis,residentEnemy,enemyOffset,storyPlacement,sourceRow,rowOffset} from './battle-resident-bg.mjs';
+import {divides,divisionAxis,residentEnemy,enemyOffset,storyPlacement,sourceColumn,sourceRow,rowOffset} from './battle-resident-bg.mjs';
 import {check,hash} from './source.mjs';
 
 export function deathMachine(rom,options={}){
@@ -37,7 +37,7 @@ export function sourceCoordinate(p,x,y){
  }
  if(p.gap){const z=p.back?159-x:x;const at=p.gap===6?44:76;if(z>=at&&z<at+p.gap)return [-1,0];if(z>=at+p.gap)x+=p.back?p.gap:-p.gap;}
  x-=p.enemyXOffset??0;
- return [p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),sourceRow(p,x,y)];
+ return [sourceColumn(p,x),sourceRow(p,x,y)];
 }
 function index(b,x,y){
  const base=0x2000+(x>>8)*1024,xx=x&255,t=b[base+(y>>3)*32+(xx>>3)],at=t*16+(y&7),bit=7-(xx&7);

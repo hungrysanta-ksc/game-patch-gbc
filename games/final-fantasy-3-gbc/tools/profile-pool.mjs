@@ -22,7 +22,7 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    check(this.first===128?id<12288+512*(chrTails.length-1)+384:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
+    check(this.first===128?id<14720+2048:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
    const id=this.ids.get(key);
@@ -34,6 +34,7 @@ class Dictionary {
   return result;
  }
  key(id){
+  if(this.first===128&&id>=14720)return 33*1024+id-14720;
   if(this.first===128&&id>=12288)return (38+((id-12288)>>9))*1024+(id&511);
   if(this.first===128&&id>=11*1024)return id+26*1024;
   if(this.first===128&&id>=9*1024)return id+22*1024;
@@ -42,15 +43,32 @@ class Dictionary {
  async emit(dir){
   const files=[];let stride=1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   if(this.first===128&&i>=12288)stride=512;
+   if(this.first===128&&i>=12288)stride=i>=14720?1024:Math.min(512,14720-i);
    const bank=this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
-   check(bytes.length<=(bank===157?4096:16384),'Pool page size');
+   check(bytes.length<=(bank===157?8192:16384),'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
    files.push(file);
   }
   return files;
  }
+}
+
+// A738 starts from the same 64-byte attribute table every time.
+// A slot indexes a count and (address, value) pairs, including zero changes.
+export function attributePatches(normal,states){
+ check(normal.length===64&&states.length%64===0,'Flash attribute extent');
+ const bytes=Array(states.length/64);
+ for(let slot=0;slot<states.length/64;slot++){
+  const at=bytes.length;
+  check(at<=255,'Flash attribute offset');
+  bytes[slot]=at;bytes.push(0);
+  for(let i=0;i<64;i++)if(states[64*slot+i]!==normal[i]){
+   bytes.push(i,states[64*slot+i]);bytes[at]++;
+  }
+  check(bytes[at]<=32,'Flash attribute scratch');
+ }
+ return Buffer.from(bytes);
 }
 
 // A738 selects a physical slot. Preserve interior holes as well as
@@ -96,6 +114,17 @@ export function profilePool(){
    before+=sum();values.patterns=tiles.index(values.patterns);
    for(const prefix of values.upper_maps?['','upper_']:['']){
     const key=prefix+'maps',h=prefix+'hit_maps',plane=values[key];
+    const attr=prefix+'hit_attributes';
+    // Keep the largest nonempty OAM prefix for this view. The runtime
+    // restores the trailing zero bytes before publishing all 16 objects.
+    const obj=prefix+'hit_objects',data=values[obj];
+    if(data){
+     const count=data.length/64;
+     let stride=0;
+     for(let i=0;i<data.length;i++)if(data[i])stride=Math.max(stride,1+(i%64));
+     values[obj]=Buffer.concat([Buffer.of(stride),...Array.from({length:count},(_,i)=>data.subarray(i*64,i*64+stride))]);
+    }
+    values[attr]=attributePatches(values[prefix+'hit_normal'],values[attr]);
     values[h]=flashPatches(plane,values[h]);
     values[key]=rows.index(Buffer.concat(Array.from({length:22},(_,i)=>{
      const at=(i>>1)*56+(i&1)*616;return plane.subarray(at,at+56);

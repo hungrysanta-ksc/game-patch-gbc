@@ -193,7 +193,10 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
 #ifdef FF3_PAIRED
  if(!casting&&!status_action&&a<4&&battle_result->records[a][46]==11)casting=2;
 #endif
- if(casting||status_action)for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
+ /* A229..A28D can wake a target during a physical attack, just as
+  * cures can change status before 93CD/9408. Preserve the pre-action
+  * view for every caller so the party refresh sees the transition. */
+ for(i=0;i<4;i++)ff3_status_normalize(battle_result->records[i][1],battle_result->records[i][2],prior+i*2);
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}
  memcpy(rng->counter,battle_rng_cursor.counter,3);
  if(a<4){e=ff3_game_state+512+(uint16_t)a*64;fight->equipment[0]=e[3];fight->equipment[1]=e[5];
@@ -273,10 +276,8 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
   /* Ordinary B68D and summon rows never coexist. Keep the original
    * per-slot masks across the calculation-to-display workspace handoff. */
   magic_reflect_mask=fight->actor[0];memcpy(animation_state.rows,fight->actor+1,8);
-  /* Cures mutate records during calculation. Retain the old view until
-   * 93CD/9408 commit instead of deriving previous from cured records. */
  }
- if(casting||status_action){memcpy(animation_state.previous,prior,8);memcpy(animation_state.status,prior,8);}
+ memcpy(animation_state.previous,prior,8);memcpy(animation_state.status,prior,8);
  /* Script selection is persistent. Phase 2 still waits for cleanup,
   * even when $0D/$0E is absent or skipped on escape. */
  command_request=0;command_phase=ff3_script_commits(&action_script)?1:2;command_serial++;action_request=1;

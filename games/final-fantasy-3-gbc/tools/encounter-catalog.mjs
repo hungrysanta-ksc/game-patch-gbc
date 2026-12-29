@@ -34,6 +34,7 @@ export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,18
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
+export const waterFloors=[67,69,70,71,81,82];
 export const sealedEncounters=[19,20,21,22,23,103,104,105,106];
 // C911 selects trigger 6 before stepping onto the sea gate. Event
 // 22 moves south (C2) before F7, so C19D sees the adjacent ocean tile.
@@ -79,12 +80,12 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
  // Bind the sectors reachable on foot from the two supported landings.
- if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57]]:[[37,24],...(division?[[95,34],[96,41],[86,66],[61,82],[15,94],[62,97],[63,32],[31,48]]:[])]){
+ if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57],...(division?[[170,65],[201,153]]:[])]:[[37,24],...(division?[[95,34],[96,41],[86,66],[61,82],[15,94],[62,97],[63,32],[31,48]]:[])]){
   const sector=(x>>5)+(y>>5)*(region?8:4);
   maps.push({map:255,world:region,group:rom[at(46,region?0x9d00:0x9cf0)+sector],background:0,sector});
  }

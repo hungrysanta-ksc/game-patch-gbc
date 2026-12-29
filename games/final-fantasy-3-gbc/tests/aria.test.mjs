@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {input} from '../tools/source.mjs';
+import {stateCpu} from '../tools/state-source.mjs';
+import {worldDoors} from '../tools/story-field-source.mjs';
+import {decodeEvent} from '../tools/registry-core.mjs';
+import {packEventText} from '../tools/battle-victory-source.mjs';
+import {attributePatches} from '../tools/profile-pool.mjs';
+
+import {commandCase,sourceCommand} from '../tools/battle-command-source.mjs';
+import {fightSeed} from '../tools/battle-fight-source.mjs';
+import {animationReference,animationSeed} from '../tools/battle-animation-source.mjs';
+
+const {data}=await input();
+test('A229 last hit wakes the target before the 8411 party refresh comparison',()=>{
+ // A hit may tick down the duration without changing the rendered pose.
+ for(const [before,after,owners] of [[0x90,0x88,[255]],[0x88,0,[7,255]],[0x48,0,[7,255]]]){
+  const fight=fightSeed({actor:130,target:0});
+  fight[66]=before;
+  const row=commandCase(fight),old=row.s[2],result=sourceCommand(data,row);
+  assert.equal(result.ok,1);
+  assert.equal(result.s[2],after);
+  const frame=animationSeed(22,{flags:128,dead:[0,128,128,128,128,128,128,128],
+   previous:[(old&224)>>2],status:[(after&224)>>2]});
+  assert.deepEqual(animationReference(data,frame).map(t=>t[102]),owners);
+ }
+});
+const commands=id=>decodeEvent(data,data.readUInt16LE(0x58610+2*id)).commands;
+test('EB16 matches the bedside object before 9319 reads conditions',()=>{
+ const c=stateCpu(data),items=[];
+ function select(table,id,offer=false){
+  const p=0x50010+data.readUInt16LE(table+id*2);
+  if(offer&&data[p]!==2)return;
+  c.m.set(data.subarray(p+Number(offer),p+64),0x7b00);
+  c.call(0x9319);
+  return c.m[0x6c];
+ }
+ for(let i=0;i<24;i++)if(select(0x58840,i,true)===150)items.push(i+152);
+ assert.deepEqual(items,[166,167,168,169,175]);
+ assert.equal(commands(150).some(t=>t.op===0xe7),false);
+ assert.deepEqual(commands(150).filter(t=>[0xee,0xf5,0xf2].includes(t.op)).map(t=>t.operand),[5,115,2,51]);
+ for(const joined of [0,1]){
+  c.m[0x6026]=joined<<3;
+  assert.equal(select(0x58410,3),joined?151:198);
+  assert.equal(select(0x58410,1),joined?2:1);
+ }
+ for(const [flags,id] of [[0,78],[128,77],[192,0]]){
+  c.m[0x6029]=flags;
+  assert.equal(select(0x58890,48),id);
+ }
+ assert.equal(commands(78).filter(t=>t.op===194).length,2);
+ assert.ok(commands(151).some(t=>t.op===242&&t.operand===79));
+ assert.ok(commands(77).some(t=>t.op===242&&t.operand===78));
+});
+test('918A and E2AF resolve the flooded room page separately',()=>{
+ assert.deepEqual(worldDoors(data,true).filter(d=>d[0]===2).map(d=>d.slice(1)),[
+  [63,10,11,64],[64,18,5,65],[65,18,5,2],[66,5,2,163],[67,7,18,69],[67,22,23,81],[69,3,23,70],[70,20,23,71],[71,12,18,218],[81,3,10,82],[82,7,18,69],[82,22,23,81]
+ ]);
+});
+test('event dictionary handles raw josa operands, cache splits and bank rollover',()=>{
+ const words=[...Array(31).fill(1),0x81ff,0x7f00,1786,0x8200,...Array.from({length:512},(_,i)=>0x8000+i),0];
+ const rows=[[3,words],[1,words],[2,[...Array(12000).fill(1),0]],[4,[...Array(6000).fill(2),0]]];
+ const {book,pages,index}=packEventText(rows);
+ const blob=pages.flat();
+ assert.equal(index[0][1],index[2][1]);
+ assert.ok(pages.every(p=>p.length>0));
+ for(const [id,offset,n] of index){
+  const out=[];
+  for(let i=offset;i<offset+n;){
+   const h=blob[i++];
+   if(h<240)out.push(book[h]);
+   else if(h===255)out.push(blob[i++]|blob[i++]<<8);
+   else{const v=(h&15)*256+blob[i++];out.push(v>=1024?v+0x7c00:v);}
+  }
+  assert.deepEqual(out,rows.find(r=>r[0]===id)[1]);
+ }
+ assert.throws(()=>packEventText([[1,[65536]]]),/Event word/);
+ assert.throws(()=>packEventText([[3,words],[3,words]]),/Duplicate/);
+});
+test('A738 slot offsets retain holes and all changed palette bytes',()=>{
+ const normal=Buffer.alloc(64,3),states=Buffer.alloc(512,3);
+ states[0]=0;states[63]=255;states[511]=0;
+ const patch=attributePatches(normal,states);
+ for(let slot=0;slot<8;slot++){
+  let p=patch[slot],n=patch[p++];const row=Buffer.from(normal);
+  while(n--)row[patch[p++]]=patch[p++];
+  assert.deepEqual(row,states.subarray(slot*64,slot*64+64));
+ }
+});

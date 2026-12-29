@@ -46,5 +46,8 @@ extern const uint8_t strike_props[];
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 #include "stone-geometry.inc"
 #include "stone-overlap.inc"
+#include "memory.h"
+extern volatile uint8_t resident_page;
+#include "stone-objects.inc"
 #include "strike-ready.inc"
 #endif

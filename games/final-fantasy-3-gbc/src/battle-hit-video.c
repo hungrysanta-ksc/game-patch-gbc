@@ -102,8 +102,27 @@ uint8_t ff3_hit_video(uint8_t owner) BANKED {uint8_t i,page,*out,body,damaging;u
 #ifdef FF3_SCENE_LAYOUT
    if(resident_dead||stone_live){if(!ff3_wram_copy(6,128,animation_source,64,0)){hit_error=4;goto fault;}}else
 #endif
+#ifdef FF3_PAIRED
+   ff3_pool_objects(enemy,animation_source);
+#else
    ff3_party_copy(a->bank,a->objects+(uint16_t)enemy*64,animation_source,64);
-   memcpy(out,animation_source,32);memcpy(out+128,animation_source+32,32);ff3_party_copy(a->bank,a->attributes+(uint16_t)enemy*64,animation_source,64);resident_page=flash_page;}
+#endif
+   memcpy(out,animation_source,32);memcpy(out+128,animation_source+32,32);
+#ifdef FF3_PAIRED
+   if(resident_profile>=4){
+    const uint8_t *patch;
+    ff3_party_copy(a->bank,a->normal,animation_source,64);
+    ff3_party_copy(a->bank,a->attributes+enemy,&i,1);
+    patch=a->attributes+i;
+    ff3_party_copy(a->bank,patch,&i,1);
+    if(i){
+     ff3_party_copy(a->bank,patch+1,text_staging,i*2);
+     while(i){--i;animation_source[text_staging[2*i]]=text_staging[2*i+1];}
+    }
+   }else
+#endif
+   ff3_party_copy(a->bank,a->attributes+(uint16_t)enemy*64,animation_source,64);
+   resident_page=flash_page;}
   else{ff3_party_copy(a->bank,a->normal,animation_source,64);resident_page=old_page;}
 #ifdef FF3_SCENE_LAYOUT
   ff3_live_stone_objects(out,1);

@@ -118,6 +118,12 @@ uint8_t ff3_story_step_trigger(void) BANKED {
  else
 #endif
  if(field.map==CABIN_MAP)site=cabin_ladder;
+#ifdef FF3_PAIRED
+ else if(field.world==2&&field.map==67){
+  static const uint8_t seal[]={22,28,48,77};
+  site=seal;
+ }
+#endif
  else if(field.world==3&&field.map==earth_step[0])site=earth_step+1;
  else if(!field.world&&field.map==FIRE_MAP){
   for(i=0;i<sizeof(fire_steps)/sizeof(fire_steps[0]);i++)

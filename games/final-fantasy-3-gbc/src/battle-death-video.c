@@ -135,7 +135,7 @@ static void read_cell(const DeathAsset*a,uint8_t i){
   page=key>>10;cell[23]=0;
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
   else if(key>=12800u){
-   static const uint8_t banks[]={7,182,9,20};
+   static const uint8_t banks[]={73,182,9,20,163,163,163,163};
    page=(key-12800u)>>8;
    ff3_party_copy(banks[page],death_masks[15+page]+(key&255u)*16u,cell+7,16);
   }else{
@@ -143,7 +143,7 @@ static void read_cell(const DeathAsset*a,uint8_t i){
    ff3_party_copy(page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
- else ff3_party_copy(215,death_duals_extra+(key-12768u)*34u,cell+6,34);
+ else ff3_party_copy(158,death_duals_extra+(key-12768u)*34u,cell+6,34);
 #else
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif
@@ -176,7 +176,11 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
 #ifndef FF3_PAIRED
   for(at=0;at<704;at+=176){ff3_party_copy(h->bank,h->maps+(uint16_t)(flash-1)*704+at,map+at,176);ff3_native_service();}
 #endif
-  ff3_party_copy(h->bank,h->objects+(uint16_t)(flash-1)*64,residual,64);
+#ifdef FF3_PAIRED
+   ff3_pool_objects(flash-1,residual);
+#else
+   ff3_party_copy(h->bank,h->objects+(uint16_t)(flash-1)*64,residual,64);
+#endif
  }else{
 #ifndef FF3_PAIRED
   for(i=0;i<11;i++){ff3_party_copy(b->bank,b->maps+(uint16_t)i*56,map+(uint16_t)i*32,32);ff3_party_copy(b->bank,b->maps+616+(uint16_t)i*56,map+352+(uint16_t)i*32,32);ff3_native_service();}

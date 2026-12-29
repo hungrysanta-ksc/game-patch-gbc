@@ -41,7 +41,7 @@ export function expandProfile(fields,pools){
    const id=refs.readUInt16LE(i),at=i/2*size;
    if(first===128){
     const bank=chrBank(id),start=(id&1023)*16;
-    check(bank>=128&&bank<137||bank===159||bank===160||bank===165||chrTails.includes(bank)&&start<8192,'Pool bank overflow '+key);
+    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||chrTails.includes(bank)&&start<8192,'Pool bank overflow '+key);
     slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
    }else if(id&32768){
     check(id<33024,'Wide ring key');
@@ -64,7 +64,19 @@ export function expandProfile(fields,pools){
    rows.copy(maps,y*56+plane*616,at,at+56);
   }
   result[p+'maps']=maps;
-  result[p+'hit_maps']=expandHits(maps,fields[p+'hit_maps'],fields[p+'hit_objects'].length/64);
+  const attr=p+'hit_attributes',patch=fields[attr];
+  const obj=p+'hit_objects',data=fields[obj],stride=data[0],count=patch[0];
+  check(count>0&&count<=8&&stride<=64&&data.length===1+count*stride,'Flash OBJ extent');
+  result[obj]=Buffer.alloc(count*64);
+  for(let i=0;i<count;i++)data.copy(result[obj],64*i,1+stride*i,1+stride*(i+1));
+  result[attr]=Buffer.concat(Array.from({length:count},(_,slot)=>{
+   const row=Buffer.from(fields[p+'hit_normal']);
+   let at=patch[slot],count=patch[at++];
+   check(count<=32&&at+2*count===(slot+1<patch[0]?patch[slot+1]:patch.length),'Flash attribute bounds');
+   while(count--){const address=patch[at++];check(address<64,'Attribute address');row[address]=patch[at++];}
+   return row;
+  }));
+  result[p+'hit_maps']=expandHits(maps,fields[p+'hit_maps'],count);
  }
  return result;
 }
@@ -164,7 +176,7 @@ function linkedTables({linked,parts}){
   present(name,124,pointers);
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[7,182,9,20][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?215:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,20,163,163,163,163][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
