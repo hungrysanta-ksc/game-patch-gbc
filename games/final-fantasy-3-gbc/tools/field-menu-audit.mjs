@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 import {fontMap,glyphFor} from './korean-text.mjs';
 import {stateCpu} from './state-source.mjs';
-import {jobLabelKey,menuArt} from './field-menu-source.mjs';
+import {jobLabelKey,menuArt,storageArt} from './field-menu-source.mjs';
 import {sourceJobChange} from './field-jobs-source.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
 
@@ -92,6 +92,57 @@ export async function auditFieldChart(rom,region,actual,shot){
  const palette=Buffer.concat([bg.subarray(56),obj.subarray(32),bg.subarray(48,56)]);
  check(png.equals(screenPixels(v,o,palette,true)),'Map LCD '+shot.label);
  return {towns:markers.length,peak:Math.max(...lines)};
+}
+
+// B383 shares the field menu palette and cursor. 80D9's 16 parts are
+// projected to BG6 to retain the entire hand and all four portraits.
+export async function auditStorage(rom,q){
+ const {storageColors,storageTiles}=storageArt(rom),art=menuArt(rom);
+ const folder=q.home+'/Screenshots/',files=(await fs.readdir(folder)).filter(s=>s.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const find=label=>q.storyShots.find(s=>s.label===label);
+ const slot=fromHex(find('storage').state).subarray(192,224).indexOf(167);
+ check(slot>=0,'Storage deposit item');
+ let pixels=0;
+ for(const label of ['storage','deposit','withdraw-list','withdraw']){
+  const shot=find(label),s=fromHex(shot.state);
+  const {vram,oam,bgPalette,objPalette}=shot.screen,v=fromHex(vram),o=fromHex(oam);
+  const bg=fromHex(bgPalette),obj=fromHex(objPalette);
+  const palette=Buffer.concat([bg.subarray(56),obj.subarray(32),bg.subarray(48,56)]);
+  check(palette.equals(Buffer.concat([art.palettes,storageColors])),'Storage palettes '+label);
+  const bird=Buffer.alloc(256);
+  for(let y=0;y<18;y++)for(let x=0;x<20;x++){
+   const cell=0x1c00+y*32+x,corner=x<4&&y<4;
+   check(v[cell+8192]===(corner?14:15),'Storage attributes '+label);
+   if(corner){
+    const n=v[cell],t=0x3000+16*n;
+    check(n>=111&&n<=126,'Storage CHR reservation');
+    const i=[0,1,4,5,2,3,6,7,8,9,10,11,12,13,14,15][4*y+x];
+    v.copy(bird,16*i,t,t+16);
+   }
+  }
+  check(bird.subarray(64).equals(storageTiles.subarray(64,256))&&[0,256].some(n=>
+   bird.subarray(0,64).equals(storageTiles.subarray(n,n+64))),'80D9 complete frame '+label);
+  const sprites=Buffer.alloc(160);
+  function parts(start,x,y,base,color,tiles){
+   const at=0x2000+16*base;
+   check(v.subarray(at,at+tiles.length).equals(tiles),'Storage OBJ tiles '+label);
+   for(let i=0;i<tiles.length/16;i++)sprites.set([16+y+8*(i>>1),8+x+8*(i&1),base+i,12+color],4*(start+i));
+  }
+  const k=label==='deposit'?slot:0;
+  parts(0,80*(k&1),[55,71,95,111][(k>>1)&3],232,3,art.hand);
+  // This probe returns a potion. No job can equip it.
+  for(let i=0;i<4;i++){
+   const job=s[256+64*i],status=s[258+64*i];
+   const pose=status&128?44:status&32?45:status&8?46:job*2+Number(!!(status&64));
+   const color=status&192?3:status&32?2:art.jobColors[job||i&&21+i];
+   parts(4+i*6,88+i*18,24,208+i*6,color,art.characters.subarray(pose*96,pose*96+96));
+  }
+  check(sprites.equals(o),'Storage hand and party '+label);
+  const png=screenshotRgb(await fs.readFile(folder+files[shot.shot]));
+  check(png.equals(screenPixels(v,o,palette,true)),'Storage LCD '+label);
+  pixels+=160*144;
+ }
+ return pixels;
 }
 
 export async function auditFieldMenu(rom,local,actual,change=null){

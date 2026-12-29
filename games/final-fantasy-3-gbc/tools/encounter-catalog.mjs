@@ -35,6 +35,8 @@ export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
 export const sewerFloors=[84,85,86,87,88,89,90];
+// FA 64, then E2AF follows the two ordinary stairs to the circle.
+export const circleFloors=[100,101,103];
 export const dragoonFloors=[37,38,157,158,159,207];
 export function saroniaBattles(rom){
  const {calls}=eventBattleRecords(rom);
@@ -110,7 +112,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
@@ -128,15 +130,15 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
  const groups=[],terrain=new Map();
  // Enumerate original terrain owners first so additional callers do not
  // renumber existing battle profiles, position tables or mask references.
- const tower=m=>m.world===3&&dragoonFloors.includes(m.map);
- for(const {world,group:id,background:room,map} of [...maps.filter(m=>!tower(m)),...maps.filter(tower)]){
-  // Tower and surface share group 91. Keep the caller's backdrop on the map.
+ const shared=m=>m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map));
+ for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
+  // Tower and surface share group 91. The circle has its own three
+  // groups with raw terrain $28 (including the escape restriction).
   const background=world===3&&id===91&&room===16&&dragoonFloors.includes(map)?0:room;
   const page=world?256:0;
   const previous=groups.find(g=>g.id===id&&g.page===page);
   if(previous){
-   // A reused group can be called from maps with a different backdrop.
-   // The current runtime only has one terrain owner per formation.
+   // A different backdrop needs a registered binding in the loader.
    check(previous.slots.every(f=>terrain.get(f)===background),'Ambiguous shared group terrain '+id);
    continue;
   }

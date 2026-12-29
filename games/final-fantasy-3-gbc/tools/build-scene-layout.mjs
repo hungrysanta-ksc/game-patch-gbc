@@ -162,7 +162,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...(paired?[['field-text-bank',null],['boulder','FF3_FIELD'],['saronia','FF3_FIELD'],['town','FF3_FIELD'],['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...(paired?[['field-text-bank',null],['field-storage','FF3_FIELD'],['boulder','FF3_FIELD'],['saronia','FF3_FIELD'],['town','FF3_FIELD'],['wind-prologue',null],['battle-profile',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];
@@ -192,6 +192,9 @@ for(const obj of audioHeads){
  check(obj&&assetObjects.includes(obj),'Native audio page');
  assetObjects.unshift(...assetObjects.splice(assetObjects.indexOf(obj),1));
 }
+// Keep the storage menu after bank 4's native audio page. Its only
+// mutable state is the shared menu overlay and the player's existing bag.
+if(paired)assetObjects.push(...objects.splice(entries.findIndex(([name])=>name==='field-storage'),1));
 async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...[...objects,...assetObjects].map(file=>file.slice(out.length+1))],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
 let s=await link();
 if(paired)for(const i of [1,2,3,4,5])check(s['_text_audio_bank'+i]===i*65536+0x4000,'Native audio base '+i);
@@ -232,7 +235,7 @@ if(paired){
   check(address>>>16===17+i&&!(address&15)&&(address&65535)<=0x7000,'Party CHR DMA alignment '+i);
  }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
-  check(name==='_chr_pool4'?address===4*65536+0x6000:name==='_chr_pool202'?address>>>16===202&&(address&65535)>=0x4000&&(address&65535)<=0x6800:
+  check(name==='_chr_pool202'?address>>>16===202&&(address&65535)>=0x4000&&(address&65535)<=0x6800:
    /^_chr_pool(203|204|208|197|215)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x6000:
    /^_row_pool(207|226|220)$/.test(name)?

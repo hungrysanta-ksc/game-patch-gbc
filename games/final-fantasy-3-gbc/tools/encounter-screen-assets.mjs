@@ -149,7 +149,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -275,14 +275,17 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
   const pad=worldRoute&&!paired?(-bytes)&15:0;
   if(pad)values.align=Buffer.alloc(pad);
-  const capacity=j=>!paired||j<39?16384:j<52?12288:j===54?7168:j<58?8192:0;
+  // Preserve prior bank assignments. New views can use measured free
+  // tails of the same byte-addressed pages, never DMA or map slots.
+  const tails=[12800,13200,13800,13000,15000,15000,14500,14500,14200,13700,14000,12400,12400,10240,10240,7168,8704,8704,9000,16384];
+  const capacity=j=>!paired||j<39?16384:i>=862?(tails[j-39]??0):j<52?12288:j===54?7168:j<58?8192:0;
   let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=capacity(j)):-1;
   if(page<0){page=packed.length;packed.push(0);}
   packed[page]+=bytes+pad;
   // Paired CHR and row IDs occupy 128..165. Both world bindings
   // (37..41 and 190..194) must stay blank. Only bank-addressed records
   // may share a code bank. Leave 4 KiB for the kernels in 47 and 48.
-  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,155][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=capacity(page),'Bank-local encounter page '+bank+' profile '+i+' bytes '+bytes);

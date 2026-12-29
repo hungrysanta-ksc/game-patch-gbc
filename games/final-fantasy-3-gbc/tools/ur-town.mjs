@@ -45,16 +45,28 @@ export function kazusAssets(rom){
  return {steps,poses};
 }
 
-export function shopMasks(rom,shops){
+// D113 looks up equipment compatibility by item ID, not by shop.
+// B492 also calls it for arbitrary items returned from storage. Keep
+// one three-byte mask per distinct result and a one-byte index by ID.
+export function itemMasks(rom){
  const c=stateCpu(rom);c.banks=[52,53,62,63];
- return shops.flatMap(({list})=>Array.from({length:8},(_,i)=>{
-  const mask=[0,0,0];
-  if(list[i])for(let j=0;j<22;j++){
-   c.m[0x6100]=j;c.x=0;c.a=list[i];c.call(0x8009);
-   if(!c.a)mask[j>>3]|=1<<(j&7);
+ const masks=[],index=[];
+ for(let id=0;id<256;id++){
+  const row=[0,0,0];
+  if(id)for(let j=0;j<22;j++){
+   c.m[0x6100]=j;c.x=0;c.a=id;c.call(0x8009);
+   if(!c.a)row[j>>3]|=1<<(j&7);
   }
-  return mask;
- }).flat());
+  let k=masks.findIndex(r=>r.every((v,i)=>v===row[i]));
+  if(k<0)k=masks.push(row)-1;
+  index.push(k);
+ }
+ return {masks,index};
+}
+
+export function shopMasks(rom,shops){
+ const {masks,index}=itemMasks(rom);
+ return shops.flatMap(({list})=>Array.from({length:8},(_,i)=>masks[index[list[i]||0]]).flat());
 }
 
 export const urMaps=[114,1,2,3,4,5,6,7,8,9,147];
@@ -67,11 +79,13 @@ export const dusterShops=[270,271,272],replitoShops=[276,277];
 // Merchant records are keyed by a single byte. The upper 32 rooms are
 // reserved for surface villages so room 16 cannot wrap back to room 0.
 export const saroniaShops=[291,298,299,301,302,303,464,465];
+export const dogaShops=[256+58];
 const surfaceRoom=224;
-// Compact sparse surface interiors into the remaining range 246..254.
+// Compact sparse surface interiors into the remaining range 246..255.
 // Mirror the transform in ff3_merchant before matching a merchant.
 export function surfaceShopKey(room){
  if(room<=21)return surfaceRoom+room;
+ if(room===58)return surfaceRoom+31;
  if(room===35)return surfaceRoom+22;
  if(room>=42&&room<=47)return surfaceRoom+room-19;
  if(room===208||room===209)return surfaceRoom+room-179;
@@ -82,7 +96,8 @@ export function urAssets(rom,maps=urMaps){
  check(rom[0x810+19]===114,'Ur world gate');
  for(const map of maps){
   const p=g.properties[map],t=g.layout[g.selection[map][0]],k=g.collision[p[0]>>5],o=placement(rom,p[4]).data;
-  for(let i=0;i<o.length-1;i+=4)if(o[i]>=227){
+  for(let i=0;i<o.length-1;i+=4)if(o[i]>=227&&o[i]<252){
+   // E9E8 sends FC..FF to storage. Their pointers are not B220 lists.
    const id=o[i],at=0x50010+rom.readUInt16LE((map>=256?0x58410:0x58210)+2*id),type=rom[at];
    const list=[];
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
@@ -95,13 +110,15 @@ export function urAssets(rom,maps=urMaps){
   m[120]=map>=256?3:0;m.set(p,0x780);m.set(t,0x7400);c.call(0x918a);
   for(let j=0;j<1024;j++)if(k[2*t[j]+1]===240){
    const id=m[0x720+(m[0x500+m[0x7400+j]]&15)],at=0x50010+rom.readUInt16LE(0x58890+2*id);
+   // The shared 58/59 plan has a mini gate, never an inn bed.
+   if(map===314&&id===50)continue;
    m.set(rom.subarray(at,at+64),0x7b00);c.banks=[60,61,62,63];c.call(0x9319);
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- const city=maps.includes(291),expected=city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
+ const city=maps.includes(291),manor=maps.includes(314),expected=manor?2:city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
   maps.some(m=>m===46||m===87||m===261||m===272)?3:4;
- check(shops.length===expected&&beds.length===(city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
+ check(shops.length===expected&&beds.length===(manor?0:city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -127,7 +144,8 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops];
+ const {masks,index}=itemMasks(rom);
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
@@ -153,7 +171,7 @@ export function townHeader(rom){
  const amur=0x50010+rom.readUInt16LE(0x58410+224*2);
  const duster=0x50010+rom.readUInt16LE(0x58410+225*2);
  check(rom[amur+1]===175&&rom[duster+1]===175,'Surface inn event');
- return '#define SURFACE_ROOM '+surfaceRoom+'u\n#define DUSTER_INN_UNIT '+5*rom[duster]+'u\n#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+shopMasks(rom,shops)+'};\n'+
+ return '#define SURFACE_ROOM '+surfaceRoom+'u\n#define DUSTER_INN_UNIT '+5*rom[duster]+'u\n#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+masks.flat()+'},shop_mask_id[]={'+index+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);

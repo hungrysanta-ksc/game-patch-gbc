@@ -39,9 +39,13 @@ static void fade(uint8_t restore){
  * Keep D6/D7 and the bards on the common passage and sound paths. */
 uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
  uint8_t e=npc_event;
+ if(table==0x830&&field.map==58&&id==1&&e==179)
+  return op==231||op==248||op==226||op==208||op==252||op==241||(op<64&&(op&15)==8);
  if(table==0x400){
   if(field.map==26&&(id==104||id==105)&&e==138)return op==240||op==248||op==252;
-  if(field.map==27&&id==183&&e==113)return op==208||op==214||op==215||op==248;
+  /* Room 59 has a front candle and a return switch behind the wall. */
+  if(field.map==59&&id==126&&e==196)return op==208||op==226||op==214||op==215||op==242;
+  if((field.map==27||field.map==59)&&id==183&&e==113)return op==208||op==214||op==215||op==248;
   if(field.map==31&&id==108&&e==159)
    return op<128||op==240||op==241||op==242||op==248||op==252||op==254;
  }
@@ -53,14 +57,20 @@ uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
     if(e==42)return op==243||op==194;
     if(e==9)return op==209||op==195;
    }
-  }else if(field.map==57&&id==55&&e==84)
+  }else if((field.map==58||field.map==59)&&id==50){
+   if(e==73)return op==241;
+   if(e==80)return op==194||op==250;
+  }else if(field.map==61&&id==56&&e==86)
+   return (op>=16&&op<=25)||(op>=192&&op<=199)||op==205||op==209||op==226||
+          op==238||op==239||op==241||op==242||op==245||op==248||op>=252;
+  else if(field.map==57&&id==55&&e==84)
    return op<80||(op>=192&&op<=199)||op==204||op==210||op==211||op==238||
           op==241||op==242||op==248||op==252||op==254;
  }
  return 0;
 }
 void ff3_castle_action(uint8_t op) BANKED {
- if(field.map!=23&&field.map!=57){field.error=2;return;}
+ if(field.map!=23&&field.map!=57&&field.map!=61){field.error=2;return;}
  if(op==0xcd)ff3_guest_hide(1);
  else if(op==0xd2||op==0xd3)fade(op==0xd3);
  else if(op==0xee)ff3_guest_set(field.map==57?7:0);

@@ -66,10 +66,13 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
 /* Like the existing terrain stamp kernel: stay in fixed ROM while selecting
  * the immutable lookup bank once, rather than switching for every byte. */
 static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
- const uint8_t*stamps=a->stamps;uint8_t bank=a->stamp_bank;
 #ifdef FF3_PAIRED
+ /* Resolve the shared stamp set before switching away from bank 124. */
+ const DeathStamp*set=death_stamp_pages+a->stamp;
+ const uint8_t*stamps=set->stamps;uint8_t bank=set->bank;
  uint8_t second=scene_formation==348?64:(resident_profile&1)?255:0;
 #else
+ const uint8_t*stamps=a->stamps;uint8_t bank=a->stamp_bank;
  uint8_t second=a->second_mask;
 #endif
 #ifdef FF3_PAIRED
@@ -137,7 +140,7 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
   page=key>>10;cell[23]=0;
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
   else if(key>=12800u){
-   static const uint8_t banks[]={73,182,9,207,163,163,163,163,79,125,157,226,5,5};
+   static const uint8_t banks[]={73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,154,154,154};
    page=(key-12800u)>>8;
    ff3_party_copy(banks[page],death_masks[15+page]+(key&255u)*16u,cell+7,16);
   }else{

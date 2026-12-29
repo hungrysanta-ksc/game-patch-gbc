@@ -20,7 +20,7 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,16384,16);fill(pool.dual,960,34);
+ fill(pool.single,16855,16);fill(pool.dual,960,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  for(let i=0;i<5;i++){
@@ -29,10 +29,11 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   assert.equal(data.readUInt16LE(0),10240+i*512);
   assert.equal(data.readUInt16LE(8176),10240+i*512+511);
  }
- for(const [i,b] of [73,182,9,207,163,163,163,163,79,125,157,226,5,5].entries()){
+ for(const [i,b] of [73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,154].entries()){
   const data=pages.get(b)['death_mask_'+(15+i)];
-  assert.equal(data.length,4096);
-  assert.equal(data.readUInt16LE(255*16),13055+i*256);
+  const n=i===15?215:256;
+  assert.equal(data.length,n*16);
+  assert.equal(data.readUInt16LE((n-1)*16),12799+i*256+n);
  }
  assert.equal(pages.get(68).death_duals.length,480*34);
  assert.equal(pages.get(158).death_duals_extra.readUInt16LE(479*34),959);
@@ -41,8 +42,10 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
 function unpack(arrays,profile,i){
  const bytes=arrays['death_cells'+profile],pos=bytes[i*4],owners=bytes[i*4+1],id=bytes.readUInt16LE(i*4+2);
  const parts=[];
- if(id<12288){
-  const masks=arrays['death_mask_'+(id<10240?id>>10:10+((id-10240)>>9))],at=(id&(id<10240?1023:511))*16;
+ if(id<12288||id>=16384){
+  const n=id>=16384?id-4096:id;
+  const page=n>=12800?15+((n-12800)>>8):n<10240?n>>10:10+((n-10240)>>9);
+  const masks=arrays['death_mask_'+page],at=(n&(n>=12800?255:n<10240?1023:511))*16;
   parts.push({owner:owners,sy:masks.subarray(at,at+8),bits:masks.subarray(at+8,at+16)});
  }else{
   const masks=id<12768?arrays.death_duals:arrays.death_duals_extra;
@@ -101,6 +104,29 @@ test('shared mask IDs cross a 16 KiB bank and preserve independent owners and po
  assert.deepEqual(unpack(arrays,9,23),cells[1023]);
  assert.deepEqual(unpack(arrays,9,24),cells[1024]);
  assert.deepEqual(unpack(arrays,255,0),moved);
+});
+
+test('The last old and first new quarter pages preserve owners across the mixed-key gap',()=>{
+ const pool=new DeathPool();
+ for(let i=0;i<16383;i++){
+  const bytes=Buffer.alloc(16);bytes.writeUInt16LE(i);
+  pool.single.intern(bytes);
+ }
+ const cells=[0,1].map(x=>({x,y:1,parts:[{owner:128>>x,sy:Buffer.alloc(8,55),bits:Buffer.alloc(8,128>>x)}]}));
+ pool.view(4,cells,Buffer.alloc(208));
+ const pages=pool.finish(),arrays=Object.assign({},...pages.map(p=>p.arrays));
+ assert.equal(pages.find(p=>p.bank===5).arrays.death_mask_28.length,4096);
+ assert.equal(pages.find(p=>p.bank===154).arrays.death_mask_29.length,16);
+ assert.deepEqual(cells.map((_,i)=>unpack(arrays,4,i)),cells);
+});
+
+test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>{
+ const pool=new DeathPool();
+ for(let pass=0;pass<2;pass++)for(let i=0;i<8;i++){
+  const s=pool.stamp(i,Buffer.alloc(10240,i));
+  assert.equal(s.index,i);assert.equal(s.bank,i<7?17:18);
+ }
+ assert.equal(pool.stampSets.size,8);
 });
 
 test('An odd number of edge patterns preserves the next party DMA alignment',()=>{

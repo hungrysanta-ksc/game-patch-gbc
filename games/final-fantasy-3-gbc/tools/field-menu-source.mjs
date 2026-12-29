@@ -70,9 +70,30 @@ export async function verifyJobNames(rom,dir){
  const names=Array.from({length:22},(_,i)=>ja.get('MSG_JOB_NAME_'+String(i+1).padStart(2,'0')));
  check(hash(Buffer.from(names.join('\n')))==='de0c5e8533ec3cc72c992bfe82207f38b35d6735d9e17747a229487112683129','Translation job order');
 }
+// E05A/E06E load two independent CHR pages. The 80D9 consumer
+// replaces only the four upper-left tiles every eight frames. Place
+// those four first so a single 64-byte VBlank transfer animates them.
+export function storageArt(rom){
+ const c=stateCpu(rom),m=c.m,frames=[];
+ for(const clock of [0,8]){
+  m[0x40]=16;m[0x41]=8;m[0x26]=0;m[0xf0]=clock;c.call(0x80d9);
+  const tiles=[];
+  for(let i=0;i<16;i++){
+   const [y,t,p,x]=m.subarray(512+4*i,516+4*i);
+   check(x===16+8*(i&3)&&y===8+(i>>2)*8&&p===3&&t>=176&&t<208,'80D9 storage sprite');
+   const at=16+(t<192?10*8192+0xa00:13*8192+0xe00)+(t&15)*16;
+   tiles.push(convertTiles(rom.subarray(at,at+16)));
+  }
+  frames.push(Buffer.concat([0,1,4,5,2,3,6,7,8,9,10,11,12,13,14,15].map(i=>tiles[i])));
+ }
+ check(frames[0].subarray(64).equals(frames[1].subarray(64)),'80D9 shared twelve tiles');
+ const colors=Buffer.from(rom.subarray(0x7e1d8,0x7e1dc));
+ colors[1]=15;colors[2]=39; // B383 changes OBJ palette 3
+ return {storageTiles:Buffer.concat([frames[0],frames[1].subarray(0,64)]),storageColors:cgbPalette(colors)};
+}
 export async function fieldMenuHeader(rom,text){
  await verifyJobNames(rom,text.translationDir);
- const art=menuArt(rom),map=fontMap(await fs.readFile(text.font));
+ const art={...menuArt(rom),...storageArt(rom)},map=fontMap(await fs.readFile(text.font));
  const table=new Map((await fs.readFile(text.translationDir+'/system_ko.txt','utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split('\t')));
  const jobs=Array.from({length:22},(_,i)=>table.get(jobLabelKey(i)).replaceAll(' ',''));
  check(jobs.every(s=>s.length<=4),'Menu job name width');
@@ -105,6 +126,13 @@ export async function fieldMenuHeader(rom,text){
  const shop=['무기점','방어구점','도구점','마법점','사기','팔기','나가기','개','전부','길','어서 오세요!','무엇을 사실 건가요?','고맙습니다!','무엇을 파실 건가요?','길에 파시겠어요?','더 들 수 없습니다','돈이 부족합니다','몇 개를 파실 건가요?'];
  const shopBase=strings.length;check(shopBase===332,'Field shop word base');
  strings.push(...shop,'여관','길입니다.','묵고 가시겠어요?','편히 쉬세요.');
+ // B383: option labels followed by $0151..$0158. The last five
+ // short acknowledgements have no equivalent in the remake text.
+ check(strings.length===354,'Storage label base');
+ const storage=[428,429,430,431,432].map(i=>table.get('MSG_SYSTEM_'+i));
+ storage.push('잘 먹겠습니다! 냠냠…','같은 건 더 못 먹어','소지품이 가득 찼어','나머진 맡아 둘게','잠깐, 지금 꺼낼게…');
+ check(storage.every(s=>s&&s.length<=14),'Storage message width');
+ strings.push(...storage);
  const words=[],index=strings.map(s=>{const at=words.length;words.push(...[...s].map(c=>glyphFor(c,map)),0);return at;});
  words.push(...Array(16).fill(0)); // bounded label copy for the last entry
  const array=(k,b,t='uint8_t')=>'const '+t+' field_menu_'+k+'[]={'+[...b]+'};\n';

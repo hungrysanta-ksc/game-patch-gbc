@@ -197,9 +197,14 @@ static void gear(void){
 }
 /* AAF1 windows 0B and 05. Keep the original slot order. Four pairs per
  * page allow two full text lines, independent of the two-digit count. */
+static void bag_entry(uint8_t x,uint8_t y,uint8_t id,uint8_t n){
+ uint8_t j;uint16_t at,g[16];
+ art(field_menu_index+44+id,&at,2);art(field_menu_words+at,g,32);
+ for(j=0;j<12&&g[j];j++)cells(y+(j>=6))[x+j%6]=tile(g[j]);
+ cells(y)[x+6]=two(n);
+}
 static void bag_page(void){
- uint8_t i,j,x,y,k,id,*b=state+192;
- uint16_t at,g[16];
+ uint8_t i,k,id,*b=state+192;
  box(0,0,20,4);box(0,4,20,14);
  if(phase==EQUIP_BAG){
   name(1,1,actor);label(6,1,39+anchor-(anchor==5));
@@ -210,10 +215,7 @@ static void bag_page(void){
  number(15,1,1+(pick>>3),1);cells(1)[16]=tile(0xc7);number(17,1,4,1);
  for(i=0;i<8;i++){
   k=(pick&0xf8)+i;id=b[k];if(!id)continue;
-  x=2+(i&1)*10;y=6+(i>>1)*3;
-  art(field_menu_index+44+id,&at,2);art(field_menu_words+at,g,32);
-  for(j=0;j<12&&g[j];j++)cells(y+(j>=6))[x+j%6]=tile(g[j]);
-  cells(y)[x+6]=two(b[32+k]);
+  bag_entry(2+(i&1)*10,6+(i>>1)*3,id,b[32+k]);
  }
 }
 static uint8_t selected(void){
@@ -477,6 +479,7 @@ static void bag_input(uint8_t key){
 void ff3_field_menu(uint8_t pressed) BANKED {
  uint8_t i,msg;
 #ifdef FF3_PAIRED
+ if(phase>=18){if(!ff3_storage_input(pressed))close_menu();return;}
  if(phase>=STORE){shop_input(pressed);return;}
 #endif
  if(world_save){ff3_world_menu(pressed);return;}
@@ -495,8 +498,14 @@ void ff3_field_menu(uint8_t pressed) BANKED {
    }else
 #endif
    {
-   if(!ff3_field_talk()||(!(field.world==2&&field.map==65&&object_part1[field.slot]==2)&&object_part1[field.slot]!=4&&object_part1[field.slot]!=152&&object_part1[field.slot]!=68&&object_part1[field.slot]!=192&&object_part1[field.slot]!=104&&object_part1[field.slot]!=161&&object_part1[field.slot]!=86&&object_part1[field.slot]!=5))return;
-   focus=object_part1[field.slot];
+   if(!ff3_field_talk())return;
+   i=object_part1[field.slot];
+   if(!(i==2&&field.world==2&&field.map==65)&&i!=4&&i!=152&&i!=68&&i!=192&&i!=104&&i!=161&&i!=86&&i!=5
+#ifdef FF3_PAIRED
+      &&i!=222
+#endif
+   )return;
+   focus=i;
    }
   }
   ff3_field_flush();ff3_event_audio(0x97);

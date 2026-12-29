@@ -9,7 +9,7 @@ export function maskDirectory(names){
  const pages=[];
  for(const name of names){
   const match=/^death_mask_(\d+)$/.exec(name);
-  check(match&&+match[1]<29&&!pages[+match[1]],'Invalid death mask page '+name);
+  check(match&&+match[1]<31&&!pages[+match[1]],'Invalid death mask page '+name);
   pages[+match[1]]=name;
  }
  check(pages.length&&pages.length===names.length,'Missing death mask page');
@@ -71,7 +71,7 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const stamps=split?Buffer.concat([deathStamps(back,a.glyphs,back?-8:8),deathStamps(back,a.glyphs,back?-12:12)]):Buffer.concat([deathStamps(false,a.glyphs,dx,gap,a.p.columns),deathStamps(true,a.glyphs,-dx,gap,a.p.columns)]);
   if(paired){
    const stamp=shared.stamp(stampKey,stamps),view=shared.view(p.profile,cells,bounds);
-   rows.push('{'+['death_cells'+p.profile,stamp.name,view.bank,view.count,pool,present,stamp.bank]+'}');
+   rows.push('{'+['death_cells'+p.profile,stamp.index,view.bank,view.count,pool,present]+'}');
    proof.push({profile:p.profile,replaced:p.replaced,key:p.key,...view,pool,half,present,stampBank:stamp.bank,stampName:stamp.name,ownershipSha256:a.sha256,...capacity});
    if(division)divisionViews.set(back,{row:rows.at(-1),proof:proof.at(-1)});
    continue;
@@ -103,6 +103,11 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   }
   const edges=pages.flatMap(({arrays})=>Object.keys(arrays).filter(name=>name.startsWith('death_edges_')));
   decl.push('static const uint8_t*const death_edge_pages[]={'+edges.join(',')+'};');
+  // A slot's edge motion depends on the projection, not the monster.
+  // Keep each ROM pointer and bank once, indexed by an 8-bit handle.
+  const sets=[...shared.stampSets.values()].map(({name,bank})=>'{'+name+','+bank+'}');
+  decl.push('typedef struct {const uint8_t*stamps;uint8_t bank;} DeathStamp;');
+  decl.push('static const DeathStamp death_stamp_pages[]={'+sets.join(',')+'};');
   decl.push(maskDirectory(masks));
   if(shared.dual.entries.length<=480)decl.push('#define death_duals_extra ((const uint8_t*)0)');
   if(!shared.dual.entries.length)decl.push('#define death_duals ((const uint8_t*)0)');
@@ -112,6 +117,8 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   const path=gen+'/'+name.replaceAll('_','-')+'.c';await fs.writeFile(path,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+name+'[]={'+[...stamps]+'};\n');generated.push(path);
   decl.push('extern const uint8_t '+name+'[];');
  }
- await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n#define DEATH_PROFILES '+views.length+'\n'+decl.join('\n')+'\ntypedef struct {const uint8_t*cells,'+(paired?'':'*bounds,')+'*stamps;uint8_t bank,count,pool,'+(paired?'':'half,back,')+'present,stamp_bank'+(paired?'':',second_mask')+';} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n');
+ const fields=paired?'const uint8_t*cells;uint8_t stamp,bank,count,pool,present;':
+  'const uint8_t*cells,*bounds,*stamps;uint8_t bank,count,pool,half,back,present,stamp_bank,second_mask;';
+ await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n#define DEATH_PROFILES '+views.length+'\n'+decl.join('\n')+'\ntypedef struct {'+fields+'} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n');
  await fs.writeFile(gen+'/../death-resources.json',JSON.stringify({source:'2F/B33E,BB0A..BDB9; 33/BF1E resource 13; no timed frame assets',profiles:proof,pooledPages:paired?pooledPages:undefined},null,2));return generated;
 }

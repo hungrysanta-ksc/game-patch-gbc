@@ -195,6 +195,7 @@ files.push('docs/battle-live-retarget.md','docs/battle-knight-cover.md');
 files.push('tools/cartridge-inventory.mjs','tools/cartridge-budget.mjs','tools/cartridge-directory.mjs','tools/audit-cartridge.mjs','tools/verify-cartridge.mjs');
 files.push('tests/inventory.test.mjs','tests/cartridge-budget.test.mjs','tests/cartridge-pair.test.mjs');
 files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartridge-integration.md');
+files.push('src/field-storage.c','tests/nautilus-dive.test.mjs','tests/doga-manor.test.mjs','tests/doga-circle.test.mjs','tools/verify-doga.mjs');
 files.push('tests/nautilus-castle.test.mjs','tests/nautilus-flight.test.mjs','tools/doga-text.mjs');
 files.push('src/saronia.c','tests/saronia-city.test.mjs','tests/garuda.test.mjs','tools/verify-garuda.mjs','tools/saronia-source.mjs','tools/saronia-text.mjs');
 files.push('tests/saronia.test.mjs','tests/surface-towns.test.mjs');

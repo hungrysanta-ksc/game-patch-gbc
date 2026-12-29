@@ -6,7 +6,7 @@ import {check} from './source.mjs';
 
 // Full pages use 10 low bits. Sparse extension keys leave a gap
 // after each 512-tile tail so contiguous DMA runs never cross banks.
-export const chrTails=[203,204,208,197,202,215,4];
+export const chrTails=[203,204,208,197,202,215,153];
 export function chrBank(key){
  const page=key>>>10;
  return page<38?128+page:chrTails[page-38];
@@ -22,7 +22,7 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    check(this.first===128?id<16768+1024:this.first===137?id<19*256+160:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
+    check(this.first===128?id<17280+1024:this.first===137?id<16*341:this.first===156?id<320:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
    const id=this.ids.get(key);
@@ -34,6 +34,8 @@ class Dictionary {
   return result;
  }
  key(id){
+  if(this.first===156)return id<192?id:id+64;
+  if(this.first===137)return Math.floor(id/341)*512+id%341;
   if(this.first===128&&id>=17280)return 44*1024+id-17280;
   if(this.first===128&&id>=16768)return 43*1024+id-16768;
   if(this.first===128&&id>=14720)return 33*1024+id-14720;
@@ -43,10 +45,10 @@ class Dictionary {
   return id;
  }
  async emit(dir){
-  const files=[];let stride=1<<this.bits;
+  const files=[];let stride=this.first===137?341:this.first===156?192:1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   if(this.first===128&&i>=12288)stride=i>=16768?512:i>=14720?1024:Math.min(512,14720-i);
-   const bank=this.first===137&&i>=19*256?207:this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
+   if(this.first===128&&i>=12288)stride=i>=17280?1024:i>=16768?512:i>=14720?1024:Math.min(512,14720-i);
+   const bank=this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
@@ -94,7 +96,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,142,10,16,'chr_pool'),short=new Dictionary(137,156,8,64,'row_pool'),wide=new Dictionary(156,158,7,112,'row_pool');
+ const tiles=new Dictionary(128,142,10,16,'chr_pool'),short=new Dictionary(137,153,9,48,'row_pool'),wide=new Dictionary(156,158,8,84,'row_pool');
  // The A247 ring scrolls through 56 cells. Omit only a proven blank
  // suffix. Back attacks and off-screen reserves can occupy either end.
  const rows={
@@ -102,9 +104,17 @@ export function profilePool(){
    const refs=Buffer.alloc(bytes.length/56);
    for(let at=0;at<bytes.length;at+=112){
     const r=bytes.subarray(at,at+112);
-    if(r.subarray(32,56).every(v=>!v)&&r.subarray(88).every(v=>v===8)){
-     short.index(Buffer.concat([r.subarray(0,32),r.subarray(56,88)])).copy(refs,at/56);
-    }else refs.writeUInt16LE(0x8000|wide.index(r).readUInt16LE(),at/56);
+    const compact=r.subarray(32,56).every(v=>!v)&&r.subarray(88).every(v=>v===8);
+    const width=compact?32:56,packed=Buffer.alloc(width*3/2);
+    r.copy(packed,0,0,width);
+    // Only palette and VRAM bank bits occur. Do not discard priority or flip.
+    for(let x=0;x<width;x+=2){
+     const lo=r[56+x],hi=r[57+x];
+     check((lo|hi)<16,'Unsupported ring attribute');
+     packed[width+(x>>1)]=lo|(hi<<4);
+    }
+    if(compact)short.index(packed).copy(refs,at/56);
+    else refs.writeUInt16LE(0x8000|wide.index(packed).readUInt16LE(),at/56);
    }
    return refs;
   }
@@ -137,7 +147,7 @@ export function profilePool(){
   async emit(dir){
    const files=[...await tiles.emit(dir),...await short.emit(dir),...await wide.emit(dir)];
    return {files,stats:{tiles:tiles.records.length,rows:short.records.length+wide.records.length,before,after,
-    bytes:after+tiles.records.length*16+short.records.length*64+wide.records.length*112}};
+    bytes:after+tiles.records.length*16+short.records.length*48+wide.records.length*84}};
   }
  };
 }

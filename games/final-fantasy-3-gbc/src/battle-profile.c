@@ -72,6 +72,19 @@ void ff3_pool_upload(uint16_t address,uint16_t count) BANKED {
   offset+=n;ff3_native_service();
  }
 }
+/* Read only the requested nibbles. The packed bytes live at the end
+ * of the destination span so forward expansion needs no scratch page. */
+static void attributes(uint8_t bank,const uint8_t*row,uint8_t start,uint8_t*out,uint8_t count){
+ uint8_t i=0,half=start&1,bytes=(count+half+1)>>1;
+ uint8_t*packed=out+count-bytes;
+ ff3_party_copy(bank,row+(start>>1),packed,bytes);
+ if(half)out[i++]=*packed++>>4;
+ while(i<count){
+  uint8_t pair=*packed++;
+  out[i++]=pair&15;
+  if(i<count)out[i++]=pair>>4;
+ }
+}
 /* The 56-column ring stays in ROM. Read only the requested 32 columns
  * and wrap both planes at the same origin. Reserve entry still uses
  * its own independent pre-B93A map. */
@@ -82,24 +95,24 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
  if(n>32)n=32;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.maps+2u*y,&key,2);
  if(!(key&0x8000u)){
-  bank=(key>>8)==19?207:137+(key>>8);row=FF3_ROW_BASE(bank)+64u*(uint8_t)key;
+  bank=137+(key>>9);row=(const uint8_t*)0x4000u+48u*(key&511);
   if(origin){memset(out,0,32);memset(out+352,8,32);}
   if(origin<32){
    ff3_party_copy(bank,row+origin,out,32-origin);
-   ff3_party_copy(bank,row+32+origin,out+352,32-origin);
+   attributes(bank,row+32,origin,out+352,32-origin);
   }
   if(origin>24){
    ff3_party_copy(bank,row,out+n,origin-24);
-   ff3_party_copy(bank,row+32,out+352+n,origin-24);
+   attributes(bank,row+32,0,out+352+n,origin-24);
   }
   return;
  }
- bank=156+((key>>7)&1);row=(const uint8_t*)0x4000u+112u*(key&127);
+ bank=156+((key>>8)&1);row=(const uint8_t*)0x4000u+84u*(uint8_t)key;
  ff3_party_copy(bank,row+origin,out,n);
- ff3_party_copy(bank,row+56+origin,out+352,n);
+ attributes(bank,row+56,origin,out+352,n);
  if(n!=32){
   ff3_party_copy(bank,row,out+n,32-n);
-  ff3_party_copy(bank,row+56,out+352+n,32-n);
+  attributes(bank,row+56,0,out+352+n,32-n);
  }
 }
 extern volatile uint16_t scene_formation;

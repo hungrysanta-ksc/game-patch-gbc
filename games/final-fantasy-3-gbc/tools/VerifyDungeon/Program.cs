@@ -303,8 +303,12 @@ class Program {
      if(Num("turn_error")==6)File.WriteAllText(Text("output")+".turn.json",JsonSerializer.Serialize(new {
       records=Mem(39,0x5000,828),plan=Mem(39,0x5000+1426,6),rng=Bytes("battle_rng_cursor",4)
      }));
-     foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"})
-      if(Num(key)!=0)Assert(false,$"{key}={Num(key)} freeze={Num("effect_freeze_error")} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+     foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"}){
+      if(Num(key)==0)continue;
+      if(Num("magic_error")!=0)
+       Console.Error.WriteLine($"MAGIC magic={Bytes("magic_tall",60)} stage={Num("magic_prepare_stage")} mode={Num("effect_keep_head")} retained={Num("effect_retained")} anim={Bytes("animation_state",109)} base={Bytes("animation_base",160)} packed={Bytes("battle_workspace",144)} rows={Mem(7,Addr("battle_workspace")+304,8)} paired={Mem(7,Addr("battle_workspace")+576,72)} oam0={Mem(7,0xdc00,160)} oam1={Mem(7,0xdd00,160)}");
+      Assert(false,$"{key}={Num(key)} freeze={Num("effect_freeze_error")} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
+     }
     }
    }
    // 34/9951, 9975, 9996 and 99C6 are exercised with joypad input only.
@@ -970,7 +974,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga" or "diving"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
       if(Num("story_transition")!=0){
        if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
@@ -1033,7 +1037,7 @@ class Program {
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
       if(t>=((id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
-         (id is 13 or 17 or 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+         (id is 13 or 17 or 43 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        if(id==85&&F(10)==0&&F(5)==0)Keys(direction.ToString());
@@ -1261,6 +1265,55 @@ class Program {
        Walk(48,"DDDDDDDD");Snapshot("saronia-out");
        Walk(255,"DU");Snapshot("saronia-back");
        Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia reentry "+Status());
+      }
+      void Doga(){
+       void Trigger(string name){
+        Keys("U");
+        Until(()=>Num("npc_active")!=0,name+" activation "+Status(),180);
+        AltarEvent(name);
+       }
+       Snapshot("parked");Walk(255,"UR");Snapshot("manor");
+       // Walk through the old recruitment cell with Doga already present.
+       Walk(57,"DDR"+new string('D',12)+"RRRUUU");Snapshot("hall");
+       if(miniRoute.TryGetProperty("storage",out _)){
+        // E7 consumes one of the party's own greens. The four parts
+        // of the summoned NPC are on the upper platform.
+        Walk(58,"UUUU"+new string('R',13)+"UUU");MenuKey('U');
+        string Pick(int id){
+         int index=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
+         return new string('D',index/2)+(index%2==1?"R":"");
+        }
+        Tap("B"+Pick(153)+"A");AltarEvent("summon");Snapshot("called");
+        Walk(58,"LUUU");MenuKey('R');MenuKey('A');
+        Assert(Num("field_menu_phase")==18,"Storage owner "+Status());StoryShot("storage");
+        Tap("A"+Pick(167)+"A");StoryShot("deposit");
+        Tap("BRA");StoryShot("withdraw-list");Tap("A");StoryShot("withdraw");
+        Tap("BB");Snapshot("counter-exit");return;
+       }
+       Walk(58,"UUUULLLLLLU");MenuKey('U');ListStock("items",9);
+       Tap("A");StoryShot("items-purchase");Tap("BBB");
+       Walk(58,"D"+new string('R',12)+"U");MenuKey('U');ListStock("spells",10);Tap("BBB");
+       Walk(58,"LLLLLLUUUUUUU");Snapshot("library");
+       // The existing lance and armour stacks leave enough room for
+       // three characters to unequip. Use two Thieves for Escape and
+       // change the original Mini user back to a White Mage.
+       for(int i=1;i<=3;i++){
+        string who=new string('D',i);
+        Tap("SDDA"+who+"ADDAABDDDA"+who+"A"+(i==3?"DR":"DDDD")+"AAB");
+        Assert(PartyByte(256+i*64)==(i==3?3:8),"Library job "+i+" "+Status());
+       }
+       Snapshot("casters");
+       Walk(59,"UULLU");Speak("revive",'L');Walk(59,"D");Speak("restore",'L');
+       Snapshot("rested");Walk(59,"RR");Speak("candle",'U');Snapshot("passage");
+       Walk(59,"RRRU"+new string('R',14));Snapshot("hole");
+       Trigger("too-large");Snapshot("refused");
+       Transform("small",true);Trigger("shrink-gate");
+       Snapshot("circle-1");
+       Walk(100,"DDDDLLULUUULLLLDDDDDDDDDDLLLLULLLLUUULLLLLLLULLULLUUULLLDD");Snapshot("circle-2");
+       Walk(101,"DDRRDRRRURUUUUUUUULLLUUUUUUULLLLLLLLLLLLLLLLLLDDD");Snapshot("circle-3");
+       Walk(103,"DDDDLLLULULLUUULLLLLDDDDDDDDDDDDDRDDDDDDDDDLDLLLLLLLLUUU");Snapshot("ritual");
+       Walk(61,new string('U',12));Snapshot("ritual-door");Trigger("diving");
+       Snapshot("surface");Walk(255,"LD");Snapshot("ship");Enterprise(6);Snapshot("nautilus");
       }
       void Garuda(){
        void Forced(string name,int encounter,char contact){
@@ -1574,6 +1627,7 @@ class Program {
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("doga",out _)){Doga();done=true;return;}
       if(miniRoute.TryGetProperty("garuda",out _)){Garuda();done=true;return;}
       if(miniRoute.TryGetProperty("saronia",out _)){Saronia();done=true;return;}
       if(miniRoute.TryGetProperty("goldor",out _)){Goldor();done=true;return;}

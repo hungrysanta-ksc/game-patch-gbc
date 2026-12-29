@@ -55,10 +55,11 @@ uint8_t ff3_merchant(uint8_t id) BANKED {
   if(field.world!=3)return 0;
   if(room==80)room=5;
   if(((room==5||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)){shop_type=2;shop_count=0;return 1;}
-  /* surfaceShopKey reserves 246..254 for the eight Saronia vendors. */
+  /* surfaceShopKey uses 246..254 at Saronia and 255 at the manor. */
   if(room==35)room=22;
   else if(room>=42&&room<=47)room-=19;
   else if(room==208||room==209)room-=179;
+  else if(room==58)room=31;
   else if(room>21)return 0;
   room+=SURFACE_ROOM;
  }else if(room==163)room=54;
@@ -175,11 +176,9 @@ static void launch(void){
  ff3_game_state[0]=1;ff3_game_state[3]=0;
 }
 /* D113 checks the job only. Keep bit 0 out of persistent status. */
-uint8_t ff3_shop_eligible(uint8_t index) BANKED {
- const uint8_t *p;
+uint8_t ff3_shop_eligible(uint8_t item) BANKED {
+ const uint8_t *p=shop_masks+3u*shop_mask_id[item];
  uint8_t i,mask=0,j;
- if(index>=shop_count)return 0;
- p=shop_masks+24*merchant+3*index;
  for(i=0;i<4;i++){
   j=ff3_game_state[256+64u*i];
   if(j<22&&(p[j>>3]&(1<<(j&7))))mask|=1<<i;
@@ -196,6 +195,7 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
   if(m==17)return (id==68&&e==157)||(id==76&&e==145);
   if(m==32)return (id==91&&e==47)||(id==182&&e==174)||((id==159||id==160)&&e==id-114);
   if(m==33)return (id==191||id==192)&&e==148;
+  if(m==59)return (id==192&&e==148)||(id==193&&e==149);
   if(m==18)return id==79&&e==44;
   if(m==36)return id==184&&e==146;
   if(m==25)return (id==183||id==202)&&e==113;
@@ -335,7 +335,9 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
   if(!ff3_asset_open(FF3_NPC_SELECTION,0,&sel)){field.error=7;return 1;}
   for(i=4;i<11;i++){
    graphic=object_part1[i*16+10];if(!graphic)continue;
-   if(!ff3_asset_read(&sel,graphic,&graphic,1)||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&gfx)||
+   /* Match the room loader's selection page after the spring has
+    * borrowed the candle, lever and both pot slots in the manor. */
+   if(!ff3_asset_read(&sel,graphic+(field.world>=2?256u:0u),&graphic,1)||!ff3_asset_open(FF3_NPC_GRAPHICS,graphic,&gfx)||
       !ff3_asset_read(&gfx,0,text_staging,256)){field.error=7;return 1;}
    ff3_text_copy(1,0x8000u+((uint16_t)i<<8),text_staging,256);
   }

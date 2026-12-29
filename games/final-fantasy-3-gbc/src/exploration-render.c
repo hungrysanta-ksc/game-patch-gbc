@@ -283,10 +283,10 @@ static uint8_t objects(uint8_t *o){
   * during both EF 01 and Saronia's scripted fall. F2 7E re-arms
   * the switch, not the counter. Retain C2's actual direction. */
  if((ff3_game_state[47]&64)&&((story_world&&(field.world==3||(!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))))||
-    (field.world==3&&npc_active&&npc_event==37))){
+    (field.world==3&&npc_active&&(npc_event==37||npc_event==86)))){
   pose=field_player_poses[spin_dirs[(field.frame>>3)&3]]+16;
   px=72;py=61;
-  if(++field.npc_tile==64){ff3_game_state[47]&=0xbf;if(field.world)field.npc_tile=0;}
+  if(npc_event!=86&&++field.npc_tile==64){ff3_game_state[47]&=0xbf;if(field.world)field.npc_tile=0;}
  }
 #endif
 #endif
@@ -477,7 +477,7 @@ void ff3_fire_warp(void) BANKED {
  ff3_field_flush();
  /* The mirror has twelve NPC slots. Wait until the last dragon has
   * disappeared before borrowing slots 4..10 for the overlapping stars. */
- if((field.world==3&&field.map==203)||(!field.world&&(field.map==148||field.map==6||field.map==11||field.map==29))){
+ if((field.world==3&&(field.map==203||field.map==59))||(!field.world&&(field.map==148||field.map==6||field.map==11||field.map==29))){
   for(i=0;i<sizeof(warp_tiles)/256;i++){
    memcpy(text_staging,warp_tiles+((uint16_t)i<<8),256);
    ff3_text_copy(1,0x8400u+((uint16_t)i<<8),text_staging,256);
@@ -489,7 +489,16 @@ void ff3_fire_warp(void) BANKED {
   page=(_shadow_OAM_base==0xc0)?0xdc:0xc0;
   o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
   memset(o,0,160);
-  n=quad(o,0,72,61,192,field_player_poses+16+field_player_poses[field.direction&15],field.current);
+  i=field.direction&15;
+#ifdef FF3_PAIRED
+  /* E244 draws once after F2 7E. B6B4 zeroes F0 for EF 0D.
+   * A20C draws the remaining 63 spin poses, then C7 facing up. */
+  if(field.world==3&&field.map==61&&(ff3_game_state[47]&64)){
+   i=spin_dirs[((frame+1)>>3)&3];
+   if(frame==62)ff3_game_state[47]&=0xbf;
+  }
+#endif
+  n=quad(o,0,72,61,192,field_player_poses+16+field_player_poses[i],field.current);
   pose=field_npc_poses+16+(((frame+1)>>1)&8);
   angle=(uint16_t)frame<<2;
   for(i=0;i<(frame<103?8:2);i++,angle+=128){
@@ -548,7 +557,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
 #endif
   /* Slots 0..3 are the room's NPCs, 12 is the player. Restore the
    * shared overlap patterns with the field after combat as well. */
-  if((!field.world&&(field.map==149||field.map==115))||(field.world==3&&(field.map==74||field.map==75||field.map==231))){
+  if((!field.world&&(field.map==149||field.map==115))||(field.world==3&&(field.map==61||field.map==74||field.map==75||field.map==231))){
    for(i=0;i<sizeof(warp_tiles)/256;i++){
     VBK_REG=1;memcpy((void*)(0x8400u+((uint16_t)i<<8)),warp_tiles+((uint16_t)i<<8),256);VBK_REG=0;
     ff3_native_service();
