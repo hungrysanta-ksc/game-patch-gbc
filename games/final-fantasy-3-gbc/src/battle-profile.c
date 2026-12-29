@@ -46,30 +46,39 @@ static const uint8_t*tile_source(uint16_t key){
 /* Random reads during a wipe must not disturb the staged COW batch. */
 void ff3_pool_tile(uint8_t id,uint8_t*out) BANKED {
  uint16_t key;
- ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+2u*id,&key,2);
+ uint8_t extent;
+ ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns,&extent,1);
+ if(id>=extent){memset(out,0,16);return;}
+ ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+1+2u*id,&key,2);
  ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),out,16);
 }
 /* Only the entry loader and the owner returning borrowed spell tiles
  * call this. Gather up to 16 tiles, merging adjacent reads within a bank.
  * The transfer completes before text_staging changes ownership. */
 void ff3_pool_upload(uint16_t address,uint16_t count) BANKED {
- uint16_t ids[16],key,offset=0,n;
- uint8_t i,j;
+ uint16_t ids[16],key,offset=0,n,take,used;
+ uint8_t i,j,extent;
  if(resident_profile<4){
   ff3_text_rom_copy(1,address,ff3_current_bg.bank,ff3_current_bg.patterns,count);
   return;
  }
+ /* The leading count describes stored IDs only. Keep every physical
+  * VRAM address, including blanks borrowed by spell / death effects. */
+ ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns,&extent,1);
+ used=16u*extent;
  while(offset<count){
   n=count-offset;if(n>256)n=256;
-  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+(offset>>3),ids,n>>3);
-  for(i=0;i<(n>>4);i=j){
+  take=offset<used?used-offset:0;if(take>n)take=n;
+  if(take)ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+1+(offset>>3),ids,take>>3);
+  for(i=0;i<(take>>4);i=j){
    key=ids[i];j=i+1;
-   while(j<(n>>4)&&ids[j]==ids[j-1]+1&&(ids[j]&1023u))j++;
+   while(j<(take>>4)&&ids[j]==ids[j-1]+1&&(ids[j]&1023u))j++;
    ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),text_staging+16u*i,16u*(j-i));
    /* A coalesced read can cross a four-tile boundary without ending
     * on it. Refill at that boundary even for non-aligned runs. */
    if((i^j)&0xfc)ff3_native_service();
   }
+  if(take<n){memset(text_staging+take,0,n-take);ff3_native_service();}
   ff3_text_copy(1,address+offset,text_staging,n);
   offset+=n;ff3_native_service();
  }

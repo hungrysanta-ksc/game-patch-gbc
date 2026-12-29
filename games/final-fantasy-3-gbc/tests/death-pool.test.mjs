@@ -183,8 +183,9 @@ test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>
   const s=pool.stamp(i,Buffer.alloc(10240,i));
   assert.equal(s.bank,i<28?17+Math.floor(i/7):i===28?17:19);
  }
- assert.equal(pool.stampSets.size,30);
- assert.throws(()=>pool.stamp(30,Buffer.alloc(10240)),/edge bank capacity/);
+ for(const i of [30,31])assert.equal(pool.stamp(i,Buffer.alloc(10240,i)).bank,255);
+ assert.equal(pool.stampSets.size,32);
+ assert.throws(()=>pool.stamp(32,Buffer.alloc(10240)),/edge bank capacity/);
 });
 
 test('An odd number of edge patterns preserves the next party DMA alignment',()=>{

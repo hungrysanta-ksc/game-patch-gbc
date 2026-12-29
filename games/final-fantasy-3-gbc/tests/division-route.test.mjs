@@ -38,6 +38,6 @@ test('detached stair has no outside entrance and a new gate fails the audit',asy
 
 test('only the paired build registers the 164 floor event, including the completed branch',async()=>{
  const {data}=await input(),base=mirrorRooms(data),paired=mirrorRooms(data,true);
- assert.deepEqual(paired.steps,[...base.steps,[164,24,16,60,90]]);
- assert.deepEqual(paired.maps,base.maps);
+ assert.deepEqual(paired.steps,[...base.steps,[164,24,16,60,90],[204,7,7,66,96]]);
+ assert.deepEqual(paired.maps,[...base.maps,205]);
 });

@@ -7,10 +7,33 @@ import path from 'node:path';
 import {profilePool,flashPatches} from '../tools/profile-pool.mjs';
 import {expandProfile} from '../tools/verify-profile-pool.mjs';
 
+test('Blank suffixes restore the entire transfer including interior holes and extended pages',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-suffix-'));
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const pool=profilePool(true),pages=new Map(),cases=[];
+ for(const [tiles,last,count] of [[128,0,1],[128,17,18],[128,127,128],[138,127,138],[224,222,224]]){
+  const raw={patterns:Buffer.alloc(16*tiles),maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704),
+   hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)};
+  if(last)raw.patterns[16*last]=3;
+  const fields={...raw};pool.pack(fields);
+  assert.equal(fields.patterns[0],count);assert.equal(fields.patterns.length,1+2*count);
+  cases.push({raw,fields});
+ }
+ for(const file of (await pool.emit(dir)).files){
+  const text=await fs.readFile(file,'utf8'),bank=Number(text.match(/bank (\d+)/)[1]);
+  pages.set(bank,Buffer.from(text.match(/\[\]=\{([0-9,]+)\}/)[1].split(',').map(Number)));
+ }
+ for(const {raw,fields} of cases){
+  assert.deepEqual(expandProfile(fields,pages,true),raw);
+  fields.patterns[0]--;
+  assert.throws(()=>expandProfile(fields,pages,true),/CHR extent/);
+ }
+});
+
 test('Compact and wide rows have independent keys and bounded pages',()=>{
  const pool=profilePool();
  for(const wide of [true,false]){
-  const limit=wide?697:16*341+272;
+  const limit=wide?700:16*341+272;
   function pack(i){
    const maps=Buffer.alloc(1232);
    for(let j=0;j<11;j++){
@@ -61,10 +84,10 @@ test('Wide ring extension owns the full third page and preserves every row at ca
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-rings-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const pool=profilePool(),views=[],pages=new Map();
- for(let i=0;i<697;i+=11){
+ for(let i=0;i<700;i+=11){
   const maps=Buffer.alloc(1232);
   for(let j=0;j<11;j++){
-   maps.writeUInt16LE((i+j)%697,56*j+54);
+   maps.writeUInt16LE((i+j)%700,56*j+54);
    maps[616+j*56+55]=15;
   }
   const raw={patterns:Buffer.alloc(16),maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),
@@ -78,10 +101,10 @@ test('Wide ring extension owns the full third page and preserves every row at ca
  assert.equal(pages.get(156).length,192*84);
  assert.equal(pages.get(157).length,121*84);
  assert.equal(pages.get(154).length,192*84);
- assert.equal(pages.get(232).length,192*84);
+ assert.equal(pages.get(232).length,195*84);
  assert.ok(pages.get(154).length<=16384);
  for(const {fields,raw}of views)assert.deepEqual(expandProfile(fields,pages),raw);
- for(const key of [0x80c0,0x8179,0x82c0,0x83c0,0x8400]){
+ for(const key of [0x80c0,0x8179,0x82c0,0x83c3,0x8400]){
   views[0].fields.maps.writeUInt16LE(key);
   assert.throws(()=>expandProfile(views[0].fields,pages),/Wide ring key/);
  }
@@ -128,7 +151,7 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- // 128..136, 159..162, 165, 153, 33, 229 and 231 hold 18 full CHR pages.
+ // 128..136, 159..162, 165, 153, 33, 229 and 249 hold 18 full CHR pages.
  const limit=18*1024+8*512+384,patterns=Buffer.alloc((limit+1)*16);
  for(let i=0;i<=limit;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
@@ -161,7 +184,7 @@ test('Extension CHR keys skip every unused half-page and round trip at capacity'
   assert.equal(pages.get(b).length,8192);
   assert.equal(fields.patterns.readUInt16LE((19840+512*i)*2),(47+i)*1024);
  }
- for(const [i,b]of [229,231].entries()){
+ for(const [i,b]of [229,249].entries()){
   assert.equal(pages.get(b).length,16384);
   assert.equal(fields.patterns.readUInt16LE((20864+1024*i)*2),(49+i)*1024);
   assert.equal(fields.patterns.readUInt16LE((20864+1024*i+1023)*2),(50+i)*1024-1);
@@ -186,13 +209,15 @@ test('Ring origins and page ends preserve both planes, merged CHR reads preserve
 #define BANKED
 static uint8_t pg[16384],keys[22],owner;
 #define FF3_ROW_BASE(bank) ((bank)==52?pg+3328:pg)
-static uint16_t ids[16];
-static struct {uint8_t bank;const uint8_t* maps,*patterns;} ff3_current_bg={26,keys,(const uint8_t*)ids};
+static uint16_t storage[17];
+#define ids (storage+1)
+static struct {uint8_t bank;const uint8_t* maps,*patterns;} ff3_current_bg={26,keys,(const uint8_t*)ids-1};
 static uint8_t resident_profile=4,text_staging[256],served,until,draws;
 #define FF3_TILE_BASE(b) pg
 #define FF3_TILE_BANK(b) 33
 static void ff3_party_copy(uint8_t b,const uint8_t*p,void*out,uint16_t n){
- if(p==(const uint8_t*)ids)assert(b==26&&n==32);
+ if(p==(const uint8_t*)ids-1)assert(b==26&&n==1);
+ else if(p==(const uint8_t*)ids)assert(b==26&&n==2*ff3_current_bg.patterns[0]);
  else if(b==33){
   assert(!served&&out==text_staging+16*until&&n%16==0);
   served=(until>>2)!=((until+n/16)>>2);
@@ -204,23 +229,32 @@ static void ff3_party_copy(uint8_t b,const uint8_t*p,void*out,uint16_t n){
 static void ff3_native_service(void){served=0;}
 static void ff3_text_rom_copy(int b,int a,int source,const uint8_t*p,int n){assert(0);}
 static void ff3_text_copy(int b,int a,const uint8_t*p,int n){
- assert(!served&&until==16&&b==1&&a==0x9000&&n==256);
- for(int i=0;i<16;i++)assert(!memcmp(p+16*i,pg+16*ids[i],16));
+ assert(!served&&until==ff3_current_bg.patterns[0]&&b==1&&a==0x9000&&n==256);
+ for(int i=0;i<16;i++)assert(!memcmp(p+16*i,pg+16*(i<until?ids[i]:0),16));
  draws++;
 }
+#undef ids
 ${upload}
+#define ids (storage+1)
 ${part.replaceAll('(const uint8_t*)0x4000u','pg')}
 int main(void){
  uint8_t dst[386],*p;
  /* Every partition into adjacent runs, including reads that end
   * just past the 4th, 8th and 12th tile of the staging buffer. */
  for(int i=0;i<32;i++)memset(pg+16*i,i,16);
+ ((uint8_t*)ids)[-1]=16;
  for(unsigned mask=0;mask<32768;mask++){
   for(int i=1;i<16;i++)ids[i]=ids[i-1]+1+((mask>>(i-1))&1);
   until=draws=0;ff3_pool_upload(0x9000,256);assert(draws==1);
  }
+ for(int i=1;i<=16;i++){
+  ((uint8_t*)ids)[-1]=i;
+  memset(text_staging,0xff,256);
+  until=draws=0;ff3_pool_upload(0x9000,256);assert(draws==1);
+  memset(dst,0xff,16);ff3_pool_tile(i,dst);assert(!memcmp(dst,pg,16));
+ }
  for(int b=0;b<21;b++){
-  int w=b<17?32:56,last=b<16?340:b==16?271:b==17?191:b==18?120:b==19?143:191;
+  int w=b<17?32:56,last=b<16?340:b==16?271:b==17?191:b==18?120:b==19?191:194;
   owner=b<16?137+b:b==16?52:b==19?154:b==20?232:156+b-17;
   int id=b<17?512*b+last:32768+256*(b-17)+last;
   keys[20]=id&255;keys[21]=id>>8;

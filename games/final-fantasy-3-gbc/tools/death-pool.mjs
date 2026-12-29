@@ -56,7 +56,8 @@ export class DeathPool{
   check(source.length===10240,'Invalid death edge pair');
   // Preserve the first four banks of seven projections. Their CHR
   // tails leave room for one more 1280-byte stamp in 17 and 19.
-  const n=this.stampSets.size,bank=n<28?17+Math.floor(n/7):[17,19][n-28];
+  // The summit adds a fifth independent edge dictionary on 255.
+  const n=this.stampSets.size,bank=n<28?17+Math.floor(n/7):[17,19,255,255][n-28];
   check(bank,'Death edge bank capacity');
   if(!this.stampBanks.has(bank))this.stampBanks.set(bank,dictionary(8,256,'edge'));
   const edges=this.stampBanks.get(bank),name='death_stamps_'+key,indices=Buffer.alloc(1280);

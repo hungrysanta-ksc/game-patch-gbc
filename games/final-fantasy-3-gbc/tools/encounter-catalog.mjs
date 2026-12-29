@@ -47,6 +47,16 @@ export function weaponRooms(rom){
    background:rom[at(57,0xbc00)+256+map]};
  });
 }
+export function summitBattles(rom){
+ const npc=175,map=204,start=0x50010+rom.readUInt16LE(0x58410+npc*2);
+ const calls=eventBattleRecords(rom).calls.filter(c=>c.event===172);
+ check(rom[start]===255&&rom[start+1]===172&&calls.length===2,'Tower summit NPC');
+ return calls.map(({event,index,operand,offset,resumeOffset,candidates},i)=>{
+  check(index===[1,48][i]&&candidates[1]===[371,377][i],'Summit F7 continuation');
+  return {event,index,operand,offset,resumeOffset,formation:candidates[1],world:1,map,npc,
+   monster:[224,230][i],background:rom[at(57,0xbc00)+256+map]};
+ });
+}
 export function elderRoom(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===107);
  check(call?.index===2&&call.operand===112&&call.candidates[1]===368,'Staff guardian F7');

@@ -11,7 +11,7 @@ export function auditFire(data,actual,catalog,log,returned,landing,second=false)
  const fallPattern=second?/second-fall:(\d+):(\d+):([0-9:,]+)/g:/world-fall:(\d+):(\d+):([0-9:,]+)/g;
  const get=label=>actual.storyShots.find(s=>s.label===label);
  const exits=actual.shots.filter(s=>s.label==='return');
- let bossDeath,warpFrames=0;
+ let bossDeath;
  const entry=actual.entries.at(-1),exit=exits.at(-1),before=buf(entry.party),win=buf(exit.party);
  const room=get('fire'),post=get('fire-return'),jobs=get('jobs'),heal=get('restored'),warp=get('warp-start');
  check(buf(room.part1)[16]===160&&!(buf(room.state)[35]&64)&&!(buf(room.state)[33]&2),'Fire room original pre-battle state');
@@ -48,25 +48,40 @@ export function auditFire(data,actual,catalog,log,returned,landing,second=false)
  check(stateOf(heal).equals(m.subarray(0x6000,0x6400)),'Fire crystal HP, MP and status masks');
  const direction=buf(warp.field)[4],ref=fireWarpAssets(data,8);
  check(direction===1&&buf(actual.warpTiles).equals(ref.tiles),'Turn upward into the original EF 0D pattern set');
+ const warpFrames=auditWarpDma(actual.warpPages,ref.oam,log);
+ m.set(stateOf(warp),0x6000);m[0x71]=126;cpu.call(0xb6e0);
+ check(stateOf(returned).equals(m.subarray(0x6000,0x6400)),'Fire warp preserves party and sets switch 126');
+ m[0x71]=15;cpu.call(0xb750);segment(cpu,0xe2da,0xe2f5);
+ check(landing.join()===[m[0x27]+7,m[0x28]+7].join(),'Explicit F9 world coordinates');
+ return {bossDeath,warpFrames};
+}
+
+export function auditWarpDma(pages,expected,log,prior){
+ let warpFrames=0;
  // FF46 owns the presentation boundary. Debugger frame stops
  // independently check physical OAM but can miss a DMA between stops.
  const records=[...log.matchAll(/world-stars:(\d+):([0-9:,]+)/g)];
  const count=Number(records.at(-1)?.[1]);
  const stars=records.slice(-Math.ceil(count/20)).flatMap(m=>m[2].split(','));
  check(count>=112&&stars.length===count,'Complete warp DMA trace '+count);
- const hashes=ref.oam.map(page=>page.reduce((h,b)=>(h*33+b)>>>0,0));
+ const digest=page=>page.reduce((h,b)=>(h*33+b)>>>0,0);
+ const hashes=expected.map(digest);
+ // EF can own the script one DMA before A20C resets the field clock.
+ // Admit exactly one old page only if it is still physically visible
+ // at the first clock-1 LCD stop. Require the whole new sequence below.
+ if(!stars[0].startsWith('1:')){
+  const [clock,hash]=stars.shift().split(':').map(Number);
+  check(clock>1&&clock<=112&&stars[0].startsWith('1:')&&pages[0]?.clock===1&&
+   prior&&buf(pages[0].oam).equals(prior)&&digest(prior)===hash,'Previous field DMA at warp entry');
+ }
  for(const line of stars){
   const [clock,hash]=line.split(':').map(Number);
   if(warpFrames<112&&clock===warpFrames+1&&hash===hashes[warpFrames])warpFrames++;
   else check(warpFrames>0&&[warpFrames,warpFrames+1].includes(clock)&&hash===hashes[warpFrames-1],'Warp DMA '+line+' after '+warpFrames);
  }
- check(warpFrames===ref.oam.length&&warpFrames===112,'All EF 0D pages '+warpFrames);
- auditWarpOam(actual.warpPages,ref.oam,log);
- m.set(stateOf(warp),0x6000);m[0x71]=126;cpu.call(0xb6e0);
- check(stateOf(returned).equals(m.subarray(0x6000,0x6400)),'Fire warp preserves party and sets switch 126');
- m[0x71]=15;cpu.call(0xb750);segment(cpu,0xe2da,0xe2f5);
- check(landing.join()===[m[0x27]+7,m[0x28]+7].join(),'Explicit F9 world coordinates');
- return {bossDeath,warpFrames};
+ check(warpFrames===expected.length&&warpFrames===112,'All EF 0D pages '+warpFrames);
+ auditWarpOam(pages,expected,log);
+ return warpFrames;
 }
 
 export function auditWarpOam(pages,expected,log){

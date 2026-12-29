@@ -9,7 +9,7 @@ import {check,hash} from './source.mjs';
 
 export function deathMachine(rom,options={}){
  const o={formation:3,back:false,rows:[0,1,0,1],terrain:8,partyStatus:[0,0,0,0],...options};
- const {m,f}=initializedBattle(rom,o);m.call(0xb469);m.call(0xb304);
+ const {m,f}=initializedBattle(rom,o);m.call(0xb469,6000000);m.call(0xb304);
  // Damage numerals precede script 0D's death consumer. Graphics 13 includes
  // the resident 61..63 black-mask glyphs; command-entry CHR is not that set.
  const c=m.c;c.banks=[0x32,0x33,0x3e,0x3f];c.m[0x7cf6]=0x19;c.a=13;m.call(0xbf1e);

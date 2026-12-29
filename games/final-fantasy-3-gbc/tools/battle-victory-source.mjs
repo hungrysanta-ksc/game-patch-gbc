@@ -181,9 +181,9 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
 // whole words for Korean, retaining even the operands of inline controls.
 // Keep offsets in encoded bytes so page rewinds never need decoder state.
 export function packEventText(messages,paired=true){
- // Leave 1 KiB on 32. The final page shares 30 with up to 5 KiB of
+ // Leave 128 bytes on 32. The final page shares 30 with up to 5 KiB of
  // two-owner death cells. Each message must fit in a single ROM page.
- const freq=new Map(),pages=[[],[],[]],limits=[6144,15360,11264],index=[];
+ const freq=new Map(),pages=[[],[],[]],limits=[6144,16256,11264],index=[];
  for(const [,words] of messages)for(const v of words){
   check(Number.isInteger(v)&&v>=0&&v<=65535,'Event word '+v);
   freq.set(v,(freq.get(v)||0)+1);

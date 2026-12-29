@@ -34,7 +34,12 @@ export function expandHits(maps,patch,slots){
 }
 
 import {chrBank,chrTails} from './profile-pool.mjs';
-export function expandProfile(fields,pools){
+export function expandProfile(fields,pools,compact=false){
+ if(compact){
+  const refs=fields.patterns,n=refs[0];
+  check(n>0&&n<=224&&refs.length===1+2*n&&slice(pools.get(128),0,16,'Blank CHR').every(v=>!v),'CHR extent');
+  fields={...fields,patterns:Buffer.concat([refs.subarray(1),Buffer.alloc(2*Math.max(0,128-n))])};
+ }
  function lookup(key,first,shift,size){
   const refs=fields[key];
   check(refs.length>0&&refs.length%2===0,'Pool references '+key);
@@ -43,11 +48,11 @@ export function expandProfile(fields,pools){
    const id=refs.readUInt16LE(i),at=i/2*size;
    if(first===128){
     const bank=chrBank(id),start=(id&1023)*16;
-    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||bank===33||bank===229||bank===231||chrTails.includes(bank)&&start<(bank===202?6144:8192),'Pool bank overflow '+key);
+    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||bank===33||bank===229||bank===249||chrTails.includes(bank)&&start<(bank===202?6144:8192),'Pool bank overflow '+key);
     slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
    }else if(id&32768){
     const page=(id>>8)&127;
-    check((id&255)<[192,121,192,192][page],'Wide ring key');
+    check((id&255)<[192,121,192,195][page],'Wide ring key');
     const data=slice(pools.get([156,157,154,232][page]),(id&255)*84,84,key);
     data.copy(restored,at,0,56);
     for(let j=0;j<56;j++)restored[at+56+j]=(data[56+(j>>1)]>>((j&1)*4))&15;
@@ -182,7 +187,7 @@ function linkedTables({linked,parts}){
   const count=[...death.keys()].filter(k=>k.startsWith(prefix)).length;
   const pointers=Buffer.alloc(2*count);
   for(let i=0;i<count;i++){
-   const key=prefix+(start+i);
+   const key=prefix+(start===17&&i===4?255:start+i);
    check(death.has(key)&&bankOf(key)>0,'Missing dictionary page '+key);
    pointers.writeUInt16LE(symbol(key)&65535,2*i);
   }

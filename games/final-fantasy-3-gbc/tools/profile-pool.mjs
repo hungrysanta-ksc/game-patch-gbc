@@ -6,7 +6,7 @@ import {check} from './source.mjs';
 
 // Full pages use 10 low bits. Sparse extension keys leave a gap
 // after each 512-tile tail so contiguous DMA runs never cross banks.
-export const chrTails=[203,204,208,197,202,215,153,155,33,44,75,229,231];
+export const chrTails=[203,204,208,197,202,215,153,155,33,44,75,229,249];
 export function chrBank(key){
  const page=key>>>10;
  return page<38?128+page:chrTails[page-38];
@@ -54,7 +54,7 @@ class Dictionary {
   const files=[];let stride=this.first===137?341:this.first===156?192:1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
    if(this.first===128&&i>=12288)stride=(i>=19840&&i<20864)||i===18304||i===16768?512:i>=14720?1024:Math.min(512,14720-i);
-   if(this.first===156)stride=i===192?121:192;
+   if(this.first===156)stride=i===192?121:i===505?195:192;
    const bank=this.first===128?chrBank(this.key(i)):this.first===137&&i===16*341?52:this.first===156&&i===313?154:this.first===156&&i===505?232:this.first+(this.key(i)>>this.bits);
    const bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
@@ -103,8 +103,8 @@ export function flashPatches(rows,hits){
  return Buffer.concat(parts);
 }
 
-export function profilePool(){
- const tiles=new Dictionary(128,19840+2*512+2*1024,10,16,'chr_pool'),short=new Dictionary(137,16*341+272,9,48,'row_pool'),wide=new Dictionary(156,192+121+192+192,8,84,'row_pool');
+export function profilePool(compact=false){
+ const tiles=new Dictionary(128,19840+2*512+2*1024,10,16,'chr_pool'),short=new Dictionary(137,16*341+272,9,48,'row_pool'),wide=new Dictionary(156,192+121+192+195,8,84,'row_pool');
  // The A247 ring scrolls through 56 cells. Omit only a proven blank
  // suffix. Back attacks and off-screen reserves can occupy either end.
  const rows={
@@ -140,6 +140,15 @@ export function profilePool(){
   pack(values){
    const sum=()=>Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
    before+=sum();values.patterns=tiles.index(values.patterns);
+   // Restore the full extent before the first DMA. Only the trailing
+   // references to dictionary tile zero can be implied on a 128-tile page.
+   if(compact){
+    const refs=values.patterns;
+    check(tiles.records[0].every(v=>!v)&&refs.length>=256&&refs.length<=448,'Blank CHR prefix');
+    let n=refs.length/2;
+    if(n===128)while(n>1&&!refs.readUInt16LE(2*n-2))n--;
+    values.patterns=Buffer.concat([Buffer.from([n]),refs.subarray(0,2*n)]);
+   }
    for(const prefix of values.upper_maps?['','upper_']:['']){
     const key=prefix+'maps',h=prefix+'hit_maps',plane=values[key];
     const attr=prefix+'hit_attributes';

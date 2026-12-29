@@ -23,9 +23,9 @@ export function actorPositions(records){
  for(let i=0;i<192;i+=16)if(records[i])active.push([i/16,records[i],records[i+2],records[i+3],records[i+10]]);
  return active;
 }
-export function summitTrace(data,g,state){
- const c=summitTrigger(data,g,state),m=c.m,rooms=[],pages=[],audio=[],parents=[];
- check(m[0x6c]&&pc(m)===data.readUInt16LE(0x58610+2*95),'Original mirror event');
+export function runSummitEvent(data,g,c,event,battle){
+ const m=c.m,rooms=[],pages=[],audio=[],parents=[];
+ check(m[0x6c]&&pc(m)===data.readUInt16LE(0x58610+2*event),'Original summit event '+event);
  function enter(n,up){
   const b=room(data,g,m.subarray(0x6000,0x6400),n);
   m.set(b.m.subarray(0x7000,0x7800),0x7000);
@@ -41,9 +41,14 @@ export function summitTrace(data,g,state){
   m[0x76]=m[0xab]=0;c.banks=[60,61,62,63];
   // Decode repeats and operands up to D26D for commands that would
   // wait on the NES PPU. The live CGB renders and plays these effects.
-  if([0xd1,0xe2,0xef].includes(op)){
+  if([0xd0,0xd1,0xd4,0xd5,0xe2,0xe8,0xef].includes(op)){
    segment(c,0xd219,0xd26d);
-   if(op===0xd1)audio.push([7,89]);
+   if(op===0xd0||op===0xd1)audio.push([7,88+(op&1)]);
+   // Run the actual status/HP/MP commands, outside the PPU wait.
+   c.banks=[58,59,62,63];
+   if(op===0xe8)c.call(0xb7b0);
+   if(op===0xd4)c.call(0xb881);
+   if(op===0xd5)c.call(0xb862);
   }else c.call(0xd219);
   if(op===0xf8){
    const arg=data[0x50011+at];
@@ -54,10 +59,16 @@ export function summitTrace(data,g,state){
   m[0xf0]++;
   if(m[0x76])pages.push({id:m[0x76],pc:pc(m)-0x8000,map:m[0x48],hidden:m[0x7e]>>7,
    actors:actorPositions(m.subarray(0x7000,0x70c0))});
+  if(m[0xab]===32)battle(pc(m)-0x8000,m[0x6a]+256);
   if(m[0xab]===128){parents.push(m[0x48]);enter(m[0x700],false);}
   if(m[0xab]===64){check(parents.length,'FD parent');enter(parents.pop(),true);}
  }
- check(!m[0x6c]&&m[0x48]===204&&parents.length===1&&parents[0]===203,'Mirror termination');
- check(Buffer.from(m.subarray(0x6000,0x6400)).equals(state),'D219 preserves the original party');
+ check(!m[0x6c],'D219 termination '+event);
+ if(event===95)check(m[0x48]===204&&parents.length===1&&parents[0]===203,'Mirror termination');
  return {rooms,pages,audio,pc:pc(m)-0x8000,actors:actorPositions(m.subarray(0x7000,0x70c0))};
+}
+export function summitTrace(data,g,state){
+ const c=summitTrigger(data,g,state),result=runSummitEvent(data,g,c,95);
+ check(Buffer.from(c.m.subarray(0x6000,0x6400)).equals(state),'D219 preserves the original party');
+ return result;
 }

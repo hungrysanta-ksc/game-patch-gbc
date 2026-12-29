@@ -73,7 +73,10 @@ BANKED
 #ifdef FF3_WORLD
   if(story_world)ff3_event_audio(world_sound);
 #endif
-  if(scene_event_resume&&((scene_result&64)||(scene_result==2&&scene_event_id==124&&scene_formation==85))){
+  /* 34/8173 clears $78D3 for 0179. Resume the second F7 of event 172
+   * on its zero result, leaving ordinary defeats on the slot path. */
+  if(scene_event_resume&&((scene_result&64)||(scene_result==2&&scene_event_id==124&&scene_formation==85)||
+      (!scene_result&&scene_event_id==172&&scene_formation==0x179))){
    if(!ff3_npc_after_battle(scene_event_id,scene_event_world,scene_event_resume,ff3_game_state)){scene_fault=8;return;}
    field.mode=3;
   }
@@ -215,14 +218,14 @@ BANKED
     #ifdef FF3_PAIRED
     /* The cutscene owns its own VBlanks. Resume at the next field
      * deadline even when its duration exceeded one clock wrap. */
-    if(((npc_event==37||npc_event==40||npc_event==85||npc_event==86||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
+    if(((npc_event==37||npc_event==40||npc_event==85||npc_event==86||npc_event==96||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if((npc_event==158||npc_event==84)&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif
 #ifdef FF3_PAIRED
     if(ff3_game_state[11])ff3_guest_tick();
-    if((story_world&&field.vehicle>=4)||((story_world||npc_event==37)&&(ff3_game_state[47]&64)))field.render_dirty=1;
+    if((story_world&&field.vehicle>=4)||((story_world||npc_event==37||npc_event==172)&&(ff3_game_state[47]&64)))field.render_dirty=1;
 #endif
     event_pixels();if(!npc_active){field.mode=0;field.face=0xff;field.pressed=0;field.previous=neskeys(k);
 #ifdef FF3_SCENE_LAYOUT
