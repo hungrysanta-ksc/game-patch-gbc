@@ -106,7 +106,7 @@ export function fieldPixels(rom,assets,report,s){
  if(s.guest&&s.state){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){
-   check(id<=4,'Supported field guest');
+   check(id<=5,'Supported field guest');
    const party=Buffer.from(s.state,'hex'),shared=party[258]&party[322]&party[386]&party[450];
    if(id===4){
     const src=16+13*8192+0xf80;

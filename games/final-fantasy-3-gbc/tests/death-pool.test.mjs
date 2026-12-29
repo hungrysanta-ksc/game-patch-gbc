@@ -20,7 +20,7 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,13824,16);fill(pool.dual,760,34);
+ fill(pool.single,14848,16);fill(pool.dual,960,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  for(let i=0;i<5;i++){
@@ -29,13 +29,13 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   assert.equal(data.readUInt16LE(0),10240+i*512);
   assert.equal(data.readUInt16LE(8176),10240+i*512+511);
  }
- for(const [i,b] of [7,182,9,20].entries()){
+ for(const [i,b] of [73,182,9,20,163,163,163,163].entries()){
   const data=pages.get(b)['death_mask_'+(15+i)];
   assert.equal(data.length,4096);
   assert.equal(data.readUInt16LE(255*16),13055+i*256);
  }
  assert.equal(pages.get(68).death_duals.length,480*34);
- assert.equal(pages.get(215).death_duals_extra.readUInt16LE(279*34),759);
+ assert.equal(pages.get(158).death_duals_extra.readUInt16LE(479*34),959);
 });
 
 function unpack(arrays,profile,i){

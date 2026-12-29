@@ -22,6 +22,12 @@ export function divisionAxis(n){
 export function storyPlacement(formation,counts=[],back){
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
+ // Keep the 28/42 pixel footprint. Move the second column by
+ // 4/6 pixels, so its source attribute seams share the first phase.
+ if(formation===279||formation===280||formation===281||formation===282||formation===283){
+  const x=formation===283?18:12;
+  return {dx:back?-x:x,dy:formation===283?4:2,gap:0,columns:[34+x,formation===279||formation===282?28:42,formation===279||formation===282?4:6,...(formation===283?[283]:[])]};
+ }
  if(formation===59)return {dx:back?-10:10,dy:4,bottom:2,gap:6};
  if(divides(formation))return {dx:back?-7:7,dy:7,bottom:5,gap:0};
  if(formation===313)return {dx:back?-10:10,dy:2,gap:0};
@@ -31,7 +37,7 @@ export function storyPlacement(formation,counts=[],back){
  if(tower)return {dx:back?-tower[0]:tower[0],dy:tower[1],gap:0};
  // Ur. Align the two attribute rows and the 42/28-pixel columns
  // independently so even the A738 flash fits the residual OBJ page.
- const outdoor={43:[4,4],30:[4,4],31:[4,4],32:[4,4,4,6],33:[4,4],34:[4,4],81:[2,4],63:[4,4,2],64:[10,4,4,6],65:[4,4,2],66:[4,4],25:[4,2,0],26:[4,4],27:[4,4],28:[14,2,0,6],29:[4,4],80:[2,4],22:[4,4],23:[4,4],24:[4,4,2],57:[4,4],58:[4,0],16:[4,4],17:[4,4],18:[4,4],19:[4,4],20:[4,4],21:[4,4],79:[2,6],13:[2,4],14:[2,4],15:[12,2,2,4],85:[8,4],3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
+ const outdoor={262:[4,4],43:[4,4],30:[4,4],31:[4,4],32:[4,4,4,6],33:[4,4],34:[4,4],81:[2,4],63:[4,4,2],64:[10,4,4,6],65:[4,4,2],66:[4,4],25:[4,2,0],26:[4,4],27:[4,4],28:[14,2,0,6],29:[4,4],80:[2,4],22:[4,4],23:[4,4],24:[4,4,2],57:[4,4],58:[4,0],16:[4,4],17:[4,4],18:[4,4],19:[4,4],20:[4,4],21:[4,4],79:[2,6],13:[2,4],14:[2,4],15:[12,2,2,4],85:[8,4],3:[4,0,0,6],4:[4,0,0,6],5:[14,2,0,6],6:[10,4,4,4],7:[4,0,0,6],8:[12,2],10:[12,0,0,4],45:[4,4,2],46:[12,0,0,4],47:[9,2,0,6],48:[12,0,0,4],77:[2,6],78:[2,6],82:[2,4],37:[10,4],53:[4,4],54:[14,4],55:[13,4,2],56:[12,4,4,4],
   256:[12,0,4,6],257:[14,4],258:[12,4,4,6],267:[4,4],268:[12,4],269:[14,4],270:[10,0,4,6],329:[10,4,2,6],330:counts[0]===2?[12,2]:[8,4],364:[18,4],
   60:[4,4,2],61:[4,0,0,6],62:[14,4,2],263:[6,2,2,4],264:[12,4],265:[4,4],266:[6,4,4,4],275:[6,2,2,4],276:[10,0,0,6],277:[14,4],327:[12,4,4,6],340:[11,2,2,6]}[formation];
  if(outdoor)return {dx:back?-outdoor[0]:outdoor[0],dy:outdoor[1],bottom:outdoor[2]??outdoor[1],gap:0,
@@ -75,8 +81,20 @@ export function enemyOffset(layout,counts,back,formation){
 // attribute rows with GBC cell edges (16,32,56,72 after placement).
 // This leaves 14/16/12 and 12/16/14 rows, with no post-composition loss.
 // x is the unshifted projection coordinate, including the scroll copy.
+export function sourceColumn(p,x){
+ const u=((p.back?167-x:x+8)+448)%448;
+ let sx=Math.floor((u+.5)*8/7);
+ if((p.formation===283||p.columns?.[3]===283)&&u%224<84){
+  // 14/16/12 samples across three source attributes, like row 340.
+  const i=u%224%42;
+  sx=48*Math.floor(u%224/42)+256*Math.floor(u/224)+(i<14?sx%48:i<30?i+2:32+Math.floor((i-30+.5)*4/3));
+ }
+ return p.back?239-sx:16+sx;
+}
 export function sourceRow(p,x,y){
  const base=48+Math.floor((y+.5)*8/7);
+ if((p.formation===279||p.formation===280||p.formation===281||p.formation===282)&&y>=14&&y<70)
+  return 48+(y<30?y+2:y<54?32+Math.floor((y-30)*4/3):y+10);
  if(p.formation!==340||y<14||y>=70)return base;
  const col=(p.back?167-x+448:x+8)%224;
  if(col<42&&y<42*p.counts[0]&&p.replaced!==(y<42?0:1))return base;
@@ -106,7 +124,7 @@ export function residentEnemy(p,seed){
  // A fifth BG palette would collide with frozen party colors on casting.
  // Six actors on the castle plane share a boundary color. Reuse
  // that exact color instead of another OBJ and two flash patterns.
- const seams={42:p.counts.join()==='2,0,2,2'?[[0,1,2,5]]:undefined,64:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],66:[[0,1,3,7],[0,2,3,6],[0,2,3,7]],6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
+ const seams={283:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],42:p.counts.join()==='2,0,2,2'?[[0,1,2,5]]:undefined,64:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],66:[[0,1,3,7],[0,2,3,6],[0,2,3,7]],6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
  if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows
@@ -118,7 +136,7 @@ export function residentEnemy(p,seed){
    const col=p.back?159-i%448:i%448;
    return col>=0&&col<120&&y>=8?pixel(p.back?239-divisionAxis(col):16+divisionAxis(col),48+divisionAxis(y-8)):0;
   }
-  return y<84?pixel(p.back?239-Math.floor((167-x+.5)*8/7):16+Math.floor((x+8+.5)*8/7),sourceRow(p,x,y)):0;
+  return y<84?pixel(sourceColumn(p,x),sourceRow(p,x,y)):0;
  });
  if(columns){
   const copy=words.slice();words.fill(0);

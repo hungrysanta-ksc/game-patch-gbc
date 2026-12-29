@@ -18,8 +18,8 @@ function dictionary(width,limit,what){
 }
 
 export class DeathPool{
- single=dictionary(16,13824,'mask');
- dual=dictionary(34,760,'mixed mask');
+ single=dictionary(16,14848,'mask');
+ dual=dictionary(34,960,'mixed mask');
  limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
  stampBanks=new Map();
@@ -79,7 +79,7 @@ export class DeathPool{
   // Bank 6 starts with 4128 bytes of audio data. Keep its base fixed.
   // 25..27 already hold half-page masks. The terrain arrays are
   // linked last. Keep cell records together in the intervening 3 KiB.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58];
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164];
   const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?4096:id<25?10240:id<=27?3072:id===53?3584:id===58?2560:id===216?13312:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
@@ -100,12 +100,12 @@ export class DeathPool{
    const tail=i>=10240,small=i>=12800;
    const size=small?256:tail?512:1024,page=small?15+(i-12800)/256:tail?10+(i-10240)/512:i/1024;
    // Quarter pages follow the hand rows or share spare kernel space.
-   this.put(small?[7,182,9,20][page-15]:page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
+   this.put(small?[73,182,9,20,163,163,163,163][page-15]:page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
    i+=size;
   }
-  // Keep 480 pairs together, then share bank 215 with strike positions.
+  // Two full pages of 480 pairs each.
   if(this.dual.entries.length)this.put(68,'death_duals',Buffer.concat(this.dual.entries.slice(0,480)));
-  if(this.dual.entries.length>480)this.put(215,'death_duals_extra',Buffer.concat(this.dual.entries.slice(480)));
+  if(this.dual.entries.length>480)this.put(158,'death_duals_extra',Buffer.concat(this.dual.entries.slice(480)));
   this.put(46,'death_limits',Buffer.concat(this.limits.entries));
   return [...this.pages.values()].sort((a,b)=>a.bank-b.bank);
  }

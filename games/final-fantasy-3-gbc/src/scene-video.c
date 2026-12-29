@@ -1,6 +1,10 @@
 /* Cold scene boundary, never part of the per-frame IRQ path. The original
  * FAB5/FADD swaps display dispatch while leaving sound state live. */
+#ifdef FF3_PAIRED
+#pragma bank 60
+#else
 #pragma bank 15
+#endif
 #include <gb/cgb.h>
 #include "text-vblank.h"
 #ifdef FF3_SCENE_LAYOUT

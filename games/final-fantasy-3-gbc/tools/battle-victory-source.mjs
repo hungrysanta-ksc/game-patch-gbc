@@ -119,36 +119,55 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  }
  if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
  if(paired)rows.push(...urText(story));
- const bytes=[],index=[];
- // Keep each message contiguous. Move the tail at a message boundary
- // so the reader can borrow the existing transfer buffer without a split read.
- let split=0,last=0;
- function boundary(){
-  // Bank 32 holds only text. Leave room for the last whole message
-  // there so bank 79 can still host the prologue and event code.
-  if(paired&&!last&&bytes.length>=23400)last=bytes.length;
- }
+ const messages=[];
  for(const [id,text] of rows){
-  boundary();
-  if(paired&&!split&&bytes.length>=7168)split=bytes.length;
   check(text&&!text.includes('undefined'),'Event text '+id);
-  const start=bytes.length;
+  const tokens=[];
   for(const ch of eventLines(text)){
-   if((id===538||id===534)&&'@#$%'.includes(ch)){bytes.push(16+'@#$%'.indexOf(ch),0,id===534?2:1,0);continue;}
-   const v=ch==='\n'?1:0x8000+glyphFor(ch,font);bytes.push(v&255,v>>8);
+   if((id===538||id===534)&&'@#$%'.includes(ch)){tokens.push(16+'@#$%'.indexOf(ch),id===534?2:1);continue;}
+   tokens.push(ch==='\n'?1:0x8000+glyphFor(ch,font));
   }
-  bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
+  messages.push([id,[...tokens,0]]);
  }
- if(world)for(const [id,words] of await treasureText(rom,config,story,system,font)){
-  boundary();
-  const start=bytes.length;
-  for(const v of words)bytes.push(v&255,v>>8);
-  bytes.push(0,0);index.push('{'+[id,start,bytes.length-start]+'}');
+ if(world)for(const [id,words] of await treasureText(rom,config,story,system,font))messages.push([id,[...words,0]]);
+ const {pages:[bytes,tail,final],index,book}=packEventText(messages,paired);
+ const split=bytes.length,last=split+tail.length;
+ return (paired?'#if defined(FF3_RETURN_FINAL)\nconst uint8_t event_return_final[]={'+(final.length?final:'0')+'};\n#elif defined(FF3_RETURN_BYTES)\nconst uint8_t event_return_tail[]={'+(tail.length?tail:'0')+'};\n#else\nextern const uint8_t event_return_tail[],event_return_final[];\n#define EVENT_FINAL '+last+'u\n#define EVENT_SPLIT '+split+'u\nstatic const uint16_t event_book[]={'+book+'};\n':'')+
+  'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index.map(row=>'{'+row+'}')+'};\n'+(paired?'#endif\n':'');
+}
+
+// EE9A resolves a source ID, then consumes a byte stream. Use frequent
+// whole words for Korean, retaining even the operands of inline controls.
+// Keep offsets in encoded bytes so page rewinds never need decoder state.
+export function packEventText(messages,paired=true){
+ const freq=new Map(),pages=[[],[],[]],limits=[6144,16384,7168],index=[];
+ for(const [,words] of messages)for(const v of words){
+  check(Number.isInteger(v)&&v>=0&&v<=65535,'Event word '+v);
+  freq.set(v,(freq.get(v)||0)+1);
  }
- const final=last?bytes.splice(last):[0];
- check(final.length<=7616,'Final event bank '+final.length);
- const tail=paired?bytes.splice(split):[];
- check(tail.length<=16384,'Middle event bank');
- return (paired?'#if defined(FF3_RETURN_FINAL)\nconst uint8_t event_return_final[]={'+final+'};\n#elif defined(FF3_RETURN_BYTES)\nconst uint8_t event_return_tail[]={'+tail+'};\n#else\nextern const uint8_t event_return_tail[],event_return_final[];\n#define EVENT_FINAL '+(last||65535)+'u\n#define EVENT_SPLIT '+split+'u\n':'')+
-  'static const uint8_t event_return_text[]={'+bytes+'};\nstatic const uint16_t event_return_index[][3]={'+index+'};\n'+(paired?'#endif\n':'');
+ const book=[...freq.keys()].sort((a,b)=>freq.get(b)-freq.get(a)||a-b).slice(0,240);
+ const code=new Map(book.map((v,i)=>[v,i])),seen=new Map();
+ let page=0,offset=0;
+ for(const [id,words] of messages){
+  const row=[];
+  for(const v of words){
+   if(!paired)row.push(v&255,v>>8);
+   else if(code.has(v))row.push(code.get(v));
+   else{
+    const n=v>=0x8000?v-0x8000+1024:v;
+    if(n>=3840||(v>=1024&&v<0x8000))row.push(255,v&255,v>>8);
+    else row.push(240+(n>>8),n&255);
+   }
+  }
+  const key=row.join();
+  if(!seen.has(key)){
+   if(paired)while(page<3&&pages[page].length+row.length>limits[page])page++;
+   check(page<3,'Event text capacity at '+id);
+   seen.set(key,offset);pages[page].push(...row);offset+=row.length;
+  }
+  index.push([id,seen.get(key),row.length]);
+ }
+ index.sort((a,b)=>a[0]-b[0]);
+ check(index.every(([id],i)=>!i||id!==index[i-1][0]),'Duplicate event ID');
+ return {pages,book,index};
 }

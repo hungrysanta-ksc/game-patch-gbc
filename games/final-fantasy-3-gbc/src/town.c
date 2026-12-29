@@ -171,6 +171,14 @@ uint8_t ff3_shop_eligible(uint8_t index) BANKED {
 }
 uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
+ if(field.world==2){
+  if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;
+  if(m==67)return table==0x880&&id==48&&(e==77||e==78);
+  if(table!=0x400)return 0;
+  return (m==65&&((id==1&&(e==1||e==2))||(id==2&&e==1)))||
+   (m==163&&id==3&&(e==151||e==198))||
+   (m==66&&((id==192&&e==148)||(id==193&&e==149)));
+ }
  if(m==114)return table==0x800&&e==121;
  if(m&&m<=9)return e==62||(e>=113&&e<=117)||e==148||e==149;
  if(m==10)return (table==0x200&&id==30&&e==118)||(table==0x880&&id==26&&e==51);
@@ -243,7 +251,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  /* C9 hides the abducted party until C8 on the other side of FA. */
  if(npc_event==58&&(op==200||op==201)){cabin_hidden=op&1;field.render_dirty=1;return 1;}
  if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
- if(npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -284,12 +292,12 @@ uint8_t ff3_town_accept(uint8_t op) BANKED {
  if(op<192)return 1;
  switch(op){
  case 200:case 201:return npc_event==58;
- case 209:return npc_event==58|| npc_event==57||npc_event==176||npc_event==135||(npc_event>=53&&npc_event<=55);
+ case 209:return npc_event==77||npc_event==78||npc_event==198||npc_event==58|| npc_event==57||npc_event==176||npc_event==135||(npc_event>=53&&npc_event<=55);
  case 214:case 215:return npc_event==113||npc_event==175||npc_event==182||npc_event==126;
  case 249:return npc_event==124||npc_event==135;
- case 238:return npc_event==136||npc_event==177||npc_event==135||npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
+ case 238:return npc_event==150||npc_event==136||npc_event==177||npc_event==135||npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
  case 243:return npc_event==135||npc_event==127;
- case 245:return npc_event==140||npc_event==141||npc_event==72||npc_event==207|| npc_event==136||npc_event==137||npc_event==177||npc_event==134||npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
+ case 245:return npc_event==150||npc_event==151||npc_event==140||npc_event==141||npc_event==72||npc_event==207|| npc_event==136||npc_event==137||npc_event==177||npc_event==134||npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
  case 244:return npc_event==58||npc_event==207|| npc_event==136||npc_event==111||npc_event==128||npc_event==176||npc_event==122;
  case 247:return npc_event==141||npc_event==136||npc_event==134||npc_event==128||npc_event==50||npc_event==124;
  case 250:return npc_event==58||npc_event==72|| npc_event==67||npc_event==69||npc_event==63||npc_event==50||npc_event==124;

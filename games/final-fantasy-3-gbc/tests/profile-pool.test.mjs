@@ -17,7 +17,7 @@ test('Compact and wide rows have independent keys and bounded pages',()=>{
     maps.fill(8,616+j*56+32,616+j*56+56);
     if(wide)maps[j*56+55]=1;
    }
-   const v={maps,hit_maps:Buffer.alloc(704),patterns:Buffer.alloc(16)};
+   const v={maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64),patterns:Buffer.alloc(16)};
    pool.pack(v);return v.maps;
   }
   for(let i=0;i<limit;i+=11){
@@ -32,10 +32,11 @@ test('Shared tile and row IDs leave palette, wrapped columns and attack slots ex
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-pool-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const raw={patterns:Buffer.alloc(48),maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704*3),
-  hit_objects:Buffer.alloc(3*64),palette:Buffer.of(17,9)};
+  hit_objects:Buffer.alloc(3*64),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(192),palette:Buffer.of(17,9)};
  raw.patterns[16]=128;raw.maps[0]=1;raw.maps[55]=1;raw.maps[671]=9;
  raw.hit_maps[0]=1;raw.hit_maps[352]=12;raw.hit_maps[2111]=10;
  raw.upper_maps=Buffer.from(raw.maps);raw.upper_maps[55]=2;
+ raw.upper_hit_normal=Buffer.alloc(64);raw.upper_hit_attributes=Buffer.alloc(64);
  raw.upper_hit_maps=Buffer.alloc(704);raw.upper_hit_objects=Buffer.alloc(64);
  const pool=profilePool(),fields={...raw};
  pool.pack(fields);
@@ -57,7 +58,7 @@ test('Last CHR and row pages never alias and decode at the 8-bit bank register',
   const maps=Buffer.alloc(1232);
   for(let j=0;j<11;j++)maps.fill(8,616+j*56+32,616+j*56+56);
   for(let j=0;j<11;j++)maps.writeUInt16LE(n*11+j,j*56);
-  values={patterns:n?patterns.subarray(-16):patterns,maps,hit_maps:Buffer.alloc(704)};
+  values={patterns:n?patterns.subarray(-16):patterns,maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64)};
   pool.pack(values);
  }
  assert.equal(128+(values.patterns.readUInt16LE(0)>>10),165);
@@ -68,8 +69,8 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
  const all=Buffer.alloc(704,1);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),all),/extent/);
  assert.throws(()=>flashPatches(Buffer.alloc(1232),Buffer.alloc(703)),/extent/);
- // 128..136, 159..160 and 165 hold 12 full CHR pages, plus four half pages and 384 tiles.
- const limit=12*1024+4*512+384,patterns=Buffer.alloc((limit+1)*16);
+ // 128..136, 159..162 and 165 hold 14 full CHR pages, plus four half pages and 384 tiles.
+ const limit=14*1024+4*512+384,patterns=Buffer.alloc((limit+1)*16);
  for(let i=0;i<=limit;i++)patterns.writeUInt16LE(i,16*i);
  assert.throws(()=>profilePool().pack({patterns}),/No free page/);
 });
@@ -77,9 +78,9 @@ test('No silent shortening on an oversized A738 difference or CHR pool',()=>{
 test('Extension CHR keys skip every unused half-page and round trip at capacity',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-chr-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const pool=profilePool(),patterns=Buffer.alloc(14720*16);
- for(let i=0;i<14720;i++)patterns.writeUInt16LE(i,16*i);
- const raw={patterns,maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704),hit_objects:Buffer.alloc(64)};
+ const pool=profilePool(),patterns=Buffer.alloc(16768*16);
+ for(let i=0;i<16768;i++)patterns.writeUInt16LE(i,16*i);
+ const raw={patterns,maps:Buffer.alloc(1232),hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.alloc(64),hit_objects:Buffer.alloc(64)};
  const fields={...raw};pool.pack(fields);
  for(let i=12288;i<14720;i++)assert.equal(fields.patterns.readUInt16LE(i*2),
   (38+((i-12288)>>9))*1024+(i&511));
@@ -90,6 +91,7 @@ test('Extension CHR keys skip every unused half-page and round trip at capacity'
  }
  for(const b of [203,204,208,197])assert.equal(pages.get(b).length,8192);
  assert.equal(pages.get(202).length,6144);
+ for(const b of [161,162])assert.equal(pages.get(b).length,16384);
  assert.deepEqual(expandProfile(fields,pages),raw);
  assert.throws(()=>pool.pack({...raw,patterns:Buffer.alloc(16,255)}),/No free page/);
 });

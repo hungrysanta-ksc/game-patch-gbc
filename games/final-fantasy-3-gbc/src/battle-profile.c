@@ -29,6 +29,17 @@ void ff3_pool_select(uint16_t profile) BANKED {
  /* B93A rebinds the view. Never switch banks per tile or per hit. */
  ff3_party_copy(54,hit_flash_assets+profile,(uint8_t*)&ff3_current_hit,sizeof(HitFlashAsset));
 }
+/* A738 keeps the physical slot index even for a vacant target. */
+void ff3_pool_objects(uint8_t slot,uint8_t *dst) BANKED {
+ const HitFlashAsset *h=&ff3_current_hit;
+ const uint8_t *src=h->objects;
+ uint8_t stride=64;
+ if(resident_profile>=4){
+  ff3_party_copy(h->bank,src++,&stride,1);
+  if(stride<64)memset(dst+stride,0,64-stride);
+ }
+ if(stride)ff3_party_copy(h->bank,src+(uint16_t)slot*stride,dst,stride);
+}
 static const uint8_t*tile_source(uint16_t key){
  return FF3_TILE_BASE(key>>10)+((key&1023u)<<4);
 }

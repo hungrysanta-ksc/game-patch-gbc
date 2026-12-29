@@ -1077,6 +1077,44 @@ class Program {
        Tap(new string('R',col)+"A");Assert(Num("field_menu_phase")==11,"Toad target");
        Tap("LABB");Snapshot(label);
       }
+     if(miniRoute.TryGetProperty("aria",out _)){
+      recordingBoundary=true;
+      Snapshot("edge");Walk(255,"R");Snapshot("flood");
+      Walk(255,"DL"+new string('D',97)+new string('L',116));Snapshot("wreck-air");
+      MenuKey('A');Snapshot("wreck-sea");
+      Walk(255,"LD");Snapshot("deck");
+      Walk(63,"DDDDDRRDDDDDLLLL");Walk(64,"DDDRRDDRRRRRRRRRRRRRR");Snapshot("cabin");
+      Walk(65,"DDDDDDRRDRRRRURRRRRR");Speak("elder",'R');
+      Walk(65,"URRRDDRRUUR");Speak("sick",'R');
+      MenuKey('B');Assert(Num("field_menu_phase")==6,"Wreck picker "+Status());
+      int potion=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==166);
+      Tap(new string('D',potion/2)+(potion%2==1?"R":""));StoryShot("offer");
+      MenuKey('A');AltarEvent("aria");Snapshot("joined");
+      Walk(65,"DLLUULLLDLLLLLLDLLLLULLUUUUUU");Snapshot("lower");
+      Walk(64,"LLLLLLLLLLLLLLUULLUUU");Walk(63,"RRRRUUUUULLUUUUUU");Snapshot("outside");
+      Walk(255,"UR");Snapshot("aboard");
+      Walk(255,new string('D',98)+new string('R',30)+new string('U',9));Snapshot("temple");
+      // Remove the Monk's gear and change to Thief via the field menu.
+      // Its third command requests Escape, checked by A954 like Run.
+      Tap("SDDAADDAABDDDAADDDDAAB");
+      Assert(PartyByte(256)==8,"Temple job "+PartyByte(256)+" "+Num("field_menu_phase")+" "+Num("field_menu_message")+" "+Status());
+      Snapshot("thief");
+      Walk(66,"UUUUURRRRRRRRRDRR");Speak("revive",'R');
+      Walk(66,"UU");Speak("restore",'R');Snapshot("rested");
+      Walk(66,"D"+new string('L',11)+new string('U',18));Walk(163,"UUUU");Speak("shard",'U');Snapshot("blessed");
+      Walk(163,"DDDDDD");Walk(66,new string('D',23));Snapshot("island");
+      recover=()=>Tend(95);
+      Walk(255,"DRRUUUUURRU");Snapshot("cave");
+      Walk(67,"DDDDLDDDDDDDDLDLDDDDDDDDDDLLLLLUU");Snapshot("door");
+      Keys("U");Until(()=>Num("npc_active")!=0,"Seal "+Status(),240);Keys("");AltarEvent("seal");Snapshot("open");
+      Walk(67,"UUUUUU");Snapshot("passage");
+      Walk(81,"UUUULLUULLLLLLLLLLLLLLLLLDDD");Snapshot("bridge");
+      Walk(82,"DDLLLDDDDDLLLLLLLLLLDLLDD");Snapshot("water2");
+      Walk(69,"DDDDDDDDDLLLULLLLLLULLUULLLLLUUUULLLLLLLLLLDDDDDDDDDDDLLDLDDDDDDRRRDD");Snapshot("water3");
+      Walk(70,"DDDDRRRRRRRUURRRRDDLDDDDLLDLDDLDDDDDDDRDRRRRURRUUUUURRDRDDRRRRDD");Snapshot("water4");
+      Walk(71,"DDDDDDDDRDRRRUURURUURRUURRRRRDRRRRDRRDRDRDRRRDDRDDDDDDLDDDLDLDDLDLDLLLLLLLULLLULUUUUUU");Snapshot("sanctum");
+      done=true;return;
+     }
      if(miniRoute.TryGetProperty("argus",out _)){
       Snapshot("released");
       Walk(255,"RRRRDDDDDDDDDDDDDDDDDRRRRRRRRRRRRRURURRU");Snapshot("ship");

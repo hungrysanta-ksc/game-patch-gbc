@@ -15,6 +15,7 @@ extern uint8_t resident_fixed;
 extern Ff3Profile resident_profile;
 #ifdef FF3_PAIRED
 void ff3_pool_select(uint16_t profile) BANKED;
+void ff3_pool_objects(uint8_t slot,uint8_t *dst) BANKED;
 void ff3_pool_tile(uint8_t id,uint8_t*out) BANKED;
 void ff3_pool_upload(uint16_t address,uint16_t count) BANKED;
 void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED;

@@ -103,7 +103,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
-  if(!world&&ff3_town_site(table,id)){
+  if((!world||world==2)&&ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
@@ -212,6 +212,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
+ if(field.world==2&&field.map==65&&npc==2&&item>=0x98&&item<0xb0)return start_record(2,item-0x98,state,0x830);
  if(!field.world&&(field.map==96||field.map==184)&&npc==104&&item==155)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==86&&npc==161&&item==154)return start_record(0,item-0x98,state,0x800);
  if(!field.world&&field.map==44&&npc==86&&item==175)return start_record(0,item-0x98,state,0x800);
@@ -309,7 +310,7 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
- if(!npc_world&&ff3_town_command(op))return !field.error;
+ if((!npc_world||npc_world==2)&&ff3_town_command(op))return !field.error;
  if(npc_event==75){
   if(op==0xdb){
    extern uint8_t ff3_prologue(void) BANKED;
@@ -371,6 +372,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
 #ifdef FF3_PAIRED
+  if(npc_world==2&&field.map==66&&(npc_text_id==994||npc_text_id==995))npc_text_id-=244;
   if(!npc_world&&(field.map==96||field.map==184)&&npc_text_id==650)npc_text_id=745;
 #endif
   if(!ff3_text_open_source(npc_text_id))return fail(34);return 1;

@@ -25,9 +25,10 @@ static void checkpoint(void){saved=reader;saved_offset=text_offset;}
 static void rewind_word(void){reader=saved;text_offset=saved_offset;read_count=0;}
 static const uint16_t palette[4]={RGB(1,2,8),RGB(1,2,8),RGB(12,15,23),RGB(31,31,31)};
 static uint8_t fail(uint8_t error){text_error=error;text_visible=0;text_more=0;VBK_REG=0;ff3_text_video(0);text_transfer_busy=0;return 0;}
-static uint8_t raw_word(uint16_t *value){uint16_t remaining;
+static uint8_t refill(void){
+ uint16_t remaining;
  if(!read_count){
-  if(text_offset>message.length||message.length-text_offset<2)return fail(TEXT_FORMAT);
+  if(text_offset>=message.length)return fail(TEXT_FORMAT);
   remaining=message.length-text_offset;read_count=remaining>32?32:(uint8_t)remaining;
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_PAIRED
@@ -42,6 +43,27 @@ static uint8_t raw_word(uint16_t *value){uint16_t remaining;
 #endif
   if(!ff3_asset_read(&message,text_offset,read_buffer,read_count))return fail(TEXT_FORMAT);read_cursor=read_buffer;
  }
+ return 1;
+}
+static uint8_t raw_word(uint16_t *value){
+ if(!read_count&&!refill())return 0;
+#ifdef FF3_PAIRED
+ /* EEFA consumes one logical token at a time. A rare word can cross
+  * the 32-byte cache boundary, but never a message or physical bank. */
+ if(!message.bank){
+  uint16_t n=*read_cursor++;--read_count;++text_offset;
+  if(n<240){*value=event_book[n];return 1;}
+  if(!read_count&&!refill())return 0;
+  if(n==255){
+   n=*read_cursor++;--read_count;++text_offset;
+   if(!read_count&&!refill())return 0;
+   *value=n|((uint16_t)*read_cursor++<<8);--read_count;++text_offset;return 1;
+  }
+  n=((n&15)<<8)|*read_cursor++;--read_count;++text_offset;
+  *value=n<1024?n:n-1024+0x8000u;return 1;
+ }
+#endif
+ if(read_count<2)return fail(TEXT_FORMAT);
  *value=*read_cursor++;*value|=(uint16_t)*read_cursor++<<8;read_count-=2;text_offset+=2;return 1;
 }
 static uint8_t lookup(uint16_t source_id,FF3Asset *out);
@@ -154,7 +176,11 @@ static uint8_t lookup(uint16_t source_id,FF3Asset *out){
  if(!ff3_asset_open(FF3_TEXT_POINTERS,0,&index)||!ff3_asset_read(&index,source_id*2,record,2))return fail(TEXT_ASSET);
  pointer=record[0]|((uint16_t)record[1]<<8);if(pointer<0x0d60||pointer>=0xe000)return fail(TEXT_SOURCE);
 #ifdef FF3_SCENE_LAYOUT
- for(mid=0;mid<sizeof(event_return_index)/sizeof(event_return_index[0]);mid++)if(source_id==event_return_index[mid][0]){
+ lo=0;hi=sizeof(event_return_index)/sizeof(event_return_index[0]);
+ while(lo<hi){
+  mid=(lo+hi)>>1;id=event_return_index[mid][0];
+  if(source_id<id){hi=mid;continue;}
+  if(source_id>id){lo=mid+1;continue;}
   out->bank=0;out->offset=event_return_index[mid][1];out->length=event_return_index[mid][2];return 1;
  }
 #endif
