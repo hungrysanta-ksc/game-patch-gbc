@@ -97,3 +97,28 @@ rejected:
   * gameplay renderer must resolve the budget; silently dropping NPCs is not OK. */
  memset(shadow_OAM,0,160);VBK_REG=0;LCDC_REG=0x81;return 0;
 }
+
+#ifdef FF3_PAIRED
+/* During the second convergence, slots 1/2 have the same X and
+ * adjacent Y. Pack their union into two columns in spare slots 9..11.
+ * OAM order, phase and the other moving objects remain unchanged. */
+uint8_t ff3_stone_pair(uint8_t *o,uint8_t n) BANKED {
+ uint8_t i,y,t,first,*p=o;
+ while(n>=8){
+  if(((p[2]>>4)==1||(p[2]>>4)==2)&&(p[2]^p[18])==48)break;
+  p+=16;n-=4;
+ }
+ if(n<8||p[1]!=p[17]||p[3]!=p[19])return object_oam_count;
+ if(p[0]==p[16]){
+  memmove(p+16,p+32,(n-8)*4);return object_oam_count-4;
+ }
+ first=p[0]>p[16];y=first?p[16]:p[0];
+ if((first?p[0]:p[16])!=y+1)return object_oam_count;
+ t=144+((p[2]&15)>>2)*12+first*6;
+ for(i=0;i<6;i++){
+  p[4*i]=y+(i>>1)*8;p[4*i+1]=p[1]+(i&1)*8;
+  p[4*i+2]=t+i;p[4*i+3]=p[3];
+ }
+ memmove(p+24,p+32,(n-8)*4);return object_oam_count-2;
+}
+#endif

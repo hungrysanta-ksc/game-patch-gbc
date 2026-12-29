@@ -415,6 +415,22 @@ export function storyHeader(rom,worldRoute=false,paired=false){
   const base=0x4010+16*id;
   return [seabedMaps.includes(id)?4:waterMaps.includes(id)?2:id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
+ // F9 21 returns by the flight across C966 before the second FB.
+ // The two pages reuse all three room numbers with different entrances,
+ // actors and CHR. FB uses gates while FA supplies a direct room number.
+ if(reunion){
+  const script=commands(rom,finale[0].event);
+  let world=3;
+  for(const q of script){
+   if(q.offset<=reunion.offset)continue;
+   if(q.op===0xfb&&q.operand===30)world=0;
+   if(q.op!==0xfb&&q.op!==0xfa)continue;
+   const map=q.op===0xfb?rom[(world?0x850:0x810)+q.operand]:q.operand;
+   if(rows.some(r=>r[0]===world&&r[1]===map))continue;
+   const id=map+(world?256:0);
+   rows.push([world,map,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(0x401c+id*16)]]);
+  }
+ }
  const order=([w,m],[v,n])=>w-v||m-n;
  if(worldRoute){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);

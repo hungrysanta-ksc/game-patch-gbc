@@ -384,11 +384,6 @@ static uint8_t event_bag(uint8_t arg,uint8_t give){
 uint8_t ff3_npc_frame(void) BANKED {
  uint8_t *e=npc_execution,op,arg;
  if(text_visible)return fail(33);if(!npc_active)return !npc_error;
-#ifdef FF3_PAIRED
- /* The next CB/F9 pair starts the journey home. Keep the reunion
-  * visible, the original PC and the active event owner until then. */
- if(npc_event==101&&npc_world==3&&field.map==254&&npc_pc==0x2f75)return 1;
-#endif
  if(e[0])e[0]--;
  else{if(!read(npc_pc,&op,1))return 0;
   /* D24F reads one byte ahead even for FF at BFFF: C000 is fixed code. */
@@ -398,7 +393,7 @@ uint8_t ff3_npc_frame(void) BANKED {
    /* D247 skips A067 on FE, so E377 sees the previous $20 for
     * another step. C3 FE0E crosses 15 cells from the guard to the
     * bedroom. Actor commands do not retain a direction in $20. */
-   if((npc_event==158||npc_event==36||npc_event==162)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
+   if((npc_event==158||npc_event==36||npc_event==162||npc_event==101)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
 #endif
    return 1;
   }
@@ -408,7 +403,19 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  if(op==0xf8){ff3_event_audio(arg);return 1;}
 #ifdef FF3_PAIRED
- if(npc_event==101&&npc_world==3&&field.map==217){
+ if(npc_event==101&&npc_world==3){
+  /* CB and CA load $42 and $46 together. F9 reloads the world
+   * window with this vehicle. FB uses the currently bound gate page. */
+  if(op==0xcb||op==0xca){field.vehicle=op-0xc4;return 1;}
+  if(op==0xf9){story_destination=arg;story_transition=192;return 1;}
+  if(op==0xfb&&story_world){
+   extern void ff3_dragon_gate(uint8_t) BANKED;
+   ff3_dragon_gate(arg);return 1;
+  }
+  if(op==0xdd&&npc_pc==0x316b&&!field.world&&field.map==253){
+   extern void ff3_staff_roll(void) BANKED;
+   ff3_staff_roll();return fail(36); /* B9EF never returns. */
+  }
   if(op==0xdc&&npc_pc==0x2f42){
    extern uint8_t ff3_epilogue(void) BANKED;
    return ff3_epilogue()||fail(36);
@@ -529,7 +536,13 @@ uint8_t ff3_npc_frame(void) BANKED {
  if(op==0xf4||op==0xf5){
   /* B9B1/B9E1 affect persistent flags only. Command $19 already
    * hid slot 1 before the fire battle, separately from F5 $A0. */
-  uint8_t*flags=game+(npc_world?160:128)+(arg>>3);
+  uint8_t*flags=game+(
+#ifdef FF3_PAIRED
+    (npc_event==101?field.world:npc_world)
+#else
+    npc_world
+#endif
+    ?160:128)+(arg>>3);
   if(op==0xf4)*flags|=1<<(arg&7);else *flags&=~(1<<(arg&7));return 1;
  }
  if(op==0xf6||op==0xe7)return event_bag(arg,op==0xf6);
@@ -543,10 +556,11 @@ uint8_t ff3_npc_frame(void) BANKED {
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
 #ifdef FF3_PAIRED
-  /* In 102, F1 59 immediately follows C3. The final pixel tick and
-   * D219 share a frame, so commit its camera and OAM before the text
-   * owner suspends field publication. 101 has an intervening FC. */
-  if(npc_event==102&&npc_text_id==89&&field.render_dirty){
+  /* At 102/F1 59 and 101/F1 F9, C3's last pixel and D219 share
+   * a frame. Publish the final camera and OAM before the dialogue
+   * suspends the field or the room remains displaced by one pixel. */
+  if(field.render_dirty&&((npc_event==102&&npc_text_id==89)||
+                          (npc_event==101&&npc_text_id==249))){
    ff3_field_flush();if(!ff3_field_render(0))return fail(36);
    ff3_field_flush();field.render_dirty=0;
   }

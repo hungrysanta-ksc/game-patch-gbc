@@ -363,6 +363,15 @@ export async function readRegion(root,area){
    kernelBytes+=banks.get(bank)-pages.get(bank);pages.set(bank,banks.get(bank));
   }
  }
+ // The 8A4E chart follows the last CHR byte on 151. It has no
+ // lookup data in front of its first function, so the boundary must
+ // be exact. Attribute the remaining two routines to resident code.
+ if(pooled&&pages.has(151)&&(symbols._ff3_world_chart>>>16)===151){
+  const base=151*65536+0x4000,used=pages.get(151),size=banks.get(151);
+  check(symbols._ff3_world_chart===base+used&&symbols._ff3_world_blink>base+used&&
+   symbols._ff3_world_blink<base+size,'World chart tail after encounter CHR');
+  kernelBytes+=size-used;pages.set(151,size);
+ }
  const holes=[];
  // The linked command directory follows the shared tile tail.
  if(pooled&&pages.has(204)){

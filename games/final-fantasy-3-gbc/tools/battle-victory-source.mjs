@@ -182,9 +182,10 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
 // Keep offsets in encoded bytes so page rewinds never need decoder state.
 export function packEventText(messages,paired=true){
  // 14 shares the local page with the reader and its six-byte index
- // entries. Leave 64 bytes on 32. Bank 30 now has no mask prefix.
+ // entries. The return trip adds sixteen entries here, so move 512
+ // bytes of dialogue capacity to 30. Leave 64 bytes on 32.
  // Messages are indivisible even when a page ends mid-book.
- const freq=new Map(),pages=[[],[],[]],limits=[6528,16320,16384],index=[];
+ const freq=new Map(),pages=[[],[],[]],limits=[paired?6016:6528,16320,16384],index=[];
  for(const [,words] of messages)for(const v of words){
   check(Number.isInteger(v)&&v>=0&&v<=65535,'Event word '+v);
   freq.set(v,(freq.get(v)||0)+1);

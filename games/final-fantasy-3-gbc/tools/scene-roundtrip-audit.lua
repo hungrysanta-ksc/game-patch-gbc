@@ -5,6 +5,29 @@ local prologueOff,prologueBlank=0,0
 local started=auditStartHash~=nil
 apuHash=auditStartHash or 0
 local function read(a)return emu.read(a,mem)end
+-- Ur's closing crowd borrows the valley's raster owner. The ordinary
+-- DMA has already installed the top pair. Check each CPU store that
+-- replaces it against the active shadow, including the last HBlank.
+if finaleAudit then
+ local count,wrong,first,last=0,0,144,0
+ emu.addMemoryCallback(function(a,v)
+  local ly=read(0xff44)
+  if ly>=144 or read(sym.scene_phase)~=1 or read(sym.field+23)~=0
+   or read(sym.field+24)~=253 or read(sym.npc_event)~=101 then return end
+  local k=a-0xfe80
+  local edge=140-read(0xff42)
+  if k~=count%32 or edge<28 or edge>44 or ly<edge or ly>=edge+32 or (read(0xff41)&3)~=0 or
+   read(0xcf63)~=128 or read(0xcf64)~=3 or
+   v~=read(0xcf00+read(0xcf62)+k) then
+   if wrong<16 then emu.log('home-fault:'..table.concat({count,k,ly,edge,read(0xff41)&3,read(0xcf64),v,read(0xcf00+read(0xcf62)+k)},',')) end
+   wrong=wrong+1
+  end
+  first=math.min(first,ly);last=math.max(last,ly);count=count+1
+ end,emu.callbackType.write,0xfe80,0xfe9f,emu.cpuType.gameboy)
+ emu.addEventCallback(function()
+  emu.log('home-split:'..table.concat({count,wrong,first,last},','))
+ end,emu.eventType.codeBreak)
+end
 local seedCaptures={}
 local calls,poses,reveals={},{},{}
 local salvos,wipes={},{}
@@ -261,17 +284,25 @@ end,emu.callbackType.write,sym.native_clock,sym.native_clock,emu.cpuType.gameboy
 local dissolveWrites,flashWrites=0,0
 local violations={}
 local skyCopy={left=0,total=0,observed=0,invalid=0}
+local rollCopy={left=0,total=0,observed=0,invalid=0}
+local rollMaps,rollTiles,rollEdge,rollBlank=0,0,0,0
+local function rolling()
+ return finaleAudit and read(sym.scene_phase)==1 and read(sym.npc_event)==101
+  and read(sym.npc_execution+1)==0xdd and read(sym.npc_pc)==0x6b and read(sym.npc_pc+1)==0x31
+  and read(sym.scene_video_owner)==1
+end
 local function video(a,v)
  writes=writes+1
- if skyCopy.left>0 and a>=0x8000 and a<0xa000 then
+ local transfer=rollCopy.left>0 and rollCopy or skyCopy
+ if transfer.left>0 and a>=0x8000 and a<0xa000 then
   -- Mesen reports every HDMA store through the same callback as
   -- direct CPU writes. Verify its address, bank and source value.
-  if a~=skyCopy.dest or (read(0xff4f)&1)~=skyCopy.bank or (read(0xff70)&7)~=1 or v~=read(skyCopy.source) then
+  if a~=transfer.dest or (read(0xff4f)&1)~=transfer.bank or (read(0xff70)&7)~=1 or v~=read(transfer.source) then
    bad=bad+1
-   skyCopy.invalid=skyCopy.invalid+1
+   transfer.invalid=transfer.invalid+1
   end
-  skyCopy.source=skyCopy.source+1;skyCopy.dest=skyCopy.dest+1
-  skyCopy.left=skyCopy.left-1;skyCopy.observed=skyCopy.observed+1
+  transfer.source=transfer.source+1;transfer.dest=transfer.dest+1
+  transfer.left=transfer.left-1;transfer.observed=transfer.observed+1
   return
  end
  if (read(0xff40)&128)==0 then return end
@@ -322,6 +353,8 @@ if finaleAudit then
  emu.addMemoryCallback(function(a,v)hdma[a-0xff50]=v end,emu.callbackType.write,0xff51,0xff54,emu.cpuType.gameboy)
  emu.addEventCallback(function()
   if #violations>0 then emu.log('ending-faults:'..table.concat(violations,'|')) end
+  emu.log('staff-copy:'..table.concat({rollCopy.total,rollCopy.observed,rollCopy.left,rollCopy.invalid},','))
+  emu.log('staff-dma:'..table.concat({rollMaps,rollTiles,rollEdge,rollBlank},','))
   emu.log('ending-copy:'..table.concat({skyCopy.total,skyCopy.observed,skyCopy.left,skyCopy.invalid},','))
   emu.log('ending-split:'..table.concat({enter,leave,wrong,latest},','))
   emu.log('ending-writes:'..dissolveWrites..','..flashWrites)
@@ -330,18 +363,24 @@ if finaleAudit then
 end
 emu.addMemoryCallback(function(_,v)
  dma=dma+1;local ly=read(0xff44)
- if sky() and v>=128 then
+ if (sky() or rolling()) and v>=128 then
+  local staff=rolling()
+  local transfer=staff and rollCopy or skyCopy
   local source=256*hdma[1]+(hdma[2]&240)
   local dest=0x8000+256*(hdma[3]&31)+(hdma[4]&240)
   local bank,blocks=read(0xff4f)&1,v-127
   local inactive=1-((read(0xff40)>>3)&1)
-  if source==0xd000 and dest==0x9800+inactive*1024 and bank==0 and blocks==38 then skyMaps=skyMaps+1
-  elseif source==0xd260 and dest==0x8c00 and bank==inactive and blocks<=63 then skyTiles=skyTiles+1
+  if source==0xd000 and dest==0x9800+inactive*1024 and bank==0 and blocks==38 then
+   if staff then rollMaps=rollMaps+1 else skyMaps=skyMaps+1 end
+  elseif source==0xd260 and dest==0x8c00 and bank==inactive and blocks<=63 then
+   if staff then rollTiles=rollTiles+1 else skyTiles=skyTiles+1 end
   else badDma=badDma+1 end
-  if (read(0xff41)&3)==0 then skyEdge=skyEdge+1 end
-  if (read(0xff40)&128)==0 or (read(0xff70)&7)~=1 or read(0xff55)~=255 or skyCopy.left~=0 then badDma=badDma+1 end
-  skyCopy.source=source;skyCopy.dest=dest;skyCopy.bank=bank;skyCopy.left=blocks*16
-  skyCopy.total=skyCopy.total+skyCopy.left
+  if (read(0xff41)&3)==0 then
+   if staff then rollEdge=rollEdge+1 else skyEdge=skyEdge+1 end
+  end
+  if (read(0xff40)&128)==0 or (read(0xff70)&7)~=1 or read(0xff55)~=255 or skyCopy.left~=0 or rollCopy.left~=0 then badDma=badDma+1 end
+  transfer.source=source;transfer.dest=dest;transfer.bank=bank;transfer.left=blocks*16
+  transfer.total=transfer.total+transfer.left
  elseif (read(0xff40)&128)~=0 and (ly<144 or ly>150 or (read(0xff41)&3)~=1) then badDma=badDma+1 end
 end,emu.callbackType.write,0xff55,0xff55,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)
@@ -355,6 +394,11 @@ emu.addMemoryCallback(function(_,v)
    if (read(0xff40)&128)~=0 then
     prologueBlank=prologueBlank+1
     if (read(0xff41)&3)~=1 or prologueBlank>2 then badOff=badOff+1 end
+   end
+  elseif rolling() then
+   if (read(0xff40)&128)~=0 then
+    rollBlank=rollBlank+1
+    if (read(0xff41)&3)~=1 or rollBlank>3 then badOff=badOff+1 end
    end
   elseif sky() then
    if (read(0xff40)&128)~=0 then

@@ -197,6 +197,9 @@ uint8_t ff3_story_change(void) BANKED {
   world_video(0);if(!ff3_field_render(1))return 0;
  }else if(story_world&&op==128){
   story_world=0;
+#ifdef FF3_PAIRED
+  if(npc_active&&npc_event==101)field.vehicle=0;
+#endif
   if(!submap(story_destination,0)||!ff3_field_restore_display())return 0;
  }else if(!depth&&op==64){if(!overworld())return 0;}
  else

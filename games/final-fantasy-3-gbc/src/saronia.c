@@ -41,6 +41,7 @@ static void fade(uint8_t restore){
  uint8_t steps=field.map==57?MANSION_STEPS:CASTLE_STEPS;
  const uint8_t *row=field.map==57?mansion_palette:castle_palette;
  if(field.map==217){steps=CLOUD_STEPS;row=cloud_palette;}
+ if(!field.world&&field.map==253){steps=HOME_STEPS;row=home_palette;}
  if(restore)row+=32u*steps;
  uint16_t tick;
  ff3_field_flush();ff3_text_drain();tick=sys_time;
@@ -98,7 +99,7 @@ uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
  return 0;
 }
 void ff3_castle_action(uint8_t op) BANKED {
- if(field.map!=23&&field.map!=57&&field.map!=61&&!(field.map==217&&op==0xd2)){field.error=2;return;}
+ if(field.map!=23&&field.map!=57&&field.map!=61&&!((field.map==217||(!field.world&&field.map==253))&&op==0xd2)){field.error=2;return;}
  if(op==0xcd)ff3_guest_hide(1);
  else if(op==0xd2||op==0xd3)fade(op==0xd3);
  else if(op==0xee)ff3_guest_set(field.map==57?7:0);

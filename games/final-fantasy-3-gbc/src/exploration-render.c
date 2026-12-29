@@ -360,20 +360,26 @@ static uint8_t objects(uint8_t *o){
  /* Slots 1/2 and 8/9 stand 128 pixels apart. Share the last eight
   * entries only where both rows can enter the camera. Keep both
   * animation phases, facing overrides and original edge clipping. */
- if(!field.world&&field.map==67&&field.camera_y>=216&&field.camera_y<256){
+ /* The return to Ur has 11 guests plus the leader. Once 18/28
+  * reveal the last two, the camera rises from Y=368 to 352. After
+  * slots 3/7 finish on world line 396 there are 32 lines before
+  * slots 6/10. Move the split with the camera on the last step. */
+ if(!field.world&&((field.map==67&&field.camera_y>=216&&field.camera_y<256)||
+    (field.map==253&&field.camera_y>=352&&field.camera_y<=368))){
+  uint8_t home=field.map==253;
   uint8_t *tail=(uint8_t*)(o==field_oam?0xcf20:0xcf00);
   uint8_t bottom=0,top=32;
   memset(tail,0,32);
   for(slot=0;slot<12;slot++){
    i=((field.mode==0||field.mode==3)&&(field.frame&1))?176-slot*16:slot*16;
    if(!object_part1[i])continue;
-   if(i==16||i==32)top=npc_object(o,top,i);
-   else if(i==128||i==144)bottom=npc_object(tail,bottom,i);
+   if(home?(i==48||i==112):(i==16||i==32))top=npc_object(o,top,i);
+   else if(home?(i==96||i==160):(i==128||i==144))bottom=npc_object(tail,bottom,i);
    else n=npc_object(o,n,i);
   }
   if(!field.mode&&npc_draw_valid)swap_npc_draw();
   if(n>32||bottom>8||top>40)field.error=6;
-  *(uint8_t*)(o==field_oam?0xcf61:0xcf60)=44;
+  *(uint8_t*)(o==field_oam?0xcf61:0xcf60)=home?396-field.camera_y:44;
   return 40;
  }
 #endif
@@ -384,28 +390,7 @@ static uint8_t objects(uint8_t *o){
  return n;
 }
 #ifdef FF3_PAIRED
-/* During the second convergence, slots 1/2 have the same X and
- * adjacent Y. Pack their union into two columns in spare slots 9..11.
- * OAM order, phase and the other moving objects remain unchanged. */
-static uint8_t stone_pair(uint8_t *o,uint8_t n){
- uint8_t i,y,t,first,*p=o;
- while(n>=8){
-  if(((p[2]>>4)==1||(p[2]>>4)==2)&&(p[2]^p[18])==48)break;
-  p+=16;n-=4;
- }
- if(n<8||p[1]!=p[17]||p[3]!=p[19])return object_oam_count;
- if(p[0]==p[16]){
-  memmove(p+16,p+32,(n-8)*4);return object_oam_count-4;
- }
- first=p[0]>p[16];y=first?p[16]:p[0];
- if((first?p[0]:p[16])!=y+1)return object_oam_count;
- t=144+((p[2]&15)>>2)*12+first*6;
- for(i=0;i<6;i++){
-  p[4*i]=y+(i>>1)*8;p[4*i+1]=p[1]+(i&1)*8;
-  p[4*i+2]=t+i;p[4*i+3]=p[3];
- }
- memmove(p+24,p+32,(n-8)*4);return object_oam_count-2;
-}
+uint8_t ff3_stone_pair(uint8_t *o,uint8_t n) BANKED;
 #endif
 /* Mark the two ends of each eight-line interval, then prefix-sum it.
  * OAM Y is biased by 16; only lines 16..159 contribute to the LCD limit. */
@@ -616,7 +601,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  object_oam_count=objects(o);object_line_peak=line_peak(o,object_oam_count);
 #ifdef FF3_PAIRED
  if(object_line_peak>10&&!field.world&&field.map==148&&field.mode==3){
-  object_oam_count=stone_pair(o,object_oam_count);object_line_peak=line_peak(o,object_oam_count);
+  object_oam_count=ff3_stone_pair(o,object_oam_count);object_line_peak=line_peak(o,object_oam_count);
  }
 #endif
  if(object_line_peak>10){field.error=9;return 0;}
