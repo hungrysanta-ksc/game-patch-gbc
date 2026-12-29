@@ -25,6 +25,7 @@ export function actorPositions(records){
 }
 export function runSummitEvent(data,g,c,event,battle){
  const m=c.m,rooms=[],pages=[],audio=[],parents=[];
+ let paused=false;
  check(m[0x6c]&&pc(m)===data.readUInt16LE(0x58610+2*event),'Original summit event '+event);
  function enter(n,up){
   const b=room(data,g,m.subarray(0x6000,0x6400),n);
@@ -59,11 +60,13 @@ export function runSummitEvent(data,g,c,event,battle){
   m[0xf0]++;
   if(m[0x76])pages.push({id:m[0x76],pc:pc(m)-0x8000,map:m[0x48],hidden:m[0x7e]>>7,
    actors:actorPositions(m.subarray(0x7000,0x70c0))});
-  if(m[0xab]===32)battle(pc(m)-0x8000,m[0x6a]+256);
+  if(m[0xab]===32&&battle(pc(m)-0x8000,m[0x6a]+256)===false){
+   paused=true;break;
+  }
   if(m[0xab]===128){parents.push(m[0x48]);enter(m[0x700],false);}
   if(m[0xab]===64){check(parents.length,'FD parent');enter(parents.pop(),true);}
  }
- check(!m[0x6c],'D219 termination '+event);
+ check(paused||!m[0x6c],'D219 termination '+event);
  if(event===95)check(m[0x48]===204&&parents.length===1&&parents[0]===203,'Mirror termination');
  return {rooms,pages,audio,pc:pc(m)-0x8000,actors:actorPositions(m.subarray(0x7000,0x70c0))};
 }

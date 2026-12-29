@@ -278,6 +278,9 @@ static uint8_t appear(void){
 }
 #endif
 #ifdef RISING_PLANE
+#ifdef FF3_PAIRED
+void ff3_final_video(void) BANKED;
+#endif
 uint8_t ff3_resident_fall(uint8_t chunk,uint8_t picture) BANKED;
 /* BB5E -> BEA4. The boss is credited once before the prefix wait.
  * BEC9 shifts the same CHR as entry, in ascending address order. */
@@ -288,7 +291,15 @@ static uint8_t disappear(void){
   if(effect_signed||!command_phase||!ff3_live_command_remove(animation_state.mask,1))goto fault;
   active=1;effect_freeze_cache_valid=0;death_video_picture=254;
   page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
- }else if((death_video_picture&7)==7&&active-1==ff3_boss_chunks(status_tail.graphic)){
+ }
+#ifdef FF3_PAIRED
+ else if(scene_formation==376){
+  /* BEB7 jumps to BF93 instead of running the ordinary CHR shifts. */
+  ff3_final_video();resident_dead|=animation_state.mask;active=0;
+  ff3_resident_fix();party_work=0;return 1;
+ }
+#endif
+ else if((death_video_picture&7)==7&&active-1==ff3_boss_chunks(status_tail.graphic)){
   resident_dead|=animation_state.mask;active=0;
   /* BEA4 publishes only BG/CHR. Unlike the ordinary wipe below it
    * never stores a survivor OAM page in WRAM6. Invalidate both cache

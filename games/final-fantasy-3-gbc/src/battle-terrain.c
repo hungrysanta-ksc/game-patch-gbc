@@ -8,6 +8,9 @@
 #ifdef FF3_SCENE_LAYOUT
 #include "battle-dense-oam.h"
 volatile uint8_t quake_scroll,quake_next;
+#ifdef FF3_PAIRED
+extern volatile uint8_t final_drop;
+#endif
 #include "battle-live-item-video.h"
 #endif
 void ff3_native_service(void) NONBANKED;
@@ -188,6 +191,25 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  ld a,(_dense_records)
  ldh (_LYC_REG),a
 94408$:
+#ifdef FF3_PAIRED
+ .globl _resident_page
+ ; BF93 owns the existing quake split. Only the enemy page descends.
+ ld a,(_final_drop)
+ or a
+ jr z,94420$
+ ldh (_SCY_REG),a
+ ld a,(_resident_page)
+ or a
+ ldh a,(_LCDC_REG)
+ jr nz,94430$
+ or #8
+ jr 94440$
+94430$:
+ and #0xf7
+94440$:
+ ldh (_LCDC_REG),a
+94420$:
+#endif
  ld a,(_quake_scroll)
  ldh (_SCX_REG),a
  pop af
@@ -204,6 +226,24 @@ void ff3_battle_lcd(void) NONBANKED __naked {__asm
  and #3
  jr nz,94407$
 94403$:
+#ifdef FF3_PAIRED
+ ld a,(_final_drop)
+ or a
+ jr z,94421$
+ xor a
+ ldh (_SCY_REG),a
+ ld a,(_resident_page)
+ or a
+ ldh a,(_LCDC_REG)
+ jr z,94431$
+ or #8
+ jr 94441$
+94431$:
+ and #0xf7
+94441$:
+ ldh (_LCDC_REG),a
+94421$:
+#endif
  ld a,(_terrain_scroll)
  ldh (_SCX_REG),a
  pop af

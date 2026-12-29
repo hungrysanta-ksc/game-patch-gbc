@@ -1,7 +1,7 @@
 /* Event 9E keeps D219's PC across the north door and the F7 call.
  * Room 23 has its own two fades. Neither the guest nor the world
  * switch belongs to the suspended battle overlay. */
-#pragma bank 9
+#pragma bank 24
 #include <gb/cgb.h>
 #include <string.h>
 #include "exploration.h"
@@ -14,12 +14,33 @@
 extern uint8_t ff3_game_state[1024];
 void ff3_native_service(void) NONBANKED;
 
+/* A230 reuses slot zero, which is 181 in 217. Reclaim the four
+ * warriors' slots only after all four *9 commands have run. Keep
+ * slot 0 and the leader's slot 12 untouched across the whole effect. */
+void ff3_cloud_tiles(void) BANKED {
+ uint8_t i;
+ ff3_field_flush();
+ for(i=0;i<192;i+=16)if(object_part1[i]){field.error=2;return;}
+ for(i=0;i<sizeof(cloud_tiles)/256;i++){
+  memcpy(text_staging,cloud_tiles+((uint16_t)i<<8),256);
+  ff3_text_copy(1,0x8100u+((uint16_t)i<<8),text_staging,256);
+  ff3_native_service();
+ }
+}
+uint8_t ff3_cloud_tail(uint8_t *o,uint8_t frame) BANKED {
+ const uint8_t *tail=cloud_tail+cloud_index[frame];
+ uint8_t n=*tail++;
+ memcpy(o+16,tail,n*4);
+ return n+4;
+}
+
 /* B59F/B5A3 -> D3AF. Same four VBlank spacing as inn fades.
  * Use the room's palette when restoring the final step. */
 static void fade(uint8_t restore){
  uint8_t i;
  uint8_t steps=field.map==57?MANSION_STEPS:CASTLE_STEPS;
  const uint8_t *row=field.map==57?mansion_palette:castle_palette;
+ if(field.map==217){steps=CLOUD_STEPS;row=cloud_palette;}
  if(restore)row+=32u*steps;
  uint16_t tick;
  ff3_field_flush();ff3_text_drain();tick=sys_time;
@@ -77,7 +98,7 @@ uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
  return 0;
 }
 void ff3_castle_action(uint8_t op) BANKED {
- if(field.map!=23&&field.map!=57&&field.map!=61){field.error=2;return;}
+ if(field.map!=23&&field.map!=57&&field.map!=61&&!(field.map==217&&op==0xd2)){field.error=2;return;}
  if(op==0xcd)ff3_guest_hide(1);
  else if(op==0xd2||op==0xd3)fade(op==0xd3);
  else if(op==0xee)ff3_guest_set(field.map==57?7:0);

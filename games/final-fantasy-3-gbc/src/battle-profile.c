@@ -1,5 +1,9 @@
-/* Keep the 199 descriptor directory independent of the 52 transfer code. */
+/* Keep the 199 descriptor directory independent of the transfer code. */
+#ifdef FF3_PAIRED
+#pragma bank 24
+#else
 #pragma bank 52
+#endif
 #include <gb/gb.h>
 #include <string.h>
 #include "battle-resident-bg.h"

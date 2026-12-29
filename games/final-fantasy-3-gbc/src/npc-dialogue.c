@@ -1,5 +1,5 @@
 #ifdef FF3_PAIRED
-#pragma bank 24
+#pragma bank 52
 #else
 #pragma bank 15
 #endif
@@ -185,6 +185,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(table==0x880&&((world==3&&field.map==219&&id==62&&npc_event==92)||
 #ifdef FF3_PAIRED
                     (world==3&&field.map==121&&id==75&&npc_event==106)||
+                    (world==3&&field.map==217&&id==71&&(npc_event==101||npc_event==102))||
                     (world==3&&field.map>=220&&field.map<=223&&id==field.map-153&&npc_event==field.map-123)||
 #endif
                     (!world&&field.map==149&&id==43&&npc_event==71))){
@@ -196,7 +197,12 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
+    /* The victory continuation of AF39 is a separate ending program.
+     * The sealed branch instead has three distinct F7 return PCs. */
+    if(npc_event==101&&scan+1==0x2f3b)break;
    }else if(!supported(op)&&op!=0xc3&&op!=0xf5&&op!=0xf8&&!(npc_event==71&&op==0xf4)&&
+            !(npc_event==101&&(op==0xd0||op==0xd1||op==0xef))&&
+            !(npc_event==102&&(op==0xc2||op==0xc7))&&
             !(npc_event==106&&(op==0xc4||op==0xc5||op==0xc7||op==0xf4)))return fail(32);
   }else if(table==0x880&&world==3&&((field.map==203&&npc_event==95)||
           (field.map==204&&npc_event==96)||
@@ -254,6 +260,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(op==0xfa)destination=arg;
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
   if(npc_event==83&&op==0xee&&arg!=6)return fail(32);
+  if(npc_event==101&&op==0xef&&arg!=13)return fail(32);
   if(npc_event==84&&op==0xee&&arg!=7)return fail(32);
   if(npc_event==85&&((op==0xfa&&arg!=105)||(op==0xef&&arg!=13)))return fail(32);
   if(npc_event==86&&((op==0xee&&arg)||(op==0xef&&arg!=13)))return fail(32);
@@ -331,6 +338,11 @@ uint8_t ff3_npc_after_battle(uint8_t event,uint8_t world,uint16_t resume,uint8_t
  if(resume<2||resume>=0x4000||!ff3_asset_open(FF3_DIALOGUE_SOURCE,0,&source)||
     !read(resume-2,&op,1)||op!=0xf7)return fail(31);
  npc_error=0;game=state;npc_event=event;npc_world=world;npc_pc=resume;
+#ifdef FF3_PAIRED
+ /* 2F/BFB2 writes message speed 8 at the end of the final death
+  * sequence, never on the three sealed F7 calls or the tower loss. */
+ if(event==101&&world==3&&resume==0x2f3b)state[16]=8;
+#endif
  memset(npc_execution,0,5);npc_active=1;return 1;
 }
 void ff3_event_audio(uint8_t arg) BANKED {
@@ -372,6 +384,11 @@ static uint8_t event_bag(uint8_t arg,uint8_t give){
 uint8_t ff3_npc_frame(void) BANKED {
  uint8_t *e=npc_execution,op,arg;
  if(text_visible)return fail(33);if(!npc_active)return !npc_error;
+#ifdef FF3_PAIRED
+ /* The next CB/F9 pair starts the journey home. Keep the reunion
+  * visible, the original PC and the active event owner until then. */
+ if(npc_event==101&&npc_world==3&&field.map==254&&npc_pc==0x2f75)return 1;
+#endif
  if(e[0])e[0]--;
  else{if(!read(npc_pc,&op,1))return 0;
   /* D24F reads one byte ahead even for FF at BFFF: C000 is fixed code. */
@@ -391,6 +408,12 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  if(op==0xf8){ff3_event_audio(arg);return 1;}
 #ifdef FF3_PAIRED
+ if(npc_event==101&&npc_world==3&&field.map==217){
+  if(op==0xdc&&npc_pc==0x2f42){
+   extern uint8_t ff3_epilogue(void) BANKED;
+   return ff3_epilogue()||fail(36);
+  }
+ }
  /* No actor is walking at the second F7 return. Start D8F4's
   * temporary accumulator independently of the previous terrain tile. */
  if(npc_event==172&&op==0xf2&&arg==126)field.npc_tile=0;
@@ -398,14 +421,22 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_WORLD
  /* D261 advances once. Map changes preserve this interpreter and its
   * repeat state, including during the five visits in event 5F. */
- if(npc_world==3&&(npc_event==80||npc_event==85||npc_event==86||npc_event==94||npc_event==95||npc_event==96||npc_event==108||npc_event==162||npc_event==253)){
+ if(npc_world==3&&(npc_event==80||npc_event==85||npc_event==86||npc_event==94||npc_event==95||npc_event==96||npc_event==101||npc_event==108||npc_event==162||npc_event==253)){
   if(op>=192&&op<=199){ff3_story_player(op);return !field.error;}
   if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
   if(op==250){story_destination=arg;story_transition=128;return 1;}
   /* The eighth FD of event 86 runs after the seventh has already
    * returned to the world. There is no further room to unload. */
   if(op==253){if(npc_event!=86||!story_world)story_transition=64;return 1;}
-  if(op==0xef&&arg==13){ff3_fire_warp();return !field.error;}
+  if(op==0xef&&arg==13){
+#ifdef FF3_PAIRED
+   if(npc_event==101){
+    extern void ff3_cloud_tiles(void) BANKED;
+    ff3_cloud_tiles();if(field.error)return 0;
+   }
+#endif
+   ff3_fire_warp();return !field.error;
+  }
  }
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
@@ -419,7 +450,8 @@ uint8_t ff3_npc_frame(void) BANKED {
  }
  if(npc_world==3&&story_world&&(npc_event==36||npc_event==41||npc_event==42||npc_event==9)&&
     (op==194||op==195)){ff3_story_player(op);return !field.error;}
- if(npc_world==3&&((npc_event==84&&(op==210||op==211))||(npc_event==86&&(op==205||op==238)))){
+ if(npc_world==3&&((npc_event==84&&(op==210||op==211))||(npc_event==86&&(op==205||op==238))||
+    (npc_event==101&&op==0xd2))){
   extern void ff3_castle_action(uint8_t op) BANKED;
   ff3_castle_action(op);return !field.error;
  }
@@ -511,6 +543,13 @@ uint8_t ff3_npc_frame(void) BANKED {
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
 #ifdef FF3_PAIRED
+  /* In 102, F1 59 immediately follows C3. The final pixel tick and
+   * D219 share a frame, so commit its camera and OAM before the text
+   * owner suspends field publication. 101 has an intervening FC. */
+  if(npc_event==102&&npc_text_id==89&&field.render_dirty){
+   ff3_field_flush();if(!ff3_field_render(0))return fail(36);
+   ff3_field_flush();field.render_dirty=0;
+  }
   if(npc_world==3&&(field.map==7||field.map==33||field.map==52)&&npc_text_id==994)npc_text_id=750;
   if(npc_world==2&&field.map==66&&(npc_text_id==994||npc_text_id==995))npc_text_id-=244;
   if(!npc_world&&(field.map==96||field.map==184)&&npc_text_id==650)npc_text_id=745;

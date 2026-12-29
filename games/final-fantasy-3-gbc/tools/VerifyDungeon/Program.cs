@@ -176,7 +176,8 @@ class Program {
  // just-scanned screen with its own OAM before DMA also in plain menus.
  // Keep all eight two-pixel B45C steps visible to the observer. The
  // regular journey batches eight frames between command samples.
- bool TraceRow()=>c.TryGetProperty("jobRoute",out _)&&(c.TryGetProperty("jobStatus",out _)||Core.GetMemoryValue(39,0x5000+1008) is 2 or 3);
+ bool TraceRow()=>c.TryGetProperty("jobRoute",out _)&&(c.TryGetProperty("jobStatus",out _)||Core.GetMemoryValue(39,0x5000+1008) is 2 or 3)||
+  c.TryGetProperty("towerMirror",out var tower)&&tower.TryGetProperty("finale",out _)&&Num("scene_formation",2)==376&&Num("death_video_picture") is >=250 and <=254;
  void Frame(){if(sweepBatch){Step(8);frames+=7;}else if((itemMode||menuMode)&&Num("scene_phase")==3&&(Num("item_video_active")==1||((denseMenu||menuMode)&&Num("menu_enabled")!=0&&(denseCast||Num("menu_enabled")!=3)))){Step(144,7);Step(4,4);}else if(journeyMode&&Num("scene_phase")==3&&Num("menu_enabled")==3&&Num("command_phase")!=0&&(!journeyBoss||Num("command_phase")!=3)&&!TraceRow()){Step(8);frames+=7;}
   else Step();frames++;if(itemMode)CaptureItem();for(int i=0;Num("native_irq_busy")!=0||(Core.GetMemoryValue(7,0xff70)&7)!=1;i++){Assert(i<20000,"IRQ yield");Step(c.TryGetProperty("journey",out _)?160:17,0);}
   if(Num("native_underruns",2)!=0){var failureAudioLog=new StringBuilder(65536);Audit.GetScriptLog(script,failureAudioLog,65536);File.WriteAllText(Text("output")+".audio-failure.log",failureAudioLog.ToString());Audit.TakeScreenshot();File.WriteAllText(Text("output")+".failure.json",JsonSerializer.Serialize(new{frames,video=Bytes("item_video",10),active=Num("item_video_active"),menu=Num("menu_enabled"),work=Num("party_work"),busy=Num("text_transfer_busy"),screen=ItemScreen()}));}
@@ -411,11 +412,13 @@ class Program {
     Assert(Num("menu_enabled")==3,"Complete ordered party input");
    }
    void Battle(bool boss,bool retreat=false){
-    bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&summitRoute.TryGetProperty("xande",out _);
+    bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&(summitRoute.TryGetProperty("xande",out _)||summitRoute.TryGetProperty("finale",out _));
+    bool finale=lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
     bool guardian=lastTower&&summitRoute.TryGetProperty("guardians",out _)&&Num("scene_formation",2) is >=372 and <=375;
-    string summitLabel=guardian?"guardian-"+Num("scene_formation",2):Num("scene_formation",2)==377?"cloud":"xande";
+    string summitLabel=finale?"last":guardian?"guardian-"+Num("scene_formation",2):Num("scene_formation",2)==377?"cloud":"xande";
     bool cloud=lastTower&&Num("scene_formation",2)==377,terminal=false,beam=false,lossMessage=false,showMenu=false,beamOam=false;
     uint summitSerial=0;
+    int collapse=0;
     bool caveParty=retreat&&c.TryGetProperty("tozus",out var continuing)&&continuing.TryGetProperty("flame",out _)&&
      ((F(24) is >=107 and <=110)||Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==4);
     // The original A275 increases the exposure of a running party.
@@ -440,7 +443,7 @@ class Program {
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
     for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){
-     Assert(i<(cloud?2600:1400),"Entry "+Status());JourneyFrame();
+     Assert(i<(cloud||finale?2600:1400),"Entry "+Status());JourneyFrame();
      if(!mounted||Num("party_ready")!=165||Num("action_enabled")==0||Num("command_phase")!=1)continue;
      var a=Convert.FromHexString(Bytes("animation_state",109));
      if(shot==0&&Num("animation_video_owner")==36&&a[80]>=8&&a[80]<32){
@@ -542,7 +545,7 @@ class Program {
      awaitCall=false;
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     if(lastTower&&Num("scene_phase")==3&&(guardian||Num("scene_formation",2) is 371 or 377)){
+     if(lastTower&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
       if(!showMenu&&Num("menu_enabled")==1&&Num("live_ui_transfer")==0&&
          Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
        StoryShot(summitLabel+"-menu");showMenu=true;
@@ -551,18 +554,26 @@ class Program {
        summitSerial=Num("command_serial",2);
        roundShots.Add(new{formation=Num("scene_formation",2),serial=summitSerial,frames,request=Num("native_external_serial",2),call=Mem(39,0x5000+1008,8),enemy=Mem(39,0x5100,64),party=Mem(39,0x5000,256),cast=Mem(39,0x5500,72),rng=Bytes("battle_rng_cursor",4)});
       }
-      if(cloud&&!beam&&Num("animation_video_owner")==29&&Num("command_phase")==1&&Num("animation_video_frames",2)>4){
+      if((cloud||finale&&JobByte(1009)>=128)&&!beam&&Num("animation_video_owner")==29&&Num("command_phase")==1&&Num("animation_video_frames",2)>4){
        StoryShot("cloud-attack",new{animation=Bytes("animation_state",109),actor=JobByte(1009)});
        beam=true;
       }
-      if(cloud&&!beamOam&&Num("animation_video_owner")==29&&Num("command_phase")==1&&Core.GetMemoryValue(44,92)!=0){
+      if((cloud||finale&&JobByte(1009)>=128)&&!beamOam&&Num("animation_video_owner")==29&&Num("command_phase")==1&&Core.GetMemoryValue(44,92)!=0){
        StoryShot("cloud-beam",new{animation=Bytes("animation_state",109),oam=Mem(44,0,160)});beamOam=true;
       }
+      // During BF93, sample physical WRAM1 only after the game yields
+      // bank one. Keep a complete OAM/VRAM snapshot at five stages.
+      if(finale&&Num("scene_formation",2)==376&&Num("death_video_picture")==251){
+       int current=Core.GetMemoryValue(7,0xd200)+256*Core.GetMemoryValue(7,0xd201);
+       int goal=collapse switch{0=>1,1=>350,2=>700,3=>1100,4=>1409,_=>65536};
+       if(current>=goal&&current<=1409)StoryShot("collapse-"+collapse++,new{current});
+      }
       if(!terminal&&(JobByte(816)&192)!=0){
+       if(finale)VictoryShot("final-result");
        StoryShot(summitLabel+"-outcome",new{result=JobByte(816),party=Mem(39,0x5000,256),enemies=Mem(39,0x5100,512)});
        terminal=true;
       }
-      if(cloud&&!lossMessage&&Num("defeat_phase")==2&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Num("live_ui_transfer")==0){
+      if((cloud||finale)&&!lossMessage&&Num("defeat_phase")==2&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Num("live_ui_transfer")==0){
        StoryShot("cloud-loss",new{action=Bytes("action_script",29),message=Num("message_source",2)});
        lossMessage=true;
       }
@@ -734,6 +745,13 @@ class Program {
       StoryShot("resumed",null);
       done=true;return;
      }
+     if(finale&&Num("scene_phase")==5){
+      Keys("");uint serial=Num("command_serial",2);
+      for(int j=0;j<90;j++)JourneyFrame();
+      Assert(Num("defeat_frames")==20&&Num("defeat_error")==0&&Num("command_serial",2)==serial&&
+       Num("scene_cycles")==cycle,"Cloud defeat at restart");
+      StoryShot("cloud-defeat");done=true;return;
+     }
      if(garudaFight&&Num("scene_phase")==5){
       Keys("");uint serial=Num("command_serial",2);
       for(int j=0;j<90;j++)JourneyFrame();
@@ -748,7 +766,7 @@ class Program {
              Num("command_serial",2)==serial&&Num("scene_cycles")==cycle,"Fire defeat at restart");
       Note("fire-defeat");done=true;return;
      }
-     Assert(i<(Num("scene_formation",2) is 360 or 361 or 371 or 377?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
+     Assert(i<(Num("scene_formation",2) is 360 or 361 or 371 or 377||finale?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
      bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
@@ -918,12 +936,19 @@ class Program {
      // the guardians, let the first available Sage select Arise on
      // a fallen member. Prefer the other Sage if both an attacker
      // and a caster are down. Otherwise choose the learned summon.
-     if(lastTower&&(Num("scene_formation",2)==371||guardian)&&Num("turn_phase")==1){
+     if(lastTower&&(Num("scene_formation",2)==371||guardian||finale&&Num("scene_formation",2)==376)&&Num("turn_phase")==1){
       int sage=JobByte(1440);
       // B74A keeps the seventh row selectable when tier eight is
       // spent. Use the actual book and MP for both healing and attack.
-      bool lower=(sage==1||sage==3)&&guardian&&JobByte(64*sage+14)==0&&JobByte(64*sage+13)>0;
-      if((sage==1||sage==3)&&(lower||JobByte(64*sage+14)>0)&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256u+64u*(uint)sage)==20){
+      bool lower=(sage==1||sage==3)&&(guardian||finale)&&JobByte(64*sage+14)==0&&JobByte(64*sage+13)>0;
+      uint fifth=(sage==1||sage==3)?Core.GetMemoryValue(7,Addr("ff3_game_state")+523u+64u*(uint)sage):0u;
+      if(finale&&(fifth&8)!=0&&JobByte(64*sage+11)>0&&!lower&&JobByte(64*sage+14)==0){
+       // Curaga remains available after Curaja and Bahamut are spent.
+       uint menu=Num("menu_enabled");
+       if(menu==1&&JobByte(1515)==0||menu==9&&JobByte(1504)-JobByte(1505)>4)keys=new Audit.Buttons{Down=push};
+       else if(menu==9&&JobByte(1506)<System.Numerics.BitOperations.PopCount(fifth&7u)||
+        menu==6&&JobByte(1508)==4&&JobByte(1510)!=0)keys=new Audit.Buttons{Right=push};
+      }else if((sage==1||sage==3)&&(lower||JobByte(64*sage+14)>0)&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256u+64u*(uint)sage)==20){
        uint learned=Core.GetMemoryValue(7,Addr("ff3_game_state")+526u+64u*(uint)sage);
        if((learned&64)!=0&&(!lower||(Core.GetMemoryValue(7,Addr("ff3_game_state")+525u+64u*(uint)sage)&64)!=0)){
         int revive=-1;
@@ -945,11 +970,19 @@ class Program {
         bool finalArm=guardian&&Num("scene_formation",2)==375&&cycle==5;
         // On a late visit, keep tier eight for Arise. The other Sage
         // can keep attacking with the highest available summon.
-        bool heal=guardian&&Num("scene_formation",2)==375&&sage==1&&hurt>=(finalArm?1:2)&&revive<0&&JobByte(64*sage+13)>0&&(row&8)!=0;
+        bool heal=(guardian&&Num("scene_formation",2)==375||finale)&&(finale?(sage==3||hurt>0):sage==1&&hurt>=(finalArm?1:2))&&revive<0&&JobByte(64*sage+13)>0&&(row&8)!=0;
         if(finalArm&&sage==1&&revive<0&&JobByte(78)<=2&&JobByte(77)>0&&(row&64)!=0)lower=true;
+        // Both Sages know Haste on row six. Support the two Ninjas
+        // before switching to Curaja or a remaining summon. All MP
+        // checks and target choices still run through the game menu.
+        uint sixth=Core.GetMemoryValue(7,Addr("ff3_game_state")+524u+64u*(uint)sage);
+        bool haste=finale&&Num("command_serial",2)==0&&(sixth&32)!=0&&JobByte(sage*64+12)>0;
+        if(haste)heal=false;
         if(Num("menu_enabled")==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
+        else if(haste&&Num("menu_enabled")==9&&JobByte(1504)-JobByte(1505)>5)keys=new Audit.Buttons{Down=push};
+        else if(haste&&Num("menu_enabled")==6&&JobByte(1508)==4&&JobByte(1509)!=sage-1)keys=new Audit.Buttons{Down=push};
         else if((heal||lower)&&Num("menu_enabled")==9&&JobByte(1504)-JobByte(1505)>6)keys=new Audit.Buttons{Down=push};
-        else if(Num("menu_enabled")==9&&JobByte(1506)<System.Numerics.BitOperations.PopCount(heal?row&7u:lower?row&63u:learned&(revive>=0?15u:63u)))keys=new Audit.Buttons{Right=push};
+        else if(Num("menu_enabled")==9&&JobByte(1506)<System.Numerics.BitOperations.PopCount(haste?sixth&31u:heal?row&7u:lower?row&63u:learned&(revive>=0?15u:63u)))keys=new Audit.Buttons{Right=push};
         else if(heal&&Num("menu_enabled")==6&&JobByte(1508)==4&&JobByte(1510)!=0)keys=new Audit.Buttons{Right=push};
         else if(revive>=0&&Num("menu_enabled")==6&&JobByte(1508)==4&&JobByte(1509)!=revive)keys=new Audit.Buttons{Down=push};
        }
@@ -1066,7 +1099,8 @@ class Program {
      // Another A would land or surface the Nautilus, or lift the Invincible.
      if((diving||darkJourney&&F(24)==255)&&(Num("scene_phase")!=3||((Num("command_phase")==3||Num("turn_phase")==7)&&JobByte(816)!=64)))keys=new Audit.Buttons();
      if(cloud&&terminal)keys=new Audit.Buttons(); // 0179 does not wait for A.
-     if(!cloud&&(diving||darkJourney)&&Num("command_phase")==3&&Num("scene_phase")==3)
+     if(finale&&terminal&&Num("defeat_phase")!=3)keys=new Audit.Buttons(); // 0190 waits for A, then opens the restart menu.
+     if(!cloud&&!finale&&(diving||darkJourney)&&Num("command_phase")==3&&Num("scene_phase")==3)
       Assert(JobByte(816)!=128,"Party defeated "+Status());
      Audit.SetInputOverrides(0,keys);JourneyFrame();
     }
@@ -1267,6 +1301,76 @@ class Program {
     Idle(24);
     if(c.TryGetProperty("towerMirror",out var mirrorPlan)){
      Snapshot("start");
+     if(mirrorPlan.TryGetProperty("finale",out var finale)){
+      // This is a section probe, not a dungeon save feature. Load
+      // the carried party through AE97, then ask the normal map
+      // loader for the hub. From there use only controller input.
+      Put("story_destination",205);Put("story_transition",128);
+      Until(()=>Num("story_transition")==0&&F(24)==205,"Restore hub");
+      Snapshot("hub");
+      Walk(205,finale.GetProperty("hub").GetString()!);Snapshot("bridge");
+      Walk(216,finale.GetProperty("bridge").GetString()!);Snapshot("final-room");
+      // Top up only damaged members with a learned fifth-tier spell,
+      // conserving the last high-level charges. No field resource is
+      // consumed by the sealed route or an already healthy party.
+      byte Party(int at)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)at);
+      bool freed=(Party(39)&120)==120;
+      if(freed)for(int who=0;who<4;who++){
+       int at=256+64*who;
+       if((Party(at+2)&192)!=0||Party(at+12)+256*Party(at+13)>=Party(at+14)+256*Party(at+15))continue;
+       int mage=Enumerable.Range(0,4).FirstOrDefault(i=>(Party(258+64*i)&240)==0&&Party(312+64*i)>0&&(Party(523+64*i)&8)!=0,-1);
+       if(mage<0)continue;
+       int column=System.Numerics.BitOperations.PopCount((uint)(Party(523+64*mage)&7));
+       foreach(char key in "SDA"+new string('D',mage)+"AADDDD"+new string('R',column)+"A")MenuKey(key);
+       Assert(Num("field_menu_phase")==11,"Fifth-tier field cure target "+Status());
+       foreach(char key in new string('R',who)+"ABB")MenuKey(key);
+       Assert(Num("field_menu_phase")==0,"Return from field cure "+Status());
+      }
+      string approach=finale.GetProperty("approach").GetString()!;
+      Walk(217,approach[..^1]);Snapshot("before-cloud");
+      if(mirrorPlan.TryGetProperty("pause",out var pause))Idle(pause.GetInt32());
+      MenuKey(approach[^1]);
+      int lines=0,elapsed=0;bool fought=false,reunion=false;
+      for(int t=0;;t++){
+       Assert(t<16000,"Final event "+Status()+" pc="+Num("npc_pc",2));
+       if(Num("scene_phase")==1&&Num("scene_request")==4){JourneyFrame();continue;}
+       if(Num("scene_phase")!=1){
+        uint id=Num("scene_formation",2);
+        Assert(!fought&&Num("scene_event_id")==(freed?101:102)&&id==(freed?376:400),"Final F7 "+Status());
+        StoryShot("call-"+id,new{resume=Num("scene_event_resume",2),index=Num("scene_event_index"),world=Num("scene_event_world")});
+        Battle(false);fought=true;
+        if(done)return;
+        Assert(freed&&Num("scene_result")==64&&Num("npc_active")!=0,"Final victory "+Status());
+        StoryShot("after-cloud");
+        continue;
+       }
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+        Idle(3);StoryShot("final-text-"+lines++,new{hidden=Num("cabin_hidden")});PageButton();
+       }else{
+        JourneyFrame();
+        if(!fought&&Num("npc_event")==101&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==239){
+         uint clock=Num("world_oam_clock");
+         if(clock>=1&&clock<=112){
+          if(clock>=2&&clock<=100&&F(64)!=0)warpTiles??=Mem(43,0x2100,2816);
+          warpPages.Add(new{clock,frames,oam=Mem(44,0,160)});
+         }
+        }
+        if(fought){
+         elapsed++;
+         if(elapsed is 120 or 320 or 440 or 600 or 900 or 1400 or 2000 or 2600 or 3200 or 3800 or 4400 or 5000 or 5600)
+          StoryShot("ending-"+elapsed,new{hidden=Num("cabin_hidden"),v=Mem(43,0,16384),l=Mem(7,0xff40,24),o=Mem(44,0,160)});
+         if(!reunion&&F(24)==254&&Num("story_transition")==0){
+          reunion=true;StoryShot("reunion");
+         }
+         if(reunion&&Num("npc_event")==101&&Num("npc_pc",2)==0x2f75){
+          Idle(180);
+          Assert(Num("npc_active")!=0&&Num("npc_pc",2)==0x2f75,"Reunion handoff "+Status());
+          StoryShot("ending");done=true;return;
+         }
+        }
+       }
+      }
+     }
      Walk(255,"U");Snapshot("entered");
      foreach(var leg in mirrorPlan.GetProperty("ascent").EnumerateArray()){
       byte id=leg.GetProperty("map").GetByte();

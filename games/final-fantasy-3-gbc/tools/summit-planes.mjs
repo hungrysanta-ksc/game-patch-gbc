@@ -4,7 +4,7 @@ import {check} from './source.mjs';
 // B909 loads one 64-byte source block per eight shifts. Keep the shared
 // raw art with the map reader, and each direction's selectors in the same
 // bank as its inner loop. No per-frame bitmap or retained WRAM plane.
-export async function summitPlanes(dir,groups){
+export async function summitPlanes(dir,groups,finalPalette){
  const files=[],header=[],shared=[];
  const data=(name,v)=>'const uint8_t '+name+'[]={'+v.join()+'};';
  const emit=async(i,body)=>{
@@ -13,6 +13,7 @@ export async function summitPlanes(dir,groups){
    '#include "dragon-rows.inc"',''].join('\n'));
   files.push(file);
  };
+ if(finalPalette)header.push('static '+data('final_cloud_pal',finalPalette));
  for(const [g,pair] of groups.entries()){
   const chunks=g?36:28;
   check(pair.length===2&&pair[0].raw.equals(pair[1].raw)&&pair[0].palette.equals(pair[1].palette),'Summit shared CHR and colors');
