@@ -155,7 +155,7 @@ if(paired)await fs.appendFile(gen+'/live-menu-anchors.c',anchorSource('live_menu
 const mf=gen+'/live-menu-assets.c';await fs.writeFile(mf,'#pragma bank 43\n#include <stdint.h>\n'+Object.entries({hand:menuHand,...(paired?{}:{anchors:Buffer.from(hands)}),jobs:selectionTables(data).tables.ff3_job_commands,layouts:selectionTables(data).tables.ff3_target_layouts}).map(([k,b])=>'const uint8_t live_menu_'+k+'[]={'+[...b]+'};').join('\n'));generated.push(mf);
 if(paired){
  const page=gen+'/event-final.c';
- await fs.writeFile(page,'#pragma bank 3\n#include <stdint.h>\n#define FF3_RETURN_FINAL\n#include "event-return-text.h"\n');
+ await fs.writeFile(page,'#pragma bank 30\n#include <stdint.h>\n#define FF3_RETURN_FINAL\n#include "event-return-text.h"\n');
  generated.push(page);
 }
 const flags=['-msm83:gb','-DFF3_SCENE_LAYOUT','-DFF3_SINGLE_ENGINE','-DFF3_BANKED_RUNTIME','-DFF3_TEXT_AUDIO','-DFF3_EXPLORATION','-DFF3_EFFECTS','-DFF3_AUDIO_FAST','-DFF3_LIVE_UI','-DFF3_STATUS_VIDEO','-DFF3_TERRAIN','-DFF3_RESIDENT_BG','-DFF3_COMPOSITION_CACHE','-Dcache_request=party_work','-I'+gen,'-I'+ROOT+'/src'];

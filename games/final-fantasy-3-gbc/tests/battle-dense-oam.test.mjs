@@ -57,7 +57,7 @@ if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves 
  const freeze=await fs.readFile(new URL('../src/battle-effect-freeze.c',import.meta.url),'utf8');
  const policy=await fs.readFile(new URL('../src/battle-effect-freeze.h',import.meta.url),'utf8');
  const keep=freeze.match(/^static uint8_t keep\([\s\S]*?^\s*\|\|.*?;\}/m)?.[0];
- const ice=policy.match(/^#define FF3_FREEZE_BLIZZARD .*$/m)?.[0];
+ const ice=policy.match(/^#define FF3_FREEZE_(?:BLIZZARD|PRONE) .*$/gm).join('\n');
  assert.ok(keep&&ice,'freeze policy');
  const menuPlan=source.match(/^static uint8_t menu_plan\([\s\S]*?^\}/m)?.[0];
  const digitBudget=header.match(/^#define FF3_MENU_DIGITS .*$/m)?.[0];

@@ -46,7 +46,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20))||(id==225&&(field.map==16||field.map==42||field.map==46))))
+    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20||field.map==11))||(id==225&&(field.map==16||field.map==42||field.map==46))))
     &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&(field.map==46||field.map==87))||(id==226&&field.map==66)))
 #endif
  )return fail(30);
@@ -132,6 +132,18 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   }else if(world==4&&table==0x400&&field.map==131&&id==207&&npc_event==89){
    /* F6 must succeed before D219 plays the lute scene and clears NPC 207. */
    if(!supported(op)&&op!=0xe2&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
+   ff3_native_service();
+  }else if(world==3&&(
+      (field.map==62&&((table==0x830&&id==10&&npc_event==184)||(table==0x400&&id==135&&npc_event==161)))||
+      (field.map==164&&table==0x880&&id==60&&npc_event==90))){
+   /* EB16 selects the sleeping actor first. 9319 checks the guest
+    * switch at the barrier independently of the lute inventory. */
+   if(op>199&&op!=204&&op!=205&&op!=208&&op!=209&&op!=226&&op!=231&&op!=238&&
+      (op<240||op>246)&&op!=248&&op!=252&&op!=254)return fail(32);
+   ff3_native_service();
+  }else if(world==3&&field.map==180&&table==0x400&&id==141&&npc_event==162){
+   if(op>201&&op!=205&&op!=208&&op!=226&&(op<238||op>242)&&op!=244&&
+      op!=248&&op!=249&&op!=251&&op!=252&&op!=254)return fail(32);
    ff3_native_service();
   }else if(world==3&&ff3_castle_accept(table,id,op)){
    ff3_native_service();
@@ -257,6 +269,7 @@ uint8_t ff3_npc_present(uint8_t npc,uint8_t item,uint8_t *state) BANKED {
  /* EAEC..EB20. 2C/8830 is the surface page. E7 in the selected
   * event removes the key and F5/09 clear saved and live visibility. */
 #ifdef FF3_PAIRED
+ if(field.world==3&&field.map==62&&npc==136&&item==162)return start_record(3,10,state,0x830);
  if(field.world==3&&field.map==58&&npc==222&&item==153)return start_record(3,1,state,0x830);
  if(field.world&&field.slot==255&&npc==223&&item==0x98)return start_record(field.world,0,state,0x830);
  if(field.world==2&&field.map==65&&npc==2&&item>=0x98&&item<0xb0)return start_record(2,item-0x98,state,0x830);
@@ -343,7 +356,7 @@ uint8_t ff3_npc_frame(void) BANKED {
    /* D247 skips A067 on FE, so E377 sees the previous $20 for
     * another step. C3 FE0E crosses 15 cells from the guard to the
     * bedroom. Actor commands do not retain a direction in $20. */
-   if((npc_event==158||npc_event==36)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
+   if((npc_event==158||npc_event==36||npc_event==162)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
 #endif
    return 1;
   }
@@ -355,7 +368,7 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_WORLD
  /* D261 advances once. Map changes preserve this interpreter and its
   * repeat state, including during the five visits in event 5F. */
- if(npc_world==3&&(npc_event==80||npc_event==86||npc_event==94||npc_event==95||npc_event==108)){
+ if(npc_world==3&&(npc_event==80||npc_event==86||npc_event==94||npc_event==95||npc_event==108||npc_event==162)){
   if(op>=192&&op<=199){ff3_story_player(op);return !field.error;}
   if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
   if(op==250){story_destination=arg;story_transition=128;return 1;}
@@ -367,13 +380,17 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
+ if(npc_event==162&&op>=192){
+  extern uint8_t ff3_claim_event(uint8_t op,uint8_t arg) BANKED;
+  if(ff3_claim_event(op,arg))return !field.error;
+ }
  if(npc_world==3&&story_world&&(npc_event==36||npc_event==41||npc_event==42||npc_event==9)&&
     (op==194||op==195)){ff3_story_player(op);return !field.error;}
  if(npc_world==3&&((npc_event==84&&(op==210||op==211))||(npc_event==86&&(op==205||op==238)))){
   extern void ff3_castle_action(uint8_t op) BANKED;
   ff3_castle_action(op);return !field.error;
  }
- if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||(npc_event>=81&&npc_event<=84)||npc_event==175||npc_event==148||npc_event==149||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==184||npc_event==161||npc_event==90||npc_event==35||npc_event==153||npc_event==154||npc_event==157||(npc_event>=81&&npc_event<=84)||npc_event==175||npc_event==148||npc_event==149||npc_event==62)))&&ff3_town_command(op))return !field.error;
  /* 3B/A1C2 sets both the active and pending ride before FD returns
   * to the world. The scene loader publishes the new vehicle together. */
  if(npc_world==3&&npc_event==146){

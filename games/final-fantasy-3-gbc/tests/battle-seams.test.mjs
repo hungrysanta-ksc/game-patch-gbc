@@ -60,7 +60,8 @@ async function checkBorrow(cases){
 #include <stdio.h>
 #define FF3_PAIRED
 #define FF3_SCENE_LAYOUT
-#define FF3_FREEZE_BLIZZARD 3
+${(await read('battle-effect-freeze.h')).match(/^#define FF3_FREEZE_(?:BLIZZARD|PRONE) .*$/gm).join('\n')}
+${magic.match(/^#define FF3_FREEZE_COAST .*$/m)[0]}
 uint8_t animation_base[160],effect_keep_head,stone_live,effect_members[320],text_staging[256],
  effect_palettes[128],effect_freeze_error,cells,effect_retained,retained,base[72],packed[144],
  glyph[16],backup[32],attr[576],ink[576];
@@ -76,8 +77,9 @@ ${policy}
 ${keep}
 ${remap}
 static int pack_retained(uint8_t residual){
- uint8_t i,ok,step,*q,*below,paired,*tile,*dst;
+ uint8_t i,ok,step,*q,*below,paired,*tile,*dst,lower=0;
  int16_t y,end;
+ for(i=40-residual;i<40;i++)if(animation_base[4*i]==16+88)lower++;
 ${pack}
  return 1;
 }

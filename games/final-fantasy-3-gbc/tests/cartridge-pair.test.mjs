@@ -11,7 +11,7 @@ import {spawnSync} from 'node:child_process';
 import {battleCpu} from '../tools/battle-placement-source.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from '../tools/story-field-source.mjs';
 import {segment} from '../tools/state-source.mjs';
-import {odinRoom,saroniaBattles,dragoonFloors,goldorRoom,sewerRescue,krakenRoom,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
+import {ruinsFloors,odinRoom,saroniaBattles,dragoonFloors,goldorRoom,sewerRescue,krakenRoom,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
 import {pairedPages,bindPair} from '../tools/world-source.mjs';
 import {summonProgram,slashPlan} from '../tools/summon-program.mjs';
 
@@ -20,17 +20,21 @@ test('Reject stale event objects even if the linker retained their bank addresse
  const page=16384,rom=Buffer.alloc(33*page,255);
  const header=['event_return_text[]={12,13};','event_return_tail[]={22,23};',
   'event_return_final[]={32,33};','event_book[]={256,515};','event_return_index[][3]={{213,0,2},{214,2,2}};'].join('\n');
- const symbols={_event_return_final:0x36000,_event_return_tail:0x204000};
+ const symbols={_event_return_final:0x1e5000,_event_return_tail:0x204000};
  rom.set([12,13,0,1,3,2,213,0,0,0,2,0,214,0,2,0,2,0],14*page);
- rom.set([22,23],32*page);rom.set([32,33],3*page+8192);
+ rom.set([22,23],32*page);rom.set([32,33],30*page+4096);
  checkEventPages(header,rom,symbols);
- for(const offset of [14*page,14*page+2,14*page+6,32*page,3*page+8192]){
+ for(const offset of [14*page,14*page+2,14*page+6,32*page,30*page+4096]){
   rom[offset]^=1;
   assert.throws(()=>checkEventPages(header,rom,symbols),/Stale/);
   rom[offset]^=1;
  }
- rom.set([32,33],3*page);
- assert.throws(()=>checkEventPages(header,rom,{...symbols,_event_return_final:0x34000}),/Stale/);
+ const shared={...symbols,_death_duals_tail:0x1e4000};
+ checkEventPages(header,rom,shared,4096);
+ assert.throws(()=>checkEventPages(header,rom,shared,4097),/Overlapping/);
+ rom.set([32,33],3*page+8192);
+ assert.throws(()=>checkEventPages(header,rom,{...symbols,_event_return_final:0x036000}),/Stale/);
+ assert.throws(()=>checkEventPages(header,rom,{...symbols,_event_return_final:0x1e4000}),/Stale/);
 });
 test('Lossless A02A page mapping, rejected tuples and separate 340 replacements',()=>{
  const inv=cartridgeInventory(data),dir=cartridgeDirectory(inv),seen=new Set();
@@ -55,7 +59,7 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
  assert.equal(c.formations.length,165);
- assert.equal(c.maps.length,168);
+ assert.equal(c.maps.length,170);
  assert.equal(c.groups.length,92);
  const tower=c.maps.filter(m=>m.world===3&&dragoonFloors.includes(m.map));
  assert.deepEqual(tower.map(({map,group,background})=>[map,group,background]),[37,38,157,158,159,207].map(m=>[m,91,16]));
@@ -79,7 +83,8 @@ test('Disjoint world regions and complete groups including BD4D high page',()=>{
   for(const m of c.maps.filter(m=>m.world===Number(world))){
    const g=c.groups.find(g=>g.id===m.group&&g.page===(m.world?256:0));
    assert.equal(g.slots.length,8);
-   for(const id of g.slots)assert.ok(c.formations.includes(id)&&c.terrainByFormation[id]===(m.world===3&&dragoonFloors.includes(m.map)&&m.group===91&&m.background===16?0:m.background));
+   for(const id of g.slots)assert.ok(c.formations.includes(id)&&c.terrainByFormation[id]===(m.world===3&&dragoonFloors.includes(m.map)&&m.group===91&&m.background===16?0:
+    m.world===3&&ruinsFloors.includes(m.map)?12:m.background));
   }
  }
 });

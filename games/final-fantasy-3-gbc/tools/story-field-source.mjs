@@ -5,7 +5,7 @@ import {decodeEvent} from './registry-core.mjs';
 import {segment,stateCpu} from './state-source.mjs';
 import {convertTiles,makeMapAssets} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
-import {eventEncounterCatalog,dungeonMaps,crystalRooms,divisionMaps,goldorFloors,circleFloors,seabedFloors} from './encounter-catalog.mjs';
+import {eventEncounterCatalog,dungeonMaps,crystalRooms,divisionMaps,goldorFloors,circleFloors,ruinsFloors,seabedFloors} from './encounter-catalog.mjs';
 
 const commands=(rom,id)=>decodeEvent(rom,rom.readUInt16LE(0x58610+id*2)).commands;
 export function storySites(rom){
@@ -184,16 +184,19 @@ export const goldorRooms=goldorFloors.map(id=>256+id);
 export const flightRooms=[13,14,15,16,17,20,21,25,48].map(id=>256+id);
 // Tower floors reuse encounter group 91. The gate and tavern keep separate event owners.
 export const saroniaRooms=[18,22,23,24,26,27,28,29,30,31,32,33,35,36,37,38,39,41,42,43,44,45,46,47,57,58,59,61,...circleFloors,76,78,157,158,159,207,208,209].map(id=>256+id);
+// C1CE gate 11, three E2AF shops and the stairs between 173 and the
+// cabin. 180 itself is registered once by cabinRoute in both worlds.
+export const uneRooms=[62,9,11,12,...ruinsFloors,179].map(id=>256+id);
 const seabedMaps=[...seabedFloors,34].map(id=>256+id);
 const waterMaps=[63,64,65,66,163,67,69,70,71,81,82,218].map(id=>256+id);
 export function worldDoors(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
- for(const index of [...dungeonMaps,330,331,...(paired?[181,115,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...seabedMaps,...divisionMaps.map(i=>256+i)]:[])]){
+ for(const index of [...dungeonMaps,330,331,...(paired?[181,115,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...uneRooms,...seabedMaps,...divisionMaps.map(i=>256+i)]:[])]){
   const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
   c.banks=[58,59,62,63];m.set(t,0x7400);m.set(p,0x780);m.fill(255,0x6040,0x6080);m[0x78]=seabedMaps.includes(index)?4:waterMaps.includes(index)?2:index>=256?3:0;
   c.call(0x918a);
   // E2BC can only restore the parent through a type-zero exit.
-  if(!seabedMaps.includes(index)&&!waterMaps.includes(index)&&!amurRooms.includes(index)&&!goldorRooms.includes(index)&&!flightRooms.includes(index)&&!saroniaRooms.includes(index)&&index>=256&&index<256+188&&!divisionMaps.includes(index-256)){
+  if(!seabedMaps.includes(index)&&!waterMaps.includes(index)&&!amurRooms.includes(index)&&!goldorRooms.includes(index)&&!flightRooms.includes(index)&&!saroniaRooms.includes(index)&&!uneRooms.includes(index)&&index>=256&&index<256+188&&!divisionMaps.includes(index-256)){
    const collision=g.collision[p[0]>>5];
    check(!t.some(n=>(collision[2*n]&128)&&!collision[2*n+1]),'Maze requires retained parent frames');
   }
@@ -388,7 +391,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
  const mirrors=worldRoute?mirrorRooms(rom,paired):null;
- const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...seabedMaps]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
+ const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...uneRooms,...seabedMaps]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [seabedMaps.includes(id)?4:waterMaps.includes(id)?2:id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
@@ -402,7 +405,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
    // 918A reads the trigger table on the surface page. Only include
    // cells actually present in the clipped room after loading.
    const {groups:g}=makeMapAssets(rom,{verify:false});
-   for(const [map,trigger,event] of [[5,36,62],[80,36,62],[16,36,62],[20,36,62],[42,36,62],[46,36,62],[57,55,84],[58,50,80],[59,50,80],[61,56,86],[76,54,83],[86,52,81],[90,53,82]]){
+   for(const [map,trigger,event] of [[5,36,62],[11,36,62],[80,36,62],[16,36,62],[20,36,62],[42,36,62],[46,36,62],[57,55,84],[58,50,80],[59,50,80],[61,56,86],[76,54,83],[86,52,81],[90,53,82]]){
     const n=map+256,c=stateCpu(rom),m=c.m;
     c.banks=[58,59,62,63];m[120]=3;m.set(g.properties[n],0x780);
     m.set(g.layout[g.selection[n][0]],0x7400);c.call(0x918a);

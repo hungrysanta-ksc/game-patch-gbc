@@ -71,6 +71,8 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
+ /* BD4D row 143 shares the same actors between the cave and the ruins. */
+ if(scene_background==11&&encounter_bounds[selected][15]==12&&scene_formation>=316&&scene_formation<=321&&scene_formation!=319){}else
  if(scene_background==16&&scene_formation>=263&&scene_formation<=266&&!encounter_bounds[selected][15]){}else
 #endif
  if(!encounter_bounds[selected][15]&&(scene_background<=5||scene_background==7)){}else
