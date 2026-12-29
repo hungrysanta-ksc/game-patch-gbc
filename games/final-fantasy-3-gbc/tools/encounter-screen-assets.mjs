@@ -5,7 +5,7 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {profilePool,chrTails} from './profile-pool.mjs';
-import {krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -144,17 +144,17 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0]]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
-   check(ids[0]===event.monster&&ranges.join()===(event.event===48?'36,0,0,0':'17,0,0,0'),'F7 monster and counts');
+   check(ids[0]===event.monster&&ranges.join()===(event.event===81?'136,0,0,0':event.event===48?'36,0,0,0':'17,0,0,0'),'F7 monster and counts');
    segment(c,0x9d6b,0x9d84);event.song=c.a;event.graphic=c.m[0x7d73];
   }
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
@@ -240,7 +240,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   function slotPlans(flash){
    const slots=[];
    for(let slot=0;slot<8;slot++){
-    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&[59,279,280,281,283].includes(p.formation)?coastOdin:paired&&[28,41,42,47].includes(p.formation)?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
+    let plan;try{plan=p.tailSeed[51+slot]===255&&journey&&!(p.reserve&&slot<6)?Buffer.alloc(10):slashPlan(flash.objects.subarray(slot*64,slot*64+64),paired&&[59,279,280,281,283,289].includes(p.formation)?coastOdin:paired&&[28,41,42,47].includes(p.formation)?urOdin:odin);}catch(e){throw Error([p.formation,p.counts,+p.back,slot,e.message].join('/'));}
     let k=plans.findIndex(q=>q.equals(plan));
     if(k<0){k=plans.length;plans.push(plan);}
     slots.push(k);
@@ -275,14 +275,14 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const bytes=Object.values(values).reduce((n,b)=>n+Math.max(1,b.length),0);
   const pad=worldRoute&&!paired?(-bytes)&15:0;
   if(pad)values.align=Buffer.alloc(pad);
-  const capacity=j=>!paired||j<39?16384:j<52?12288:j<58?8192:j<60?12288:j===60?6144:j===61?4096:8192;
+  const capacity=j=>!paired||j<39?16384:j<52?12288:j===54?7168:j<58?8192:j<60?12288:j===60?6144:j===61?4096:8192;
   let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=capacity(j)):-1;
   if(page<0){page=packed.length;packed.push(0);}
   packed[page]+=bytes+pad;
   // Paired CHR and row IDs occupy 128..165. Both world bindings
   // (37..41 and 190..194) must stay blank. Only bank-addressed records
   // may share a code bank. Leave 4 KiB for the kernels in 47 and 48.
-  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,42,157][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,229,231,232,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,42][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   if(!terrainOwners.has(code))terrainOwners.set(code,{bank,i});
   const owner=terrainOwners.get(code);
   check(packed[page]<=capacity(page),'Bank-local encounter page '+bank+' profile '+i+' bytes '+bytes);
@@ -419,7 +419,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  if(paired){
   const {files,stats}=await pool.emit(gen);
   // Wide row IDs use $4000. Place the dictionary before the
-  // relocatable encounter records and reserve its first 8 KiB.
+  // relocatable encounter records and reserve the whole bank.
   const wide=files.findIndex(f=>f.endsWith('/pool157.c'));
   if(wide>=0){
    const [file]=files.splice(wide,1);

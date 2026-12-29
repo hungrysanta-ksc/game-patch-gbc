@@ -285,6 +285,37 @@ static uint8_t objects(uint8_t *o){
 #endif
  if(!field.mode&&npc_draw_valid)swap_npc_draw();
 #ifdef FF3_PAIRED
+ /* The rescue has 12 stationary NPCs plus the player. Four goblins
+  * at the outer corners and the two left elders are separated by
+  * at least 32px vertically. Reuse OAM 28..39 after the top row.
+  * Reserve four entries per actor even when clipped at the edge. */
+ if(field.world==3&&field.map==86&&(object_part1[64]||object_part1[176])){
+  int16_t y=((64u-field.camera_y+512)&1023)-515;
+  if(y>-32&&y<104){
+   uint8_t *tail=(uint8_t*)(o==field_oam?0xcf30:0xcf00);
+   memset(tail,0,48);
+   if(!field.pause)ff3_native_service();
+   for(slot=0;slot<12;slot++){
+    if(slot==6&&!field.pause)ff3_native_service();
+    i=((field.mode==0||field.mode==3)&&(field.frame&1))?176-slot*16:slot*16;
+    if(!object_part1[i])continue;
+    switch(i){
+     case 64: npc_object(o,28,i);break;
+     case 80: npc_object(o,32,i);break;
+     case 0: npc_object(o,36,i);break;
+     case 32: npc_object(tail,0,i);break;
+     case 128: npc_object(tail,4,i);break;
+     case 144: npc_object(tail,8,i);break;
+     default: n=npc_object(o,n,i);break;
+    }
+   }
+   if(!field.mode&&npc_draw_valid)swap_npc_draw();
+   if(!field.pause)ff3_native_service();
+   if(n>28)field.error=6;
+   *(uint8_t*)(o==field_oam?0xcf61:0xcf60)=y<0?16:y+16;
+   return 40;
+  }
+ }
  /* Slots 1/2 and 8/9 stand 128 pixels apart. Share the last eight
   * entries only where both rows can enter the camera. Keep both
   * animation phases, facing overrides and original edge clipping. */
@@ -301,7 +332,7 @@ static uint8_t objects(uint8_t *o){
   }
   if(!field.mode&&npc_draw_valid)swap_npc_draw();
   if(n>32||bottom>8||top>40)field.error=6;
-  tail[64]=1;
+  *(uint8_t*)(o==field_oam?0xcf61:0xcf60)=44;
   return 40;
  }
 #endif
@@ -455,7 +486,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
  stage=ff3_clock_now();elapsed=stage-begin;if(elapsed>field.max_bg_ticks)field.max_bg_ticks=elapsed;
  page=(_shadow_OAM_base==0xc0)?0xdc:0xc0;o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;memset(o,0,160);
 #ifdef FF3_PAIRED
- *(uint8_t*)(page==0xdc?0xcf60:0xcf40)=0;
+ *(uint8_t*)(page==0xdc?0xcf61:0xcf60)=0;
 #endif
  object_oam_count=objects(o);object_line_peak=line_peak(o,object_oam_count);
 #ifdef FF3_PAIRED

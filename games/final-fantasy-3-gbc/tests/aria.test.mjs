@@ -6,7 +6,9 @@ import {worldDoors,restoredPatterns,waterReveal} from '../tools/story-field-sour
 import {decodeEvent} from '../tools/registry-core.mjs';
 import {packEventText} from '../tools/battle-victory-source.mjs';
 import {sourceColumn,sourceRow} from '../tools/battle-resident-bg.mjs';
-import {krakenRoom} from '../tools/encounter-catalog.mjs';
+import {urAssets} from '../tools/ur-town.mjs';
+import {deathOwnership,deathCells} from '../tools/battle-death-resources.mjs';
+import {krakenRoom,sewerRescue} from '../tools/encounter-catalog.mjs';
 import {attributePatches} from '../tools/profile-pool.mjs';
 
 import {commandCase,sourceCommand} from '../tools/battle-command-source.mjs';
@@ -57,6 +59,41 @@ test('EB16 matches the bedside object before 9319 reads conditions',()=>{
  assert.equal(commands(78).filter(t=>t.op===194).length,2);
  assert.ok(commands(151).some(t=>t.op===242&&t.operand===79));
  assert.ok(commands(77).some(t=>t.op===242&&t.operand===78));
+});
+test('9319 applies independent Amur door, rescue and shoe conditions',()=>{
+ const c=stateCpu(data);
+ function select(table,id){
+  const p=0x50010+data.readUInt16LE(table+2*id);
+  c.m.set(data.subarray(p,p+64),0x7b00);
+  c.call(0x9319);
+  return c.m[0x6c];
+ }
+ for(let flags=0;flags<8;flags++){
+  c.m[0x6028]=(flags&1?4:0)|(flags&2?128:0);
+  c.m[0x6025]=flags&4?4:0;
+  assert.equal(select(0x58410,23),flags&1?4:153);
+  assert.equal(select(0x58890,52),flags&2?0:81);
+  assert.equal(select(0x58890,53),flags&4?0:82);
+  assert.equal(select(0x58890,15),flags&4?0:35);
+ }
+ const sequence=id=>commands(id).filter(t=>[0xf2,0xf7,0xfa,0xfb,0xd8].includes(t.op)).map(t=>[t.op,t.operand??0]);
+ assert.deepEqual(sequence(81),[[247,145],[242,71]]);
+ assert.deepEqual(sequence(82),[[242,42],[250,0]]);
+ assert.deepEqual(sequence(35),[[251,31],[242,126],[242,126],[242,126],[216,0]]);
+});
+test('Amur uses the surface shop page and the sewer F7 continuation',()=>{
+ const shops=urAssets(data,[258,259,261]).shops;
+ assert.deepEqual(shops.map(({type,list})=>[type,list.length]),[[7,5],[8,8],[9,8]]);
+ const {event,formation,map,npc,index,offset,resumeOffset}=sewerRescue(data);
+ assert.deepEqual([event,formation,map,npc,index,resumeOffset-offset],[81,401,86,52,18,2]);
+ assert.equal(data[resumeOffset],0x49);
+});
+test('Sewer death cells preserve all owners on both attack sides',()=>{
+ for(const [formation,count] of [[286,4],[289,4],[401,8]])for(const back of [true,false]){
+  const a=deathOwnership(data,{formation,counts:[count,0,0,0],back});
+  const masks=deathCells(a).flatMap(c=>c.parts.map(p=>p.owner));
+  assert.equal(masks.reduce((a,b)=>a|b,0),256-(256>>count));
+ }
 });
 test('Water altar separates guest departure, F7, overworld replacement and job grant',()=>{
  const sequence=commands(79).filter(t=>[0xee,0xf7,0xd9,0xf2,0xde,0xf9,0xfb].includes(t.op));

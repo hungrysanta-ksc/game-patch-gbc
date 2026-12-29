@@ -29,7 +29,7 @@ export function sourceCoordinate(p,x,y){
  }
  if(p.columns){
   const [edge,width,gap]=p.columns,z=p.back?159-x:x;
-  for(let i=0;i<2;i++){
+  for(let i=0;i<(p.columns[3]===401?3:2);i++){
    const at=edge+i*(width+gap);
    if(z>=at&&z<at+gap)return [-1,0];
    if(z>=at+gap)x+=p.back?gap:-gap;

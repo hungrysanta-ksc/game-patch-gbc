@@ -77,6 +77,30 @@ export function fieldOam(rom,assets,f,part1,part2,s){
  for(let slot=0;slot<12;slot++){const i=((f[19]===0||f[19]===3)&&((f[73]??f[32])&1))?176-slot*16:slot*16;if(!part1[i])continue;
   for(const sprite of npcSprites(rom,f,part1,part2,i))add(...sprite,0);
  }
+ if(s?.flight?.sewer&&f[23]===3&&f[24]===86){
+  // Independent DB58 quads. The field uses the tile page as the
+  // object's slot. Check both submitted bands and every source dot.
+  const oam=Buffer.from(sprites),upper=Buffer.alloc(160),lower=Buffer.alloc(48);
+  let common=0;
+  const used=Array(12).fill(0);
+  for(let i=0;i<oam.length;i+=4){
+   const slot=oam[i+2]>>4,high=[4,5,0].indexOf(slot),low=[2,8,9].indexOf(slot);
+   if(high>=0)oam.copy(upper,112+16*high+4*used[slot]++,i,i+4);
+   else if(low>=0)oam.copy(lower,16*low+4*used[slot]++,i,i+4);
+   else{ oam.copy(upper,common,i,i+4);common+=4; }
+  }
+  check(common<=112&&upper.equals(Buffer.from(s.flight.first,'hex'))&&
+   lower.equals(Buffer.from(s.flight.second,'hex')),'Sewer OAM bands '+s.label);
+  for(let y=16;y<160;y++){
+   let n=0;
+   for(let i=0;i<oam.length;i+=4)if(y>=oam[i]&&y<oam[i]+8)n++;
+   check(n<=10,'Sewer scanline '+y);
+  }
+  const physical=Buffer.from(s.screen.oam,'hex');
+  check(Array.from({length:13},(_,n)=>n*4).some(n=>physical.equals(Buffer.concat([
+   upper.subarray(0,112),lower.subarray(0,n),upper.subarray(112+n)]))),'Sewer OAM transfer');
+  return {oam,physical,cameraX,cameraY};
+ }
  if(s?.flight?.first&&f[24]===67&&cameraY===224){
   // Independent reference at (15,18). Keep all source objects for
   // the pixel comparison. Derive the two OAM bands from Y alone.

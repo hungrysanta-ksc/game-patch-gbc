@@ -137,7 +137,7 @@ uint8_t ff3_story_step_trigger(void) BANKED {
  }
  else if(field.world==3){
   for(i=0;i<sizeof(mirror_steps)/sizeof(mirror_steps[0]);i++)
-   if(field.map==mirror_steps[i][0])break;
+   if(field.map==mirror_steps[i][0]&&field.target_x==mirror_steps[i][1]&&field.target_y==mirror_steps[i][2])break;
   if(i==sizeof(mirror_steps)/sizeof(mirror_steps[0]))return 0;
   site=mirror_steps[i]+1;
  }else return 0;
@@ -207,7 +207,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 #ifdef FF3_PAIRED
  /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
   * D219 after the accepted flight step has completed. */
- if(npc_active&&((npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
+ if(npc_active&&(npc_event==35||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
  if(world_jump){
@@ -264,7 +264,12 @@ static uint8_t travel(uint8_t x,uint8_t y){
   /* C6DF/C911 consumes a world event before C1CE checks the gate.
    * A vacant trigger is walkable. FB supplies an entrance; EF 01
    * runs on the next idle tile, not at the instant of collision. */
-  if(!field.world&&field.property>=128&&(field.property<=132||field.property==134)){
+  if(field.world==3&&field.property==143&&v<4){
+   /* C911 / 9319, trigger 15. With switch 42 set the swamp
+    * has no script. Without it FB 1F enters the sinking scene. */
+   if(!ff3_npc_trigger(3,15,ff3_game_state))return 0;
+   a=0;
+  }else if(!field.world&&field.property>=128&&(field.property<=132||field.property==134)){
    if(!ff3_npc_trigger(0,field.property&127,ff3_game_state))return 0;
    if(field.property==134){
     /* 9319 tests switch 18. C2 moves south before F7, so C19D

@@ -1,5 +1,5 @@
 #ifndef STATE_HOST
-#pragma bank 72
+#pragma bank 64
 #endif
 #include <string.h>
 #include "battle-job.h"

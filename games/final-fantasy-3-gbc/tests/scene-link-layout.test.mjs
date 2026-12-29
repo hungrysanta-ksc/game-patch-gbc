@@ -12,7 +12,7 @@ test('relocation refuses missing banks, bank overflow, malformed groups and exte
 });
 function layout(){return {s__HEAP:0xca71,s__FF3_FIELD:overlayBase,l__FF3_FIELD:978,s__FF3_BATTLE:overlayBase,l__FF3_BATTLE:1355,s__INITIALIZER:0x3f00,l__INITIALIZER:43,l__CODE_74:2000,_ff3_game_state:0xc100,_ff3_state:0xc500,_native_queue:0xc600,_native_consumed:0xc580,_memory_bridge:0xc590,_scene_arena_owner:0xc0b0,_scene_video_owner:0xc0b1,_item_video_active:0xc0b2};}
 test('combined layout keeps common state disjoint and budgets both live and suspended data',()=>{
- const r=checkSceneLayout(layout());assert.equal(r.fixedFree,53);assert.equal(r.suspensionBytes,4050);
+ const r=checkSceneLayout(layout());assert.equal(r.fixedFree,21);assert.equal(r.suspensionBytes,4050);
  assert.deepEqual(checkSceneLayout({...layout(),l__FF3_FIELD:1024}).suspensionBytes,4096);
 });
 test('combined layout rejects every RAM/ROM ownership boundary crossing',()=>{
