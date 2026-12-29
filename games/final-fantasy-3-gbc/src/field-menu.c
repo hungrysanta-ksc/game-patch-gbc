@@ -529,7 +529,7 @@ void ff3_field_menu(uint8_t pressed) BANKED {
    i=object_part1[field.slot];
    if(!(i==2&&field.world==2&&field.map==65)&&i!=4&&i!=152&&i!=68&&i!=192&&i!=104&&i!=161&&i!=86&&i!=5
 #ifdef FF3_PAIRED
-      &&i!=222
+      &&i!=222&&!(i==136&&field.world==3&&field.map==62)
 #endif
    )return;
    focus=i;

@@ -363,7 +363,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    await fs.writeFile(gen+'/tower-planes.h','#define TOWER_PAIR '+r.source+'\n#define TOWER_LOWER '+r.lower+'\n#define TOWER_UPPER '+r.profile+'\n');
   }else await fs.writeFile(gen+'/tower-planes.h','');
   let baseline;
-  for(const terrain of [0,1,2,3,4,5,7,...(paired?[16]:[])]){
+  for(const terrain of [0,1,2,3,4,5,7,...(paired?[16,11]:[])]){
    const p=statusVideoOracle(rom,{formation:60,counts:[2,0,0,0],terrain,back:false,partyStatus:[0,0,0,0]}),t=terrainAssets(p,true);
    baseline??=t;
    check(['map','attributes','bindings','luts','spans'].every(k=>t[k].equals(baseline[k])),'Shared outdoor bindings');

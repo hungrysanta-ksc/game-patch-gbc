@@ -51,10 +51,11 @@ uint16_t ff3_inn_price(void) BANKED {
 uint8_t ff3_merchant(uint8_t id) BANKED {
  uint8_t i;
  uint8_t room=field.map;
- if(field.world){
+ /* The cabin uses its common room key in both worlds. */
+ if(field.world&&room!=180){
   if(field.world!=3)return 0;
   if(room==80)room=5;
-  if(((room==5||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)){shop_type=2;shop_count=0;return 1;}
+  if(((room==5||room==11||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)){shop_type=2;shop_count=0;return 1;}
   /* surfaceShopKey uses 246..254 at Saronia and 255 at the manor. */
   if(room==35)room=22;
   else if(room>=42&&room<=47)room-=19;
@@ -138,7 +139,7 @@ static void motion(uint8_t op){
 static void darken(uint8_t restore){
  /* D3AF runs sound between palette steps. The GBC transfer
   * itself consumes one VBlank, so wait for three before queuing it. */
- uint8_t group=field.world?0:field.map==87?4:(field.map==54||field.map==163)?3:(field.map==41||field.map==46||field.map==66)?0:field.map>=187?2:field.map>=20?1:0;
+ uint8_t group=field.map==180?5:field.world?0:field.map==87?4:(field.map==54||field.map==163)?3:(field.map==41||field.map==46||field.map==66)?0:field.map>=187?2:field.map>=20?1:0;
  uint8_t i=inn_steps[group*2],n=inn_steps[group*2+1],j;
  if(restore)i+=n;
  uint16_t tick=sys_time;
@@ -187,9 +188,10 @@ uint8_t ff3_shop_eligible(uint8_t item) BANKED {
 }
 uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
+ if(m==180&&table==0x880&&id==81&&e==62)return 1;
  if(field.world==3){
   if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
-    (m==76&&id==54&&e==83)||((m==5||m==80||m==16||m==20||m==42||m==46)&&id==36&&e==62)||(story_world&&id==15&&e==35);
+    (m==76&&id==54&&e==83)||((m==5||m==80||m==16||m==20||m==42||m==46||m==11)&&id==36&&e==62)||(story_world&&id==15&&e==35);
   if(table!=0x400)return 0;
   if(m==13)return (id>=62&&id<=65&&e==138)||(id==66&&e==171)||(id==67&&e==170);
   if(m==17)return (id==68&&e==157)||(id==76&&e==145);
@@ -203,7 +205,7 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
    * has its own record, so ending that battle never removes the chain. */
   if(m==98)return (id==37&&e==155)||(id==38&&e==156);
   return (m==4&&id==23&&e==153)||((m==0||m==79)&&id==25&&e==154)||
-    (e==175&&(((m==5||m==80||m==20)&&id==224)||((m==16||m==42||m==46)&&id==225)))||(m==7&&id==192&&e==148);
+    (e==175&&(((m==5||m==80||m==20||m==11)&&id==224)||((m==16||m==42||m==46)&&id==225)))||(m==7&&id==192&&e==148);
  }
  if(field.world==2){
   if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;
@@ -312,7 +314,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  /* C9 hides the abducted party until C8 on the other side of FA. */
  if(npc_event==58&&(op==200||op==201)){cabin_hidden=op&1;field.render_dirty=1;return 1;}
  if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
- if((npc_event>=81&&npc_event<=84)||npc_event==153||npc_event==154||npc_event==35||npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==184||npc_event==161||npc_event==90||(npc_event>=81&&npc_event<=84)||npc_event==153||npc_event==154||npc_event==35||npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;

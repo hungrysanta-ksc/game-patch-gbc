@@ -79,11 +79,14 @@ export const dusterShops=[270,271,272],replitoShops=[276,277];
 // Merchant records are keyed by a single byte. The upper 32 rooms are
 // reserved for surface villages so room 16 cannot wrap back to room 0.
 export const saroniaShops=[291,298,299,301,302,303,464,465];
+export const ruinShops=[256+9,256+11,256+12];
 export const dogaShops=[256+58];
 const surfaceRoom=224;
 // Compact sparse surface interiors into the remaining range 246..255.
 // Mirror the transform in ff3_merchant before matching a merchant.
 export function surfaceShopKey(room){
+ // The Invincible carries the same four B220 lists across both worlds.
+ if(room===180)return room;
  if(room<=21)return surfaceRoom+room;
  if(room===58)return surfaceRoom+31;
  if(room===35)return surfaceRoom+22;
@@ -111,14 +114,14 @@ export function urAssets(rom,maps=urMaps){
   for(let j=0;j<1024;j++)if(k[2*t[j]+1]===240){
    const id=m[0x720+(m[0x500+m[0x7400+j]]&15)],at=0x50010+rom.readUInt16LE(0x58890+2*id);
    // The shared 58/59 plan has a mini gate, never an inn bed.
-   if(map===314&&id===50)continue;
+   if((map===314&&id===50)||((map&255)===180&&id===61))continue;
    m.set(rom.subarray(at,at+64),0x7b00);c.banks=[60,61,62,63];c.call(0x9319);
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- const city=maps.includes(291),manor=maps.includes(314),expected=manor?2:city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
-  maps.some(m=>m===46||m===87||m===261||m===272)?3:4;
- check(shops.length===expected&&beds.length===(manor?0:city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
+ const cabin=maps.length===1&&(maps[0]&255)===180,city=maps.includes(291),manor=maps.includes(314),expected=manor?2:city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
+  maps.some(m=>m===46||m===87||m===261||m===272||m===267)?3:4;
+ check(shops.length===expected&&beds.length===(cabin?1:manor?0:city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -144,13 +147,13 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops,...urAssets(rom,ruinShops).shops,...urAssets(rom,[180]).shops];
  const {masks,index}=itemMasks(rom);
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,272,276,298,302,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,267,272,276,298,302,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87],[180,436]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);

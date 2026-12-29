@@ -35,6 +35,9 @@ export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,18
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
+// 173 and the split layout behind it both lead to the ship. Rooms
+// 177/178 use the Dark Cave's BD4D row but the ruins' 3A/8538 terrain.
+export const ruinsFloors=[177,178];
 export const sewerFloors=[84,85,86,87,88,89,90];
 // FA 64, then E2AF follows the two ordinary stairs to the circle.
 // The gate keeps $78=4. Rooms still use the high property and BD4D pages.
@@ -126,7 +129,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id),...ruinsFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
@@ -158,11 +161,12 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
   const index=map+256;
   maps.push({map,world:4,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
  }
- const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map));
+ const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map));
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three
   // groups with raw terrain $28 (including the escape restriction).
-  const background=world===3&&id===91&&room===16&&dragoonFloors.includes(map)?0:room;
+  const background=world===3&&id===91&&room===16&&dragoonFloors.includes(map)?0:
+   world===3&&id===143&&room===11&&ruinsFloors.includes(map)?12:room;
   const page=world?256:0;
   const previous=groups.find(g=>g.id===id&&g.page===page);
   if(previous){

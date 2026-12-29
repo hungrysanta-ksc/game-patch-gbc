@@ -172,8 +172,9 @@ test('Extension CHR keys skip every unused half-page and round trip at capacity'
 });
 
 // Read the exact runtime decoder with ROM banking replaced by a checked copy.
-test('Both planes of the ring survive every origin and the final entry of each page',{skip:!process.env.FF3_HOST_CC},async()=>{
+test('Ring origins and page ends preserve both planes, merged CHR reads preserve audio service',{skip:!process.env.FF3_HOST_CC},async()=>{
  const code=await fs.readFile('src/battle-profile.c','utf8');
+ const upload=code.slice(code.indexOf('static const uint8_t*tile_source('),code.indexOf('/* Read only the requested nibbles.'));
  const part=code.slice(code.indexOf('static void attributes('),code.indexOf('extern volatile uint16_t scene_formation;'));
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-row-'));
  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
@@ -185,15 +186,39 @@ test('Both planes of the ring survive every origin and the final entry of each p
 #define BANKED
 static uint8_t pg[16384],keys[22],owner;
 #define FF3_ROW_BASE(bank) ((bank)==52?pg+3328:pg)
-static struct {uint8_t bank;const uint8_t* maps;} ff3_current_bg={26,keys};
-static void ff3_party_copy(uint8_t b,const uint8_t*p,void*out,uint8_t n){
- if(b==26)assert(p==keys+20&&n==2);
+static uint16_t ids[16];
+static struct {uint8_t bank;const uint8_t* maps,*patterns;} ff3_current_bg={26,keys,(const uint8_t*)ids};
+static uint8_t resident_profile=4,text_staging[256],served,until,draws;
+#define FF3_TILE_BASE(b) pg
+#define FF3_TILE_BANK(b) 33
+static void ff3_party_copy(uint8_t b,const uint8_t*p,void*out,uint16_t n){
+ if(p==(const uint8_t*)ids)assert(b==26&&n==32);
+ else if(b==33){
+  assert(!served&&out==text_staging+16*until&&n%16==0);
+  served=(until>>2)!=((until+n/16)>>2);
+  until+=n/16;
+ }else if(b==26)assert(p==keys+20&&n==2);
  else assert(b==owner&&p>=pg&&p+n<=pg+sizeof pg);
  memcpy(out,p,n);
 }
+static void ff3_native_service(void){served=0;}
+static void ff3_text_rom_copy(int b,int a,int source,const uint8_t*p,int n){assert(0);}
+static void ff3_text_copy(int b,int a,const uint8_t*p,int n){
+ assert(!served&&until==16&&b==1&&a==0x9000&&n==256);
+ for(int i=0;i<16;i++)assert(!memcmp(p+16*i,pg+16*ids[i],16));
+ draws++;
+}
+${upload}
 ${part.replaceAll('(const uint8_t*)0x4000u','pg')}
 int main(void){
  uint8_t dst[386],*p;
+ /* Every partition into adjacent runs, including reads that end
+  * just past the 4th, 8th and 12th tile of the staging buffer. */
+ for(int i=0;i<32;i++)memset(pg+16*i,i,16);
+ for(unsigned mask=0;mask<32768;mask++){
+  for(int i=1;i<16;i++)ids[i]=ids[i-1]+1+((mask>>(i-1))&1);
+  until=draws=0;ff3_pool_upload(0x9000,256);assert(draws==1);
+ }
  for(int b=0;b<21;b++){
   int w=b<17?32:56,last=b<16?340:b==16?271:b==17?191:b==18?120:b==19?143:191;
   owner=b<16?137+b:b==16?52:b==19?154:b==20?232:156+b-17;

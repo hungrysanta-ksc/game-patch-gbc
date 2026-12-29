@@ -66,7 +66,9 @@ void ff3_pool_upload(uint16_t address,uint16_t count) BANKED {
    key=ids[i];j=i+1;
    while(j<(n>>4)&&ids[j]==ids[j-1]+1&&(ids[j]&1023u))j++;
    ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),text_staging+16u*i,16u*(j-i));
-   if(!(j&3))ff3_native_service();
+   /* A coalesced read can cross a four-tile boundary without ending
+    * on it. Refill at that boundary even for non-aligned runs. */
+   if((i^j)&0xfc)ff3_native_service();
   }
   ff3_text_copy(1,address+offset,text_staging,n);
   offset+=n;ff3_native_service();

@@ -425,7 +425,8 @@ class Program {
     bool sky=towerParty&&F(24)==255&&F(79)==6;
     bool diving=c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     bool odinFight=diving&&Num("scene_formation",2)==381;
-    if(sky)retreat=false;
+    bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
+    if(sky||ruinsFight)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
@@ -956,10 +957,10 @@ class Program {
        else if(Core.GetMemoryValue(39,0x5000+1506)<column)keys=new Audit.Buttons{Right=push};
       }
      }
-     if(garudaFight||odinFight){
+     if(garudaFight||odinFight||ruinsFight){
       if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0)
        keys=new Audit.Buttons{Down=push};
-      if(Num("command_phase")==1){
+      if(!ruinsFight&&Num("command_phase")==1){
        uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
        if(owner==24&&!rise&&picture>=11){rise=true;StoryShot(odinFight?"odin-takeoff":"garuda-takeoff");}
        if(owner==25&&!fall&&picture>=7){fall=true;StoryShot(odinFight?"odin-landing":"garuda-landing");}
@@ -981,7 +982,18 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga" or "diving" or "lute"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end" or "engineers" or "doga" or "diving" or "lute" or "awake" or "join" or "passage" or "claim"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+     if(label=="claim"&&F(24)==255&&Num("story_transition")==0){
+      if(title==0){StoryShot("emergence-start");title=1;}
+      if(F(64)!=0&&Num("object_oam_count")==40){
+       var line=Mem(44,0,160);
+       // Raw published ship and mask rows include the rotor and shadow.
+       // Retain the entire physical OAM stream without perturbing vblank.
+       waterFrames.Add(line);
+       if(waterFrames.Count==184)StoryShot("emergence");
+      }
+      if(title==1&&F(79)==7&&F(64)==0){StoryShot("emerged");title=2;}
+     }
      if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
       if(Num("story_transition")!=0){
        if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
@@ -1282,6 +1294,22 @@ class Program {
        Walk(255,"DU");Snapshot("saronia-back");
        Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia reentry "+Status());
       }
+      void EquipDragoons(){
+        string Held(int id){
+         int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
+         return new string('D',slot/2)+(slot%2==1?"R":"");
+        }
+        for(int i=1;i<4;i++){
+         string who=new string('D',i);
+         Tap("SDDA"+who+"ADDAABDDDA"+who+"ADDDDDRAAB");
+         Assert(PartyByte(256+i*64)==11,"Change to Dragoon "+i+" "+Status());
+         Tap("SDDA"+who+"AA"+Held(26)+"ABB");
+         Tap("SDDA"+who+"ADA"+Held(26)+"AURA"+Held(108)+"ADA"+Held(127)+"ABB");
+         int k=512+i*64;
+         Assert(PartyByte(k)==108&&PartyByte(k+1)==127&&PartyByte(k+3)==26&&PartyByte(k+5)==26,
+          "Dragoon weapons and armour "+i+" "+Status());
+        }
+      }
       void Underwater(){
        // Slot 2 resumes immediately outside the manor, after event 86.
        // No memory writes, injected battle outcome or encounter isolation.
@@ -1352,20 +1380,7 @@ class Program {
            case "odin":{
             // Use the regular equipment and job menus at the end of
             // the corridor. The two Thieves can escape on the way in.
-            string Held(int id){
-             int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
-             return new string('D',slot/2)+(slot%2==1?"R":"");
-            }
-            for(int i=1;i<4;i++){
-             string who=new string('D',i);
-             Tap("SDDA"+who+"ADDAABDDDA"+who+"ADDDDDRAAB");
-             Assert(PartyByte(256+i*64)==11,"Change to Dragoon "+i+" "+Status());
-             Tap("SDDA"+who+"AA"+Held(26)+"ABB");
-             Tap("SDDA"+who+"ADA"+Held(26)+"AURA"+Held(108)+"ADA"+Held(127)+"ABB");
-             int k=512+i*64;
-             Assert(PartyByte(k)==108&&PartyByte(k+1)==127&&PartyByte(k+3)==26&&PartyByte(k+5)==26,
-              "Odin weapons and armour "+i+" "+Status());
-            }
+            EquipDragoons();
             Snapshot("odin-before");MenuKey(key);
             Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
             Until(()=>Num("npc_active")!=0,"Odin "+Status(),240);Keys("");
@@ -1841,6 +1856,75 @@ class Program {
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("une",out var legs)){
+       // AE5C resumes the actual Lute route. Only button input from here,
+       // including healing, the guest trigger and the whole cabin event.
+       Snapshot("air");
+       if(miniRoute.TryGetProperty("supplies",out _)){
+        void Restore(){
+         void Use(int id,int member){
+          int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+          if(slot>=0)Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',member)+"ABB");
+         }
+         for(int i=0;i<4;i++){
+          int off=256+64*i;
+          if((PartyByte(off+2)&128)!=0)Use(169,i);
+          uint hp=PartyByte(off+12)+256*PartyByte(off+13);
+          // Before descending to the lower chambers, restore the
+          // party through the ordinary item and target menus.
+          var max=PartyByte(off+14)+256*PartyByte(off+15);
+          if(F(24)==177){
+           for(int j=0;j<4&&hp>0&&hp<max;j++){
+            Use(167,i);uint after=PartyByte(off+12)+256*PartyByte(off+13);
+            if(after<=hp)break;
+            hp=after;
+           }
+          }else if(hp>0&&(hp*2<max||F(24)==173&&hp<max))Use(167,i);
+         }
+        }
+        recover=Restore;
+       }
+       foreach(var leg in legs.EnumerateArray()){
+        string name=leg.GetProperty("name").GetString()!;
+        var path=leg.GetProperty("path").GetString()!;
+        Walk(leg.GetProperty("map").GetByte(),path);
+        switch(name){
+         case "une-land":case "ruins-land":Enterprise(0);break;
+         case "nautilus":Enterprise(6);break;
+         case "awake":{
+          MenuKey('R');Snapshot("asleep");
+          int index=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==162&&PartyByte(224+j)>0);
+          MenuKey('B');Assert(Num("field_menu_phase")==6,"Lute picker "+Status());
+          Tap(new string('D',index/2)+(index%2==1?"R":""));StoryShot("offer");
+          MenuKey('A');AltarEvent("awake");break;
+         }
+         case "join":
+          Speak("join",'D');
+          Assert(PartyByte(11)==8&&(PartyByte(39)&2)!=0,"Une guest "+Status());break;
+         case "passage":
+          Keys("D");Until(()=>Num("npc_active")!=0,"Passage trigger "+Status(),240);
+          AltarEvent("passage");
+          Assert((PartyByte(39)&3)==3,"Boulders "+Status());
+          break;
+         // $7D68 disables Escape. Reuse the trained Saronia jobs and
+         // the actual lances from the party bag before the lower floors.
+         case "third":EquipDragoons();break;
+         case "flight":
+          Press(new Audit.Buttons{A=1});
+          Until(()=>Num("text_visible")!=0,"Helm message",360);
+          Assert(Num("npc_event")==163&&Num("npc_text_id",2)==953,"Helm switch");
+          Idle();StoryShot("takeoff");Press(new Audit.Buttons{A=1});
+          Until(()=>F(24)==255&&Num("story_transition")==0,"CB FD takeoff",600);
+          Assert(F(79)==7,"Invincible active");break;
+         case "claim":
+          Speak("claim",'R');
+          Assert(PartyByte(11)==0&&(PartyByte(40)&16)!=0&&(PartyByte(43)&128)!=0,"Invincible "+Status());
+          break;
+        }
+        Snapshot(name);
+       }
+       done=true;return;
+      }
       if(miniRoute.TryGetProperty("underwater",out _)){Underwater();done=true;return;}
       if(miniRoute.TryGetProperty("doga",out _)){Doga();done=true;return;}
       if(miniRoute.TryGetProperty("garuda",out _)){Garuda();done=true;return;}

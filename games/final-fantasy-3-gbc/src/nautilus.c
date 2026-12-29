@@ -9,6 +9,68 @@
 #include "text-vblank.h"
 #include "story-field.h"
 #include "nautilus-data.h"
+#include "field-guest.h"
+extern uint8_t ff3_game_state[1024];
+void ff3_native_service(void) NONBANKED;
+void ff3_dragon_gate(uint8_t gate) BANKED;
+
+/* 3B/A66A. A870 sends the preceding page, then A6AF builds a
+ * fragment or A734 + A7E2 overlay the emerging Invincible. Preserve
+ * the source's 64 ticks + 64 four-tick states and rotor parity. */
+static void emerge(void){
+ uint16_t i;
+ uint8_t page,*o,t,x,y,k,n;
+ const uint8_t *ship;
+ ff3_field_flush();ff3_text_drain();field.render_busy=1;
+ /* No island is in the reveal viewport. FB 00 releases these nine
+  * tiles before the regular world loader next owns VBK1 00..0F. */
+ memcpy(text_staging,claim_tiles,144);ff3_text_copy(1,0x8000,text_staging,144);
+ for(i=0;i<320;i++){
+  page=_shadow_OAM_base==0xc0?0xdc:0xc0;
+  o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
+  if(i<=64){
+   memset(o,0,160);n=0;
+   if(i&&!((i-1)&4)){
+    t=(i-1)>>3;memcpy(o,claim_cracks+t*12u,12);n=t<2?2:3;
+   }
+   object_line_peak=n;
+  }else{
+   t=(i-65)>>2;x=135-t;y=87-(t>>1);ship=claim_ship+((t&2)<<3);
+   /* The NES starts at OAM byte 16. Remove the four inactive slots.
+    * When the shadow crosses the opaque mask edge, its four cells
+    * reuse the last mask row, far below the entire visible ship.
+    * At all other times the shadow is fully behind the opaque row. */
+   n=((i&1)&&y+32<89)?20:24;
+   for(k=0;k<n;k++){
+    *o++=81+((k&28)<<1);*o++=x+((k&3)<<3);
+    *o++=claim_masks[k];*o++=136;
+   }
+   for(k=0;k<16;k++){
+    *o++=y+((k&12)<<1);*o++=x+((k&3)<<3);
+    *o++=*ship++;*o++=12;
+   }
+   if(n==20)for(k=0;k<4;k++){
+    *o++=y+32;*o++=x+(k<<3);*o++=(!k||k==3)?128:129;*o++=k==3?44:12;
+   }
+   n=40;object_line_peak=8;
+  }
+  object_oam_count=n;
+  ff3_field_publish(page,(uint8_t)field.camera_x,(uint8_t)field.camera_y);
+  field.oam_page=page;field.draws++;field.frame++;
+  ff3_native_service();ff3_field_flush();
+ }
+ field.direction=2;field.vehicle=7;ff3_game_state[4]=1;
+ field.render_busy=0;field.render_dirty=1;field.deadline=ff3_clock_now()+FF3_LOGIC_STEP;field.fraction=0;
+}
+uint8_t ff3_claim_event(uint8_t op,uint8_t arg) BANKED {
+ if(op==0xcd)ff3_guest_hide(1);
+ else if(op==0xee)ff3_guest_set(arg);
+ else if(op==0xf9){story_destination=arg;story_transition=192;}
+ else if(op==0xfb)ff3_dragon_gate(arg);
+ else if(op==0xef)emerge();
+ else return 0;
+ return 1;
+}
 void ff3_enterprise_frame(uint8_t pose,uint8_t copy) BANKED;
 #endif
 

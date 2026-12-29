@@ -171,7 +171,7 @@ BANKED
    (!story_world&&((field.world==2&&field.map==65)||(field.world==4&&(field.map==122||field.map==127||field.map==132)))&&(pressed&J_B))||
    (!story_world&&!field.world&&(field.map==114||field.map==33||field.map==44||field.map==86||field.map==96||field.map==184)&&(pressed&J_B))||
 #endif
-   (!story_world&&field.world==3&&(field.map==58||field.map==91||field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
+   (!story_world&&field.world==3&&(field.map==58||field.map==62||field.map==91||field.map==187||field.map==156||field.map==74||field.map==75)&&(pressed&J_B)))&&!world_jump&&!field.speed&&!field.trigger&&!field.mode)){
    ff3_field_menu(pressed);field.previous=neskeys(k);field.pressed=0;advance();dialogue_clock();continue;
   }
 #endif

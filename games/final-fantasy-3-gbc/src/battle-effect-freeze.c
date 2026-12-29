@@ -530,13 +530,18 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
  * can compact up to 32 dense source cells before the 18-pair check, including terrain-overlapping
  * heads and all four feet. Without magic, the
  * two lower party feet remain OBJ so all live UI rows stay independently writable. */
- retained=0;for(i=0;i<40;i++)if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?((effect_keep_head==2||effect_keep_head==FF3_FREEZE_PRONE)?32:20):
+ /* B68D leaves the original BG resident. The signed GBC copy needs
+  * a fresh audio lead after the pose scan, before its first tile run. */
+ retained=0;for(i=0;i<40;i++){
+  if(effect_keep_head&&!(i&15))ff3_native_service();
+  if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?((effect_keep_head==2||effect_keep_head==FF3_FREEZE_PRONE)?32:20):
 #ifdef FF3_SCENE_LAYOUT
 32
 #else
 8
 #endif
 )){effect_freeze_error=6;return 0;}memmove(animation_base+retained*4,animation_base+i*4,4);retained++;}
+ }
 
 #ifdef FF3_SCENE_LAYOUT
  if(!effect_keep_head&&retained>8){if(!ff3_dense_begin(animation_base,retained)){effect_freeze_error=12;return 0;}retained=8;goto retained_ready;}
@@ -547,6 +552,7 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
 #ifdef FF3_SCENE_LAYOUT
  retained_ready:if(dense_state)effect_retained=8;
 #endif
+ if(effect_keep_head)ff3_native_service();
  effect_freeze_stage=6;if(!ff3_resident_effect_copy(0x9000,2048)){effect_freeze_error=9;return 0;}effect_freeze_stage=3;if(!prepare_map())return 0;
  read_vram(0,0x8700,text_staging,256);effect_freeze_stage=7;
  if(!ff3_text_frozen_patterns(cells))return 0;

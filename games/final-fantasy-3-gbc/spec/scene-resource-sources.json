@@ -230,7 +230,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "d3aa73e743cb06215e2c59bc17d5d82980ce31b62cec276615704cc9bcf45767",
+      "sha256": "04f04902b7a08e57219878469a94f392460b27b57244337e120f0331cb3a7dad",
       "sites": [
         {
           "line": 27,
@@ -280,7 +280,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "963f96b0ab167e4da9cbaaf3dfc97144ba88c085768b83dc9e35002518a22a58",
+      "sha256": "044f08372217bf1cf027db789045dd137b11127fb52dbdd43813d9bfed08e107",
       "sites": []
     },
     {
@@ -587,7 +587,7 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "905581291a3f5cd1c0c30eacf090701967f74cdfa2e73a645b608be110cd2554",
+      "sha256": "de23b3b0cf8c6feda6ab53532dca3ef2357dd07dea8e939407850422c6f80005",
       "sites": []
     },
     {
@@ -749,7 +749,7 @@
     },
     {
       "path": "src/battle-terrain-load.c",
-      "sha256": "fd4697119747729e2c0f80ffb83152c937f793fc2b41086a972a58435f905d68",
+      "sha256": "6ee2c32367bfab9c64c60408d8e86e0b3fc89750a8c56f72c9a98dff51d723a4",
       "sites": [
         {
           "line": 14,
@@ -1028,7 +1028,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "05b8d5505671dcb991469d0d42f4def0f685d352892e4b703509ea83cff0024b",
+      "sha256": "0f6686b0774efd888883974f971b23752e37de85824753a146ad438898b035f8",
       "sites": []
     },
     {
@@ -1047,7 +1047,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "50f9323122350f900ba31834463dcc99c20634b9b788bac97e0c6eb7f1b7d92b",
+      "sha256": "6c138183e89778fee5c143986f3bf550c8dd205928a0f1e18a08da6782bea3b1",
       "sites": [
         {
           "line": 72,
@@ -1090,12 +1090,12 @@
     },
     {
       "path": "src/field-guest.inc",
-      "sha256": "85203fb4aa366228c2ca711328dfb808aeae3d33a800fb253f68f06f382ce454",
+      "sha256": "b58905db3758d3626fd67fc66164635d5b7a9d293dd7135cc8c97d916ee49323",
       "sites": []
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "baf2da6d0b940fc60ea8a0ad6e37b668c6dfb20af7717440801ed81b2c2a98b6",
+      "sha256": "9a5d2d928f861f56bf610aef2e65d2fe1fc0c5ead0e505bbfec9a7ca7daa5665",
       "sites": [
         {
           "line": 31,
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "3a077c00a3808d029043f1bda69b53a11e5f72598e1c1aef1f4d25485d72902a",
+      "sha256": "854b414eb0cb2852c8ac727ace9ba13023b106bafe6ba67e73f99e18223771b0",
       "sites": []
     },
     {
@@ -1437,10 +1437,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "b8f463759f9c6dbb01de4095d2a915b7331169f3e033ba3705880b9cef2176a7",
+      "sha256": "390215b774be83699b570bd15bb9228bd6d91580ffe9516eba4ad5c53f75cc4e",
       "sites": [
         {
-          "line": 605,
+          "line": 612,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]
@@ -1522,7 +1522,7 @@
     },
     {
       "path": "src/text-window.c",
-      "sha256": "2893e319c20dc8f7a91277ae7b35803f0ae7dd68f2311b835dbaf75d46046563",
+      "sha256": "77cd1d00e526750664e3dc302ac64847c0c7ea1ddbad91928cbbd6c08066ddbd",
       "sites": [
         {
           "line": 10,
@@ -1546,7 +1546,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "49a65d2f059504868f4e4d54823250185fbcf3c8fe44535b3c31700266b1ace4",
+      "sha256": "622c048e49879221d372d3a433e231b6e9b007cd3702cd09ff2ade31b353172e",
       "sites": []
     },
     {

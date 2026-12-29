@@ -121,7 +121,14 @@ uint8_t ff3_story_step_trigger(void) BANKED {
  }
  else
 #endif
- if(field.map==CABIN_MAP)site=cabin_ladder;
+ if(field.map==CABIN_MAP){
+#ifdef FF3_PAIRED
+  static const uint8_t bed[]={7,11,81,62};
+  site=field.target_x==bed[0]?bed:cabin_ladder;
+#else
+  site=cabin_ladder;
+#endif
+ }
 #ifdef FF3_PAIRED
  else if(field.world==2&&field.map==218){
   static const uint8_t crystal[]={6,15,49,79};
@@ -700,7 +707,7 @@ static uint8_t overworld(void){
  if(story_transition==192){
   /* B750 explicit F9 carries a destination. Terrain exits use the
    * property row, which is zero for the fire crystal room. */
-  if(field.world==3&&field.map==218)i=story_destination&63;
+  if(field.world==3&&(field.map==218||(field.map==CABIN_MAP&&npc_active&&npc_event==162)))i=story_destination&63;
   else if(!field.world&&(field.map==173||field.map==134||field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }

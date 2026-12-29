@@ -43,9 +43,12 @@ function arrays(source,bytes,s,banks){
 // The last packed page is a generated C unit that includes the same
 // header as the two field readers. A correct bank number can mask an
 // old object file when the header changes. Verify the actual bytes.
-export function checkEventPages(header,bytes,s){
+export function checkEventPages(header,bytes,s,deathTailBytes=0){
+ // A paired link appends the last text page after the optional
+ // death dictionary. Test the boundary even when the bytes match.
+ if(deathTailBytes)check(s._death_duals_tail>>>16===30&&s._death_duals_tail+deathTailBytes<=s._event_return_final,'Overlapping death and event pages');
  const local=bytes.subarray(14*PAGE,15*PAGE);
- for(const [name,bank] of [['event_return_text',14],['event_return_tail',32],['event_return_final',3],['event_book',14],['event_return_index',14]]){
+ for(const [name,bank] of [['event_return_text',14],['event_return_tail',32],['event_return_final',30],['event_book',14],['event_return_index',14]]){
   const words=name==='event_book'||name==='event_return_index';
   const prefix=name+(name==='event_return_index'?'[][3]={':'[]={');
   const body=header.split(prefix)[1]?.split('};')[0];
@@ -55,7 +58,7 @@ export function checkEventPages(header,bytes,s){
   if(bank===14)check(local.includes(data),'Stale local '+name);
   else{
    const address=s['_'+name],offset=(address&65535)-0x4000;
-   check(address>>>16===bank&&offset>=(bank===3?8192:0)&&offset+data.length<=PAGE&&
+   check(address>>>16===bank&&offset>=0&&offset+data.length<=PAGE&&
     bytes.subarray(bank*PAGE+offset,bank*PAGE+offset+data.length).equals(data),'Stale linked '+name);
   }
  }
@@ -112,7 +115,6 @@ export async function readRegion(root,area){
    parts.push(bytes.subarray(base+16,base+24));
    check(hash(Buffer.concat(parts))===row.sha256,'Linked enemy initialization '+row.profile);
   }
-  checkEventPages(sources.get('event-return-text.h'),bytes,symbols);
   const indexBank=symbols._ff3_encounter_prepare>>>16;
   check(indexBank===42&&symbols._ff3_encounter_map>>>16===indexBank,'Paired encounter index code bank');
   checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(indexBank*PAGE,(indexBank+1)*PAGE));
@@ -256,6 +258,7 @@ export async function readRegion(root,area){
   }
  }
  if(pooled){
+  checkEventPages(sources.get('event-return-text.h'),bytes,symbols,death.get('death_duals_tail')?.length);
   // Tails of the underwater profiles share their banks with the
   // resident terrain, Dragon Peak animation and the audio driver page.
   for(let i=0;i<3;i++){

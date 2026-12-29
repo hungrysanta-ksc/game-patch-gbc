@@ -120,6 +120,22 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
  if(world)rows.push([0x3b9,story.get('E0083_00_143_a_03')],[0x2d2,story.get('E0083_00_143_a_03')],[0x14c,system.get('MSG_SYSTEM_408')],[0x14d,system.get('MSG_SYSTEM_402')],[0x14e,system.get('MSG_SYSTEM_405')]);
  if(paired){
   rows.push(...urText(story));
+  // EAEC / 92EE use direct F1 slots during the awakening. F0 in
+  // event A1 uses the newly visible object 135's $AF / $B0 pair.
+  const parts=(prefix,...ids)=>ids.map(i=>story.get(prefix+String(i).padStart(2,'0'))).join('\\n');
+  const wake='E0081_00_142_a_',join='E0318_00_142_a_',fang='E0315_00_142_a_';
+  const ruins='E0082_00_253_a_',ship='E0083_01_143_a_';
+  rows.push([836,parts(wake,1)],[175,parts(wake,2)],[176,parts(wake,3,4).replaceAll('~','ー')],[177,parts(wake,5,6,7).replaceAll('~','ー')],[178,parts(wake,8)],
+   [938,story.get('N026_C00_142_01_02')],[939,story.get('N026_C00_142_01_01')],
+   [943,lines(join,9).replaceAll('~','ー')],[944,lines(fang,5)],
+   [947,story.get('N999_C10_253_a_01')],[65,parts(ruins,1,2)],[148,parts(ruins,3)],
+   [948,lines('E0083_00_143_a_',2)],[114,parts(ship,1,2,3)],[115,parts(ship,4)],
+   [116,parts(ship,5)],[117,parts(ship,6)],[112,parts(ship,7,8)],
+   [118,parts(ship,9,10,11,12)],[113,parts(ship,13,14)]);
+  for(let i=0;i<5;i++)rows.push([221+i,story.get('E103'+(5+i)+'_00_999_a_01')]);
+  for(let i=1;i<=3;i++)rows.push([823+i,story.get('P013_C00_253_0'+i+'_01')],
+   [i===3?830:826+i,story.get('P013_C00_255_0'+i+'_01')]);
+
   // 2C/AB8E and ABC8 use direct F1 IDs, while 107 uses the
   // high-page F0 table (909, shared with Saronia).
   const odin='E0282_00_113_a_',lute='E0080_00_252_a_';
@@ -156,7 +172,9 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
 // whole words for Korean, retaining even the operands of inline controls.
 // Keep offsets in encoded bytes so page rewinds never need decoder state.
 export function packEventText(messages,paired=true){
- const freq=new Map(),pages=[[],[],[]],limits=[6144,16384,8192],index=[];
+ // Leave 1 KiB on 32. The final page shares 30 with up to 5 KiB of
+ // two-owner death cells. Each message must fit in a single ROM page.
+ const freq=new Map(),pages=[[],[],[]],limits=[6144,15360,11264],index=[];
  for(const [,words] of messages)for(const v of words){
   check(Number.isInteger(v)&&v>=0&&v<=65535,'Event word '+v);
   freq.set(v,(freq.get(v)||0)+1);
