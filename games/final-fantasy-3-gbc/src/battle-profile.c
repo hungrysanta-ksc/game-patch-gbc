@@ -82,7 +82,7 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
  if(n>32)n=32;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.maps+2u*y,&key,2);
  if(!(key&0x8000u)){
-  bank=137+(key>>8);row=(const uint8_t*)0x4000u+64u*(uint8_t)key;
+  bank=(key>>8)==19?207:137+(key>>8);row=FF3_ROW_BASE(bank)+64u*(uint8_t)key;
   if(origin){memset(out,0,32);memset(out+352,8,32);}
   if(origin<32){
    ff3_party_copy(bank,row+origin,out,32-origin);

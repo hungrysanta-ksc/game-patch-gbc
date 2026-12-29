@@ -8,7 +8,7 @@ import {makerProject} from '../tools/maker-project.mjs';
 const {data}=await input(),digest=hash(data),db=itemCatalog(data);
 test('complete item-use populations and reverse references without private names',()=>{
   assert.deepEqual(db.summary,{slots:134,weapons:86,itemSlots:48,checks:5632,references:49,
-    linkedSpells:37,effects:12,targetChecks:115,reviewed:0,partyRenderers:6});
+    linkedSpells:37,effects:12,targetChecks:115,reviewed:0,partyRenderers:7});
   const users=db.effects.flatMap(g=>g.users);
   assert.equal(new Set(users).size,49);
   for(const i of db.items){
@@ -61,12 +61,23 @@ test('menu FF is indexed before weapon mask; 7F is not an executable spell',()=>
 });
 test('generated C and UI share a fail-closed capability list',()=>{
   const ids=liveItemIds(data);
-  assert.deepEqual(ids,[166,167,168,170,174,175]);
+  assert.deepEqual(ids,[166,167,168,169,170,174,175]);
   assert.deepEqual(db.items.filter(i=>i.partyRenderer).map(i=>i.id),ids);
   assert.deepEqual([...liveItemMacro(data).split('\n')[0].matchAll(/==(\d+)/g)].map(m=>Number(m[1])),ids);
   const bad=Buffer.from(data);
   bad[db.spells[64].source.offset+6]^=1;
   assert.throws(()=>liveItemIds(bad),/linkage/);
+});
+test('Phoenix Down is a single party Life caller, not a shared or enemy item',()=>{
+  const item=db.items.find(i=>i.id===169),spell=db.spells[item.spell];
+  assert.deepEqual([item.spell,spell.effect,spell.body,spell.itemKernel],[25,5,5,'status']);
+  assert.deepEqual(item.target,{input:'cursor',initial:'party',selectorFlags:2});
+  assert.doesNotMatch(liveItemMacro(data).split('\n').slice(1).join('\n'),/==169\b/);
+  for(const part of [3,4,5,6]){
+    const bad=Buffer.from(data);
+    bad[spell.source.offset+part]^=1;
+    assert.throws(()=>liveItemIds(bad),/linkage 169/);
+  }
 });
 test('draft can change the linked action without changing the base or reserving a real slot',()=>{
   const base=structuredClone(db);
@@ -85,7 +96,9 @@ test('draft can change the linked action without changing the base or reserving 
   assert.equal(base.items.find(i=>i.id===168).spell,64);
   assert.throws(()=>maker.save([row,row]),/중복/);
   assert.throws(()=>maker.edit('item:166',row.base,row.preset,'bad'),/ID/);
-  assert.throws(()=>maker.edit('draft:x',row.base,'item:169','bad'),/미지원/);
+  const life=maker.preview(maker.edit('draft:life',row.base,'item:169','Life'));
+  assert.deepEqual([life.spell,life.effect,life.body],[25,5,5]);
+  assert.throws(()=>maker.edit('draft:x',row.base,'item:171','bad'),/미지원/);
   assert.throws(()=>maker.edit('draft:x','weapon:1',row.preset,'bad'),/아이템/);
   assert.throws(()=>makerProject(db).restore(JSON.parse(saved)),/미지원/);
   imported.items.find(i=>i.id===166).revision='changed';

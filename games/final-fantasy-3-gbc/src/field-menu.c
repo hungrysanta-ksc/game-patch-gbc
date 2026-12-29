@@ -485,8 +485,19 @@ void ff3_field_menu(uint8_t pressed) BANKED {
    * The picker never reorders, equips or consumes an item itself. */
   if(!(pressed&J_START)){
    ff3_field_front();
+#ifdef FF3_PAIRED
+   /* EAB0..EAC6 presents to the synthetic object DF only in the
+    * absence of a facing NPC. Keep the real object array untouched. */
+   if(field.world==3&&field.map==91){
+    if(ff3_field_talk()||((field.target_x|field.target_y)&32)||
+       map_workspace.tiles[32u*field.target_y+field.target_x]!=0x71)return;
+    focus=223;
+   }else
+#endif
+   {
    if(!ff3_field_talk()||(!(field.world==2&&field.map==65&&object_part1[field.slot]==2)&&object_part1[field.slot]!=4&&object_part1[field.slot]!=152&&object_part1[field.slot]!=68&&object_part1[field.slot]!=192&&object_part1[field.slot]!=104&&object_part1[field.slot]!=161&&object_part1[field.slot]!=86&&object_part1[field.slot]!=5))return;
    focus=object_part1[field.slot];
+   }
   }
   ff3_field_flush();ff3_event_audio(0x97);
   for(i=0;i<4;i++)pose(i);

@@ -26,6 +26,7 @@ void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) B
  const uint8_t *r;
  switch(graphic){
  case 0:r=back?medusa_updates1:medusa_updates0;break;
+ case 11:r=back?goldor_updates1:goldor_updates0;break;
  case 12:r=back?rat_updates1:rat_updates0;break;
  case 13:r=back?djinn_updates1:djinn_updates0;break;
  case 19:r=back?kraken_updates1:kraken_updates0;break;

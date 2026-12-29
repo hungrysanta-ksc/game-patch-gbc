@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "8bdbd763f971e87737cf9647fd2e9fb77e6e39adc2b8064c22e05fdc67a81412",
+      "sha256": "48eb7b848000b6bf9904e9b37fe35e0a3d97d503208a58fae62b1d2792fb9763",
       "sites": [
         {
           "line": 48,
@@ -225,7 +225,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "10726069ea9c32eb2ee5511214fe44db8ce056bb8c8bec326508599cde423314",
+      "sha256": "d3aa73e743cb06215e2c59bc17d5d82980ce31b62cec276615704cc9bcf45767",
       "sites": [
         {
           "line": 27,
@@ -480,7 +480,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "eba185e1b2b253d0262db6aa72c6da852c98b090d9563543fdcd963940f82305",
+      "sha256": "2f1e591d23e50914fb39925129c97ba0c0cb15ff69b32e41900580e30e26d1e3",
       "sites": [
         {
           "line": 43,
@@ -499,7 +499,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 141,
+          "line": 151,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -582,7 +582,7 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "af5eb606342cf3e43ed69c3096a96bd16d4d2f8195c3741db494b5905d1438b7",
+      "sha256": "35177fa951edaba3bed021127e652108a4688cc8bbbec9c759a2c62e986d7ed3",
       "sites": []
     },
     {
@@ -592,7 +592,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "e733fdf6abc861b23818988bce03ebf0dde61ee044a78cf53a60ef4dc9c30b5c",
+      "sha256": "3837d886ece187fc79f5826824858e0cf90ee530610265d25cdda9487efe43c6",
       "sites": [
         {
           "line": 46,
@@ -620,7 +620,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "a66f7d6e25a480abcf900b3b573141a1394207a6d706100482ed7a4d6be3976c",
+      "sha256": "73796a42680cfdcc95a49c06935ca8b37884476a181856cf604ae4458c6c3365",
       "sites": [
         {
           "line": 44,
@@ -1018,7 +1018,7 @@
     },
     {
       "path": "src/dragon-rows.inc",
-      "sha256": "1be10e7db14f629ed1d0c43a5973c7679b61632d0fb286f2e7dbff0329f456c8",
+      "sha256": "17fb05111cbff25c1953e69aa19376a2715a9cc7c57ee30f00240e287d225d2a",
       "sites": []
     },
     {
@@ -1042,7 +1042,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "9ab4e78617ef625591b1c95e4c9faba023acfeea43a5d90f633d4e47cbd796ca",
+      "sha256": "fab85a7cd8a7ee56dbd0ab6d29ce080dd24deb2fc1a33e6bc3bc97f32451e463",
       "sites": [
         {
           "line": 70,
@@ -1090,7 +1090,7 @@
     },
     {
       "path": "src/field-menu.c",
-      "sha256": "fa70115070be9bb18b130b40034ff08c20bb879f9a3f4b83eba9bb818f8d3377",
+      "sha256": "bbb06e035a03926a230fdb04be1ca8e49a35e9e1994d11613976abe219faccb7",
       "sites": [
         {
           "line": 31,
@@ -1305,7 +1305,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "c5aff5b62e78dfb98a327239139e88737648d29be330ed1feca8c888086bfcc2",
+      "sha256": "f3265e3a6e66556d308051660f7c4e695bf261365922109d5458917474b4d94c",
       "sites": []
     },
     {
@@ -1418,7 +1418,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "55a6ec310e3dec8c71522c8d753c9dc9998decdb6324e5794333cb2affdf9e9d",
+      "sha256": "af41e442dff41e54185a66fd1e6dd4726e3be4b96cbd4d6f20c4885e8e58ff0d",
       "sites": [
         {
           "line": 199,
@@ -1541,7 +1541,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "1d944a126e1664486f432aec73ccaafee081dccedb787504a47fdef7e0d84bf9",
+      "sha256": "c75da5761a0e8b38b267db938800f0ffe89b94f29d6ca7721d84d8ba390a9a4b",
       "sites": []
     },
     {

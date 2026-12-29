@@ -273,6 +273,14 @@ export function urText(story){
   ...[6,7,8,9].map((n,i)=>[805+i,story.get('N011_C00_097_0'+n+'_01')]),
   ...[9,10,11,12].map((n,i)=>[809+i,story.get('N011_C00_214_'+String(n).padStart(2,'0')+'_01')]),
   [813,story.get('N012_C00_218_01_01')],
+  // EAEC reads the surface key record, event B2 uses F1 67.
+  [259,story.get('N999_C01_999_1_01')],[103,story.get('N999_C01_999_1_02')],
+  [378,story.get('N999_C01_999_1_03')],
+  // 2C/9DCE and 9DD4. F0 follows the two object records, F1 uses
+  // direct slots. The shatter and the final laugh share C3.
+  [814,row('E0073_00_226_a_',1)],[194,row('E0073_01_226_a_',1)],
+  [195,row('E0073_01_226_a_',2,3,4,5)],
+  [818,row('E0073_01_226_a_',6)],[819,row('E0073_01_226_a_',7,8)],
   [40,row('E0067_03_100_a_',1,2)],[41,row('E0067_03_100_a_',3,4)],
   [33,row('E0066_00_260_a_',1)],[32,row('E0066_00_260_a_',2,3)],[142,row('E0066_00_260_a_',4,5)],
   ...[196,197,198,199,200].map((id,i)=>[id,row('E'+(1024+i)+'_00_999_a_',1)]),

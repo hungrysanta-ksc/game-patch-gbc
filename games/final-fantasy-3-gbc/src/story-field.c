@@ -238,11 +238,19 @@ uint8_t ff3_story_change(void) BANKED {
 }
 uint8_t ff3_story_stairs(void) BANKED {
  const uint8_t *row=find_map(field.world,field.map);
- uint8_t destination;
+ uint8_t destination,property=field.property;
  if(!row||npc_active||story_world)return 0;
+#ifdef FF3_PAIRED
+ /* E6A8 checks a one-step latch, not a persistent per-door switch.
+  * E38B clears it on the next accepted movement (finish_step). */
+ if(property==96){
+  if(!(ff3_game_state[33]&64))return 0;
+  property=80; /* E6B1 joins the ordinary entrance path at E69D. */
+ }
+#endif
  destination=row[3];
 #ifdef FF3_WORLD
- if(field.property==64||field.property==80){
+ if(property==64||property==80){
   /* The paired door table spans both worlds and now exceeds 255 entries. */
   uint16_t i=first_room(story_doors[0],5,sizeof(story_doors)/sizeof(story_doors[0]),field.world,field.map);
   for(;i<sizeof(story_doors)/sizeof(story_doors[0]);i++){
@@ -254,18 +262,28 @@ uint8_t ff3_story_stairs(void) BANKED {
  }
 #endif
 #ifdef FF3_WORLD
- if(!field.property&&!depth)field.trigger=64;
- else if((field.property>>4)==1)field.trigger=192;
+ if(!property&&!depth)field.trigger=64;
+ else if((property>>4)==1)field.trigger=192;
  else
 #endif
- if(!field.property&&depth)field.trigger=64;
- else if((field.property==64||field.property==80)&&find_map(field.world,destination)){
+ if(!property&&depth)field.trigger=64;
+ else if((property==64||property==80)&&find_map(field.world,destination)){
 #ifdef FF3_WORLD
   if(depth>=45)return 0;
 #endif
-  if(field.property==80){
-   ff3_event_audio(0x83);
-   map_workspace.tiles[(uint16_t)field.target_y*32+field.target_x]=0x7e;
+  if(property==80){
+#ifdef FF3_PAIRED
+   if(field.property==96){
+    ff3_event_audio(0x92);
+    /* E6F2/E715 replaces the visible door before the transfer.
+     * Reuse the two-row queue also used by E6F0 for chests. */
+    ff3_field_refresh_tile((uint16_t)field.target_y*32+field.target_x,0x7e);
+   }else
+#endif
+   {
+    ff3_event_audio(0x83);
+    map_workspace.tiles[(uint16_t)field.target_y*32+field.target_x]=0x7e;
+   }
    npc_draw_valid=0;
   }
   field.trigger=128;story_destination=destination;

@@ -7,6 +7,9 @@ extern uint8_t effect_keep_head,effect_retained;
 /* BB61 has up to 30 tall objects. Reuse AD2B's safe foot cells in
  * the signed BG, retaining mixed rows without its numeral OAM lease. */
 #define FF3_FREEZE_BLIZZARD 3
+/* 4..7 reserve a party palette. A residual-free plane can instead
+ * pair every column of the horizontal B5B8 pose. */
+#define FF3_FREEZE_PRONE 8
 /* Scene teardown invalidates this only after effect_signed has been released. */
 extern uint8_t effect_freeze_cache_valid;
 uint8_t ff3_effect_freeze(void) BANKED;

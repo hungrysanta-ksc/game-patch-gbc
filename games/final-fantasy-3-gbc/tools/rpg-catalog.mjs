@@ -8,14 +8,15 @@ import {sourceMagicTargetMode} from './battle-select-source.mjs';
 // Guard each path by the expected spell, effect and body. A shared effect
 // alone cannot authorize another item, an enemy target or an animation.
 const integrated = [
-  [166,63,24], [167,63,24], [168,64,20],
+  [166,63,24], [167,63,24], [168,64,20], [169,25,5,5],
   [170,18,6], [174,40,6], [175,53,6]
 ];
 export function liveItemIds(rom) {
   const {itemSpells,properties}=statusCastTables(rom);
-  return integrated.map(([id,spell,effect])=>{
-    check(itemSpells[id-152]===spell && properties[spell*8+4]===effect &&
-      properties[spell*8+6]===0, 'Unverified live item linkage '+id);
+  return integrated.map(([id,spell,effect,body=0])=>{
+    const p=properties.subarray(spell*8,spell*8+8);
+    check(itemSpells[id-152]===spell && p[4]===effect && p[6]===body &&
+      (id!==169 || (p[3]===128 && p[5]===0xb4)), 'Unverified live item linkage '+id);
     return id;
   });
 }

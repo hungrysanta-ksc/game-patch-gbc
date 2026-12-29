@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {stateCpu} from '../tools/state-source.mjs';
+import {makeMapAssets} from '../tools/map-assets.mjs';
+import {originalTreasure,treasureCatalog} from '../tools/treasure-source.mjs';
+import {scriptState} from '../tools/story-field-audit.mjs';
+import {stateCpu,segment} from '../tools/state-source.mjs';
 import {worldDoors,restoredPatterns,waterReveal} from '../tools/story-field-source.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
 import {packEventText} from '../tools/battle-victory-source.mjs';
@@ -30,6 +33,70 @@ test('A229 last hit wakes the target before the 8411 party refresh comparison',(
  }
 });
 const commands=id=>decodeEvent(data,data.readUInt16LE(0x58610+2*id)).commands;
+test('E968 uses only the displayed Thief and E6A8 checks the one-step latch',()=>{
+ const {groups:g}=makeMapAssets(data,{verify:false});
+ const doors=worldDoors(data,true).filter(([world,id])=>world===3&&id>=91&&id<=99);
+ assert.deepEqual(doors.filter(r=>r[1]===91).map(r=>r.slice(2)),
+  [[12,3,96],[4,14,92],[20,14,93],[4,23,94],[20,23,95]]);
+ assert.deepEqual(doors.filter(r=>[93,99,97].includes(r[1])).map(r=>r.slice(1)),
+  [[93,24,3,99],[97,1,3,98],[99,27,3,97]]);
+ for(const [,,x,y,to] of doors.filter(r=>r[1]===91&&r[4]!==96)){
+  for(const lead of [0,64,128,192]){
+   const c=stateCpu(data),m=c.m;
+   c.banks=[58,59,62,63];m[0x78]=3;
+   m.set(g.properties[347],0x780);m.set(g.layout[g.selection[347][0]],0x7400);
+   c.call(0x918a);
+   m[0x84]=x;m[0x85]=y;m[0x33]=8;
+   m[0x600e]=lead;m[0x61c0]=8;m[0x6021]=7;
+   c.call(0xea3d);
+   const unlocked=lead===192;
+   assert.equal(m[0x76],unlocked?122:3);
+   assert.equal(m[0x6021],unlocked?71:7);
+   c.call(0xe6a8);
+   assert.equal(c.p&1,unlocked?0:1);
+   assert.equal(m[0x7f49],unlocked?146:0);
+   if(unlocked){
+    assert.equal(m[0xd],126);
+    assert.equal(m[0xab],128);
+    segment(c,0xe38b,0xe393);assert.equal(m[0x6021],7);
+    segment(c,0xe2af,0xe2b9);assert.equal(m[0x48],to);
+   }
+  }
+ }
+});
+test('EB16 accepts item 98 for synthetic DF, then consumes one key through event 178',()=>{
+ const keys=[];
+ for(let i=0;i<24;i++){
+  const p=0x50010+data.readUInt16LE(0x58840+2*i);
+  if(data[p]===223)keys.push(i+152);
+ }
+ assert.deepEqual(keys,[152]);
+ const c=stateCpu(data),p=0x50010+data.readUInt16LE(0x58840);
+ c.m.set(data.subarray(p+1,p+64),0x7b00);c.call(0x9319);
+ assert.equal(c.m[0x6c],178);
+ assert.deepEqual(commands(178).map(t=>[t.op,t.operand??0]),[[231,152],[242,14],[241,103],[255,0]]);
+ for(const count of [1,2]){
+  const state=Buffer.alloc(1024);state[33]=7;state[194]=152;state[226]=count;
+  const after=scriptState(data,{fieldWorld:3},state,commands(178));
+  assert.deepEqual([after[33],after[194],after[226]],[71,count===1?0:152,count-1]);
+ }
+});
+test('Goldor room 96 shares eleven items in one stack without using switch 221',()=>{
+ const {groups:g}=makeMapAssets(data,{verify:false});
+ const {offsets,cells,ids}=treasureCatalog(data);
+ const lo=offsets[352],hi=offsets[353];
+ assert.deepEqual(ids.slice(lo,hi),[211,212,213,214,215,216,217,218,219,220,222,223]);
+ let state=Buffer.alloc(1024);state.fill(255,96,128);
+ for(let i=hi-1;i>=lo;i--){
+  const x=cells[i]&31,y=cells[i]>>5;
+  const chest=originalTreasure(data,state,3,96,x,y,g);
+  assert.deepEqual([x,y,chest.item,chest.text,chest.sound,chest.tile,chest.battle],
+   [13+i-lo,22,i===hi-1?3:38,345,63,125,null]);
+  state=chest.state;
+  assert.equal(originalTreasure(data,state,3,96,x,y,g),null);
+ }
+ assert.deepEqual([state[192],state[224],state[193],state[225],state[123]],[3,1,38,11,32]);
+});
 test('EB16 matches the bedside object before 9319 reads conditions',()=>{
  const c=stateCpu(data),items=[];
  function select(table,id,offer=false){

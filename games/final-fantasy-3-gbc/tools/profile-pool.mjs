@@ -22,7 +22,7 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    check(this.first===128?id<16768+256:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
+    check(this.first===128?id<16768+512:this.first===137?id<19*256+224:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
    const id=this.ids.get(key);
@@ -44,8 +44,8 @@ class Dictionary {
  async emit(dir){
   const files=[];let stride=1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   if(this.first===128&&i>=12288)stride=i>=16768?256:i>=14720?1024:Math.min(512,14720-i);
-   const bank=this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
+   if(this.first===128&&i>=12288)stride=i>=16768?512:i>=14720?1024:Math.min(512,14720-i);
+   const bank=this.first===137&&i>=19*256?207:this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');

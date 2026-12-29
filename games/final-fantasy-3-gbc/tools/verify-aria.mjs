@@ -13,6 +13,9 @@ import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyResidentViews} from './verify-profile-pool.mjs';
 import {restoredPatterns} from './story-field-source.mjs';
+import {makeMapAssets} from './map-assets.mjs';
+import {sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
+import {originalTreasure} from './treasure-source.mjs';
 import {auditLandings} from './division-route.mjs';
 
 const {local,data}=await input(),dir=ROOT+'/build/scene-paired',runner=ROOT+'/build/water-support';
@@ -29,12 +32,16 @@ const kraken=process.argv.includes('--kraken');
 const amur=process.argv.includes('--amur');
 const town=process.argv.find(v=>v.startsWith('--town='))?.slice(7);
 check(!town||amur,'Town checkpoint requires --kraken --amur');
-const wreck=town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
+const goldor=process.argv.find(v=>v.startsWith('--goldor='))?.slice(9);
+const vault=process.argv.includes('--vault');
+check(!vault||goldor,'--vault requires --goldor');
+check(!goldor||(!town&&!amur&&!kraken),'Choose one checkpoint');
+const wreck=goldor||town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
 const support=wreck?process.argv.find(v=>v.startsWith('--support='))?.slice(10):null;
 const items=wreck&&process.argv.includes('--items');
 check(!amur||kraken,"Amur follows the Water Crystal");
-const tozus=town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
-const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
+const tozus=goldor?{goldor:true,...(vault?{vault:true}:{}),mage:3,aria:true}:town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
+const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(goldor?vault?'-vault':'-goldor':town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
 const output=out+'/result.json',config=out+'/boot.json',reuse=process.argv.includes('--reuse');
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-aria-');
 const symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
@@ -43,16 +50,18 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local bossFormation=83\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 if(!reuse&&!process.argv.includes('--built'))await promisify(execFile)(local.dotnet,['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],{env});
-const prior=town?await read(town):null,returned=prior?.storyShots.find(s=>s.label==='returned');
+const prior=goldor?await read(goldor):town?await read(town):null,returned=prior?.storyShots.find(s=>s.label===(goldor?'goldor':'returned'));
+if(goldor)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,91)),'Finished sewer party');
 if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,80)),'Finished Water Crystal party');
-// Seal the same 1 KiB party just south of Amur using AE5C, outside the town gate.
-const supplied=town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
+// AE5C stores the top left, seven tiles northwest of the player.
+// Resume one step south of the manor (184,207) or Amur (171,182).
+const supplied=goldor?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,177,201]):town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
 const spec={tozus,paired:true,worldBoot:wreck?2:0,journey:wreck?'surface':'hein',towerBattles:true,wait:0,dll,home,rom:file,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
 if(!reuse){
  if(wreck){
   const {sourceValid}=await import('./state-source.mjs');
-  check(kraken&&sourceValid(data,supplied,2)&&(town?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
+  check((kraken||goldor)&&sourceValid(data,supplied,2)&&((town||goldor)?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
   const ram=Buffer.alloc(32768,255);
   supplied.copy(ram,1024);
   await fs.mkdir(home+'/Saves',{recursive:true});
@@ -90,7 +99,7 @@ const event=(a,b,id)=>{
 const captures=q.storyShots.filter(s=>s.flight?.submitted||s.flight?.sewer);
 let pixels=0;
 const waterEnd=q.entries.findIndex(e=>e.formation===359);
-if(!town){
+if(!town&&!goldor){
 if(wreck){
  check(f('flood')[23]===2&&state('flood').equals(supplied)&&xy('flood').join()==='167,65','Real NES wreck party');
 }else{
@@ -127,8 +136,8 @@ const surface=state('flood');surface[8]=2;
 pixels=(wreck?0:await auditLandings(data,region,{home,storyShots:[shot('edge')]}))+
  await auditLandings(data,worldRegion(data,surface),{home,storyShots:captures.slice(wreck?0:1).filter(s=>f(s.label)[23]===2)});
 }
-if(kraken){
- const restored=state(town?'town-start':'amur');restored[8]=3;
+if(kraken||goldor){
+ const restored=state(goldor?'manor-road':town?'town-start':'amur');restored[8]=3;
  pixels+=await auditLandings(data,worldRegion(data,restored),{home,storyShots:captures.filter(s=>f(s.label)[23]===3)
   .map(s=>({...s,hideLeader:s.label==='surface'}))},(g,map)=>{
   if(map!==336&&map!==261)return;
@@ -220,6 +229,59 @@ if(amur){
   state('delilah').subarray(192,256).equals(state('shod').subarray(192,256)),'Shoes switch without bag mutation');
  const battles=q.entries.slice(waterEnd+1);
  check(battles.filter(e=>e.formation===401).length===1&&battles.some(e=>e.formation>=284&&e.formation<=289),'Sewer F7 and ordinary encounters');
+}
+if(goldor){
+ const labels=['manor-road','manor','locked','unlocked','side','corridor','maze','throne'];
+ check(labels.map(l=>f(l)[24]).join()==='255,91,91,91,93,99,97,98'&&labels.every(l=>f(l)[23]===3),'Goldor room sequence');
+ check(state('manor-road').equals(supplied)&&xy('manor-road').join()==='184,208','Manor checkpoint');
+ check(q.entries.some(e=>e.formation>=287&&e.formation<=291),'Manor ordinary encounter');
+ let gear=sourceMenuClear(data,sourceJobChange(data,state('manor'),0,2).state);
+ for(const [member,slot,id] of [[0,0,103],[0,1,121],...(vault?[]:[[3,0,98]])]){
+  const index=gear.subarray(192,224).indexOf(id);
+  check(index>=0,'Held gear '+id);
+  gear=sourceEquip(data,gear,member,slot,index).state;
+ }
+ check(gear.equals(state('manor-gear')),'Original Monk and Thief gear');
+ const locked=state('locked');
+ check(locked[256+locked[14]]===8&&!(locked[33]&64)&&shot('lock-text-0').text===378&&
+  state('unlocked')[33]&64&&!(state('side')[33]&64),'Thief door and one-step permission');
+ check(calls('unlocked','side')==='7/18,7/19,2/2','E6F2 unlock, doorway and room audio');
+ if(vault){
+  check(f('vault')[24]===96&&f('hall')[24]===91,'Vault stairs and return');
+  const {groups}=makeMapAssets(data,{verify:false});
+  for(let x=13;x<=24;x++){
+   const box=originalTreasure(data,state('box-'+x),3,96,x,22,groups);
+   check(box?.tile===125&&box.state.equals(state('opened-'+x))&&shot('loot-'+x+'-text-0').text===box.text&&
+    calls('box-'+x,'opened-'+x).split(',').includes('7/'+box.sound),'EA3D chest '+x);
+  }
+ }else{
+  const end=['approach','defeated','free','manor-exit','ship','air'];
+  check(end.map(l=>f(l)[24]).join()==='98,98,98,255,255,255'&&end.every(l=>f(l)[23]===3)&&xy('manor-exit').join()==='184,207','Goldor exit');
+  const removed=sourceUnequip(data,state('throne'),3).state;
+  let hunter=sourceMenuClear(data,sourceJobChange(data,removed,3,6).state);
+  for(const [slot,id] of [[3,77],[5,84],[0,98]]){
+   const index=hunter.subarray(192,224).indexOf(id);
+   check(index>=0,'Hunter gear '+id);
+   hunter=sourceEquip(data,hunter,3,slot,index).state;
+  }
+  check(hunter.equals(state('approach')),'Hunter bow, arrows and helm');
+  const boss=q.entries.filter(e=>e.formation===360);
+  check(boss.length===1&&boss[0].monsters.slice(16,18)==='d4'&&q.entries.length>1,'F7 68 and ordinary encounters');
+  const pages=prefix=>[...new Set(q.storyShots.filter(s=>s.label.startsWith(prefix)).map(s=>s.text))].join();
+  check(pages('goldor-intro-')==='814'&&pages('goldor-end-text-')==='194,195'&&pages('key-text-')==='818,819','Goldor and key texts');
+  // BEA4 emits one BC per block before victory. F8 then owns the
+  // scene audio, including the silent break between the two speeches.
+  const before=shot('goldor-end-text-0').serial;
+  const tail=sound.requests.slice(before-17,before).map(r=>r.op+'/'+r.arg);
+  check(tail.slice(0,14).every(t=>t==='7/60')&&tail.slice(14).join()==='2/7,2/2,2/61'&&
+   calls('goldor-end-text-0','defeated').split(',').filter(t=>t!=='7/89').join()==='7/60,8/127'&&
+   calls('before-key','free').split(',').filter(t=>t!=='7/89').join()==='2/23,5/127,2/2','BEA4 and F8 Goldor cue order');
+  for(const [start,end,id] of [['goldor-end-text-0','defeated',155],['before-key','free',156]]){
+   check(scriptState(data,{fieldWorld:3},state(start),commands(id)).equals(state(end)),'Original event state '+id);
+  }
+  check(state('defeated')[32]&32&&state('defeated')[40]&2&&!(state('free')[32]&32),'Chain removed only by the key');
+  check(xy('ship').join()==='169,184'&&f('ship')[79]===3&&f('air')[79]===4,'Enterprise boarding and takeoff');
+ }
 }
 check(pixels===captures.length*160*144,'Complete picture set');
 const link=await readRegion(ROOT,'paired'),residentViews=verifyResidentViews(link);

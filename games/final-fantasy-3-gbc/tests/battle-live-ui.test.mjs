@@ -5,18 +5,49 @@ import {hpGlyphs,hpGlyphIndex,hpAdvance,hpTextX} from '../tools/battle-hp-font.m
 import {originalActionFlow} from '../tools/battle-action-source.mjs';
 import {liveSpellIds,liveStatusMagic,learnedSpellAssets,precastAssets} from '../tools/live-command-assets.mjs';
 import {magicSource} from '../tools/battle-magic-source.mjs';
-import {ordinaryDamageIds} from '../tools/battle-status-cast-source.mjs';
+import {C,ordinaryDamageIds} from '../tools/battle-status-cast-source.mjs';
+import {Q,commandCastSeed,sourceCommandCast} from '../tools/battle-command-cast-source.mjs';
+import {initializedBattle} from '../tools/battle-transition-source.mjs';
+import {animationAssets} from '../tools/battle-animation-source.mjs';
+import {magicSequenceReference} from '../tools/battle-magic-frames.mjs';
 import {sourceMagicTargetMode} from '../tools/battle-select-source.mjs';
 import {sourceMessage} from '../tools/battle-message-source.mjs';
 
 test('supported live medicines also have the Korean action-name message required by the original caller',async()=>{
  const {data,local}=await input(),a=await liveUiAssets(data,local.text,{items:true});
- for(const item of [166,167,168,170,174,175]){
+ for(const item of [166,167,168,169,170,174,175]){
   const source=sourceMessage(data,[6,item,1,255,1,0,0,0,0,255]);
   assert.equal(source.sourceId,0x400+item);let entry;
   for(let i=0;i<a.message_index.length;i+=5)if(a.message_index.readUInt16LE(i)===source.sourceId)entry=a.message_index.subarray(i,i+5);
   assert.ok(entry,'Original item action message '+item);assert.ok(entry[4]>0);
   const words=a.message_words.subarray(entry.readUInt16LE(2),entry.readUInt16LE(2)+entry[4]);assert.equal(words.length,entry[4]);assert.ok(words.every(v=>v<a.glyphCount));
+ }
+});
+
+test('9DE4 Phoenix Down feeds B922 the dead or living target and trims only a successful Life body',async()=>{
+ const {data}=await input(),sounds=animationAssets(data).tables.sounds;
+ for(const dead of [false,true]){
+  const seed=commandCastSeed(data,25,{item:169,mask:64});
+  if(dead){seed[65]=128;seed.writeUInt16LE(0,67);}
+  const {ok,state}=sourceCommandCast(data,seed),cast=state.subarray(Q.cast,Q.command);
+  assert.equal(ok,1);
+  assert.deepEqual([...cast.subarray(C.spell,C.hit+1)],[25,1,169,1,64,dead?64:0]);
+  assert.equal(state[65],0);
+  assert.equal(state.readUInt16LE(67),dead?2:seed.readUInt16LE(67));
+  assert.equal(state[Q.bag+32],seed[Q.bag+32]-1);
+  assert.deepEqual(state.subarray(7,15),seed.subarray(7,15));
+  // Run the party item branch. A zero hit mask still has a selected target.
+  const {m}=initializedBattle(data,{formation:3,rows:[0,1,0,1],terrain:0,back:false}),c=m.c;
+  m.call(0xb469);m.call(0xb304);m.call(0xafd8);
+  c.m[0x7e88]=cast[C.spell];c.m[0x7e9d]=cast[6];c.m[0x7e9a]=state[Q.command+3];
+  c.m[0x7e99]=c.m[0x7e89]=cast[C.mask];c.m[0x7e9b]=cast[C.hit];
+  c.m[0x52]=c.m[0x7eb8]=c.m[0xc9]=0;c.m[0xcc]=cast[C.item];c.m[0xca]=sounds[cast[C.spell]];
+  c.x=c.m[0x95]=0;c.m[0x7e98]=128;
+  const step=c.step.bind(c),counts=new Uint16Array(65536);
+  c.step=function(){if(this.banks[1]===0x33)counts[this.pc]++;step();};
+  m.call(0xb15e);
+  assert.deepEqual([counts[0xac40],counts[0xb922],counts[0xb70e],counts[0xbb12]],[1,1,1,1]);
+  assert.equal(counts[0xb7ad],magicSequenceReference(data,25,dead?16:0).waits);
  }
 });
 

@@ -35,6 +35,13 @@ export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
 export const sewerFloors=[84,85,86,87,88,89,90];
+export const goldorFloors=Array.from({length:9},(_,i)=>91+i);
+export function goldorRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===155);
+ check(call?.index===1&&call.candidates[1]===360&&call.after[0].op===199,'Goldor F7 continuation');
+ const {event,index,operand,offset,resumeOffset}=call;
+ return {event,index,operand,offset,resumeOffset,formation:call.candidates[1],world:1,map:98,npc:37,monster:212,background:rom[at(57,0xbc00)+256+98]};
+}
 export function sewerRescue(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===81);
  check(call?.candidates[1]===401&&call.after[0].op===73,'Sewer rescue F7');
@@ -93,7 +100,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),347]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.

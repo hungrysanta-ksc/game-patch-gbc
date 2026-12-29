@@ -107,6 +107,9 @@ static uint8_t seam_policy(void){
  return 7; /* No third color. Keep the same blank-half alignment. */
 }
 #endif
+/* The surface plane uses three horizontal fragments at y=40 and
+ * three vertical ones below. Only transparent 8x16 halves move. */
+#define FF3_FREEZE_COAST 9
 static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0,lower=0;int16_t y,end;
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
  effect_keep_head=1;
@@ -126,8 +129,10 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #endif
 #ifdef FF3_PAIRED
  {extern volatile uint16_t scene_formation;
-  /* Kraken also leaves one mixed palette for the party after a KO. */
-  if((scene_formation==8||scene_formation==359)&&effect_keep_head==1)effect_keep_head=seam_policy();
+  /* A738 leaves two seam palettes active on the manor plane.
+   * Keep one party color in OBJ across the spell. */
+  if((scene_formation==8||scene_formation==289||scene_formation==359)&&effect_keep_head==1)effect_keep_head=seam_policy();
+  if(scene_formation==260&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_COAST;
  }
 #endif
  /* Slots 32..39 extend the enemy BG, not the party. Keep the
@@ -135,6 +140,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
  for(i=32;i<40;i++)if(animation_base[i*4]){
   residual++;if(animation_base[i*4]==16+88)lower++;
  }
+ #ifdef FF3_PAIRED
+ /* B5B8 packs fallen actors as 3x2, crossing the next color row.
+  * Without enemy fragments there is room for all three 8x16 pairs. */
+ if(!residual&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_PRONE;
+#endif
  if(!ff3_effect_freeze())return 0;
  residual_count=residual;
  /* The signed BG clone now protects background pixels during OBJ borrowing. */
@@ -166,8 +176,13 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
    read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
    orient(tile+16,below[3]);
   }else if((lower>2&&((i<40-residual&&q[0]==16+74)||(i>=40-residual&&q[0]==16+88)))||
-      ((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16))||
-      (effect_keep_head>=4&&i>=40-residual&&i<39&&q[0]==16+40)){
+      ((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16||
+        (effect_keep_head>=4&&effect_keep_head<FF3_FREEZE_PRONE&&residual==6&&q[0]==16+50)))||
+      (effect_keep_head>=4&&i>=40-residual&&i<39&&q[0]==16+40&&
+       (effect_keep_head!=FF3_FREEZE_COAST||i<36))){
+   /* On the four-enemy manor plane the second boots would add
+    * two blank halves to three y=56 fragments, two retained heads
+    * and four B7AD objects. End the boots at 57 instead of 65. */
    /* Keep at most two of the three y=40 residuals above the seam,
     * one below. Only the blank half moves, never a source pixel. */
    /* Unpaired head and feet at y=10 and 26. Put both blank halves
