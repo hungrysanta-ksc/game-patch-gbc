@@ -102,8 +102,10 @@ export class DeathPool{
   // bytes of indexed records fit beside the Odin row decoder in 45.
   // Native audio occupies 4000..5FFF in 3. These bank-addressed
   // indices follow it, with no new mask format or decoder on GBC.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181,3,4,196];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===3?8192:id===4?2304:id===196?1024:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id>=172&&id<=181?3584:16384));
+  // Keep complete records in the remaining tails beside summon data (207),
+  // the battle code (42) and the mask page (9). No additional WRAM table.
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181,3,4,196,42,9];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===3?8192:id===4?2304:id===196?1024:id===42||id===9?1536:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?11776:id>=172&&id<=181?3584:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);

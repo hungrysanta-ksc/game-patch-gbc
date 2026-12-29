@@ -159,16 +159,16 @@ test('Undersea cells straddle the first shared bank and the third mixed page',()
 test('Late death entries stay within audio and enemy prototype page tails',()=>{
  const pool=new DeathPool(),part={owner:1,sy:Buffer.alloc(8),bits:Buffer.alloc(8,255)};
  // Pack 20-byte views so every tail is reached, including the last
- // 1 KiB after the prototype and encounter records in 196.
+ // boss and audio tails. The final full page in 9 is reserved for masks.
  let n=0;
  const add=()=>pool.view(n++,[{x:0,y:0,parts:[part]}],Buffer.alloc(208));
- while(!pool.pages.has(196)&&n<20000)add();
- for(const [bank,limit] of [[3,8192],[4,2304],[196,1024]]){
+ while(!pool.pages.has(9)&&n<20000)add();
+ for(const [bank,limit] of [[3,8192],[4,2304],[196,1024],[207,11776],[42,1536],[9,1536]]){
   const page=pool.pages.get(bank);
   assert.ok(page&&page.bytes<=limit);
-  if(bank!==196)assert.ok(page.bytes+20>limit);
+  if(bank!==9)assert.ok(page.bytes+20>limit);
  }
- while(pool.pages.get(196).bytes+20<=1024)add();
+ while(pool.pages.get(9).bytes+20<=1536)add();
  assert.throws(add,/Death cell index bank capacity/);
  assert.equal(maskBanks.filter(b=>b===5).length*256*10,7680);
 });

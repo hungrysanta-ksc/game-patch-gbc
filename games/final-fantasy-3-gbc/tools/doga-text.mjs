@@ -11,7 +11,12 @@ export function dogaText(story){
  // The exchange in event 106 ends after F1 96. The two F1
  // messages for the keys belong to the subsequent object calls.
  const cave=(name,first,last)=>Array.from({length:last-first+1},(_,i)=>line(name+'_298_a_',first+i)).join('\\n');
+ // Event 107 calls F1 63 before battle and F1 64 before the fanfare.
+ // The NES message ends with the two titles. The extra class-menu
+ // instruction in the external translation has no matching F1 call.
+ const staff=(...ids)=>ids.map(i=>line('E0262_00_323_a_',i)).join('\\n');
  return [
+  [99,staff(1,2,3)],[100,staff(4,5)],
   [59,line('E0085_00_131_a_',1)],[159,[1,2].map(i=>line('E0085_01_291_a_',i)).join('\\n')],
   [93,cave('E0086_00',1,3)],[94,cave('E0086_00',4,8)],[95,cave('E0086_01',1,4)],
   [96,cave('E0087_00',1,1)],[97,cave('E0087_00',2,6)],[98,cave('E0087_00',7,10)],

@@ -124,8 +124,10 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    ff3_native_service();
   }else if(table==0x400&&((world==4&&field.map==34&&id==205&&npc_event==87)||
             (world==3&&field.map==51&&id==147&&npc_event==164)||
+            (world==3&&field.map==240&&id==157&&npc_event==107)||
             (world==3&&field.map==147&&id==150&&npc_event==165))){
-   /* Resolve F7 before F6 reserves a slot for the summon or sword. */
+   /* Resolve F7 before F6 reserves a slot. The Elder Staff uses F1,
+    * then F2 0C after the battle and fanfare, before E7 A5 / F6 14. */
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);

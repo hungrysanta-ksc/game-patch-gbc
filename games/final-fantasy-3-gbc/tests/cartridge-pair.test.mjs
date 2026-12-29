@@ -11,7 +11,7 @@ import {spawnSync} from 'node:child_process';
 import {battleCpu} from '../tools/battle-placement-source.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from '../tools/story-field-source.mjs';
 import {segment} from '../tools/state-source.mjs';
-import {darkBattles,grottoBattles,ruinsFloors,odinRoom,saroniaBattles,dragoonFloors,goldorRoom,sewerRescue,krakenRoom,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
+import {elderRoom,darkBattles,grottoBattles,ruinsFloors,odinRoom,saroniaBattles,dragoonFloors,goldorRoom,sewerRescue,krakenRoom,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,pairedCatalog,journeyCatalog,buildEncounterIndex,checkEncounterIndex} from '../tools/encounter-catalog.mjs';
 import {pairedPages,bindPair} from '../tools/world-source.mjs';
 import {summonProgram,slashPlan} from '../tools/summon-program.mjs';
 
@@ -58,11 +58,11 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 });
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
- assert.equal(c.formations.length,169);
- assert.equal(c.maps.length,181);
+ assert.equal(c.formations.length,171);
+ assert.equal(c.maps.length,185);
  for(const [sector,group] of [[25,91],[22,87]])assert.ok(c.maps.some(m=>m.world===3&&m.sector===sector&&m.group===group));
  assert.ok(c.maps.some(m=>m.world===3&&m.map===136&&m.group===143&&m.background===8));
- assert.equal(c.groups.length,96);
+ assert.equal(c.groups.length,100);
  const tower=c.maps.filter(m=>m.world===3&&dragoonFloors.includes(m.map));
  assert.deepEqual(tower.map(({map,group,background})=>[map,group,background]),[37,38,157,158,159,207].map(m=>[m,91,16]));
  assert.deepEqual(c.groups.find(g=>g.id===91&&g.page===256).slots,[263,264,265,266,263,264,265,266]);
@@ -93,9 +93,9 @@ test('Disjoint world regions and complete groups including BD4D high page',()=>{
 test('A02A tuple directory preserves both directions beyond profile 255',async t=>{
  const c=pairedCatalog(data),keys=[],bounds=[],rows=[],cpu=battleCpu(data);
  const events=[fireRoom,earthRoom,openingRoom,windRoom,djinnRoom,bahamutRoom,ratRoom,neptoSea,medusaRoom,
-  gutscoRoom,krakenRoom,r=>storySites(r)[0],sewerRescue,goldorRoom,odinRoom];
+  gutscoRoom,krakenRoom,r=>storySites(r)[0],sewerRescue,goldorRoom,odinRoom,elderRoom];
  const formations=new Set([...c.formations,...events.map(f=>f(data).formation),...[saroniaBattles,darkBattles,grottoBattles].flatMap(list=>list(data).map(e=>e.formation))]);
- assert.equal(formations.size,189);
+ assert.equal(formations.size,192);
  for(const id of formations){
   cpu.m[0x7ced]=id;cpu.m[0x7cee]=id>>8;segment(cpu,0xa02a,0xa0b7);
   const ranges=[...cpu.m.subarray(0x7d6f,0x7d73)],row=bounds.length;
@@ -115,11 +115,11 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
   }
   visit([]);
  }
- assert.equal(keys.length,1050);
+ assert.equal(keys.length,1058);
  const header=buildEncounterIndex(keys,bounds);
  const words=[...header.matchAll(/\[\]=\{([0-9,]+)\}/g)].flatMap(([,body])=>body.split(',').map(Number));
  const index=Buffer.alloc(words.length*2);words.forEach((v,i)=>index.writeUInt16LE(v,i*2));
- assert.equal(index.length,1430);
+ assert.equal(index.length,1444);
  const profiles=keys.map((key,i)=>({profile:i+4,key})),bank=Buffer.concat([index,Buffer.from(bounds.flat())]);
  checkEncounterIndex(header,profiles,bounds,bank);
  bank[0]^=1;
@@ -128,7 +128,7 @@ test('A02A tuple directory preserves both directions beyond profile 255',async t
  assert.throws(()=>buildEncounterIndex([...keys.slice(0,2),...keys],bounds),/Duplicate paired/);
  assert.throws(()=>buildEncounterIndex(keys,[bounds[1],...bounds.slice(1)]),/Missing paired/);
  if(!process.env.FF3_HOST_CC)return;
- await t.test('Native paired dispatch reads all 1050 IDs and rejects unknown tuples',async()=>{
+ await t.test('Native paired dispatch reads all 1058 IDs and rejects unknown tuples',async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-index-'));
   try{
    await fs.writeFile(path.join(dir,'test.c'),`

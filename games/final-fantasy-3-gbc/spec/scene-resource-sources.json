@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "b07109211bde0c8fb4e60711908eaeec180f445ee0faa1e44e56d60350ad9e18",
+      "sha256": "48ab227fec803e51e6e45470145cbc6308b052577ce905d78f44884703166ea1",
       "sites": [
         {
           "line": 48,
@@ -230,7 +230,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "04f04902b7a08e57219878469a94f392460b27b57244337e120f0331cb3a7dad",
+      "sha256": "eaa3197cfb5c4d02b63fe4efb54588f12723a6dda6beb0642fb7879564eaf52d",
       "sites": [
         {
           "line": 27,
@@ -498,7 +498,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "f2b2fe6fbd5d3ef43e1142dfa26b775fc451807928a20b1b810e18423ce5f134",
+      "sha256": "436b66d04e94a8b027fd9db160a687a0cd0e7aadf23414be682f4fb23be4f7ab",
       "sites": [
         {
           "line": 40,
@@ -517,7 +517,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 136,
+          "line": 150,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -610,7 +610,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "f983375a3ce0d41a52a8c398ad369c3c84b16fb63686119714a21d415c6ca998",
+      "sha256": "641344fc94ab7c238fc3c4a384e9838a3682e4e531b27997a8526bcdfb5bda50",
       "sites": [
         {
           "line": 46,
@@ -638,7 +638,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "d926b56add7a87c96b9ab781d79d9109c295480a682b5b70b39387531e178fc1",
+      "sha256": "e1152c8b5b3e2b51ffb7efa133eb293d22dd8c186bebe5d015ea43565b4d8494",
       "sites": [
         {
           "line": 44,
@@ -1036,7 +1036,7 @@
     },
     {
       "path": "src/dragon-rows.inc",
-      "sha256": "d534af4731d8f708bf7769a23fa95ae5bdea01712f5534d18c4523a18d1c4800",
+      "sha256": "3c3d9c3032985550fb3bdf7186f2d55465496507e5c136dcdb73c69e767e23f0",
       "sites": []
     },
     {
@@ -1323,7 +1323,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "f8996792e73592827e01cc041d679b1ef6eef8c50b890323fe6f4bb32090c277",
+      "sha256": "73e10d2ce48bca5e3c52269d4607a2909b806ffced8d4eab6b68285e245c92e5",
       "sites": []
     },
     {

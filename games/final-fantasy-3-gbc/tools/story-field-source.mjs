@@ -5,7 +5,7 @@ import {decodeEvent} from './registry-core.mjs';
 import {segment,stateCpu} from './state-source.mjs';
 import {convertTiles,makeMapAssets} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
-import {eventEncounterCatalog,dungeonMaps,crystalRooms,divisionMaps,goldorFloors,circleFloors,grottoFloors,ruinsFloors,seabedFloors} from './encounter-catalog.mjs';
+import {eventEncounterCatalog,lowerEureka,dungeonMaps,crystalRooms,divisionMaps,goldorFloors,circleFloors,grottoFloors,ruinsFloors,seabedFloors} from './encounter-catalog.mjs';
 
 const commands=(rom,id)=>decodeEvent(rom,rom.readUInt16LE(0x58610+id*2)).commands;
 export function storySites(rom){
@@ -192,7 +192,7 @@ const seabedMaps=[...seabedFloors,34].map(id=>256+id);
 const waterMaps=[63,64,65,66,163,67,69,70,71,81,82,218].map(id=>256+id);
 export function worldDoors(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),doors=[];
- for(const index of [...dungeonMaps,330,331,...(paired?[181,115,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...uneRooms,...falgabardRooms,...seabedMaps,...divisionMaps.map(i=>256+i)]:[])]){
+ for(const index of [...dungeonMaps,330,331,...(paired?[181,115,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...uneRooms,...falgabardRooms,...seabedMaps,...lowerEureka.map(n=>256+n),...divisionMaps.map(i=>256+i)]:[])]){
   const c=stateCpu(rom),m=c.m,p=g.properties[index],t=g.layout[g.selection[index][0]];
   c.banks=[58,59,62,63];m.set(t,0x7400);m.set(p,0x780);m.fill(255,0x6040,0x6080);m[0x78]=seabedMaps.includes(index)?4:waterMaps.includes(index)?2:index>=256?3:0;
   c.call(0x918a);
@@ -392,7 +392,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
  const mirrors=worldRoute?mirrorRooms(rom,paired):null;
- const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...uneRooms,...falgabardRooms,...seabedMaps]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
+ const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,...amurRooms,...goldorRooms,...flightRooms,...saroniaRooms,...uneRooms,...falgabardRooms,...seabedMaps,...lowerEureka.map(n=>256+n)]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [seabedMaps.includes(id)?4:waterMaps.includes(id)?2:id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });

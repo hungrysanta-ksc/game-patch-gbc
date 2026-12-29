@@ -243,7 +243,11 @@ static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
 #ifdef FF3_PAIRED
  /* A palette selected by the magic borrower stays entirely in OBJ.
   * Keep the policy in the existing freeze cache key. */
- if(effect_keep_head>=4&&i>=8&&i<32&&((o[3]&7)+4)==effect_keep_head)return o[0]&&o[2];
+ if(effect_keep_head>=FF3_FREEZE_SINGLE&&i>=8&&i<32){
+  const uint8_t*first=o-((i-8)%6)*4;
+  if((o[3]&7)+FF3_FREEZE_SINGLE!=effect_keep_head||
+     (first[0]&&first[0]==first[8]&&first[12]==first[0]+8))return o[0]&&o[2];
+ }else if(effect_keep_head>=4&&i>=8&&i<32&&((o[3]&7)+4)==effect_keep_head)return o[0]&&o[2];
 #endif
  /* B5B8 prone graphics are 3x2, not 2x3. Only keep the inner
   * columns reached by the enemy effect, plus the whole last slot
@@ -534,7 +538,7 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
   * a fresh audio lead after the pose scan, before its first tile run. */
  retained=0;for(i=0;i<40;i++){
   if(effect_keep_head&&!(i&15))ff3_native_service();
-  if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?((effect_keep_head==2||effect_keep_head==FF3_FREEZE_PRONE)?32:20):
+  if((i>=32||keep(animation_base+i*4))&&animation_base[i*4]){if(retained==(effect_keep_head?((effect_keep_head==2||effect_keep_head==FF3_FREEZE_PRONE||effect_keep_head>=FF3_FREEZE_SINGLE)?32:20):
 #ifdef FF3_SCENE_LAYOUT
 32
 #else

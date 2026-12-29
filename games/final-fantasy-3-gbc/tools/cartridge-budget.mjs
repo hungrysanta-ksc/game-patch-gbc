@@ -138,17 +138,18 @@ export async function readRegion(root,area){
   for(const name of ['_ff3_hand_xy','_ff3_number_xy'])
    check(symbols[name]>>>16===7,'Coordinate reader bank '+name);
  }
- if(pooled&&manifest.events.some(e=>e.formation===381)){
-  const page=arrays(sources.get('odin-entry.c'),bytes,symbols,banks);
-  check(page.get('odin_rise_raw')?.data.length===14*64&&[...page.values()].every(v=>v.bank===45)&&
-   symbols._ff3_odin_rows>>>16===45&&symbols._ff3_odin_map>>>16===45,'Odin CHR and row bank');
+ if(pooled)for(const [formation,name,bank,chunks] of [[381,'odin',45,14],[368,'scylla',231,18]]){
+  if(!manifest.events.some(e=>e.formation===formation))continue;
+  const page=arrays(sources.get(name+'-entry.c'),bytes,symbols,banks);
+  check(page.get(name+'_rise_raw')?.data.length===chunks*64&&[...page.values()].every(v=>v.bank===bank)&&
+   symbols['_ff3_'+name+'_rows']>>>16===bank&&symbols['_ff3_'+name+'_map']>>>16===bank,name+' CHR and row bank');
   for(const side of [0,1]){
-   const fall=page.get('odin_fall_code'+side);
-   check(page.has('odin_rise_code'+side)&&fall?.data.readUInt16LE(28)===fall?.data.length&&
-    page.has('odin_luts'+side)&&page.has('odin_updates'+side),'Odin shift stream '+side);
+   const fall=page.get(name+'_fall_code'+side);
+   check(page.has(name+'_rise_code'+side)&&fall?.data.readUInt16LE(chunks*2)===fall?.data.length&&
+    page.has(name+'_luts'+side)&&page.has(name+'_updates'+side),name+' shift stream '+side);
   }
-  const planes=profiles.filter(p=>p.key[0]===381);
-  check(planes.length===2&&planes.every(p=>p.reveal.length===112&&p.fallHashes.length===112&&!p.residualObjects),'Odin shift count');
+  const planes=profiles.filter(p=>p.key[0]===formation);
+  check(planes.length===2&&planes.every(p=>p.reveal.length===chunks*8&&p.fallHashes.length===chunks*8&&!p.residualObjects),name+' shift count');
  }
  if(pooled&&manifest.events.some(e=>e.formation===361)){
   for(const i of [1,2,3,4,5])check(symbols['_text_audio_bank'+i]===i*65536+0x4000,'Native audio page '+i);
@@ -199,7 +200,8 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,196,182,155,21,22,23,205,8,16,230,214,51,50,49,15,67].includes(bank);
+  // Bank 58 starts with the thrown-weapon code and ends with death cells.
+  const overlap=pooled&&[47,48,57,58,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,196,182,155,21,22,23,205,8,16,230,214,51,50,49,15,67].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);

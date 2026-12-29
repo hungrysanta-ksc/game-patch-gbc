@@ -6,7 +6,12 @@
 void ff3_native_service(void) NONBANKED;
 #define resident_map battle_workspace.map
 #ifndef GARUDA_ROWS
-#ifdef ODIN_ROWS
+#ifdef SCYLLA_ROWS
+#define ff3_dragon_rows ff3_scylla_rows
+#define ff3_dragon_map ff3_scylla_map
+#define dragon_luts1 scylla_luts1
+#define dragon_luts0 scylla_luts0
+#elif defined(ODIN_ROWS)
 #define ff3_dragon_rows ff3_odin_rows
 #define ff3_dragon_map ff3_odin_map
 #define dragon_luts1 odin_luts1
@@ -37,7 +42,9 @@ void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED {
 #if !defined(KRAKEN_ROWS) && !defined(GARUDA_LUTS)
 void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED {
  const uint8_t *r;
-#ifdef ODIN_ROWS
+#ifdef SCYLLA_ROWS
+ (void)graphic;r=back?scylla_updates1:scylla_updates0;
+#elif defined(ODIN_ROWS)
  (void)graphic;r=back?odin_updates1:odin_updates0;
 #elif defined(GARUDA_ROWS)
  (void)graphic;r=back?garuda_updates1:garuda_updates0;

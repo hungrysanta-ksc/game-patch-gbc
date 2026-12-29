@@ -195,6 +195,7 @@ files.push('docs/battle-live-retarget.md','docs/battle-knight-cover.md');
 files.push('tools/cartridge-inventory.mjs','tools/cartridge-budget.mjs','tools/cartridge-directory.mjs','tools/audit-cartridge.mjs','tools/verify-cartridge.mjs');
 files.push('tests/inventory.test.mjs','tests/cartridge-budget.test.mjs','tests/cartridge-pair.test.mjs');
 files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartridge-integration.md');
+files.push('tests/earth-crystal.test.mjs','tests/key-seals.test.mjs','tools/verify-earth-seals.mjs');
 files.push('tests/doga-keys.test.mjs','tests/doga-grotto.test.mjs','tools/verify-doga-keys.mjs');
 files.push('tests/dark-cave.test.mjs','tests/falgabard.test.mjs','tests/invincible-mountain.test.mjs','tools/verify-dark-cave.mjs');
 files.push('tests/ruins-road.test.mjs','tests/une-awakening.test.mjs','tests/invincible-claim.test.mjs','tools/verify-une.mjs');
