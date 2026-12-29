@@ -173,6 +173,7 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
  if(field.world==2){
   if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;
+  if(m==218)return table==0x880&&id==49&&e==79;
   if(m==67)return table==0x880&&id==48&&(e==77||e==78);
   if(table!=0x400)return 0;
   return (m==65&&((id==1&&(e==1||e==2))||(id==2&&e==1)))||
@@ -228,6 +229,20 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
 }
 uint8_t ff3_town_command(uint8_t op) BANKED {
  uint8_t i,*a;
+ if(npc_event==79){
+  if(op==200||op==201){cabin_hidden=op&1;field.render_dirty=1;return 1;}
+  if(op==217){
+   /* 3B/B5BA places the Enterprise off Amur, before the page change. */
+   a=ff3_game_state;a[1]=169;a[2]=184;a[0]=1;a[3]=3;a[32]|=32;
+   return 1;
+  }
+  if(op==222){
+   /* B5EF updates $78, not the last save's $6008. Both surface pages
+    * share the same resource bank. F9 will discard the old room stack. */
+   ff3_game_state[17]|=128;field.world=3;return 1;
+  }
+  if(op==251&&story_world){ff3_dragon_gate(npc_execution[2]);return 1;}
+ }
  if(story_world&&(npc_event==18||npc_event==19)){
   if(op==239){extern void ff3_dragon_flight(uint8_t grab) BANKED;ff3_dragon_flight(npc_event==19);return 1;}
   if(op==251){ff3_dragon_gate(npc_execution[2]);return 1;}
@@ -251,7 +266,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  /* C9 hides the abducted party until C8 on the other side of FA. */
  if(npc_event==58&&(op==200||op==201)){cabin_hidden=op&1;field.render_dirty=1;return 1;}
  if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
- if(npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -284,6 +299,9 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
+ if(npc_event==79)return op<192||(op>=192&&op<=201)||op==204||op==205||
+  op==208||op==209||(op>=212&&op<=215)||op==217||op==222||op==226||op==232||
+  op==238||op==241||op==242||op==244||(op>=247&&op<=249)||op==251||op==252||op==254;
  if(npc_event==22)return op==194||op==247;
  if(npc_event==18||npc_event==19)return op==248||op==239||op==252||op==251||op==242;
  if(npc_event==17)return op==224||op==225||op==239||op==243||op==248||op==252;

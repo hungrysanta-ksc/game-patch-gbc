@@ -5,7 +5,7 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {profilePool,chrTails} from './profile-pool.mjs';
-import {prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -144,12 +144,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),storySites(rom)[0]]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0]]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -160,8 +160,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===85||formation===77||formation===78||formation===81||formation===80||formation===79||formation===82||formation===44||formation===328||formation===268||[260,312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
-   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===85||formation===82||formation===77||formation===78||formation===81||formation===80||formation===79,partyStatus:[0,0,0,0]}));}
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===85||formation===77||formation===78||formation===359||formation===81||formation===80||formation===79||formation===82||formation===44||formation===328||formation===268||[260,312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
+   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===85||formation===82||formation===77||formation===78||formation===359||formation===81||formation===80||formation===79,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
  if(paired){
@@ -171,7 +171,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  }
  const singles=[],swaps=[],pool=paired?profilePool():null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
- const thief=[],gutsco=[],snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
+ const kraken=[],thief=[],gutsco=[],snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const coastOdin=paired?summonProgram(rom,16,'tokkul').body:null;
  const urOdin=paired?summonProgram(rom,16,'ur').body:null;
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
@@ -199,7 +199,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   // The first CHR page for B909 is deliberately empty. Only after the
   // last shift can hit, spell and death readers own the immutable plane.
-  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===81||p.formation===80||p.formation===79){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
+  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===359||p.formation===81||p.formation===80||p.formation===79){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
   // B93A may refill a dead caller while the other still lives. The
   // lower replacement is already the one-caller plane. Give both an
   // identical CHR prefix so even a mid-scan page switch needs no upload.
@@ -211,12 +211,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    p.reserve=true;
    divisionAssets(rom,p,bg,hit);
   }
-  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===81||p.formation===80||p.formation===79){
+  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===359||p.formation===81||p.formation===80||p.formation===79){
    check(bg.patterns.length<=2048&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
-   const turtle=p.formation===77,side=Number(p.back),prefix=p.formation===81?'gutsco_':p.formation===80?'medusa_':p.formation===85?'dragon_':turtle?'wind_':p.formation===79?'rat_':p.formation===78?'djinn_':'',page=p.formation===81?thief:p.formation===80?snake:p.formation===85?peak:turtle?entryPage:(p.formation===78||p.formation===79)?sand:extra;
-   const shared=p.formation!==85&&p.formation!==82?rising[side].luts:undefined,b=risingBoss(rom,p,bg,shared);
+   const turtle=p.formation===77,side=Number(p.back),prefix=p.formation===359?'kraken_':p.formation===81?'gutsco_':p.formation===80?'medusa_':p.formation===85?'dragon_':turtle?'wind_':p.formation===79?'rat_':p.formation===78?'djinn_':'',page=p.formation===359||p.formation===81?thief:p.formation===80?snake:p.formation===85?peak:turtle?entryPage:(p.formation===78||p.formation===79)?sand:extra;
+   const shared=p.formation!==359&&p.formation!==85&&p.formation!==82?rising[side].luts:undefined,b=risingBoss(rom,p,bg,shared);
    check(!shared||b.luts.equals(shared),'Shared boss shift tables');
-   (p.formation===81?gutsco:p.formation===80?medusa:p.formation===85?dragon:turtle?wind:p.formation===79?rat:p.formation===78?djinn:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
+   (p.formation===359?kraken:p.formation===81?gutsco:p.formation===80?medusa:p.formation===85?dragon:turtle?wind:p.formation===79?rat:p.formation===78?djinn:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
    if(!p.back)page.push([prefix+'rise_raw',b.raw]);
    page.push([prefix+'rise_code'+side,b.code],[prefix+'fall_code'+side,b.fall]);
   }
@@ -352,6 +352,13 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
      tables.push('const uint8_t medusa_updates'+i+'[]={'+[...b.updates]+'};');
     }
     lines.push('static const uint8_t medusa_pal[]={'+[...medusa[0].palette]+'};');
+    check(kraken.length===2,'Both Kraken directions');
+    for(const [i,b]of kraken.entries()){
+     thief.push(['kraken_luts'+i,b.luts]);
+     lines.push('static const uint16_t kraken_index'+i+'[]={'+b.index+'};');
+     tables.push('const uint8_t kraken_updates'+i+'[]={'+[...b.updates]+'};');
+    }
+    lines.push('static const uint8_t kraken_pal[]={'+[...kraken[0].palette]+'};');
     check(gutsco.length===2,'Both Gutsco directions');
     for(const [i,b]of gutsco.entries()){
      lines.push('static const uint16_t gutsco_index'+i+'[]={'+b.index+'};');
@@ -387,7 +394,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // descriptors already carry a bank, so no runtime special case is needed.
   if(paired){
    const thiefFile=gen+'/gutsco-entry.c',flashDirectory=gen+'/flash-directory.c';
-   await fs.writeFile(thiefFile,'#pragma bank 220\n#include <stdint.h>\n'+thief.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n')+'\n');
+   await fs.writeFile(thiefFile,'#pragma bank 220\n#include <stdint.h>\n'+thief.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n')+'\n#define KRAKEN_ROWS\n#include "dragon-rows.inc"\n'+'\n');
    // Four pointers + bank per layout. The following strike CHR uses ROM DMA.
    const pad=(-9*(4+descriptors.get('hit-assets.h').rows.length))&15;
    await fs.writeFile(flashDirectory,'#pragma bank 54\n#define FF3_POOL_DATA\n#include "hit-assets.h"\n'+

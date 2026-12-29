@@ -324,7 +324,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   if(op==0xef){ff3_fire_warp();return !field.error;}
   if(op==0xf9){story_destination=arg;story_transition=192;return 1;}
  }
- if((npc_event==113||npc_event==175||npc_event==182||npc_event==126)&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
+ if((npc_event==79||npc_event==113||npc_event==175||npc_event==182||npc_event==126)&&(op==0xd6||op==0xd7)){ff3_open_passage(op==0xd6?0x5b:0x5c);return 1;}
  /* B7B0, B881, B862. E8 has a keep mask. Stone and KO still
   * exclude HP restoration, while the eight MP pairs always refill. */
 #ifdef FF3_PAIRED
@@ -332,7 +332,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   * before BA5D, leaving status and the resident player pose intact. */
  if(npc_event==112&&op==0xef){ff3_fire_warp();return !field.error;}
 #endif
- if((npc_event==197||npc_event==112||npc_event==194||npc_event==173||npc_event==62||npc_event==175||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
+ if((npc_event==79||npc_event==197||npc_event==112||npc_event==194||npc_event==173||npc_event==62||npc_event==175||npc_event==148||npc_event==149)&&(op==0xe8||op==0xe9||op==0xd4||op==0xd5)){
   uint8_t i,j,*member=game+256;
   for(i=0;i<4;i++,member+=64){
    if(op==0xe8)member[2]&=arg;

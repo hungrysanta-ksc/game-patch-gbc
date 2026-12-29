@@ -99,6 +99,35 @@ static void measured(void){uint8_t ly=LY_REG;if(ly>text_transfer_max_ly)text_tra
  * inside one bounded DI section; no BANKED calls or timer bank changes.
  * Ordinary updates remain 128 bytes; double-speed initial loads use 256.
  * Other descriptors reference WRAM. The owner prevents main/ISR reentry. */
+#ifdef FF3_PAIRED
+/* 943E. The two adjacent bytes of each tile row stay in one VBlank.
+ * Keep the timer enabled during the strided copy. The descriptor is
+ * locked by owner, and the timer ISR never touches VRAM or the source. */
+static void water_upload(void) NONBANKED __naked {
+ __asm
+  push bc
+  ei
+  ld hl,#(_text_staging+64)
+  ld a,(hl+)
+  ld h,(hl)
+  ld l,a
+  ld de,#_text_staging
+  ld bc,#31
+  .rept 32
+   ld a,(de)
+   inc de
+   ld (hl+),a
+   ld a,(de)
+   inc de
+   ld (hl),a
+   add hl,bc
+  .endm
+  di
+  pop bc
+  ret
+ __endasm;
+}
+#endif
 static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
 #ifdef FF3_SCENE_LAYOUT
  /* No work can start while a visible line is scanned. Do not hold
@@ -206,6 +235,10 @@ palette_transfer:
   if(!transfer_count)pending=0;
  }else{
   CRITICAL{if(ready()){
+#ifdef FF3_PAIRED
+   if(pending==12)water_upload();
+   else
+#endif
    if(pending==2){BCPS_REG=0xb8;for(i=0;i<8;i++)BCPD_REG=text_staging[i];}
    else if(pending==3){WX_REG=7;WY_REG=80;LCDC_REG|=0xe0;}
    else HIDE_WIN;
@@ -223,6 +256,12 @@ static void video_irq(void) NONBANKED {
 }
 void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}
 static void finish(void){while(pending){pump();if(pending){ff3_text_service();if(pending){__asm halt __endasm;}}}}
+#ifdef FF3_PAIRED
+void ff3_water_copy(void) NONBANKED {
+ if(pending||VBK_REG&1){text_transfer_fault=1;return;}
+ pending=12;finish();
+}
+#endif
 void ff3_text_drain(void) NONBANKED {finish();}
 void ff3_text_copy(uint8_t bank,uint16_t address,const uint8_t *data,uint16_t count) NONBANKED {
  if(!count)return;

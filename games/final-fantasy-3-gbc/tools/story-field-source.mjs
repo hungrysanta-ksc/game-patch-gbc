@@ -343,6 +343,35 @@ export function altarSteps(rom){
  }
  return rows;
 }
+// 3C/94FF initially fills the pattern page with AE40 then AE20.
+// Interleave NES bitplanes in the same order as worldRegion.
+export function waterReveal(rom){
+ const masks=rom.subarray(0x7953f,0x7957f),tiles=Buffer.alloc(64);
+ for(let i=0;i<64;i++){
+  const offset=(i^32)&48;
+  tiles[i]=rom[0x14e30+offset+(i>>1&7)+(i&1)*8];
+ }
+ check(masks.subarray(56).every(m=>m===255),'Final water mask');
+ return {masks,tiles};
+}
+// 93EE invokes 9406 four times per counter step. Each call builds
+// 64 planar bytes for 943E. Replay the original producer independently
+// and convert only its PPU write stride and bitplane order.
+export function* restoredPatterns(rom){
+ const cpu=stateCpu(rom),m=cpu.m,tiles=Buffer.alloc(4096);
+ for(let i=0;i<4096;i++)tiles[i]=rom[0x14e30+((i^32)&48)+(i>>1&7)+(i&1)*8];
+ yield Buffer.from(tiles);
+ for(let pass=0;pass<8;pass++)for(let step=0;step<16;step++)for(let q=0;q<4;q++){
+  m[0x65]=pass;m[0x63]=64*q+step+(step>=8?8:0);
+  segment(cpu,0x9406,0x942b);
+  const base=m[0x8f]*256+m[0x8e];
+  for(let j=0;j<32;j++){
+   const p=base+j*32,at=(p&~15)+2*(p&7);
+   tiles[at]=m[0x780+j];tiles[at+1]=m[0x7a0+j];
+  }
+  yield Buffer.from(tiles);
+ }
+}
 export function storyHeader(rom,worldRoute=false,paired=false){
  const a=storySites(rom),exit=worldExit(rom),hide=commands(rom,72).filter(q=>q.op===245).map(q=>q.operand);
  const gate=commands(rom,183);
@@ -350,7 +379,7 @@ export function storyHeader(rom,worldRoute=false,paired=false){
  const castle=commands(rom,124).find(q=>q.op===242&&q.operand===3);
  check(castle&&hide.length===4,'Source castle approach switches');
  const mirrors=worldRoute?mirrorRooms(rom,paired):null;
- const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
+ const rows=(worldRoute?[...(paired?[0,181,115,148,...urMaps,...kazusMaps,...sasuneMaps,...canaanMaps,...miniMaps,...argusMaps,...waterMaps,256+80]:[]),...dungeonMaps,...(paired?divisionMaps.map(i=>256+i):[]),...crystalRooms,...mirrors.maps.map(id=>id+256).filter(id=>!dungeonMaps.includes(id))]:[139,173,256+235,256+236,256+237,142,143]).map(id=>{
   const base=0x4010+16*id;
   return [waterMaps.includes(id)?2:id>=256?3:0,id&255,rom[0x73e10+id],rom[0x18010+rom.readUInt16LE(base+12)]];
  });
@@ -359,7 +388,8 @@ export function storyHeader(rom,worldRoute=false,paired=false){
   const {id,stairs}=cabinRoute(rom),earth=earthRoom(rom),fire=fireRoom(rom);
   for(const world of [0,3])rows.push([world,id,rom[0x73e10+id+(world?256:0)],0]);
   const intro=paired?openingRoom(rom):null,wind=paired?windRoom(rom):null;
-  return (intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...enterpriseSteps(rom),...owenSteps(rom),...dwarfSteps(rom),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
+  const water=paired?waterReveal(rom):null;
+  return (water?'static const uint8_t water_tiles[]={'+[...water.tiles]+'},water_masks[]={'+[...water.masks]+'};\n':'')+(intro?'static const uint8_t opening_steps[][5]={'+[[0,intro.x,intro.y,intro.npc,intro.event],...altarSteps(rom),...urAssets(rom).beds,...urAssets(rom,[36,38,39,41]).beds,...urAssets(rom,tozusFacilities).beds,...urAssets(rom,[54]).beds.flatMap(b=>[b,[163,...b.slice(1)]]),...enterpriseSteps(rom),...owenSteps(rom),...dwarfSteps(rom),...neptoSteps(rom),...neptoSteps(rom,184),...kazusAssets(rom).steps,...sasuneSteps(rom),...canaanSteps(rom),...miniSteps(rom),...wind.steps.map(step=>[wind.map,...step])].map(v=>'{'+v+'}').join(',')+'};\n':'')+'static const uint8_t mirror_steps[][5]={'+mirrors.steps.map(r=>'{'+r+'}')+'};\n'+
    'static const uint8_t map_songs[][3]={'+mirrors.songs.map(r=>'{'+r+'}')+'};\n'+
    '#define FIRE_MAP '+fire.map+'\nstatic const uint8_t fire_steps[][4]={'+fire.steps.map(r=>'{'+r+'}').join(',')+'};\n'+
   'static const uint8_t earth_step[]={'+[earth.map,earth.x,earth.y,earth.trigger,earth.event]+'};\n#define CABIN_MAP '+id+'\nstatic const uint8_t cabin_ladder[]={'+stairs+',91};\nstatic const uint8_t story_doors[][5]={'+worldDoors(rom,paired).sort(order).map(r=>'{'+r+'}').join(',')+'};\n#define STORY_MAPS '+rows.length+'\nstatic const uint8_t story_maps[][4]={'+rows.sort(order).map(r=>'{'+r+'}')+'};\n'+

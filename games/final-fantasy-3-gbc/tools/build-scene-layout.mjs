@@ -172,9 +172,15 @@ const rom=out+'/ff3-scene-layout.gbc';
 // Put its 4128 bytes before the relocatable death-cell descriptors.
 const audioPage=generated.indexOf(battle+'/generated/audio-bank6.c');
 check(audioPage>=0,'Audio conversion table');
-assetObjects.unshift(...assetObjects.splice(audioPage,1));
+// Weapon CHR goes straight to VRAM. Pack the variable-length death
+// masks after it so adding a formation cannot misalign every weapon.
+const strikePage=generated.indexOf(battle+'/generated/strike53.c');
+check(strikePage>audioPage,'Strike transfer source');
+assetObjects.unshift(...assetObjects.splice(strikePage,1));
+assetObjects.unshift(...assetObjects.splice(audioPage+1,1));
 async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...[...objects,...assetObjects].map(file=>file.slice(out.length+1))],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
-let s=await link();const layout=checkSceneLayout(s);
+let s=await link();
+const layout=checkSceneLayout(s);
 check(s._text_audio_bank6===6*65536+0x4000,'Native pitch table address');await config(layout.fieldBytes,layout.battleBytes);
 // Recompile every layout consumer using the measured sizes and its
 // original data segment. AAC3 reads the map behind the saved field image.
@@ -183,6 +189,7 @@ for(const entry of entries){
  if(/^\s*#\s*include\s*["<]scene-layout-config\.h[">]/m.test(source))await object(entry);
 }
 s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout),'Stable final layout');
+check(s._strike_patterns===0x354000,'Bank 53 weapon DMA alignment');
 // These symbols follow a variable-length directory in the paired cartridge.
 // Test the actual linked addresses, including the two reinforcement views.
 if(paired)for(const name of ['_strike_jobs','_strike_restore','_strike_guard_tiles']){

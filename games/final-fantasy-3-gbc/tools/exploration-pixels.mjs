@@ -51,7 +51,9 @@ export function fieldOam(rom,assets,f,part1,part2,s){
    c.m[0x42]=v<4?7:v;
    c.call(0x8887);c.m[0x42]=v;
   }
-  draw();if(!lateGuest)guest();c.m.set(state,0x6000);c.m[0x78]=f[23];
+  // C9 hides the leader until C8, but the parked ship is independent.
+  if(!s.hideLeader)draw();
+  if(!lateGuest)guest();c.m.set(state,0x6000);c.m[0x78]=f[23];
   // DBE4 uses a local (7,7) anchor. draw(slot) applies the live camera once.
   c.m[0x27]=c.m[0x28]=c.m[0x35]=c.m[0x36]=0;
   // D864 places D537 before or after the inactive ship. D537

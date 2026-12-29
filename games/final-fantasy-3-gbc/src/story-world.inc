@@ -119,6 +119,10 @@ uint8_t ff3_story_step_trigger(void) BANKED {
 #endif
  if(field.map==CABIN_MAP)site=cabin_ladder;
 #ifdef FF3_PAIRED
+ else if(field.world==2&&field.map==218){
+  static const uint8_t crystal[]={6,15,49,79};
+  site=crystal;
+ }
  else if(field.world==2&&field.map==67){
   static const uint8_t seal[]={22,28,48,77};
   site=seal;
@@ -389,6 +393,43 @@ static void world_video(uint8_t retain){
 static void wait_blank(uint8_t start,uint8_t ticks){
  while((uint8_t)(sys_time-start)<ticks){ff3_native_service();__asm halt __endasm;}
 }
+/* 3C/94FF repeats the four water patterns. 93EE issues four 9406
+ * calls per $64 step. Each waits for FF00 and rewrites both planes
+ * of one row of 32 alternate tiles. Use the existing VBlank staging
+ * page only while the interpreter has closed the last text box. */
+static void water_start(void){
+ uint8_t i;
+ for(i=0;i<64;i++){
+  memcpy((void*)((i<32?0x9000u:0x8000u)+(uint16_t)i*64),water_tiles,64);
+  if(!(i&7))ff3_native_service();
+ }
+ for(i=0;i<4;i++)set_bkg_palette(i,1,map_workspace.palette+8);
+}
+void ff3_water_copy(void) NONBANKED;
+static void water_reveal(void){
+ uint8_t pass,row,q,i,j,mask,v,*p;
+ uint16_t src,dst;
+ ff3_game_state[17]&=127;
+ ff3_event_audio(142);
+ for(pass=0;pass!=8;pass++)for(row=0;row!=16;row++)for(q=0;q!=4;q++){
+  v=(row&8)*2+(row&7)*2;
+  src=0x4400u+((uint16_t)q<<10)+v;
+  dst=(q>=2?0x8000u:0x9000u)+((uint16_t)q<<10)+v;
+  mask=water_masks[pass*8+(row&7)];
+  p=text_staging;
+  for(i=0;i<32;i++,src+=32){
+   ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)src,p,2);
+   j=v+((i&1)<<5);
+   p[0]=(p[0]&mask)|(water_tiles[j]&~mask);
+   p[1]=(p[1]&mask)|(water_tiles[j+1]&~mask);
+   p+=2;
+  }
+  text_staging[64]=dst;text_staging[65]=dst>>8;
+  ff3_native_service();ff3_water_copy();
+ }
+ memcpy(text_staging,map_workspace.palette,32);
+ ff3_text_palette_range(1,0,4,text_staging);
+}
 static void world_fade(uint8_t enter){
  uint8_t stage,stamp;
  wait_blank((uint8_t)sys_time,1);
@@ -597,8 +638,13 @@ static uint8_t overworld(void){
  if(story_transition==192){
   /* B750 explicit F9 carries a destination. Terrain exits use the
    * property row, which is zero for the fire crystal room. */
-  if(!field.world&&(field.map==173||field.map==134||field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
+  if(field.world==3&&field.map==218)i=story_destination&63;
+  else if(!field.world&&(field.map==173||field.map==134||field.map==FIRE_MAP||field.map==148||field.map==193))i=story_destination&63;
   region(0x5480u+i,&gate_x,1);region(0x54c0u+i,&gate_y,1);
  }
- load_world(gate_x,gate_y);world_video(0);return ff3_field_render(1);
+ load_world(gate_x,gate_y);world_video(0);
+#ifdef FF3_PAIRED
+ if(field.world==3&&(ff3_game_state[17]&128)){water_start();return ff3_field_render(2);}
+#endif
+ return ff3_field_render(1);
 }

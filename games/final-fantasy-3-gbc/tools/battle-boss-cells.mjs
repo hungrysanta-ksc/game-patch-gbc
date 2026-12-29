@@ -1,3 +1,4 @@
+import {sourceColumn,sourceRow} from './battle-resident-bg.mjs';
 import {check,hash} from './source.mjs';
 import {tailAssets} from './battle-entry-tail-source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
@@ -9,11 +10,11 @@ import {initializedBattle} from './battle-transition-source.mjs';
 export function risingBoss(rom,p,bg,shared){
  const graphic=p.tailSeed[66]&31,a=tailAssets(rom).bosses[graphic],b=p.initialPpu;
  const top=p.enemyYOffsets[0];
- check(((graphic===0&&a.chunks===16&&top===4)||((graphic===1||graphic===18)&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6)||(graphic===16&&a.chunks===9&&top===4)||((graphic===13||graphic===12)&&a.chunks===6&&top===6))&&Math.abs(p.enemyXOffset)===(graphic===18?8:2)&&p.enemyYOffsets[1]===top,'Registered rising plane');
+ check(((graphic===0&&a.chunks===16&&top===4)||((graphic===1||graphic===18)&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6)||((graphic===16||graphic===19)&&a.chunks===9&&top===4)||((graphic===13||graphic===12)&&a.chunks===6&&top===6))&&Math.abs(p.enemyXOffset)===(graphic===18||graphic===19?8:2)&&p.enemyYOffsets[1]===top,'Registered rising plane');
  const raw=rom.subarray(a.begin,a.begin+64*a.chunks);
  const parts=Array.from({length:a.chunks},()=>new Map()),layout=new Map();
  for(let y=top;y<88;y++)for(let x=0;x<160;x++){
-  const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-top+.5)*8/7);
+  const dx=x-p.enemyXOffset,sx=sourceColumn(p,dx),sy=sourceRow(p,dx,y-top);
   const tx=sx>>3,ty=sy>>3,t=b[0x2000+ty*32+tx],pl=(b[0x23c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3,off=t*16+(sy&7)-0x700;
   if(off<0||off>=raw.length){check(!(b[0x700+off]|b[0x708+off]),'No external boss dots');continue;}
   if(!(b[0x700+off]|b[0x708+off]))continue;
@@ -137,7 +138,7 @@ export function risingBoss(rom,p,bg,shared){
    for(let y=0;y<88;y++)for(let x=0;x<160;x++){
     const k=(y>>3)*32+(x>>3),bit=7-(x&7),off=map[k]*16+2*(y&7);
     const v=(bytes[off]>>bit&1)|((bytes[off+1]>>bit&1)<<1);
-    const dx=x-p.enemyXOffset,sx=p.back?239-Math.floor((167-dx+.5)*8/7):16+Math.floor((dx+8+.5)*8/7),sy=48+Math.floor((y-top+.5)*8/7);
+    const dx=x-p.enemyXOffset,sx=sourceColumn(p,dx),sy=sourceRow(p,dx,y-top);
     const tx=sx>>3,ty=sy>>3,u=q.ppu,ix=u[0x2000+ty*32+tx]*16+(sy&7),pl=(u[0x23c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3;
     const value=y<top?0:(u[ix]>>(7-(sx&7))&1)|((u[ix+8]>>(7-(sx&7))&1)<<1);
     check(colors.readUInt16LE(attrs[k]*8+2*v)===colors.readUInt16LE(pl*8+2*value),'Projected '+(death?'BEA4':'B909')+' dots at wait '+w);
@@ -155,7 +156,7 @@ export function risingBoss(rom,p,bg,shared){
 // Capture after A40B (BF58), not during the wait before its PPU writes.
 // Host reference only; no picture or audio recording enters the ROM.
 export function bossDeath82(rom,back=false,formation=82){
- const chunks=formation===80?16:(formation===77||formation===81)?9:(formation===78||formation===79)?6:20;
+ const chunks=formation===80?16:(formation===77||formation===81||formation===359)?9:(formation===78||formation===79)?6:20;
  const {m}=initializedBattle(rom,{formation,counts:[1,0,0,0],terrain:15,
   rows:[0,1,0,1],partyStatus:[0,0,0,0],back});
  const {c}=m,b=c.m;

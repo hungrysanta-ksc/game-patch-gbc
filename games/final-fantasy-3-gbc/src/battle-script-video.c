@@ -1,4 +1,4 @@
-#pragma bank 46
+#pragma bank 48
 #include "battle-script-video.h"
 #include "battle-message.h"
 #include "battle-live-ui.h"
