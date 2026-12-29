@@ -142,8 +142,16 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
  }
  #ifdef FF3_PAIRED
  /* B5B8 packs fallen actors as 3x2, crossing the next color row.
-  * Without enemy fragments there is room for all three 8x16 pairs. */
- if(!residual&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_PRONE;
+  * Four residual cells (e.g. 265) still leave space for the three
+  * columns, even with all four members prone. Keep the normal lease
+  * when no horizontal pose crosses a palette boundary. */
+ if(effect_keep_head==1&&residual<=4){
+  if(!residual)effect_keep_head=FF3_FREEZE_PRONE;
+  else for(i=8;i<32;i+=6){
+   q=animation_base+i*4;
+   if(q[0]&&q[0]==q[8]&&q[12]==q[0]+8){effect_keep_head=FF3_FREEZE_PRONE;break;}
+  }
+ }
 #endif
  if(!ff3_effect_freeze())return 0;
  residual_count=residual;
@@ -582,9 +590,11 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
   if(animation_state.magic==2&&animation_state.spell==7)return party_quake();
 #endif
   if(animation_state.magic==4&&animation_state.spell==9)return drain_cast();
-  if(animation_state.magic==17&&animation_state.spell==58&&phase!=3&&phase!=5)return flame();
+  /* BB68 on an empty hit mask only sends FF and waits twice. Phase 4
+   * must reach the common second wait. No VRAM or OAM was borrowed. */
+  if(animation_state.magic==17&&animation_state.spell==58&&(!phase||phase==12))return flame();
 #endif
-  if(((animation_state.magic==16&&animation_state.spell==57)||(animation_state.magic==18&&animation_state.spell==59))&&phase!=3&&phase!=5)return flame();
+  if(((animation_state.magic==16&&animation_state.spell==57)||(animation_state.magic==18&&animation_state.spell==59))&&(!phase||phase==12))return flame();
  }
 #endif
  if(phase==6){uint8_t result=ff3_item_pose_video(1);if(result==1)phase=0;return result;}

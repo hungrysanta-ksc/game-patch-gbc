@@ -64,6 +64,8 @@ uint8_t animation_video_owner,animation_video_probe,animation_video_gate,effect_
 uint16_t animation_video_frames;
 uint8_t strike_centers[32],effect_seeds[96];
 volatile Ff3Profile party_profile;
+/* The harness builds a single 32-byte strike center row for each case. */
+uint8_t ff3_center_profile(void){return 0;}
 Ff3EntryDisplay party_motion;
 Ff3EntryTail status_tail;
 Ff3PartyOam party_state;

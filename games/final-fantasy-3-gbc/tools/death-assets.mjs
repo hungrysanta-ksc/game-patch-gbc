@@ -9,7 +9,7 @@ export function maskDirectory(names){
  const pages=[];
  for(const name of names){
   const match=/^death_mask_(\d+)$/.exec(name);
-  check(match&&+match[1]<28&&!pages[+match[1]],'Invalid death mask page '+name);
+  check(match&&+match[1]<29&&!pages[+match[1]],'Invalid death mask page '+name);
   pages[+match[1]]=name;
  }
  check(pages.length&&pages.length===names.length,'Missing death mask page');

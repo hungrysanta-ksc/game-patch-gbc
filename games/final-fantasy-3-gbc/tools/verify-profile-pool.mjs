@@ -47,7 +47,7 @@ export function expandProfile(fields,pools){
     check(id<33024,'Wide ring key');
     slice(pools.get(156+((id>>7)&1)),(id&127)*112,112,key).copy(restored,at);
    }else{
-    check(id<19*256+224,'Compact ring key');
+    check(id<19*256+160,'Compact ring key');
     const data=slice(pools.get(id>=19*256?207:137+(id>>8)),(id&255)*64,64,key);
     data.copy(restored,at,0,32);data.copy(restored,at+56,32);restored.fill(8,at+88,at+112);
    }
@@ -176,7 +176,7 @@ function linkedTables({linked,parts}){
   present(name,124,pointers);
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,62,163,163,163,163,79,125,157,226,226][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,207,163,163,163,163,79,125,157,226,5,5][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){

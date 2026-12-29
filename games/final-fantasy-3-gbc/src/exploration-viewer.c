@@ -56,7 +56,9 @@ BANKED
   if(!ff3_field_restore_display()){scene_fault=4;return;}
   ff3_field_video_init();ff3_text_video_init();text_idle=ff3_native_service;
   old=joypad();field.previous=neskeys(old);field.pressed=0;
-  ff3_scene_song(story_active?map_workspace.properties[10]:FIELD_SONG);
+  /* E81B uses the same conditional song trigger after a battle as
+   * on entry. In Saronia $85 selects trigger 5, never track 133. */
+  if(story_active)ff3_story_music();else ff3_scene_song(FIELD_SONG);
 #ifdef FF3_WORLD
   if(story_world)ff3_event_audio(world_sound);
 #endif
@@ -178,6 +180,13 @@ BANKED
    do{advance();npc_draw_valid=0;field.event_busy=1;
 #ifdef FF3_SCENE_LAYOUT
     if(field.speed){ff3_field_pixel();field.render_dirty=1;}
+#ifdef FF3_PAIRED
+    /* E20F handles the completed north step before D219 fetches
+     * another opcode. Room 23 displays the very next FC and actor 0. */
+    if(!field.speed&&field.trigger==128&&npc_event==158){
+     field.event_busy=0;story_transition=128;break;
+    }
+#endif
     if(!field.speed)
 #endif
 #ifdef FF3_PAIRED
@@ -193,6 +202,7 @@ BANKED
      * deadline even when its duration exceeded one clock wrap. */
     if(((npc_event==37||npc_event==40||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
+    if(npc_event==158&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif
 #ifdef FF3_PAIRED

@@ -45,7 +45,7 @@ static uint8_t select_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t ta
 #endif
  if(id>=224
 #ifdef FF3_PAIRED
-    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20))||(id==225&&field.map==16)))
+    &&!(world==3&&table==0x400&&((id==224&&(field.map==5||field.map==80||field.map==20))||(id==225&&(field.map==16||field.map==42||field.map==46))))
     &&(world||table!=0x200||!((id==224&&(field.map==41||field.map==54||field.map==163))||(id==225&&(field.map==46||field.map==87))||(id==226&&field.map==66)))
 #endif
  )return fail(30);
@@ -112,6 +112,15 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
       op!=0xc2&&op!=0xfc&&op!=0xfa&&op!=0xd0&&op!=0xf1)return fail(32);
   }else if(world==3&&story_world&&table==0x880&&id==18&&npc_event==38){
    if(op!=0xfb)return fail(32);
+  }else if(world==3&&field.map==22&&table==0x400&&id==100&&npc_event==158){
+   /* Guard 100 selects the script in room 22. The player's C3
+    * staircase leads to 23 before Garuda supplies the battle terrain. */
+   if(op==0xf7){
+    story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
+    if(!story_site)return fail(35);
+   }else if(!supported(op)&&(op<192||op>199)&&op!=0xcd&&op!=0xd2&&op!=0xd3&&
+            op!=0xee&&op!=0xef&&op!=0xf4&&op!=0xf5&&op!=0xf8)return fail(32);
+   ff3_native_service();
   }else if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
    if(op==0xf7){
@@ -195,6 +204,8 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_PAIRED
   if(op==0xfa)destination=arg;
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
+  if(npc_event==83&&op==0xee&&arg!=6)return fail(32);
+  if(npc_event==158&&((op==0xee&&arg)||(op==0xef&&arg!=14)))return fail(32);
   if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
   if(npc_event==37&&((op==0xef&&arg!=4)||(op==0xfb&&arg!=31)||(op==0xfa&&arg!=48)))return fail(32);
   if(npc_event==38&&op==0xfb&&arg!=27)return fail(32);
@@ -218,6 +229,11 @@ uint8_t ff3_guest_dialogue(uint8_t *state) BANKED {
 }
 #endif
 uint8_t ff3_npc_start(uint8_t world,uint8_t id,uint8_t *state) BANKED {
+#ifdef FF3_PAIRED
+ /* E9E8 routes the four parts shown by event 44 to the storage menu.
+  * Until that menu is available, never interpret them as dialogue. */
+ if(world==3&&field.map==18&&id>=252)return fail(37);
+#endif
  return start_record(world,id,state,world?0x400:0x200);
 }
 #ifdef FF3_WORLD
@@ -305,7 +321,15 @@ uint8_t ff3_npc_frame(void) BANKED {
  else{if(!read(npc_pc,&op,1))return 0;
   /* D24F reads one byte ahead even for FF at BFFF: C000 is fixed code. */
   if(npc_pc==0x3fff)arg=EVENT_FIXED_LOOKAHEAD;else if(!read(npc_pc+1,&arg,1))return 0;
-  if(op==254){e[0]=arg-1;npc_pc+=2;return 1;}
+  if(op==254){e[0]=arg-1;npc_pc+=2;
+#ifdef FF3_PAIRED
+   /* D247 skips A067 on FE, so E377 sees the previous $20 for
+    * another step. C3 FE0E crosses 15 cells from the guard to the
+    * bedroom. Actor commands do not retain a direction in $20. */
+   if(npc_event==158&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
+#endif
+   return 1;
+  }
   e[1]=op;e[2]=arg;npc_pc+=(op>=228&&op<=252)?2:1;
  }
  op=e[1];arg=e[2];
@@ -324,7 +348,20 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
- if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||npc_event==81||npc_event==82||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||npc_event==81||npc_event==82||npc_event==83||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ /* 3B/A1C2 sets both the active and pending ride before FD returns
+  * to the world. The scene loader publishes the new vehicle together. */
+ if(npc_world==3&&npc_event==146){
+  if(op==207){field.vehicle=1;return 1;}
+  if(op==253){story_transition=64;return 1;}
+ }
+ if(npc_world==3&&npc_event==158){
+  extern void ff3_castle_action(uint8_t op) BANKED;
+  if(op==0xcd||op==0xd2||op==0xd3||op==0xee||op==0xef){
+   ff3_castle_action(op);return !field.error;
+  }
+  if(op==0xf7&&field.map!=23)return fail(35);
+ }
  if(npc_world==3&&npc_event==38&&op==0xfb){story_destination=arg;return 1;}
  if(npc_world==3&&npc_event==37){
   extern void ff3_shootdown(void) BANKED;
@@ -399,7 +436,7 @@ uint8_t ff3_npc_frame(void) BANKED {
   /* $76=0 is no pending dialogue, not string zero. */
   if(!arg)return 1;npc_text_id=op==240?(npc_world?768u:512u)+arg:arg;
 #ifdef FF3_PAIRED
-  if(npc_world==3&&field.map==7&&npc_text_id==994)npc_text_id=750;
+  if(npc_world==3&&(field.map==7||field.map==33)&&npc_text_id==994)npc_text_id=750;
   if(npc_world==2&&field.map==66&&(npc_text_id==994||npc_text_id==995))npc_text_id-=244;
   if(!npc_world&&(field.map==96||field.map==184)&&npc_text_id==650)npc_text_id=745;
 #endif

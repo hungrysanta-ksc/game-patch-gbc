@@ -16,7 +16,7 @@ void ff3_guest_reset(void) BANKED {
  G.direction=4;G.layer=field.current;
 }
 void ff3_guest_set(uint8_t id) BANKED {
- if(id>5){field.error=7;return;}
+ if(id>6){field.error=7;return;}
  ff3_game_state[11]=id;
  if(id){
   ff3_guest_reset();

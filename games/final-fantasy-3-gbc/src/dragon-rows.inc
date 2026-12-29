@@ -5,7 +5,12 @@
 #include "battle-workspace.h"
 void ff3_native_service(void) NONBANKED;
 #define resident_map battle_workspace.map
-#ifdef KRAKEN_ROWS
+#ifndef GARUDA_ROWS
+#ifdef GARUDA_LUTS
+#define ff3_dragon_rows ff3_garuda_rows
+#define dragon_luts1 garuda_luts1
+#define dragon_luts0 garuda_luts0
+#elif defined(KRAKEN_ROWS)
 #define ff3_dragon_rows ff3_kraken_rows
 #define dragon_luts1 kraken_luts1
 #define dragon_luts0 kraken_luts0
@@ -21,9 +26,15 @@ void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED {
   }
 
 }
-#ifndef KRAKEN_ROWS
+#else
+#define ff3_dragon_map ff3_garuda_map
+#endif
+#if !defined(KRAKEN_ROWS) && !defined(GARUDA_LUTS)
 void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED {
  const uint8_t *r;
+#ifdef GARUDA_ROWS
+ (void)graphic;r=back?garuda_updates1:garuda_updates0;
+#else
  switch(graphic){
  case 0:r=back?medusa_updates1:medusa_updates0;break;
  case 11:r=back?goldor_updates1:goldor_updates0;break;
@@ -34,6 +45,7 @@ void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) B
  case 20:r=back?wind_updates1:wind_updates0;break;
  default:r=back?dragon_updates1:dragon_updates0;break;
  }
+#endif
  uint8_t k,n;
  uint16_t at;
  for(k=0;k<=chunk;k++){

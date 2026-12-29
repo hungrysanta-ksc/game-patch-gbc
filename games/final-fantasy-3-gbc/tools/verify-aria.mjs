@@ -18,7 +18,7 @@ import {sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field
 import {originalTreasure} from './treasure-source.mjs';
 import {auditLandings} from './division-route.mjs';
 
-const {local,data}=await input(),dir=ROOT+'/build/scene-paired',runner=ROOT+'/build/water-support';
+const {local,data}=await input(),dir=ROOT+'/build/scene-paired';
 const read=async p=>JSON.parse(await fs.readFile(p,'utf8'));
 const previous=await read(process.argv[2]),landing=previous.storyShots.find(t=>t.label==='edge');
 check(previous.done&&landing?.world,'Pass the completed Argus result.json as the first argument');
@@ -33,17 +33,20 @@ const amur=process.argv.includes('--amur');
 const town=process.argv.find(v=>v.startsWith('--town='))?.slice(7);
 check(!town||amur,'Town checkpoint requires --kraken --amur');
 const goldor=process.argv.find(v=>v.startsWith('--goldor='))?.slice(9);
+const garuda=process.argv.find(v=>v.startsWith('--garuda='))?.slice(9);
+const runner=ROOT+'/build/'+(garuda?'garuda-tower':'water')+'-support';
 const saronia=process.argv.find(v=>v.startsWith('--saronia='))?.slice(10);
 check(!saronia||(!town&&!amur&&!goldor&&!kraken),'Choose one checkpoint');
 const vault=process.argv.includes('--vault');
 check(!vault||goldor,'--vault requires --goldor');
 check(!goldor||(!town&&!amur&&!kraken),'Choose one checkpoint');
-const wreck=saronia||goldor||town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
+check(!garuda||(!saronia&&!town&&!amur&&!goldor&&!kraken),'Choose one checkpoint');
+const wreck=garuda||saronia||goldor||town||process.argv.find(v=>v.startsWith('--wreck='))?.slice(8);
 const support=wreck?process.argv.find(v=>v.startsWith('--support='))?.slice(10):null;
 const items=wreck&&process.argv.includes('--items');
 check(!amur||kraken,"Amur follows the Water Crystal");
-const tozus=saronia?{saronia:true,mage:3,aria:true}:goldor?{goldor:true,...(vault?{vault:true}:{}),mage:3,aria:true}:town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
-const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(saronia?'-saronia':goldor?vault?'-vault':'-goldor':town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
+const tozus=garuda?{garuda:true,mage:3,aria:true}:saronia?{saronia:true,mage:3,aria:true}:goldor?{goldor:true,...(vault?{vault:true}:{}),mage:3,aria:true}:town?{townStart:true,mage:3,aria:true,kraken:true}:{...(amur?{amur:true}:{}),mage:3,aria:true,...(support?{support:Number(support)}:{}),...(items?{items:true}:{}),...(wreck?{wreck:true}:{}),...(kraken?{kraken:true}:{})};
+const romSha256=hash(bytes),out=dir+'/aria-route-'+romSha256.slice(0,12)+(wreck?(items?'-items':'-party'):'')+(support?'-support'+support:'')+(garuda?'-garuda-tower':saronia?'-saronia':goldor?vault?'-vault':'-goldor':town?'-town':kraken?amur?'-water-amur':'-water':'-escape')+(process.argv.includes('--poll')?'-fast':'');
 const output=out+'/result.json',config=out+'/boot.json',reuse=process.argv.includes('--reuse');
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-aria-');
 const symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
@@ -52,9 +55,15 @@ const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local bossFormation=83\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 if(!reuse&&!process.argv.includes('--built'))await promisify(execFile)(local.dotnet,['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config'],{env});
-const prior=saronia||goldor||town?await read(saronia||goldor||town):null;
-const returned=prior?.storyShots.find(s=>s.label===(saronia?'air':goldor?'goldor':'returned'));
+const prior=garuda||saronia||goldor||town?await read(garuda||saronia||goldor||town):null;
+const returned=prior?.storyShots.find(s=>s.label===(garuda?'saronia-out':saronia?'air':goldor?'goldor':'returned'));
 let air;
+if(garuda){
+ check(prior.done&&returned?.world,'Finished Saronia landing');
+ const v=Buffer.from(returned.field,'hex');
+ air=returned.origin.map((o,i)=>(o+v[i])&255);
+ check(v[23]===3&&v[24]===255&&v[79]===0&&air.join()==='75,67','Saronia south gate');
+}
 if(saronia){
  check(prior.done&&returned?.world,'Finished Goldor party');
  const v=Buffer.from(returned.field,'hex');
@@ -66,13 +75,13 @@ if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(2
 // AE5C stores the top left, seven tiles northwest of the player.
 // Continue in flight at the recorded position, or resume on foot
 // one step south of the manor (184,207) or Amur (171,182).
-const supplied=saronia?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,4,...air]):goldor?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,177,201]):town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
+const supplied=garuda||saronia?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,garuda?0:4,...air]):goldor?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,177,201]):town?sourceSeal(data,Buffer.from(returned.state,'hex'),[3,0,164,176]):wreck?(await fs.readFile(wreck)).subarray(3072,4096):null;
 const spec={tozus,paired:true,worldBoot:wreck?2:0,journey:wreck?'surface':'hein',towerBattles:true,wait:0,dll,home,rom:file,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
 if(!reuse){
  if(wreck){
   const {sourceValid}=await import('./state-source.mjs');
-  check((kraken||goldor||saronia)&&sourceValid(data,supplied,2)&&((town||goldor||saronia)?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
+  check((kraken||goldor||saronia||garuda)&&sourceValid(data,supplied,2)&&((town||goldor||saronia||garuda)?supplied[8]===3:sourceValid(data,supplied,3)&&supplied[8]===2),'AE97 wreck slot');
   const ram=Buffer.alloc(32768,255);
   supplied.copy(ram,1024);
   await fs.mkdir(home+'/Saves',{recursive:true});
@@ -110,7 +119,7 @@ const event=(a,b,id)=>{
 const captures=q.storyShots.filter(s=>s.flight?.submitted||s.flight?.sewer);
 let pixels=0;
 const waterEnd=q.entries.findIndex(e=>e.formation===359);
-if(!town&&!goldor&&!saronia){
+if(!town&&!goldor&&!saronia&&!garuda){
 if(wreck){
  check(f('flood')[23]===2&&state('flood').equals(supplied)&&xy('flood').join()==='167,65','Real NES wreck party');
 }else{
@@ -147,11 +156,11 @@ const surface=state('flood');surface[8]=2;
 pixels=(wreck?0:await auditLandings(data,region,{home,storyShots:[shot('edge')]}))+
  await auditLandings(data,worldRegion(data,surface),{home,storyShots:captures.slice(wreck?0:1).filter(s=>f(s.label)[23]===2)});
 }
-if(kraken||goldor||saronia){
- const restored=state(saronia?'saronia-air':goldor?'manor-road':town?'town-start':'amur');restored[8]=3;
+if(kraken||goldor||saronia||garuda){
+ const restored=state(garuda?'garuda-start':saronia?'saronia-air':goldor?'manor-road':town?'town-start':'amur');restored[8]=3;
  pixels+=await auditLandings(data,worldRegion(data,restored),{home,storyShots:captures.filter(s=>f(s.label)[23]===3)
   .map(s=>({...s,hideLeader:s.label==='surface'}))},(g,map,s)=>{
-  if(map!==336&&map!==261&&!([272,276].includes(map)&&s.label.endsWith('-rested')))return;
+  if(map!==336&&map!==261&&!([272,276,298,302].includes(map)&&s.label.endsWith('-rested')))return;
   // D6 and D7 change the first matching metatiles in the live room.
   g.layout=[...g.layout];
   const id=g.selection[map][0],t=g.layout[id]=Buffer.from(g.layout[id]);
@@ -379,6 +388,119 @@ if(saronia){
  check(commands(38)[0].operand===27&&state('saronia-out').equals(expected)&&state('saronia-back').equals(reentry.m.subarray(0x6000,0x6400))&&
   f('saronia-back')[79]===0&&calls('saronia-arrival','saronia-back')==='7/20,2/30,8/127,7/19,2/46','Foot gate FB 1B without repeating the barrage');
  console.log({airSteps:airSteps.length,shops:shops.length,fees,shoots});
+}
+if(garuda){
+ check(supplied.equals(state('garuda-start'))&&xy('garuda-start').join()==='82,74','Original landing checkpoint');
+ const {groups}=makeMapAssets(data,{verify:false});
+ const rooms={'saronia-nw':41,'saronia-sw':32,tavern:76,'saronia-ne':44,'saronia-se':36,'tower-base':37,'tower-loot':207,castle:48};
+ for(const [name,id]of Object.entries(rooms)){
+  const field=f(name),properties=groups.properties[256+id];
+  check(!shot(name).world&&field[23]===3&&field[24]===id&&[0,1].every(i=>((field[i]+7)&63)===(properties[i]&31)),'Room and spawn '+name);
+ }
+ const surface=worldRegion(data,supplied);
+ check([3,4,5,6,27].map(id=>surface.gates[id]).join()==='32,36,41,44,48','Four districts and castle gates');
+ const sold=state('bazaar-desk');
+ for(let i=13;i<=28;i++){
+  const id=sold[192+i],n=sold[224+i];
+  check(id&&n&&(id<154||id>=164),'Equipment sale '+i);
+  sold.writeUIntLE(sold.readUIntLE(28,3)+(data.readUInt16LE(0x21e10+2*id)*n>>1),28,3);
+  sold[192+i]=sold[224+i]=0;
+ }
+ check(sold.equals(state('bazaar-sold')),'B248 sale of spare equipment');
+ const healed=state('revived');
+ check((sold[450]&128)&&!(healed[450]&128)&&healed.readUInt16LE(460)===1&&shot('revive-text-0').text===750,'Spring revives the fourth member at one HP');
+ const {urAssets,saroniaShops,surfaceShopKey}=await import('./ur-town.mjs');
+ const shops=urAssets(data,saroniaShops).shops;
+ const vendor=shops.find(s=>s.map===surfaceShopKey(45));
+ const bought=state('lance-list'),spear=vendor.list[0],slot=bought.subarray(192,224).indexOf(0);
+ const base=data.readUInt16LE(0x21e10+2*spear)*4;
+ bought.writeUIntLE(bought.readUIntLE(28,3)-base+(base*26>>8),28,3);bought[192+slot]=spear;bought[224+slot]=4;
+ check(spear===26&&slot>=0&&bought.equals(state('lance-stock')),'B281 four lances');
+ for(const [name,id,after] of [['armor',45,'armor-received'],['spear',46,'spear-received']]){
+  const start=name==='armor'?'alus-done':'armor-received';
+  const given=scriptState(data,{fieldWorld:3},state(start),commands(id));
+  check(given.equals(state(after))&&given.equals(state(name+'-repeat-text-0')),'F6 one-time gift '+name);
+ }
+ const equip=(s,actor,slot,id)=>{
+  const index=s.subarray(192,224).indexOf(id);
+  check(index>=0,'Acquired item '+id);
+  return sourceEquip(data,s,actor,slot,index).state;
+ };
+ const exit=shops.find(s=>s.map===surfaceShopKey(46)).list[5],escape=state('escape-list');
+ const empty=escape.subarray(192,224).indexOf(0);
+ check(exit===176&&empty>=0,'Escape and available slot');
+ escape[192+empty]=exit;escape[224+empty]=1;
+ escape.writeUIntLE(escape.readUIntLE(28,3)-data.readUInt16LE(0x21e10+2*exit),28,3);
+ check(escape.equals(state('escape-stock')),'B220 merchant and Escape item');
+ const inn=state('saronia-inn-desk'),cpu=stateCpu(data),m=cpu.m;
+ m.set(inn,0x6000);m[0x7b00]=data[0x50010+data.readUInt16LE(0x58410+2*225)];
+ cpu.call(0x8e27);
+ const fee=m[97]+256*m[98]+65536*m[99];
+ inn.writeUIntLE(inn.readUIntLE(28,3)-fee,28,3);
+ m.set(inn,0x6000);cpu.banks=[58,59,62,63];
+ cpu.call(0xb881);cpu.call(0xb862);m[0x71]=232;cpu.call(0xb7b0);
+ check(state('saronia-rested').equals(m.subarray(0x6000,0x6400))&&shot('saronia-sleep-text-0').text===227,'8E27 and D4 D5 E8 Saronia inn');
+ const gear=sourceUnequip(data,state('saronia-se'),3).state;
+ const thief=sourceMenuClear(data,sourceJobChange(data,gear,3,8).state);
+ check(equip(thief,3,0,98).equals(state('thieves')),'Fourth member equips helm after changing jobs');
+ let dragoons=state('before-jobs');
+ check(!dragoons.subarray(192,224).includes(exit)&&xy('before-jobs').join()==='90,78','Tower exit and item consumption');
+ for(let i=0;i<4;i++){
+  const removed=sourceUnequip(data,dragoons,i).state;
+  dragoons=sourceMenuClear(data,sourceJobChange(data,removed,i,11).state);
+  dragoons=equip(dragoons,i,3,26);
+ }
+ check(dragoons.equals(state('dragoons')),'NES change and equip all four Dragoons');
+ // Encounters can occur between clusters, even on the treasure floor.
+ // Compare each group without assuming identical HP and loot in between.
+ for(let i=0;i<2;i++)for(const side of ['west','east']){
+  let loot=state(side+'-'+i);
+  const chests=side==='west'?[['nw',27,2],['w',26,3],['sw',27,4]]:[['ne',29,2],['e',30,3],['se',29,4]];
+  for(const [name,x,y]of chests){
+   const box=originalTreasure(data,loot,3,207,x,y+20*i,groups);
+   check(box?.tile===125&&shot('box'+i+'-'+name+'-text-0').text===box.text,'EA3D chest '+i+' '+name);loot=box.state;
+  }
+  check(loot.equals(state(side+'-open-'+i)),'Tower inventory and chest bits '+side+' '+i);
+ }
+ let equipped=state('dragoons');
+ for(let i=0;i<4;i++){
+  equipped=equip(equipped,i,5,i?26:27);
+  equipped=equip(equip(equipped,i,0,108),i,1,127);
+ }
+ check(equipped.equals(state('equipped')),'NES second spear, helm and armour');
+ const pages=prefix=>[...new Set(q.storyShots.filter(s=>s.label.startsWith(prefix)).map(s=>s.text))].join();
+ const lost=q.storyShots.some(s=>s.label==='garuda-defeat');
+ for(const [name,id]of [['alus',83],['garuda',158]]){
+  const stream=commands(id),battle=stream.find(c=>c.op===247);
+  const formation=256+battle.operand,entries=q.entries.filter(e=>e.formation===formation);
+  check(entries.length===1&&entries[0].monsters.slice(16,18)===(name==='alus'?'5d':'d5')&&
+   Buffer.from(entries[0].counts,'hex')[0]===(name==='alus'?4:1),'F7 '+formation);
+  const intro=pages(name+'-intro-'),outro=pages(name+'-end-text-');
+  check(intro===(name==='alus'?'50,51,52':'892,893,150,151,152,153,154,155')&&outro===(name==='alus'?'53,54':lost?'':'156,157'),'F0/F1 order '+name);
+  if(name==='garuda'&&lost){
+   check(!q.storyShots.some(s=>s.label==='garuda-done'),'No victory continuation on defeat');
+   console.log({name,formation,intro,result:'defeat'});continue;
+  }
+  const post=scriptState(data,{fieldWorld:3},state(name+'-end-text-0'),stream.slice(stream.indexOf(battle)+1));
+  const guest=stream.find(c=>c.op===238);post[11]=guest.operand;
+  if(name==='garuda')post[46]|=32;
+  check(post.equals(state(name+'-done')),'EE, F2, F4 and F5 '+name);
+  console.log({name,formation,intro,outro});
+ }
+ check(state('alus-done')[11]===6&&state('guards')[11]===6,'Prince joins and accompanies the party');
+ if(!lost){
+  const done=state('garuda-done');
+  check(!done[11]&&f('garuda-done')[24]===23&&(done[46]&32)&&(done[37]&8)&&(done[172]&48)===32&&!(done[165]&4)&&!(done[168]&64),'EE 00, EF 0E, castle switches and post-fight objects');
+ }
+ check(shot('garuda-takeoff').frames<shot('garuda-landing').frames,'Jump takeoff before landing');
+ for(const [text,map,x,y]of [[892,22,15,29],[893,22,15,29],[150,23,5,7],[151,23,1,6],[155,23,5,6]]){
+  const name=q.storyShots.find(s=>s.label.startsWith('garuda-intro-')&&s.text===text).label,field=f(name);
+  check(field[24]===map&&((field[0]+7)&63)===x&&((field[1]+7)&63)===y,'D219 movement at F0/F1 '+text);
+ }
+ check(calls('tavern','alus-intro-0')==='2/45'&&calls('alus-end-text-0','alus-done')==='2/44,4/126','Tavern and guest themes');
+ check(calls('guards','garuda-takeoff').startsWith('7/3,7/19,2/46,5/127,2/61,2/42,')&&
+  (!lost||calls('garuda-takeoff','garuda-defeat').endsWith('2/19,2/1')),'Castle, Garuda and defeat themes');
+ console.log({fee,capacityLeft:dragoons[27],chests:12,ordinary:q.entries.length-2});
 }
 check(pixels===captures.length*160*144,'Complete picture set');
 const link=await readRegion(ROOT,'paired'),residentViews=verifyResidentViews(link);

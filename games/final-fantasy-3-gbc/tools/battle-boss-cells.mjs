@@ -10,7 +10,7 @@ import {initializedBattle} from './battle-transition-source.mjs';
 export function risingBoss(rom,p,bg,shared){
  const graphic=p.tailSeed[66]&31,a=tailAssets(rom).bosses[graphic],b=p.initialPpu;
  const top=p.enemyYOffsets[0];
- check(((graphic===11&&a.chunks===14&&top===4)||(graphic===0&&a.chunks===16&&top===4)||((graphic===1||graphic===18)&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6)||((graphic===16||graphic===19)&&a.chunks===9&&top===4)||((graphic===13||graphic===12)&&a.chunks===6&&top===6))&&Math.abs(p.enemyXOffset)===(graphic===18||graphic===19?8:2)&&p.enemyYOffsets[1]===top,'Registered rising plane');
+ check(((graphic===11&&a.chunks===14&&top===4)||(graphic===0&&a.chunks===16&&top===4)||((graphic===1||graphic===2||graphic===18)&&a.chunks===20&&top===4)||(graphic===20&&a.chunks===9&&top===6)||((graphic===16||graphic===19)&&a.chunks===9&&top===4)||((graphic===13||graphic===12)&&a.chunks===6&&top===6))&&Math.abs(p.enemyXOffset)===(graphic===18||graphic===19?8:2)&&p.enemyYOffsets[1]===top,'Registered rising plane');
  const raw=rom.subarray(a.begin,a.begin+64*a.chunks);
  const parts=Array.from({length:a.chunks},()=>new Map()),layout=new Map();
  for(let y=top;y<88;y++)for(let x=0;x<160;x++){

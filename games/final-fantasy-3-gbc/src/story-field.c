@@ -158,6 +158,18 @@ static uint8_t overworld(void){
  return ff3_field_render(1);
 }
 #endif
+void ff3_story_music(void) BANKED {
+#ifdef FF3_WORLD
+ /* E8CE..E8FD evaluates a song trigger without replacing the event PC. */
+ uint8_t song=map_workspace.properties[10];
+ if(song&128){
+  const uint8_t *row=map_songs[song&7];
+  uint8_t f=row[0],set=!!(ff3_game_state[32+((f&127)>>3)]&(1<<(f&7)));
+  ff3_event_audio(row[set==(f>>7)?1:2]);
+ }else
+#endif
+ ff3_scene_song(map_workspace.properties[10]);
+}
 uint8_t ff3_story_change(void) BANKED {
  uint8_t op=story_transition;
 #ifdef FF3_PAIRED
@@ -214,18 +226,7 @@ uint8_t ff3_story_change(void) BANKED {
   ff3_event_audio(4);ff3_event_audio(136);water_reveal();SHOW_SPRITES;
  }else
 #endif
- if(op!=32){
-#ifdef FF3_WORLD
-  /* E8CE..E8FD evaluates a song trigger without replacing the event PC. */
-  uint8_t song=map_workspace.properties[10];
-  if(song&128){
-   const uint8_t *row=map_songs[song&7];
-   uint8_t f=row[0],set=!!(ff3_game_state[32+((f&127)>>3)]&(1<<(f&7)));
-   ff3_event_audio(row[set==(f>>7)?1:2]);
-  }else
-#endif
-  ff3_scene_song(map_workspace.properties[10]);
- }
+ if(op!=32)ff3_story_music();
 #ifdef FF3_WORLD
  if(story_world&&op!=32&&!(field.world==3&&npc_active&&npc_event==79))ff3_event_audio(world_sound);
 #else
@@ -239,7 +240,17 @@ uint8_t ff3_story_change(void) BANKED {
 uint8_t ff3_story_stairs(void) BANKED {
  const uint8_t *row=find_map(field.world,field.map);
  uint8_t destination,property=field.property;
- if(!row||npc_active||story_world)return 0;
+ if(!row||story_world)return 0;
+ if(npc_active){
+#ifdef FF3_PAIRED
+  /* E396 still tests the entrance when D219 owns the pad. Only the
+   * registered guard path can carry its pending F7 across this door. */
+  if(!story_site||npc_event!=158||field.world!=3||field.map!=22||
+     property!=80||field.target_x!=15||field.target_y!=14)return 0;
+#else
+  return 0;
+#endif
+ }
 #ifdef FF3_PAIRED
  /* E6A8 checks a one-step latch, not a persistent per-door switch.
   * E38B clears it on the next accepted movement (finish_step). */

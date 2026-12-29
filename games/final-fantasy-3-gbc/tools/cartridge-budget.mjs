@@ -83,6 +83,18 @@ export async function readRegion(root,area){
   const hands=arrays(sources.get('live-menu-anchors.c'),bytes,symbols,banks).get('live_menu_anchors');
   check(hands?.bank===7&&hands.data.length===16*(1+profiles.length),'Linked encounter hand positions');
  }
+ if(pooled&&manifest.events.some(e=>e.formation===361)){
+  for(const i of [1,2,3,4,5])check(symbols['_text_audio_bank'+i]===i*65536+0x4000,'Native audio page '+i);
+  for(const side of [0,1]){
+   const page=arrays(sources.get('garuda-entry'+side+'.c'),bytes,symbols,banks);
+   const fall=page.get('garuda_fall_code'+side);
+   check([...page.values()].every(v=>v.bank===1+side&&v.local>=8192)&&page.has('garuda_rise_code'+side)&&
+    fall?.data.readUInt16LE(40)===fall?.data.length&&page.has(side?'garuda_luts1':'garuda_updates0'),'Garuda shift stream '+side);
+   if(!side)check(page.get('garuda_rise_raw')?.data.length===20*64,'Garuda CHR page');
+  }
+  const planes=profiles.filter(p=>p.key[0]===361);
+  check(planes.length===2&&planes.every(p=>p.reveal.length===160&&p.fallHashes.length===160&&!p.residualObjects),'Garuda shift count');
+ }
  if(pooled&&manifest.events.some(e=>e.formation===360)){
   // B909 and BEA4 read both directions from different code banks,
   // but they always use the one CHR source beside the front view.
@@ -103,7 +115,7 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||!chr&&bank===207&&local<=2048&&data.length<=14336||chr&&[203,204,208,197,202,215].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+   check(!pools.has(bank)&&(local===0||!chr&&bank===207&&local<=2048&&data.length<=10240||chr&&[203,204,208,197,202,215,4].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
     data.length%(chr?16:bank===207||bank<156?64:112)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
    if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank===207||bank<156?64:112);}
