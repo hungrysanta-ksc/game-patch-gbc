@@ -16,15 +16,19 @@ void ff3_enterprise_frame(uint8_t pose,uint8_t copy) BANKED;
  * D710 carries a rejected landing straight back to D6BE. */
 void ff3_enterprise(uint8_t mode) BANKED {
  uint8_t t,i,last=255,index,pose=255;
+ /* Modes 4..6 use the same D73E, but D6A7 and D710 skip the
+  * Enterprise-only D77D/D789 CHR transform and move the full 17px. */
+ uint8_t nautilus=mode&4;
+ mode&=3;
  ff3_field_flush();ff3_text_drain();field.render_busy=1;
- field.render_dirty=1;field.vehicle=4;
+ field.render_dirty=1;field.vehicle=nautilus?6:4;
  if(mode!=1){
-  for(t=95;t<104;){
+  for(t=95;t<(nautilus?112:104);){
    ff3_enterprise_frame(pose,0);pose=128+t-95;
    if(!(field.frame&1))t++;
   }
  }
- if(mode!=2){
+ if(mode!=2&&!nautilus){
   for(i=0;i<128;i++){
    t=mode?i:127-i;
    index=t?1+(t>>3):0;
@@ -33,12 +37,13 @@ void ff3_enterprise(uint8_t mode) BANKED {
   }
  }
  if(mode){
-  for(t=104;t>=95;){
+  /* A denied D710 branches to D6BE with the counter at 112. */
+  for(t=nautilus?(mode==2?112:111):104;t>=95;){
    ff3_enterprise_frame(pose,0);pose=128+t-95;
    if(!(field.frame&1))t--;
   }
  }
- field.direction=2;field.render_busy=0;
+ field.direction=nautilus&&!mode?1:2;field.render_busy=0;
  field.deadline=ff3_clock_now()+FF3_LOGIC_STEP;field.fraction=0;
 }
 #endif

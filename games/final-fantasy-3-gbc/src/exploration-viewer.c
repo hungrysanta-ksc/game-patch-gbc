@@ -202,7 +202,7 @@ BANKED
      * deadline even when its duration exceeded one clock wrap. */
     if(((npc_event==37||npc_event==40||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
-    if(npc_event==158&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
+    if((npc_event==158||npc_event==84)&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
     if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
 #endif
 #ifdef FF3_PAIRED
@@ -215,7 +215,14 @@ BANKED
 #endif
      ff3_npc_schedule();break;}
     if(catchup==1)ff3_native_service();
-   }while(catchup<2&&(int16_t)(ff3_clock_now()-field.deadline)>=0);
+   }while(catchup<2&&
+#ifdef FF3_PAIRED
+    /* C3/C2 across the wind line moves an entire 8px strip per tick
+     * in the Nautilus. Publish it before advancing D219 again, just
+     * as for pilot input. The last pixel tick clears field.speed. */
+    !(story_world&&field.vehicle>=4)&&
+#endif
+    (int16_t)(ff3_clock_now()-field.deadline)>=0);
    if(field.mode==2)continue;
    if(field.render_dirty&&ff3_field_render(0))field.render_dirty=0;continue;
   }

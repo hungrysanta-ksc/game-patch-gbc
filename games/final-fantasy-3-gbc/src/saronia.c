@@ -8,6 +8,8 @@
 #include "field-guest.h"
 #include "text-vblank.h"
 #include "saronia.h"
+#include "npc-dialogue.h"
+#include "story-field.h"
 
 extern uint8_t ff3_game_state[1024];
 void ff3_native_service(void) NONBANKED;
@@ -16,10 +18,12 @@ void ff3_native_service(void) NONBANKED;
  * Use the room's palette when restoring the final step. */
 static void fade(uint8_t restore){
  uint8_t i;
- const uint8_t *row=castle_palette+(restore?32u*CASTLE_STEPS:0);
+ uint8_t steps=field.map==57?MANSION_STEPS:CASTLE_STEPS;
+ const uint8_t *row=field.map==57?mansion_palette:castle_palette;
+ if(restore)row+=32u*steps;
  uint16_t tick;
  ff3_field_flush();ff3_text_drain();tick=sys_time;
- for(i=0;i<CASTLE_STEPS;i++,row+=32){
+ for(i=0;i<steps;i++,row+=32){
   memcpy(text_staging,row,32);
   while((uint16_t)(sys_time-tick)<3){ff3_native_service();__asm halt __endasm;}
   ff3_text_palette_range(1,0,4,text_staging);tick=sys_time;
@@ -30,11 +34,36 @@ static void fade(uint8_t restore){
  }
 }
 
+/* 9319 resolves these callers before D219. The engineer show uses the
+ * first four hidden and last four visible actors of the same room.
+ * Keep D6/D7 and the bards on the common passage and sound paths. */
+uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED {
+ uint8_t e=npc_event;
+ if(table==0x400){
+  if(field.map==26&&(id==104||id==105)&&e==138)return op==240||op==248||op==252;
+  if(field.map==27&&id==183&&e==113)return op==208||op==214||op==215||op==248;
+  if(field.map==31&&id==108&&e==159)
+   return op<128||op==240||op==241||op==242||op==248||op==252||op==254;
+ }
+ if(table==0x880){
+  if(story_world){
+   if(id==16&&e==36)return op==248||op==242||op==194||op==254;
+   if(id==20){
+    if(e==41)return op==242||op==195;
+    if(e==42)return op==243||op==194;
+    if(e==9)return op==209||op==195;
+   }
+  }else if(field.map==57&&id==55&&e==84)
+   return op<80||(op>=192&&op<=199)||op==204||op==210||op==211||op==238||
+          op==241||op==242||op==248||op==252||op==254;
+ }
+ return 0;
+}
 void ff3_castle_action(uint8_t op) BANKED {
- if(field.map!=23){field.error=2;return;}
+ if(field.map!=23&&field.map!=57){field.error=2;return;}
  if(op==0xcd)ff3_guest_hide(1);
  else if(op==0xd2||op==0xd3)fade(op==0xd3);
- else if(op==0xee)ff3_guest_set(0);
+ else if(op==0xee)ff3_guest_set(field.map==57?7:0);
  else if(op==0xef){
   /* A5AA sets $602E bit 5. The bedroom has no $4A cell to redraw.
    * 9010/901F apply the gate's new tile, palette and collision

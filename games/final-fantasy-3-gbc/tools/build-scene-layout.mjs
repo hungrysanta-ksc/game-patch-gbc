@@ -30,6 +30,7 @@ import {makeObjectAssets} from './object-assets.mjs';
 import fs from 'node:fs/promises';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {ROOT,input,hash,check,checkGbc} from './source.mjs';
 import {commonModules,fieldModules,worldModules,battleModules,overlayBase,relocateField,parseSymbols,checkSceneLayout} from './scene-link-layout.mjs';
+import {checkEventPages} from './cartridge-budget.mjs';
 import {episodeArgs,episodeItem} from './episode-item.mjs';
 const project=episodeArgs(process.argv);
 const paired=process.argv.includes('--paired');
@@ -213,7 +214,7 @@ if(paired)for(const name of ['_strike_jobs','_strike_restore','_strike_guard_til
 check(!/overflow|Multiple write|undefined global/i.test(await fs.readFile(out+'/link.log','utf8')),'Clean final linker output');const bytes=await fs.readFile(rom);checkGbc(bytes,256,0x1b,3);
 if(paired)for(const [name,address] of Object.entries(s))if(/^_magic_resources\d+$/.test(name))
  check(!(address&15),'Magic CHR DMA alignment '+name);
-if(paired)check(s._event_return_final>>>16===3&&s._event_return_tail>>>16===32,'Banked field text reader expects banks 32 and 3');
+if(paired)checkEventPages(await fs.readFile(gen+'/event-return-text.h','utf8'),bytes,s);
 if(paired)for(const first of Object.values(pairedPages)){
  for(let i=first;i<first+5;i++)check(!s['l__CODE_'+i]&&bytes.subarray(i*16384,(i+1)*16384).every(v=>v===255),'Reserve pair bank '+i);
 }

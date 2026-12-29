@@ -40,6 +40,27 @@ function arrays(source,bytes,s,banks){
  return out;
 }
 
+// The last packed page is a generated C unit that includes the same
+// header as the two field readers. A correct bank number can mask an
+// old object file when the header changes. Verify the actual bytes.
+export function checkEventPages(header,bytes,s){
+ const local=bytes.subarray(14*PAGE,15*PAGE);
+ for(const [name,bank] of [['event_return_text',14],['event_return_tail',32],['event_return_final',3],['event_book',14],['event_return_index',14]]){
+  const words=name==='event_book'||name==='event_return_index';
+  const prefix=name+(name==='event_return_index'?'[][3]={':'[]={');
+  const body=header.split(prefix)[1]?.split('};')[0];
+  check(body&&/^[0-9{},]+$/.test(body),'Missing packed '+name);
+  const row=body.replace(/[{}]/g,'').split(',').map(Number);
+  const data=Buffer.from(words?row.flatMap(v=>[v&255,v>>8]):row);
+  if(bank===14)check(local.includes(data),'Stale local '+name);
+  else{
+   const address=s['_'+name],offset=(address&65535)-0x4000;
+   check(address>>>16===bank&&offset>=(bank===3?8192:0)&&offset+data.length<=PAGE&&
+    bytes.subarray(bank*PAGE+offset,bank*PAGE+offset+data.length).equals(data),'Stale linked '+name);
+  }
+ }
+}
+
 export function checkProfileKeys(header,profiles){
  const rows=header.match(/encounter_keys\[\]\[8\]=\{(.+)\};/)?.[1];
  const expected=profiles.map(({profile,key},i)=>{
@@ -73,6 +94,7 @@ export async function readRegion(root,area){
  }
  const profiles=manifest.profiles,pooled=area==='paired',headerText=sources.get('encounter-screen-assets.h');
  if(pooled){
+  checkEventPages(sources.get('event-return-text.h'),bytes,symbols);
   const indexBank=symbols._ff3_encounter_prepare>>>16;
   check(indexBank===42&&symbols._ff3_encounter_map>>>16===indexBank,'Paired encounter index code bank');
   checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(indexBank*PAGE,(indexBank+1)*PAGE));

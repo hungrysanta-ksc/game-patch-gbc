@@ -185,7 +185,7 @@ static void action(uint8_t b){
   region(TRAVEL_BASE+2+7*v,&l,1);
   if(map_workspace.collision[(uint16_t)t*2]&l){
 #ifdef FF3_PAIRED
-   if(v==4)ff3_enterprise(2);
+   if(v==4||v==6)ff3_enterprise(v==6?6:2);
 #endif
    return;
   }
@@ -193,7 +193,8 @@ static void action(uint8_t b){
  }else return;
  if(v>=4&&v<=6){ff3_event_audio(v==4?0xaa:0xad);field.direction=2;}
 #ifdef FF3_PAIRED
- if(v==4||field.vehicle==4)ff3_enterprise(v==4);
+ if(v==6||field.vehicle==6)ff3_enterprise(v==6?5:4);
+ else if(v==4||field.vehicle==4)ff3_enterprise(v==4);
 #endif
  field.vehicle=v;fast=0;select_ride(v,1);
 }
@@ -203,7 +204,7 @@ uint8_t ff3_ride_tick(void) BANKED {
  if(field.vehicle>=4)field.render_dirty=1;
 #ifdef FF3_PAIRED
  /* D8F4 also needs the first normal frame after the spin wraps. */
- if((!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1)&&(ff3_game_state[47]&64))||field.npc_tile==64){
+ if((((!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))||field.world==3)&&(ff3_game_state[47]&64))||field.npc_tile==64){
   if(field.npc_tile==64)field.npc_tile=0;
   field.render_dirty=1;
  }
@@ -218,7 +219,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 #ifdef FF3_PAIRED
  /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
   * D219 after the accepted flight step has completed. */
- if(npc_active&&(npc_event==35||npc_event==37||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
+ if(npc_active&&(npc_event==35||npc_event==36||npc_event==37||npc_event==41||npc_event==42||npc_event==9||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
  if(world_jump){
@@ -280,11 +281,13 @@ static uint8_t travel(uint8_t x,uint8_t y){
     * has no script. Without it FB 1F enters the sinking scene. */
    if(!ff3_npc_trigger(3,15,ff3_game_state))return 0;
    a=0;
-  }else if(field.world==3&&(field.property==145||field.property==146)){
+  }else if(field.world==3&&(field.property==144||field.property==145||field.property==146||field.property==148)){
    /* 92CB sets switch 7B only for airborne Enterprise. Both the
     * 3x6 artillery area and the southern gate have a bare FF
-    * fallback. Do not reinterpret it as a blocked landing. */
-   if(!ff3_npc_trigger(3,field.property&127,ff3_game_state))return 0;
+    * fallback. 7C lets the Nautilus through the wind (90), then
+    * 78 toggles aerial encounters at 94. During a forced C2/C3
+    * step C911 leaves the current script pointer untouched. */
+   if(!npc_active&&!ff3_npc_trigger(3,field.property&127,ff3_game_state))return 0;
    if(npc_event==38){
     if(!ff3_npc_frame()||!ff3_npc_frame()||npc_active||story_destination>=64)return 0;
     field.property=story_destination;

@@ -7,6 +7,7 @@
 #include "npc-dialogue.h"
 #ifdef FF3_PAIRED
 uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED;
+uint8_t ff3_castle_accept(uint16_t table,uint8_t id,uint8_t op) BANKED;
 uint8_t ff3_town_accept(uint8_t op) BANKED;
 uint8_t ff3_town_command(uint8_t op) BANKED;
 #endif
@@ -121,6 +122,10 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    }else if(!supported(op)&&(op<192||op>199)&&op!=0xcd&&op!=0xd2&&op!=0xd3&&
             op!=0xee&&op!=0xef&&op!=0xf4&&op!=0xf5&&op!=0xf8)return fail(32);
    ff3_native_service();
+  }else if(world==3&&(npc_event==84||npc_event==159||npc_event==113||npc_event==138||
+             (story_world&&(npc_event==36||npc_event==41||npc_event==42||npc_event==9)))&&
+           ff3_castle_accept(table,id,op)){
+   ff3_native_service();
   }else if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
    if(op==0xf7){
@@ -205,6 +210,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(op==0xfa)destination=arg;
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
   if(npc_event==83&&op==0xee&&arg!=6)return fail(32);
+  if(npc_event==84&&op==0xee&&arg!=7)return fail(32);
   if(npc_event==158&&((op==0xee&&arg)||(op==0xef&&arg!=14)))return fail(32);
   if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
   if(npc_event==37&&((op==0xef&&arg!=4)||(op==0xfb&&arg!=31)||(op==0xfa&&arg!=48)))return fail(32);
@@ -326,7 +332,7 @@ uint8_t ff3_npc_frame(void) BANKED {
    /* D247 skips A067 on FE, so E377 sees the previous $20 for
     * another step. C3 FE0E crosses 15 cells from the guard to the
     * bedroom. Actor commands do not retain a direction in $20. */
-   if(npc_event==158&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
+   if((npc_event==158||npc_event==36)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
 #endif
    return 1;
   }
@@ -348,7 +354,13 @@ uint8_t ff3_npc_frame(void) BANKED {
  /* B6B4 dispatches EF before B750 writes $0730 and requests E2CE.
   * The warp is an independent tile program, with no F7 site. */
  #ifdef FF3_PAIRED
- if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||npc_event==81||npc_event==82||npc_event==83||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
+ if(npc_world==3&&story_world&&(npc_event==36||npc_event==41||npc_event==42||npc_event==9)&&
+    (op==194||op==195)){ff3_story_player(op);return !field.error;}
+ if(npc_world==3&&npc_event==84&&(op==210||op==211)){
+  extern void ff3_castle_action(uint8_t op) BANKED;
+  ff3_castle_action(op);return !field.error;
+ }
+ if((!npc_world||npc_world==2||(npc_world==3&&(npc_event==35||npc_event==153||npc_event==154||npc_event==157||(npc_event>=81&&npc_event<=84)||npc_event==175||npc_event==148||npc_event==62)))&&ff3_town_command(op))return !field.error;
  /* 3B/A1C2 sets both the active and pending ride before FD returns
   * to the world. The scene loader publishes the new vehicle together. */
  if(npc_world==3&&npc_event==146){
