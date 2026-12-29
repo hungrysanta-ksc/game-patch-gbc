@@ -48,20 +48,17 @@ export function expandProfile(fields,pools,compact=false){
    const id=refs.readUInt16LE(i),at=i/2*size;
    if(first===128){
     const bank=chrBank(id),start=(id&1023)*16;
-    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||bank===33||bank===229||bank===249||chrTails.includes(bank)&&start<(bank===202?6144:8192),'Pool bank overflow '+key);
+    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||bank===33||bank===229||bank===249||bank===151||bank===154||chrTails.includes(bank)&&start<(bank===202?6144:8192),'Pool bank overflow '+key);
     slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
-   }else if(id&32768){
-    const page=(id>>8)&127;
-    check((id&255)<[192,121,192,195][page],'Wide ring key');
-    const data=slice(pools.get([156,157,154,232][page]),(id&255)*84,84,key);
-    data.copy(restored,at,0,56);
-    for(let j=0;j<56;j++)restored[at+56+j]=(data[56+(j>>1)]>>((j&1)*4))&15;
    }else{
-    check(id<0x2110&&(id&511)<341,'Compact ring key');
-    const data=slice(pools.get(id>=0x2000?52:137+(id>>9)),(id&511)*48,48,key);
-    data.copy(restored,at,0,32);
-    for(let j=0;j<32;j++)restored[at+56+j]=(data[32+(j>>1)]>>((j&1)*4))&15;
-    restored.fill(8,at+88,at+112);
+    const page=id>>>12,start=4*(id&4095);
+    check(page<9,'Ring page');
+    const pool=pools.get(137+page),[l,n]=slice(pool,start,2,key);
+    check(!(l&1)&&!(n&1)&&l+n<=56,'Ring span');
+    const data=slice(pool,start,(2+n*3/2+3)&~3,key);
+    restored.fill(8,at+56,at+112);
+    data.copy(restored,at+l,2,2+n);
+    for(let j=0;j<n;j++)restored[at+56+l+j]=(data[2+n+(j>>1)]>>((j&1)*4))&15;
    }
   }
   return restored;
@@ -163,6 +160,11 @@ function linkedTables({linked,parts}){
  }
  function index(file,name,bank){
   const data=Buffer.from(sources.get(file+'.h').split(name+'[]={')[1].split('}')[0].split(',').map(Number));
+  if(pooled&&name==='strike_layouts'){
+   check(2*data.length===profiles.length+4,'Strike index pairs');
+   present(name,bank,data);
+   return Buffer.from(Array.from({length:2*data.length},(_,i)=>data[i>>1]+(i<4?0:i%2)));
+  }
   check(data.length===profiles.length+4,'Invalid index '+name);
   present(name,bank,data);return data;
  }
@@ -175,7 +177,7 @@ function linkedTables({linked,parts}){
  const resident=rows('resident-bg-assets','resident_bg_assets','ppppwbb',pooled?199:124);
  const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?214:124);
  const stampsById=pooled?rows('death-assets','death_stamp_pages','pb',124):null;
- const wipe=rows('death-assets','death_assets',pooled?'pbbbbb':'pppbbbbbbbb',124);
+ const wipe=rows('death-assets','death_assets',pooled?'pbbbb':'pppbbbbbbbb',124);
  const views=profiles.length+profiles.filter(p=>p.replacement).length;
  const resets=pooled?rows('status-video-assets','encounter_status_rows','ppb',11):null;
  check(offsets.length===profiles.length&&(pooled?party.length===6&&status.length===4&&resets.length===profiles.length:
@@ -198,7 +200,7 @@ function linkedTables({linked,parts}){
   }
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k==='death_rows'?163:k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:k==='death_duals_tail'?30:0;
+  const expected=k==='death_rows'?163:k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:k==='death_duals_tail'?156:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
@@ -215,6 +217,7 @@ function linkedTables({linked,parts}){
     row[1]=set[0];row.push(set[1]);
     const b=row[0].replace('death_cells','death_bounds');
     check(symbol(b)===symbol(row[0])+4*row[3],'Contiguous wipe bounds '+v);
+    row.splice(4,0,Number(bg[4])/16+32);
     row.splice(1,0,b);
    }
    const [c,b,s,bank,count,pool,half,back,mask,stampBank,second,edges]=pooled?[...row.slice(0,6),(256-row[5])>>1,v&1,...row.slice(6),p.key[0]===348?64:v&1?255:0,'death_edges_'+row[7]]:row;

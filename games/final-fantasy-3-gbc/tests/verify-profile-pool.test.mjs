@@ -3,17 +3,16 @@ import assert from 'node:assert/strict';
 import {checkSweep,expandDeath,expandHits,expandProfile} from '../tools/verify-profile-pool.mjs';
 
 test('Read pooled CHR and 56-column rings across page boundaries, including offscreen cells',()=>{
- const left=Buffer.alloc(16384),right=Buffer.alloc(16),oldRows=Buffer.alloc(192*84),newRows=Buffer.alloc(84);
- left[16383]=131;right[0]=82;oldRows[191*84+55]=45;newRows[83]=0xe6;
- const pools=new Map([[128,left],[129,right],[156,oldRows],[157,newRows]]);
+ const left=Buffer.alloc(16384),right=Buffer.alloc(16),oldRows=Buffer.alloc(16384),newRows=Buffer.alloc(8);
+ left[16383]=131;right[0]=82;oldRows.set([54,2,0,45,136],16376);newRows.set([54,2,0,0,230]);
+ const pools=new Map([[128,left],[129,right],[137,oldRows],[138,newRows]]);
  const fields={patterns:Buffer.of(255,3,0,4),maps:Buffer.alloc(22),hit_maps:Buffer.of(2,0,0),hit_objects:Buffer.of(0),hit_normal:Buffer.alloc(64),hit_attributes:Buffer.of(1,0)};
- for(let i=1;i<22;i+=2)fields.maps[i]=128;
- fields.maps[0]=191;fields.maps[21]=129;
+ fields.maps.writeUInt16LE(4094);fields.maps.writeUInt16LE(4096,20);
  const {patterns,maps,hit_maps}=expandProfile(fields,pools);
  assert.equal(patterns[15],131);assert.equal(patterns[16],82);
  assert.equal(maps[55],45);assert.equal(maps[1231],14);
- assert.deepEqual(hit_maps,Buffer.alloc(704));
- fields.maps[20]=1;
+ assert.deepEqual(hit_maps,Buffer.alloc(704).fill(8,352));
+ fields.maps[20]=2;
  assert.throws(()=>expandProfile(fields,pools),/Out of range maps/);
  fields.patterns[1]=36;
  assert.throws(()=>expandProfile(fields,pools),/Pool bank overflow/);

@@ -27,7 +27,9 @@ function dictionary(width,limit,what){
 export const maskBanks=[
  ...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
  ...Array(6).fill(31),...Array(6).fill(123),
- 25,25,25,26,26,26,27,27,27,73,182,9,207,79,5,157,54,219,208,7
+ 25,25,25,26,26,26,27,27,27,73,182,9,207,79,5,157,54,219,208,7,
+ // Reclaimed ring banks, each logical page holds 256 masks.
+ ...Array(6).fill(152),...Array(3).fill(157)
 ];
 export class DeathPool{
  single=dictionary(16,maskBanks.length*256,'mask');
@@ -57,7 +59,7 @@ export class DeathPool{
   // Preserve the first four banks of seven projections. Their CHR
   // tails leave room for one more 1280-byte stamp in 17 and 19.
   // The summit adds a fifth independent edge dictionary on 255.
-  const n=this.stampSets.size,bank=n<28?17+Math.floor(n/7):[17,19,255,255][n-28];
+  const n=this.stampSets.size,bank=n<28?17+Math.floor(n/7):[17,19,...Array(10).fill(255)][n-28];
   check(bank,'Death edge bank capacity');
   if(!this.stampBanks.has(bank))this.stampBanks.set(bank,dictionary(8,256,'edge'));
   const edges=this.stampBanks.get(bank),name='death_stamps_'+key,indices=Buffer.alloc(1280);
@@ -103,10 +105,11 @@ export class DeathPool{
   // bytes of indexed records fit beside the Odin row decoder in 45.
   // Native audio occupies 4000..5FFF in 3. These bank-addressed
   // indices follow it, with no new mask format or decoder on GBC.
+  // Reuse the freed 232 and at most 8 KiB on 52 beside save and row readers.
   // Keep complete records in the remaining tails beside summon data (207),
   // the battle code (42) and the mask page (9). No additional WRAM table.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181,3,4,196,42,9];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===3?8192:id===4?2304:id===196?1024:id===42||id===9?1536:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?11776:id>=172&&id<=181?3584:16384));
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181,3,4,196,42,9,232,52];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===52?8192:id===3?8192:id===4?2304:id===196?1024:id===42?768:id===9?1536:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?11776:id>=172&&id<=181?3584:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);
@@ -131,10 +134,11 @@ export class DeathPool{
    this.put(maskBanks[page],'death_mask_'+page,packed);
   }
   if(rows.entries.length)this.put(163,'death_rows',Buffer.concat(rows.entries));
+  // Reclaimed bank 156 leaves the entire final dialogue page in 30.
   // Mixed cells retain both independent owners in one transfer.
   if(this.dual.entries.length)this.put(68,'death_duals',Buffer.concat(this.dual.entries.slice(0,480)));
   if(this.dual.entries.length>480)this.put(158,'death_duals_extra',Buffer.concat(this.dual.entries.slice(480,960)));
-  if(this.dual.entries.length>960)this.put(30,'death_duals_tail',Buffer.concat(this.dual.entries.slice(960)));
+  if(this.dual.entries.length>960)this.put(156,'death_duals_tail',Buffer.concat(this.dual.entries.slice(960)));
   this.put(46,'death_limits',Buffer.concat(this.limits.entries));
   return [...this.pages.values()].sort((a,b)=>a.bank-b.bank);
  }

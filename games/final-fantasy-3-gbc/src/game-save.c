@@ -1,5 +1,6 @@
 #ifdef FF3_PAIRED
-#pragma bank 11
+/* Save publication is banked and independent of the status directory. */
+#pragma bank 52
 #else
 #pragma bank 10
 #endif

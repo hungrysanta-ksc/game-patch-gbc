@@ -42,7 +42,9 @@ void ff3_dragon_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED {
 #if !defined(KRAKEN_ROWS) && !defined(GARUDA_LUTS) && !defined(SUMMIT_ROWS)
 void ff3_dragon_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED {
  const uint8_t *r;
-#ifdef SUMMIT_MAP
+#ifdef GUARDIAN_MAP
+ r=graphic==21?(back?guardian_updates1:guardian_updates0):(back?guardian_updates3:guardian_updates2);
+#elif defined(SUMMIT_MAP)
  r=graphic==7?(back?summit_updates1:summit_updates0):(back?summit_updates3:summit_updates2);
 #elif defined(WEAPON_MAP)
 #if WEAPON_MAP == 1

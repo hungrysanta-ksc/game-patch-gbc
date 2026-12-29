@@ -148,29 +148,32 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
  else if(key<13248u)ff3_party_copy(158,death_duals_extra+(key-12768u)*34u,cell+6,34);
- else ff3_party_copy(30,death_duals_tail+(key-13248u)*34u,cell+6,34);
+ else ff3_party_copy(156,death_duals_tail+(key-13248u)*34u,cell+6,34);
 #else
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif
 }
 uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask) BANKED {
  const DeathAsset*a;const ResidentBgAsset*b;const HitFlashAsset*h;uint8_t i,j,bits,id,n=0,affected;uint16_t at,address,begin=ff3_clock_now(),elapsed;
- uint8_t half,summon_flash=flash&128;flash&=127;
+ uint8_t pool,half,summon_flash=flash&128;flash&=127;
  if(resident_profile<4||resident_profile>=DEATH_PROFILES+4||page>1||flash>8||resident_scroll||effect_signed){death_video_error=2;return 0;}
  a=death_assets+resident_profile-4;
 #ifdef FF3_PAIRED
- /* The two dynamic pages divide the remaining tile IDs equally. */
- half=(256u-a->pool)>>1;
+ /* A247 has already selected this view including any B93A replacement.
+  * Terrain follows its entire CHR extent (including blank tiles).
+  * Derive the two equal COW pages without another per-view field. */
  b=FF3_CURRENT_BG;h=FF3_CURRENT_HIT;
+ pool=(b->bytes>>4)+32;
+ half=(256u-pool)>>1;
 #else
- half=a->half;
+ pool=a->pool;half=a->half;
  b=resident_bg_assets+resident_profile;h=hit_flash_assets+resident_profile;
 #endif
  affected=resident_dead|(d?mask:0);
  /* Original dead_mask also contains absent slots. Count only owners with
   * actual cell dots, without altering the source death/removal mask. */
  i=affected&a->present;
- if(!ff3_cell_pool_begin(a->pool+page*half,half,stone_live||(i&(i-1))!=0)){death_video_error=1;return 0;}
+ if(!ff3_cell_pool_begin(pool+page*half,half,stone_live||(i&(i-1))!=0)){death_video_error=1;return 0;}
  memset(residual,0,64);
  /* Reuse the spatial base in bulk. Visit only cells owned by removed or
   * wiping slots; unrelated actors need no glyph or mask work. */
