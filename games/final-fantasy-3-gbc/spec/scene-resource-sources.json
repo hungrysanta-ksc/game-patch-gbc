@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "17c256b7feeb73e918e3d613474051cc9995ee00c13170b95d904b828de1f63a",
+      "sha256": "df938cd16d912ca4845b08bf6901d391fb11711d6f69bf33aa159bcc087f5f20",
       "sites": [
         {
           "line": 48,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 211,
+          "line": 212,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 214,
+          "line": 215,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 335,
+          "line": 336,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -275,7 +275,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "a9845bc65bc60f3468637eb2f4488d9bc832aa12d984b98f9ecfbe9975c93e8f",
+      "sha256": "7dc49c0abe0f504c41cbc0a55e2429839052cadf03b70506c273f27658e83f51",
       "sites": []
     },
     {
@@ -376,7 +376,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "c8e09bea0b296d72979ac3e8af557e9c456fef6ccc722998954ce20edb45d3ff",
+      "sha256": "c0fc0d2747bdfa54559e9ba10c374134cf8b0b285bc7b35b02466b03e995fe15",
       "sites": [
         {
           "line": 99,
@@ -480,26 +480,26 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "790ed29c40d3ec9dab04fd0d43ba473aac31365ba20c31fd0f38d296ff85bb08",
+      "sha256": "f2b2fe6fbd5d3ef43e1142dfa26b775fc451807928a20b1b810e18423ce5f134",
       "sites": [
         {
-          "line": 43,
+          "line": 40,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 44,
+          "line": 41,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 45,
+          "line": 42,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 46,
+          "line": 43,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 163,
+          "line": 136,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -1023,7 +1023,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "feb43e1404b49dfa28cbe9710175c4f11680f3ca1d5a2b05ed2b2f636c9a751f",
+      "sha256": "05b8d5505671dcb991469d0d42f4def0f685d352892e4b703509ea83cff0024b",
       "sites": []
     },
     {
@@ -1105,7 +1105,7 @@
     },
     {
       "path": "src/field-restore.c",
-      "sha256": "d3cdba9d5ccc9d1e7b944f7829a0d55fc98011ab5abeb2f4d7b0ab41222300e7",
+      "sha256": "996168426457328a4a0553740e1b6333acc8b96cc6b29f51cc21420f6dbbedd0",
       "sites": []
     },
     {
@@ -1418,24 +1418,24 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "89cfe24785a76179f913171002be65a330eaf96a4ca6e30475006349ac82924e",
+      "sha256": "df436c9d6229914c7fe56f3d84eab3730c6ad1ab9f16944e47c9834a8a361698",
       "sites": [
         {
-          "line": 211,
+          "line": 212,
           "text": "if(depth>=45||!ff3_wram_copy(2,512+depth*3,&parent,3,1))return 0;"
         },
         {
-          "line": 218,
+          "line": 219,
           "text": "if(!ff3_wram_copy(2,512+depth*3,&parent,3,0))return 0;"
         }
       ]
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "894df1a43a19f1cbc1573733e708139722f54faf0d554358517a52da8103bdda",
+      "sha256": "66bc9646329701f0dafb2eda75d88ce2c3701eb0d301a3a0d37deb250d2ac78c",
       "sites": [
         {
-          "line": 575,
+          "line": 601,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

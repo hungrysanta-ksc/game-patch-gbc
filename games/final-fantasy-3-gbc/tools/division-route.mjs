@@ -214,6 +214,15 @@ export async function auditLandings(data,r,q,projectLayout){
      f[73]=prior;
      if(fieldOam(data,{groups,world},f,unpack(p.part1),unpack(p.part2),
         {...s,guest:p.guest,oamClock:prior}).oam.equals(unpack(p.oam)))return [{...p,clock:prior}];
+     // 9442 also advances the bubble and fish pool on every render.
+     // Pair the preceding clock with its observed object records only
+     // across two adjacent, stationary samples of the same sea cell.
+     const last=pages[index-1];
+     if(f[23]===4&&last?.field&&last.clock===prior&&unpack(last.part2)[136]===prior&&
+        unpack(last.field).subarray(0,5).equals(f.subarray(0,5))&&
+        fieldOam(data,{groups,world},f,unpack(p.part1),unpack(last.part2),
+         {...s,guest:p.guest,oamClock:prior}).oam.equals(unpack(p.oam)))
+      return [{...p,clock:prior,part2:last.part2}];
      f[73]=p.clock;
     }
     // B17C can move a walking NPC one tick past the submitted page

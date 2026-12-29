@@ -101,6 +101,21 @@ static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t
 #ifdef FF3_WORLD
 void ff3_cannon_init(FF3BattleRng*,Ff3BattleResult*) BANKED;
 #endif
+#ifdef FF3_PAIRED
+ /* Read all indices together and copy the eight death bytes directly. The last
+  * enemy slot is still idle, and is materialized last, after reading
+  * its own index. Never share mutable records between combatants. */
+static void load_enemies(const LiveCommandAsset*a,Ff3BattleResult *out){
+  uint8_t i,*tuple=out->records[11];
+  ff3_party_copy(a->bank,a->records,tuple,16);
+  ff3_party_copy(a->bank,a->records+16,out->dead,8);
+  for(i=4;i<12;i++,tuple+=2){
+   uint16_t addr=(uint16_t)tuple[0]*64u;
+   ff3_party_copy(tuple[1],(const void*)(0x4000u+addr),out->records[i],64);
+   ff3_native_service();
+  }
+ }
+#endif
 uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommandAsset*a;
 #ifdef FF3_PAIRED
  LiveCommandAsset row;
@@ -118,8 +133,12 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommand
  /* AA00's party records are already resident. Extend that owner to all
   * twelve records; the enemy prototypes contain only original properties. */
  memset(battle_result,0,sizeof(*battle_result));if(!transfer(0,battle_result->records,256,0))return 0;
+#ifdef FF3_PAIRED
+ load_enemies(a,battle_result);
+#else
  for(i=0;i<8;i++){ff3_party_copy(a->bank,a->records+(uint16_t)i*64,battle_result->records[i+4],64);ff3_native_service();}
  ff3_party_copy(a->bank,a->records+512,battle_result->dead,8);
+#endif
 #ifdef FF3_WORLD
  if(scene_formation==327||scene_formation==340||FF3_DIVIDES(scene_formation)){
   extern uint8_t resident_dead;

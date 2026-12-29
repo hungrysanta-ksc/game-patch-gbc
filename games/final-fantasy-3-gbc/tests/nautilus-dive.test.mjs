@@ -1,4 +1,8 @@
 import test from 'node:test';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {stateCpu,sourceInitialState,segment} from '../tools/state-source.mjs';
@@ -12,8 +16,8 @@ const ship=scriptState(data,{fieldWorld:3},sourceInitialState(data),script(159))
 const finale=script(86),at=finale.findIndex(t=>t.op===242&&t.operand===7);
 const won=scriptState(data,{fieldWorld:3},ship,finale.slice(0,at+1));
 
-// These are NES consumer tests. They establish exactly which command the
-// cave must unlock. World 4 is not yet a playable page of the paired GBC.
+// The cave unlocks a precise vehicle command. D219 updates the save
+// before the return trip activates the new world page.
 test('D219 grants diving before EE removes Doga and before the eight FD returns',()=>{
  const c=stateCpu(data),m=c.m;
  const pc=finale[at].offset-0x50010;
@@ -43,11 +47,12 @@ test('D219 grants diving before EE removes Doga and before the eight FD returns'
 
 // C1E4 dispatches the edge decoded by D29A. C7A5 fetches the current
 // metatile from row seven of CC47, then consults the 8F43 collision table.
-function press(world,x,y,state=won,key=128){
+function press(world,x,y,state=won,key=128,tile){
  const c=stateCpu(data),m=c.m;
  c.banks=[58,59,62,63];m.set(state,0x6000);
  m[0x78]=world;m[0x27]=x-7;m[0x28]=y-7;m[0x42]=m[0x46]=6;
  c.call(0x8f43);m[0x2c]=y;m[0x30]=7;c.call(0xcc47);
+ if(tile!==undefined)m[0x7700+x]=tile;
  m[0x20]=key;c.call(0xd29a);
  c.push(0x4f);c.push(255);c.pc=0xc1e4;
  for(let n=0;n<300;n++){
@@ -69,6 +74,65 @@ test('C7A5 requires A, $6020.7 and raw sea tile $1E, not just matching collision
  assert.deepEqual([grass.pc,grass.p&1,grass.m[0x7f49]],[0xd710,0,164]);
  for(const w of [3,4])assert.equal(press(w,44,1,won,64).pc,0x5000);
  assert.equal(press(4,200,64).pc,0x5000); // C786 refuses to surface through a solid ceiling.
+});
+
+// Exhaust both source collision pages, including same-mask tiles and
+// synthetic pits not visible from this one parked position. Compare at
+// the exact animation entry. D73E itself is checked in the flight suite.
+test('C786/C7A5 against world action() for all metatiles, A/B edges and both switch states',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const rows=[];
+ for(const world of [3,4])for(const state of [ship,won])for(const key of [128,64])for(let t=0;t<128;t++){
+  const c=press(world,44,1,state,key,t),m=c.m;
+  const mode=c.pc===0xd710?(c.p&1?6:4):c.pc===0xd6a7?8:c.pc===0xd6f2?7:0;
+  const dest=mode===7?4:mode===8?3:0;
+  rows.push([world,state[32],+(key===64),t,m[0x400+2*t],mode,m[0x7f49],dest,mode===4?0:6]);
+ }
+ const text=await fs.readFile('src/story-world.inc','utf8');
+ const action=text.slice(text.indexOf('static void action('),text.indexOf('/* D622/D97E'));
+ const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-dive-')),exe=process.platform==='win32'?'dive.exe':'dive';
+ try{
+  await fs.writeFile(path.join(dir,'rows.bin'),Buffer.from(rows.flat()));
+  await fs.writeFile(path.join(dir,'dive.c'),`#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#define FF3_PAIRED
+#define TRAVEL_BASE 0
+static struct {uint8_t world,vehicle,direction,x,y;} field;
+static struct {uint8_t collision[256];} map_workspace;
+static uint8_t ff3_game_state[1024],story_destination,story_transition,world_jump,fast,story_world_x,story_world_y;
+static uint8_t tile,mode,fx;
+static uint8_t ground(uint8_t ahead){if(ahead)exit(1);return tile;}
+static void region(uint16_t at,uint8_t*out,uint8_t size){if(at!=44||size!=1)exit(2);*out=${data[0x7c861+6]};}
+static void ff3_nautilus(uint8_t which){mode=7+which;}
+static void ff3_enterprise(uint8_t which){mode=which;}
+static void ff3_event_audio(uint8_t arg){if(fx)exit(3);fx=arg;}
+static void park(void){}
+static void select_ride(uint8_t v,uint8_t play){if(v||!play)exit(4);}
+static uint8_t here(uint8_t slot){exit(5);return 0;}
+static void embark(uint8_t terrain){exit(6);}
+${action}
+int main(void){
+ uint8_t r[9];
+ FILE *fp=fopen("rows.bin","rb");
+ if(!fp)return 7;
+ for(int i=0;i<${rows.length};i++){
+  if(fread(r,1,9,fp)!=9)return 8;
+  mode=fx=story_transition=story_destination=0;
+  field.world=r[0];field.vehicle=6;ff3_game_state[32]=r[1];
+  tile=r[3];map_workspace.collision[2*tile]=r[4];
+  action(r[2]);
+  if(mode!=r[5]||fx!=r[6]||story_destination!=r[7]||story_transition!=(r[7]?192:0)||field.vehicle!=r[8]){
+   printf("row %d world %d tile %d mode %d/%d fx %d/%d",i,r[0],tile,mode,r[5],fx,r[6]);return 9;
+  }
+ }
+ return 0;
+}`);
+  for(const [cmd,args] of [[cc,msvc?['/nologo','/std:c11','dive.c','/Fe:'+exe]:['-std=c11','dive.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
 // D73E normally waits for VBlank and refreshes the water, controls and

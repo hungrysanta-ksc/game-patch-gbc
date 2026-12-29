@@ -20,7 +20,7 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,16855,16);fill(pool.dual,960,34);
+ fill(pool.single,17408,16);fill(pool.dual,1024,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  for(let i=0;i<5;i++){
@@ -29,14 +29,16 @@ test('Half pages and mixed mask spill preserve boundary records and stop at capa
   assert.equal(data.readUInt16LE(0),10240+i*512);
   assert.equal(data.readUInt16LE(8176),10240+i*512+511);
  }
- for(const [i,b] of [73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,154].entries()){
+ for(const [i,b] of [73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123].entries()){
   const data=pages.get(b)['death_mask_'+(15+i)];
-  const n=i===15?215:256;
+  const n=256;
   assert.equal(data.length,n*16);
   assert.equal(data.readUInt16LE((n-1)*16),12799+i*256+n);
  }
  assert.equal(pages.get(68).death_duals.length,480*34);
  assert.equal(pages.get(158).death_duals_extra.readUInt16LE(479*34),959);
+ assert.equal(pages.get(30).death_duals_tail.readUInt16LE(0),960);
+ assert.equal(pages.get(30).death_duals_tail.readUInt16LE(63*34),1023);
 });
 
 function unpack(arrays,profile,i){
@@ -48,9 +50,9 @@ function unpack(arrays,profile,i){
   const masks=arrays['death_mask_'+page],at=(n&(n>=12800?255:n<10240?1023:511))*16;
   parts.push({owner:owners,sy:masks.subarray(at,at+8),bits:masks.subarray(at+8,at+16)});
  }else{
-  const masks=id<12768?arrays.death_duals:arrays.death_duals_extra;
+  const masks=id<12768?arrays.death_duals:id<13248?arrays.death_duals_extra:arrays.death_duals_tail;
   for(let n=0;n<2;n++){
-   const at=(id-(id<12768?12288:12768))*34+n*17;
+   const at=(id-(id<12768?12288:id<13248?12768:13248))*34+n*17;
    parts.push({owner:masks[at],sy:masks.subarray(at+1,at+9),bits:masks.subarray(at+9,at+17)});
   }
  }
@@ -118,6 +120,24 @@ test('The last old and first new quarter pages preserve owners across the mixed-
  assert.equal(pages.find(p=>p.bank===5).arrays.death_mask_28.length,4096);
  assert.equal(pages.find(p=>p.bank===154).arrays.death_mask_29.length,16);
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,4,i)),cells);
+});
+
+test('Undersea cells straddle the last shared quarter page and the third mixed page',()=>{
+ const pool=new DeathPool();
+ for(const [dict,n,size] of [[pool.single,16639,16],[pool.dual,959,34]]){
+  for(let k=0;k<n;k++){
+   const bytes=Buffer.alloc(size);bytes.writeUInt16LE(k);
+   dict.intern(bytes);
+  }
+ }
+ const cells=[0,1,2,3].map(x=>({x,y:1,parts:(x<2?[32]:[4,2]).map(owner=>
+  ({owner,sy:Buffer.alloc(8,52+x),bits:Buffer.alloc(8,owner)}))}));
+ pool.view(909,cells,Buffer.alloc(208));
+ const pages=pool.finish(),arrays=Object.assign({},...pages.map(p=>p.arrays));
+ assert.deepEqual(cells.map((_,i)=>arrays.death_cells909.readUInt16LE(i*4+2)),[20735,20736,13247,13248]);
+ assert.equal(pages.find(p=>p.bank===123).arrays.death_mask_30.length,16);
+ assert.equal(pages.find(p=>p.bank===30).arrays.death_duals_tail.length,34);
+ assert.deepEqual(cells.map((_,i)=>unpack(arrays,909,i)),cells);
 });
 
 test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>{

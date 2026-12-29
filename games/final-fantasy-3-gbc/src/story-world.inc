@@ -11,6 +11,10 @@ volatile uint8_t world_loaded,world_save;
 static void region(uint16_t addr,void *dst,uint16_t size){
  while(size){
   uint8_t n=size>128?128:size;
+#ifdef FF3_PAIRED
+  if(field.world==4)ff3_sea_copy(addr,dst,n);
+  else
+#endif
   ff3_party_copy(FF3_WORLD_RESOURCES,(const void*)addr,dst,n);
   addr+=n;dst=(uint8_t*)dst+n;size-=n;
   if(scene_phase==1||scene_phase==4)ff3_native_service();
@@ -36,7 +40,7 @@ static void flooded_row(uint8_t x,uint8_t y,uint8_t*dst,uint8_t count){
 /* $78 owns the current resource binding. The slot and its save counter
  * remain the ones selected at boot, independently of the active rows. */
 static uint8_t bind_world(uint8_t world){
- if(world!=0&&world!=2&&world!=3)return 0;
+ if(world!=0&&world!=2&&world!=3&&world!=4)return 0;
  world_first_bank=world?PAIR_SURFACE:PAIR_FLOATING;
  return 1;
 }
@@ -60,6 +64,7 @@ static void window_rows(void){
  for(i=0;i<32;i++,dst+=32){
   y=story_world_y+i;
 #ifdef FF3_PAIRED
+  if(field.world==4){ff3_sea_row(x,y,dst,32);ff3_native_service();continue;}
   if(field.world==2){flooded_row(x,y,dst,32);ff3_native_service();continue;}
 #endif
   a=0x4000u+((uint16_t)(y&63)<<8);
@@ -93,8 +98,7 @@ static uint8_t ground(uint8_t ahead){
  if(d&1)x+=ahead;else if(d&2)x-=ahead;else if(d&4)y+=ahead;else y-=ahead;
  return map_workspace.tiles[(uint16_t)y*32+x];
 }
-/* C2B7, C303 and C7A5. The regional cartridge has no underwater
- * destination. A dive must not silently turn into a landing. */
+/* C2B7, C303 and C7A5. Boarding uses the current tile. */
 uint8_t cabin_hidden;
 static uint8_t cabin_exit;
 static void embark(uint8_t terrain){
@@ -183,8 +187,19 @@ static void action(uint8_t b){
   ff3_event_audio(0xac);return;
  }else if(v>=4){
   region(TRAVEL_BASE+2+7*v,&l,1);
+#ifdef FF3_PAIRED
+  /* C786 tests the ceiling directly. C7A5 reaches the raw $1E
+   * test only on the surface's rejected-landing branch. */
+  if(v==6&&field.world==4){
+   if(map_workspace.collision[(uint16_t)t*2]&2)return;
+   ff3_event_audio(173);ff3_nautilus(1);story_destination=3;story_transition=192;return;
+  }
+#endif
   if(map_workspace.collision[(uint16_t)t*2]&l){
 #ifdef FF3_PAIRED
+   if(v==6&&field.world==3&&t==30&&(f&128)){
+    ff3_event_audio(169);ff3_nautilus(0);story_destination=4;story_transition=192;return;
+   }
    if(v==4||v==6)ff3_enterprise(v==6?6:2);
 #endif
    return;
@@ -320,7 +335,7 @@ static uint8_t travel(uint8_t x,uint8_t y){
    if(!find_map(field.world,id))return 0;
    gate_x=x;gate_y=y;story_destination=id;field.trigger=128;
   }
- }else if((a&64)&&row[5]&&(v<4||(ff3_game_state[47]&1))){
+ }else if((a&64)&&row[5]&&(v<4||field.world==4||(ff3_game_state[47]&1))){
   ff3_field_encounter(npc_active);
   if(world_jump&&field.trigger){world_jump=0x90;jump_steps=0;}
  }
@@ -335,7 +350,7 @@ static uint8_t travel(uint8_t x,uint8_t y){
    ff3_game_state[12]=story_world_x+field.x;ff3_game_state[13]=story_world_y+field.y;
    story_destination=ff3_game_state[33]&32?3:2;
    gate_x=32;gate_y=222;field.trigger=192;
-  }else if(field.world&&x==32&&y==224){
+  }else if(field.world&&field.world!=4&&x==32&&y==224){
    gate_x=ff3_game_state[12]+7;gate_y=ff3_game_state[13]+7;
    story_destination=0;story_transition=192;return 1;
   }
@@ -479,11 +494,18 @@ static void world_fade(uint8_t enter){
 }
 static uint8_t cross_world(void){
  uint8_t direction=field.direction;
+ /* C165 carries the camera and ride through the dive in both directions.
+  * Do not restore the parked Enterprise or advance a travel step. */
+ uint8_t dive=field.world==4||story_destination==4;
+ if(dive){
+  gate_x=story_world_x+field.x+7;gate_y=story_world_y+field.y+7;
+  if(field.world==4)direction=4;
+ }
  if(!bind_world(story_destination))return 0;
  field.world=story_destination;
  load_world(gate_x,gate_y);
  field.direction=direction;
- if(ff3_game_state[0]&128){
+ if(!dive&&(ff3_game_state[0]&128)){
   ff3_game_state[0]=1;ff3_game_state[1]=ff3_game_state[572];ff3_game_state[2]=ff3_game_state[573];
  }
  world_video(1);
@@ -496,6 +518,10 @@ static uint8_t cross_world(void){
  * camera and both random cursors. Replace only the battle VRAM state. */
 uint8_t ff3_world_restore(void) BANKED {
  DISPLAY_OFF;HIDE_WIN;world_video(0);WX_REG=7;WY_REG=80;
+#ifdef FF3_PAIRED
+ /* C8E6 / C8C8 reset ambient actors, preserving the field clock. */
+ if(field.world==4)memset(object_part2,0,66);
+#endif
  memset(shadow_OAM,0,160);memset(field_oam,0,160);
  return ff3_field_render(1);
 }
@@ -527,7 +553,7 @@ uint8_t ff3_story_resume(void) BANKED {
  if(world_loaded){
 #ifdef FF3_PAIRED
   world=ff3_game_state[8];
-  if(!bind_world(world)||ff3_game_state[15]>7||(ff3_game_state[17]&128)||(ff3_game_state[14]&63))return 0;
+  if(!bind_world(world)||(world==4&&ff3_game_state[15]!=6)||ff3_game_state[15]>7||(ff3_game_state[17]&128)||(ff3_game_state[14]&63))return 0;
 #else
   if(ff3_game_state[8]!=world||ff3_game_state[15]>7)return 0;
 #endif
@@ -613,7 +639,8 @@ void ff3_world_chart(void) BANKED {
   if(!(y&7)){memset(text_staging,0,256);memset(text_lookup,0,256);}
   wy=top+y;
 #ifdef FF3_PAIRED
-  if(field.world==2)flooded_row(left,wy,row,128);
+  if(field.world==4)ff3_sea_row(left,wy,row,128);
+  else if(field.world==2)flooded_row(left,wy,row,128);
   else
 #endif
   {a=0x4000u+((uint16_t)(wy&63)<<8);

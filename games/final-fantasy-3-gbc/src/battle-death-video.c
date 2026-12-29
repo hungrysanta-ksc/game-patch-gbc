@@ -140,7 +140,7 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
   page=key>>10;cell[23]=0;
   if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
   else if(key>=12800u){
-   static const uint8_t banks[]={73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,154,154,154};
+   static const uint8_t banks[]={73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123};
    page=(key-12800u)>>8;
    ff3_party_copy(banks[page],death_masks[15+page]+(key&255u)*16u,cell+7,16);
   }else{
@@ -148,7 +148,8 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
    ff3_party_copy(page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
- else ff3_party_copy(158,death_duals_extra+(key-12768u)*34u,cell+6,34);
+ else if(key<13248u)ff3_party_copy(158,death_duals_extra+(key-12768u)*34u,cell+6,34);
+ else ff3_party_copy(30,death_duals_tail+(key-13248u)*34u,cell+6,34);
 #else
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif

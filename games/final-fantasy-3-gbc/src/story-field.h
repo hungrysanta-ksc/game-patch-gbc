@@ -7,6 +7,9 @@ extern uint8_t story_site,story_destination,story_world_x,story_world_y;
 extern volatile uint8_t world_loaded,world_save;
 #ifdef FF3_PAIRED
 extern uint8_t world_first_bank;
+void ff3_nautilus(uint8_t mode) BANKED;
+void ff3_sea_row(uint8_t x,uint8_t y,uint8_t*dst,uint8_t count) BANKED;
+void ff3_sea_copy(uint16_t addr,void*dst,uint8_t size) BANKED;
 #define FF3_WORLD_ROWS world_first_bank
 #else
 #define FF3_WORLD_ROWS 190

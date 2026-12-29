@@ -423,6 +423,7 @@ class Program {
     // All four Dragoons still have their two spears. Resolve corridor
     // encounters through Fight on the actual target menu.
     bool sky=towerParty&&F(24)==255&&F(79)==6;
+    bool diving=c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     if(sky)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
@@ -966,6 +967,11 @@ class Program {
      if(jobProbe&&Num("menu_enabled")==1&&JobByte(1440)<4&&
         Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(256+64*JobByte(1440)))==16&&JobByte(1515)<2)
       keys=new Audit.Buttons{Down=push}; // Bard has no Fight. Use Cheer on later turns.
+     // Once escape commits, release A before field input resumes.
+     // Another A edge would immediately land or surface the Nautilus.
+     if(diving&&(Num("scene_phase")!=3||((Num("command_phase")==3||Num("turn_phase")==7)&&JobByte(816)!=64)))keys=new Audit.Buttons();
+     if(diving&&Num("command_phase")==3&&Num("scene_phase")==3)
+      Assert(JobByte(816)!=128,"Party defeated "+Status());
      Audit.SetInputOverrides(0,keys);JourneyFrame();
     }
     Keys("");JourneyFrame();Note("return");
@@ -1265,6 +1271,52 @@ class Program {
        Walk(48,"DDDDDDDD");Snapshot("saronia-out");
        Walk(255,"DU");Snapshot("saronia-back");
        Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia reentry "+Status());
+      }
+      void Underwater(){
+       // Slot 2 resumes immediately outside the manor, after event 86.
+       // No memory writes, injected battle outcome or encounter isolation.
+       void Depth(uint w){
+        var old=Num("story_revision");
+        MenuKey('A');
+        Until(()=>Num("story_revision")!=old&&Num("story_transition")==0&&
+             Num("story_world")==1&&F(23)==w&&F(79)==6&&F(64)==0,
+             "Nautilus world "+w+" "+Status(),1400);
+       }
+       Snapshot("parked");
+       // Restore the surviving party from Mini with the same white mage
+       // who passed Doga's tunnels, then use her learned Cure before flight.
+       Transform("normal",true);Tend(93);
+       Enterprise(6);Snapshot("air");
+       // Walk out of the wind corridor. C2 in event 42 moves from
+       // (96,218) to (96,219); a held D here would add another step.
+       Walk(255,"ULLLLLLDDDDDDLDLDLLLLLDLDLDDDDDDDLDLDLDLDDLDLLLLLLDLLLLDD");
+       Snapshot("wind");
+       Assert(F(79)==6&&PartyByte(47)%2==1,"Wind ride "+Bytes("field",80)+" party "+Bytes("ff3_game_state",48));
+       Walk(255,"D");
+       Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)==0,"Wind exit "+Status(),720);
+       Snapshot("outside");
+       Walk(255,new string('D',8));Snapshot("coast");
+       Enterprise(6);Snapshot("coast-refused");
+       Walk(255,"D");Snapshot("sea");MenuKey('B');Snapshot("sea-b");
+       Depth(4);Snapshot("submerged");
+       MenuKey('B');Snapshot("submerged-b");
+       // Stop in open water to see 9442 update the bubbles and fish.
+       Idle(278);Snapshot("ambient");
+       Until(()=>Core.GetMemoryValue(7,Addr("object_part2")+16)!=0,
+             "9442 school "+Status(),2400);
+       Idle(96);Snapshot("school");
+       if(miniRoute.TryGetProperty("ceiling",out _)){
+        Walk(255,new string('R',64)+new string('U',24)+"L");Snapshot("ceiling");
+        MenuKey('A');Snapshot("denied");
+        Walk(255,"R"+new string('D',24)+new string('L',64));
+       }else{
+        Walk(255,new string('D',28));Snapshot("wrapped");
+        Walk(255,new string('D',38));Snapshot("trench");
+        Walk(255,new string('U',66));
+       }
+       Snapshot("return");
+       Depth(3);Snapshot("surface");Walk(255,"UUUU");Snapshot("grass");
+       Enterprise(0);Snapshot("landed");
       }
       void Doga(){
        void Trigger(string name){
@@ -1627,6 +1679,7 @@ class Program {
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("underwater",out _)){Underwater();done=true;return;}
       if(miniRoute.TryGetProperty("doga",out _)){Doga();done=true;return;}
       if(miniRoute.TryGetProperty("garuda",out _)){Garuda();done=true;return;}
       if(miniRoute.TryGetProperty("saronia",out _)){Saronia();done=true;return;}
