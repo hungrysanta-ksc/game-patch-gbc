@@ -56,9 +56,10 @@ uint8_t ff3_merchant(uint8_t id) BANKED {
   if(field.world!=3)return 0;
   if(room==80)room=5;
   if(((room==5||room==11||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)||(room==56&&id==226)){shop_type=2;shop_count=0;return 1;}
-  /* surfaceShopKey uses 220..223 at Falgabard, 246..254 at Saronia
+  /* surfaceShopKey uses 219 at Eureka, 220..223 at Falgabard, 246..254 at Saronia
    * and 255 at the manor. Keep the one-byte merchant record key. */
-  if(room>=53&&room<=56)room=room-53+SURFACE_ROOM-4;
+  if(room==241)room=(uint8_t)(SURFACE_ROOM-5u);
+  else if(room>=53&&room<=56)room=room-53+SURFACE_ROOM-4;
   else{
    if(room==35)room=22;
    else if(room>=42&&room<=47)room-=19;
@@ -194,14 +195,15 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
  if(m==180&&table==0x880&&id==81&&e==62)return 1;
  if(field.world==3){
-  if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
+  if(table==0x880)return (m==240&&id==21&&e==12)||(m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
     (m==76&&id==54&&e==83)||((m==5||m==80||m==16||m==20||m==42||m==46||m==11||m==56)&&id==36&&e==62)||(story_world&&id==15&&e==35);
   if(table!=0x400)return 0;
   if(m==13)return (id>=62&&id<=65&&e==138)||(id==66&&e==171)||(id==67&&e==170);
   if(m==17)return (id==68&&e==157)||(id==76&&e==145);
   if(m==32)return (id==91&&e==47)||(id==182&&e==174)||((id==159||id==160)&&e==id-114);
   if(m==33||m==52)return (id==191||id==192)&&e==148;
-  if(m==59)return (id==192&&e==148)||(id==193&&e==149);
+  if(m==241&&id==183)return e==113;
+  if(m==59||m==241)return (id==192&&e==148)||(id==193&&e==149);
   if(m==18)return id==79&&e==44;
   if(m==36)return id==184&&e==146;
   if(m==25)return (id==183||id==202)&&e==113;
@@ -353,6 +355,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
+ if(npc_world==3&&npc_event==12)return op==245||op==244;
  if(npc_world==3&&npc_event==146)return op==240||op==226||op==248||op==207||op==253;
  if(npc_world==3&&npc_event==83)
   return op<=199||op==204||op==238||op==241||op==242||op==245||op==247||op==248||op==252;

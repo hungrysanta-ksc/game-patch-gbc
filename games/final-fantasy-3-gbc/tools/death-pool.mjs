@@ -27,7 +27,7 @@ function dictionary(width,limit,what){
 export const maskBanks=[
  ...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
  ...Array(6).fill(31),...Array(6).fill(123),
- 25,25,25,26,26,26,27,27,27,73,182,9,207,79,5,157,54,5,5,154
+ 25,25,25,26,26,26,27,27,27,73,182,9,207,79,5,157,54,219,208,7
 ];
 export class DeathPool{
  single=dictionary(16,maskBanks.length*256,'mask');

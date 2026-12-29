@@ -10,7 +10,7 @@ import {expandProfile} from '../tools/verify-profile-pool.mjs';
 test('Compact and wide rows have independent keys and bounded pages',()=>{
  const pool=profilePool();
  for(const wide of [true,false]){
-  const limit=wide?649:16*341+272;
+  const limit=wide?697:16*341+272;
   function pack(i){
    const maps=Buffer.alloc(1232);
    for(let j=0;j<11;j++){
@@ -25,7 +25,7 @@ test('Compact and wide rows have independent keys and bounded pages',()=>{
    const keys=pack(i);
    for(let j=0;j<11;j++){
     const row=(i+j)%limit;
-    const id=row<192?0x8000+row:row<313?0x8100+row-192:row<457?0x8200+row-313:0x8300+row-457;
+    const id=row<192?0x8000+row:row<313?0x8100+row-192:row<505?0x8200+row-313:0x8300+row-505;
     assert.equal(keys.readUInt16LE(j*2),wide?id:Math.floor(row/341)*512+row%341);
    }
   }
@@ -57,14 +57,14 @@ test('A new compact row can use a wide page without renumbering existing rows',a
  assert.deepEqual(expandProfile(fields,pages),raw);
 });
 
-test('Wide ring extension starts before the masks and preserves every row at capacity',async t=>{
+test('Wide ring extension owns the full third page and preserves every row at capacity',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-rings-'));
  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const pool=profilePool(),views=[],pages=new Map();
- for(let i=0;i<649;i+=11){
+ for(let i=0;i<697;i+=11){
   const maps=Buffer.alloc(1232);
   for(let j=0;j<11;j++){
-   maps.writeUInt16LE((i+j)%649,56*j+54);
+   maps.writeUInt16LE((i+j)%697,56*j+54);
    maps[616+j*56+55]=15;
   }
   const raw={patterns:Buffer.alloc(16),maps,hit_maps:Buffer.alloc(704),hit_normal:Buffer.alloc(64),
@@ -77,11 +77,11 @@ test('Wide ring extension starts before the masks and preserves every row at cap
  }
  assert.equal(pages.get(156).length,192*84);
  assert.equal(pages.get(157).length,121*84);
- assert.equal(pages.get(154).length,144*84);
+ assert.equal(pages.get(154).length,192*84);
  assert.equal(pages.get(232).length,192*84);
- assert.ok(pages.get(154).length+4096<=16384);
+ assert.ok(pages.get(154).length<=16384);
  for(const {fields,raw}of views)assert.deepEqual(expandProfile(fields,pages),raw);
- for(const key of [0x80c0,0x8179,0x8290,0x83c0,0x8400]){
+ for(const key of [0x80c0,0x8179,0x82c0,0x83c0,0x8400]){
   views[0].fields.maps.writeUInt16LE(key);
   assert.throws(()=>expandProfile(views[0].fields,pages),/Wide ring key/);
  }

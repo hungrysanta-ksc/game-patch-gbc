@@ -82,6 +82,7 @@ export const saroniaShops=[291,298,299,301,302,303,464,465];
 export const ruinShops=[256+9,256+11,256+12];
 export const dogaShops=[256+58];
 export const falgabardShops=[309,310,311,312];
+export const eurekaShops=[256+241];
 const surfaceRoom=224;
 // Compact sparse surface interiors into the remaining range 246..255.
 // Mirror the transform in ff3_merchant before matching a merchant.
@@ -89,8 +90,9 @@ export function surfaceShopKey(room){
  // The Invincible carries the same four B220 lists across both worlds.
  if(room===180)return room;
  if(room<=21)return surfaceRoom+room;
- // The original 224..255 aliases are occupied. Extend down four
+ // The original 224..255 aliases are occupied. Extend down five
  // unused keys, leaving all existing merchant addresses unchanged.
+ if(room===241)return surfaceRoom-5;
  if(room>=53&&room<=56)return room-53+surfaceRoom-4;
  if(room===58)return surfaceRoom+31;
  if(room===35)return surfaceRoom+22;
@@ -110,7 +112,7 @@ export function urAssets(rom,maps=urMaps){
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
    check(id>=227&&type>=7&&type<=10&&list.length&&list.length<=8,'B220 stock');
    const key=map>=256?surfaceShopKey(map-256):map;
-   check(map>=256?key<=255:key<surfaceRoom-4,'Merchant room '+map);
+   check(map>=256?key<=255:key<surfaceRoom-5,'Merchant room '+map);
    shops.push({map:key,id,type,list});
   }
   const c=stateCpu(rom),m=c.m;c.banks=[58,59,62,63];
@@ -123,9 +125,9 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- const cabin=maps.length===1&&(maps[0]&255)===180,city=maps.includes(291),manor=maps.includes(314),expected=manor?2:city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
+ const cabin=maps.length===1&&(maps[0]&255)===180,city=maps.includes(291),manor=maps.includes(314),eureka=maps.includes(497),expected=eureka?3:manor?2:city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
   maps.some(m=>m===46||m===87||m===261||m===272||m===267)?3:4;
- check(shops.length===expected&&beds.length===(cabin?1:manor?0:city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
+ check(shops.length===expected&&beds.length===(cabin?1:manor||eureka?0:city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -151,7 +153,7 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops,...urAssets(rom,ruinShops).shops,...urAssets(rom,falgabardShops).shops,...urAssets(rom,[180]).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops,...urAssets(rom,ruinShops).shops,...urAssets(rom,falgabardShops).shops,...urAssets(rom,[180]).shops,...urAssets(rom,eurekaShops).shops];
  const {masks,index}=itemMasks(rom);
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
@@ -252,6 +254,7 @@ export function urText(story){
   [168,row('E0029_01_166_a_',8,9)],[180,story.get('E1009_00_999_a_01')],
   [181,story.get('E1010_00_999_a_01')],
   [182,story.get('E1011_00_999_a_01')],[128,story.get('E1012_00_999_a_01')],
+  [829,story.get('P010_C00_324_02_01')],
   [726,story.get('N122_C00_152_01_01')],[749,'상태 이상이 회복됐다!'],
   [605,story.get('N122_C00_045_01_01')],[606,story.get('N122_C00_045_02_01')],
   [608,story.get('N122_C00_045_04_01')],[609,story.get('N122_C00_045_05_01')],

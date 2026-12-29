@@ -134,6 +134,8 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  * and death owners. Only the entry and death owners can use
  * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
 #ifdef FF3_PAIRED
+void ff3_weapon0_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
+void ff3_weapon1_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_scylla_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
 void ff3_scylla_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_odin_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
@@ -152,7 +154,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  uint8_t n,k,lo,hi,tag,*dst,slot,count,page;
  uint16_t size,at,base;
  uint8_t bank=195;
- const uint8_t *source=rise_raw,*colors=rise_pal,*updates=back?rise_updates1:rise_updates0,*tail=back?fall_code1:fall_code0;
+ const uint8_t *source=rise_raw,*colors=rise_pal,*tail=back?fall_code1:fall_code0;
 #ifdef FF3_PAIRED
  if((s->graphic&31)==18&&s->chunk<20){
   bank=205;source=dragon_rise_raw;colors=dragon_pal;
@@ -166,6 +168,14 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   bank=back?2:1;source=garuda_rise_raw;colors=garuda_pal;
   index=back?garuda_index1:garuda_index0;code=back?garuda_rise_code1:garuda_rise_code0;
   tail=back?garuda_fall_code1:garuda_fall_code0;
+ }else if((s->graphic&31)==15&&s->chunk<6){
+  bank=5;source=weapon0_rise_raw;colors=weapon0_pal;
+  index=back?weapon0_index1:weapon0_index0;code=back?weapon0_rise_code1:weapon0_rise_code0;
+  tail=back?weapon0_fall_code1:weapon0_fall_code0;
+ }else if((s->graphic&31)==17&&s->chunk<9){
+  bank=54;source=weapon1_rise_raw;colors=weapon1_pal;
+  index=back?weapon1_index1:weapon1_index0;code=back?weapon1_rise_code1:weapon1_rise_code0;
+  tail=back?weapon1_fall_code1:weapon1_fall_code0;
  }else if((s->graphic&31)==3&&s->chunk<18){
   bank=231;source=scylla_rise_raw;colors=scylla_pal;
   index=back?scylla_index1:scylla_index0;code=back?scylla_rise_code1:scylla_rise_code0;
@@ -225,7 +235,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   if(!fading)memcpy(text_staging,resident_map+3,size);
   r=resident_map+3+size;
 #ifdef FF3_PAIRED
-  if(bank==231)ff3_scylla_rows(back,n,r);else
+  if(bank==231||bank==54)ff3_scylla_rows(back,n,r);else
   if(bank==45)ff3_odin_rows(back,n,r);else
   if(bank<=2)ff3_garuda_rows(back,n,r);else if((s->graphic&31)==19)ff3_kraken_rows(back,n,r);else if(bank==205)ff3_dragon_rows(back,n,r);else
 #endif
@@ -241,7 +251,9 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   * Build the inactive page from the source-cell updates. */
  if(s->shift!=(fading?1:7))return;
  if(!s->chunk){memcpy(text_staging,colors,8);ff3_party_palette(1,4,1,text_staging);}
- r=updates;
+#ifndef FF3_PAIRED
+ r=back?rise_updates1:rise_updates0;
+#endif
  if(fading){
 #ifdef FF3_PAIRED
   ff3_pool_map(resident_map,0);
@@ -256,11 +268,13 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 #endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
 #ifdef FF3_PAIRED
+ if(bank==5||bank==195)ff3_weapon0_map(back,s->chunk,fading,s->graphic&31);else
+ if(bank==54)ff3_weapon1_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==231)ff3_scylla_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==45)ff3_odin_map(back,s->chunk,fading,s->graphic&31);else
  if(bank<=2)ff3_garuda_map(back,s->chunk,fading,s->graphic&31);else
- if(bank!=195)ff3_dragon_map(back,s->chunk,fading,s->graphic&31);else
-#endif
+ ff3_dragon_map(back,s->chunk,fading,s->graphic&31);
+#else
  for(k=0;k<=s->chunk;k++){
   for(n=*r++;n;n--){
    at=r[0]+(uint16_t)r[1]*32;
@@ -270,6 +284,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   }
   service();
  }
+#endif
  page=resident_page^1;base=page?0x9c40:0x9840;
  transfer(0,base,resident_map,352);transfer(1,base,resident_map+352,352);
  cached[0]=cached[1]=255;resident_page=page;resident_scroll=0;

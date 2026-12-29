@@ -7,10 +7,12 @@ const hasContinent=(s,f)=>s?.world&&(s.continent??!!s.worldFirstBank)&&(f[23]===
 // viewport anchor and the CGB tile/palette numbering change below.
 export function fieldOam(rom,assets,f,part1,part2,s){
  const c=stateCpu(rom);fieldAddresses.forEach((a,i)=>c.m[a]=f[i]);c.y=s?.world?f[79]:0;c.m[0xf0]=s?.oamClock??f[73]??0;c.m[0x42]=c.y;
- if(s?.world&&s.guest&&!f[23]){
+ if(s?.world&&s.guest&&(!f[23]||f[23]===3)){
   const party=Buffer.from(s.state,'hex');
   // D904 clears the switch on the final spinning frame itself.
-  if(party[11]===2&&!(party[32]&1)&&((party[47]&64)||f[69]===64))c.m[0x602f]=64;
+  // A restored surface landing can also retain switch 126, e.g.
+  // immediately after opening the tower. D8D3 owns the facing.
+  if((f[23]===3||(party[11]===2&&!(party[32]&1)))&&((party[47]&64)||f[69]===64))c.m[0x602f]=64;
  }
  c.call(0xd8d3);const sprites=[];
  const add=(x,y,t,a,p)=>{if(x<=-8||x>=160||y<=-8||y>=144)return;sprites.push(y+16,x+8,t,8+p+(a&1)+((a&64)?32:0)+((a&128)?64:0)+((a&32)?128:0));};
@@ -81,7 +83,7 @@ export function fieldOam(rom,assets,f,part1,part2,s){
    if(c.m[38])draw(slot);
   }
   if(!lateGuest)rock();
- }else for(let q=0;q<4;q++){const a=0x200+q*4;add(c.m[a+3]-40,c.m[a]+1-48,192+c.m[a+1],c.m[a+2],2);}
+ }else if(!s?.hideLeader)for(let q=0;q<4;q++){const a=0x200+q*4;add(c.m[a+3]-40,c.m[a]+1-48,192+c.m[a+1],c.m[a+2],2);}
  if(!s?.world||lateGuest)guest();
  const cameraX=((((f[0]+7)&63)*16+f[2])-72)&1023,cameraY=((((f[1]+7)&63)*16+f[3])-64)&1023;
  for(let slot=0;slot<12;slot++){const i=((f[19]===0||f[19]===3)&&((f[73]??f[32])&1))?176-slot*16:slot*16;if(!part1[i])continue;
@@ -133,7 +135,10 @@ const rgb=value=>{const r=value&31,g=value>>5&31,b=value>>10&31;return [Math.min
 export function fieldPixels(rom,assets,report,s){
  const f=Buffer.from(s.field,'hex'),a=Buffer.from(s.part1,'hex'),b=Buffer.from(s.part2,'hex'),expected=fieldOam(rom,assets,f,a,b,assets.world||s.guest?s:null),g=assets.groups,map=report.exploration.map,p=g.properties[map],set=p[0]>>5,[layout,graphic]=g.selection[map],bgTiles=Buffer.concat([g.graphics[graphic],g.font[0]]),gfx=Buffer.alloc(3584),pal=Buffer.concat([g.npcPalette[map],Buffer.from(report.exploration.paletteBytes)]);
  check(s.oam===(expected.physical??expected.oam).toString('hex'),'Original OAM composition '+s.label);check(Buffer.from(s.scroll,'hex').equals(Buffer.from([expected.cameraY&255,expected.cameraX&255])),'Camera latch '+s.label);
- for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
+ for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);
+ // DF50 can select graphic zero for an NPC (summit slot six).
+ // Keep that CHR separate from the live party's 9091 leader.
+ (assets.leaderGraphics??g.npcGraphics[0]).copy(gfx,3072);
  if(assets.world){
   assets.world.vehicles.copy(gfx,512);
   if(f[23]===4)assets.world.whirlpool.copy(gfx);

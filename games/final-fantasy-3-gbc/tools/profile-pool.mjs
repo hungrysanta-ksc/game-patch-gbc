@@ -22,8 +22,8 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    // Leave 6 KiB for masks and death cells on 157, 4 KiB for masks
-    // on 154. Keep the existing slot numbers, including unused gaps.
+    // Leave 6 KiB for masks and death cells on 157.
+    // Masks no longer share 154. Keep the existing slot numbers, including unused gaps.
     check(id<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
@@ -36,7 +36,7 @@ class Dictionary {
   return result;
  }
  key(id){
-  if(this.first===156)return id<192?id:id<313?256+id-192:id<457?512+id-313:768+id-457;
+  if(this.first===156)return id<192?id:id<313?256+id-192:id<505?512+id-313:768+id-505;
   if(this.first===137)return Math.floor(id/341)*512+id%341;
   if(this.first===128&&id>=20864)return 49*1024+id-20864;
   if(this.first===128&&id>=19840)return (47+((id-19840)>>9))*1024+(id-19840)%512;
@@ -54,8 +54,8 @@ class Dictionary {
   const files=[];let stride=this.first===137?341:this.first===156?192:1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
    if(this.first===128&&i>=12288)stride=(i>=19840&&i<20864)||i===18304||i===16768?512:i>=14720?1024:Math.min(512,14720-i);
-   if(this.first===156)stride=i===0?192:i===192?121:i===313?144:192;
-   const bank=this.first===128?chrBank(this.key(i)):this.first===137&&i===16*341?52:this.first===156&&i===313?154:this.first===156&&i===457?232:this.first+(this.key(i)>>this.bits);
+   if(this.first===156)stride=i===192?121:192;
+   const bank=this.first===128?chrBank(this.key(i)):this.first===137&&i===16*341?52:this.first===156&&i===313?154:this.first===156&&i===505?232:this.first+(this.key(i)>>this.bits);
    const bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
@@ -104,7 +104,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,19840+2*512+2*1024,10,16,'chr_pool'),short=new Dictionary(137,16*341+272,9,48,'row_pool'),wide=new Dictionary(156,192+121+144+192,8,84,'row_pool');
+ const tiles=new Dictionary(128,19840+2*512+2*1024,10,16,'chr_pool'),short=new Dictionary(137,16*341+272,9,48,'row_pool'),wide=new Dictionary(156,192+121+192+192,8,84,'row_pool');
  // The A247 ring scrolls through 56 cells. Omit only a proven blank
  // suffix. Back attacks and off-screen reserves can occupy either end.
  const rows={

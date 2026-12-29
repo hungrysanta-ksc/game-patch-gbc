@@ -47,7 +47,7 @@ export function expandProfile(fields,pools){
     slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
    }else if(id&32768){
     const page=(id>>8)&127;
-    check((id&255)<[192,121,144,192][page],'Wide ring key');
+    check((id&255)<[192,121,192,192][page],'Wide ring key');
     const data=slice(pools.get([156,157,154,232][page]),(id&255)*84,84,key);
     data.copy(restored,at,0,56);
     for(let j=0;j<56;j++)restored[at+56+j]=(data[56+(j>>1)]>>((j&1)*4))&15;

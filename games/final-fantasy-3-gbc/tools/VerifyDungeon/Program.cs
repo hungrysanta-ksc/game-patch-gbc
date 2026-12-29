@@ -865,6 +865,23 @@ class Program {
      // Death/Breakga caster. Leave MP consumption and targeting to the game.
      bool summon=c.TryGetProperty("towerSummon",out var magic)&&magic.GetBoolean()&&
       Num("scene_formation",2)==343&&Core.GetMemoryValue(39,0x5047)>0;
+     // The second member of the Earth checkpoint has the Summoner job.
+     // Select only a learned tier with live MP, through the spell menu.
+     if(c.TryGetProperty("altarSummon",out _)&&Num("turn_phase")==1&&
+        JobByte(1440)==1&&Core.GetMemoryValue(7,Addr("ff3_game_state")+320)==19){
+      for(int tier=7;tier>=0;tier--){
+       uint learned=Core.GetMemoryValue(7,Addr("ff3_game_state")+583+(uint)tier);
+       if(JobByte(71+tier)==0||(learned&64)==0)continue;
+       summon=true;
+       if(Num("menu_enabled")==9){
+        // B74A retains the unavailable black/white spell names to
+        // the left of bit 6 when dropping to the next learned row.
+        if(JobByte(1504)-JobByte(1505)>tier)keys=new Audit.Buttons{Down=push};
+        else if(JobByte(1506)<System.Numerics.BitOperations.PopCount(learned&63))keys=new Audit.Buttons{Right=push};
+       }
+       break;
+      }
+     }
      if((boss&&!hein||summon)&&Num("menu_enabled")==1&&Core.GetMemoryValue(39,0x5000+1440)==1&&Core.GetMemoryValue(39,0x5000+1515)==0)
       keys=new Audit.Buttons{Down=push}; // Summoner, highest learned level
      if(Num("scene_formation",2)==359&&c.TryGetProperty("tozus",out var krakenPlan)&&krakenPlan.TryGetProperty("kraken",out _)){
@@ -1045,8 +1062,9 @@ class Program {
      // always retains ordinary encounters, including the sealed cavern.
      if((id is >=103 and <=106&&c.TryGetProperty("sealIsolation",out _))||
         (id is >=105 and <=120&&c.TryGetProperty("keyIsolation",out _))||
+        (id is >=187 and <=196&&c.TryGetProperty("towerMirror",out var summit)&&summit.GetProperty("isolate").GetBoolean())||
         (c.TryGetProperty("earthSeals",out var gateProbe)&&
-         ((id is >=231 and <=240&&gateProbe.GetProperty("mode").GetString()=="final"&&c.GetProperty("lowerIsolation").GetBoolean())||
+         ((id is >=231 and <=240&&gateProbe.TryGetProperty("descent",out _)&&c.GetProperty("lowerIsolation").GetBoolean())||
           (id==156&&gateProbe.GetProperty("mode").GetString()=="both"&&c.GetProperty("mirrorIsolation").GetBoolean())))||
         (entries.Count>0&&c.TryGetProperty("divisionWalkOnly",out var isolate)&&isolate.GetBoolean()))
       Core.SetMemoryValue(7,Addr("field")+25,0);
@@ -1136,7 +1154,7 @@ class Program {
       }
       // The DDF0 sentinel is installed only by battle-party-video.
       // Field-only visits use the four guards set by exploration-viewer.
-      if(c.TryGetProperty("tozus",out var chapterPlan)&&(chapterPlan.TryGetProperty("manorKeys",out _)||c.TryGetProperty("earthSeals",out _)))
+      if(c.TryGetProperty("tozus",out var chapterPlan)&&(chapterPlan.TryGetProperty("manorKeys",out _)||c.TryGetProperty("earthSeals",out _)||c.TryGetProperty("towerMirror",out _)))
        before=new{submitted=pages,visible=visible.TakeLast(3).ToArray(),
         guards=Mem(39,0x17f0,16)+Mem(39,0x1940,16)+Mem(39,0x1b60,16)+Mem(39,0x1ca0,16)};
       else before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
@@ -1174,6 +1192,34 @@ class Program {
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
+    if(c.TryGetProperty("towerMirror",out var mirrorPlan)){
+     Snapshot("start");
+     Walk(255,"U");Snapshot("entered");
+     foreach(var leg in mirrorPlan.GetProperty("ascent").EnumerateArray()){
+      byte id=leg.GetProperty("map").GetByte();
+      Walk(id,leg.GetProperty("path").GetString()!);Snapshot("above-"+id);
+     }
+     Walk(203,mirrorPlan.GetProperty("approach").GetString()!);
+     Snapshot("front");
+     int prior=203,changes=0,summitPages=0;
+     Keys("U");
+     for(int t=0;t<18000;t++){
+      JourneyFrame();
+      if(t==5)Keys("");
+      if(F(24)!=prior){
+       prior=F(24);changes++;Note("summit-room-"+prior);
+      }
+      if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+       Assert(Num("npc_event")==95&&Num("npc_active")!=0,"Mirror owner");
+       Idle(3);StoryShot("summit-text-"+summitPages++,new{hidden=Num("cabin_hidden")});PageButton();
+      }
+      if(F(24)==204&&Num("npc_active")==0&&Num("story_transition")==0&&F(19)==0){
+       Assert(changes==11&&Num("cabin_hidden")==0,"Five visits, five returns and arrival");
+       Snapshot("end");Idle(25);done=true;return;
+      }
+     }
+     throw new Exception("Summit event timeout "+Status());
+    }
     if(c.TryGetProperty("earthSeals",out var seals)){
      string sealMode=seals.GetProperty("mode").GetString()!;
      uint ReadState(int i)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)i);
@@ -1260,15 +1306,52 @@ class Program {
       Walk(74,"UUUUU");Gate(false,sealMode=="denied");
       if(sealMode=="denied"){Idle(20);done=true;return;}
       Walk(74,"UUU");Mirror(231);Snapshot("eureka-in");
-      if(sealMode=="final"){
-       foreach(var step in seals.GetProperty("descent").EnumerateArray()){
+      if(seals.TryGetProperty("descent",out var descent)){
+       foreach(var step in descent.EnumerateArray()){
         var map=step.GetProperty("map").GetByte();
         Walk(map,step.GetProperty("path").GetString()!);Snapshot("down-"+map);
        }
-       Assert(F(24)==240&&F(0)==2&&F(1)==0,"Eureka altar "+Status());
-       MenuKey('U');Snapshot("pedestal");
-       MenuKey('A');BattleEvent("guardian",368,107);
-       JobList(22,"final-jobs");MenuKey('A');Idle(40);Snapshot("recheck");
+       if(sealMode=="facilities"){
+        Assert(F(24)==241,"Eureka shops "+Status());
+        void Facility(string label,char facing){
+         MenuKey(facing);Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+         Until(()=>F(19)!=0,label+" talk "+Status(),200);
+         AltarEvent(label);Snapshot(label);
+        }
+        void Vendor(string label,char facing,uint type,bool purchase=false){
+         MenuKey(facing);Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+         Until(()=>Num("field_menu_phase")==14,label+" reception "+Status(),220);
+         Keys("");Until(()=>Num("text_transfer_busy")==0,label+" transfer",400);Idle(16);
+         Assert(Num("shop_type")==type,label+" type");StoryShot(label+"-desk");
+         Input("AA");
+         Assert(Num("field_menu_phase")==16,label+" stock");
+         StoryShot(label+"-list",new{count=Num("shop_count"),type=Num("shop_type")});
+         if(purchase){Input("A");StoryShot(label+"-purchase");}
+         Input("BBB");
+        }
+        Walk(241,"UUUUUUULLLLLL");Facility("eureka-revive",'L');
+        Walk(241,new string('R',12));Facility("eureka-heal",'R');
+        Walk(241,"LLLLLLUUUUUUL");Vendor("eureka-magic",'U',10,true);
+        Walk(241,"RR");
+        // Step 21 changes only the occupant of (10,5), before B2FD.
+        if((ReadState(191)&4)!=0)Vendor("eureka-summons",'U',10);
+        else Facility("eureka-tip",'U');
+        Walk(241,"LUUUU");Facility("eureka-switch",'U');
+        Walk(241,"DDRRRD"+new string('R',18));Vendor("eureka-hidden",'R',9);
+        Snapshot("eureka-done");
+       }else{
+        uint guardianId=368,guardianScript=107;
+        if(seals.TryGetProperty("challenge",out var challenge)){
+         guardianId=challenge.GetProperty("formation").GetUInt32();
+         guardianScript=challenge.GetProperty("script").GetUInt32();
+         Assert(F(24)==challenge.GetProperty("map").GetByte(),"Wrong guardian room");
+        }else Assert(F(24)==240&&F(0)==2&&F(1)==0,"Eureka altar "+Status());
+        if(seals.TryGetProperty("inspectJobs",out _))JobList(20,"altar-jobs");
+        MenuKey('U');Snapshot("pedestal");
+        MenuKey('A');BattleEvent("guardian",guardianId,guardianScript);
+        if(guardianId==368)JobList(22,"final-jobs");
+        MenuKey('A');Idle(40);Snapshot("recheck");
+       }
        Idle(25);done=true;return;
       }
       Mirror(75);Snapshot("eureka-back");

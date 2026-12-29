@@ -138,15 +138,19 @@ export async function readRegion(root,area){
   for(const name of ['_ff3_hand_xy','_ff3_number_xy'])
    check(symbols[name]>>>16===7,'Coordinate reader bank '+name);
  }
- if(pooled)for(const [formation,name,bank,chunks] of [[381,'odin',45,14],[368,'scylla',231,18]]){
+ // The weapon guardians use existing column selectors. Check their own
+ // map readers and streams against the linked bytes in both directions.
+ if(pooled)for(const [formation,name,bank,chunks,g] of [
+  [381,'odin',45,14],[368,'scylla',231,18],[366,'weapon0',5,6,0],[367,'weapon1',54,9,1]
+ ]){
   if(!manifest.events.some(e=>e.formation===formation))continue;
-  const page=arrays(sources.get(name+'-entry.c'),bytes,symbols,banks);
+  const page=arrays(sources.get(g===undefined?name+'-entry.c':'weapon-entry'+g+'.c'),bytes,symbols,banks);
   check(page.get(name+'_rise_raw')?.data.length===chunks*64&&[...page.values()].every(v=>v.bank===bank)&&
-   symbols['_ff3_'+name+'_rows']>>>16===bank&&symbols['_ff3_'+name+'_map']>>>16===bank,name+' CHR and row bank');
+   (g!==undefined||symbols['_ff3_'+name+'_rows']>>>16===bank)&&symbols['_ff3_'+name+'_map']>>>16===bank,name+' CHR and row bank');
   for(const side of [0,1]){
    const fall=page.get(name+'_fall_code'+side);
    check(page.has(name+'_rise_code'+side)&&fall?.data.readUInt16LE(chunks*2)===fall?.data.length&&
-    page.has(name+'_luts'+side)&&page.has(name+'_updates'+side),name+' shift stream '+side);
+    (g!==undefined||page.has(name+'_luts'+side))&&page.has(name+'_updates'+side),name+' shift stream '+side);
   }
   const planes=profiles.filter(p=>p.key[0]===formation);
   check(planes.length===2&&planes.every(p=>p.reveal.length===chunks*8&&p.fallHashes.length===chunks*8&&!p.residualObjects),name+' shift count');
@@ -201,7 +205,7 @@ export async function readRegion(root,area){
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
   // Bank 58 starts with the thrown-weapon code and ends with death cells.
-  const overlap=pooled&&[47,48,57,58,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,196,182,155,21,22,23,205,8,16,230,214,51,50,49,15,67].includes(bank);
+  const overlap=pooled&&[47,48,57,58,163,118,42,9,79,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,196,182,155,21,22,23,205,8,16,230,214,51,50,49,15,67].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
@@ -349,11 +353,13 @@ export async function readRegion(root,area){
   check(Math.max(names,surface,items)<=127&&ui.get('live_ui_glyphs').data.length===16*glyphs&&
    arrays(sources.get('live-names.c'),bytes,symbols,banks).get('live_name_tiles').data.length===16*(names+surface+items),'Resident UI page extent');
   const enemy=new Set(manifest.bounds.flatMap(b=>b.slice(6,10)).filter(id=>id!==255));
-  // Monster zero uses the resident cave label even on the surface (401).
+  // Monster zero and Amon (0520 + B4) already have common labels.
+  // Amon must resolve entirely below the regional page boundary.
   const ground=new Set(manifest.bounds.filter(b=>b[14]).flatMap(b=>b.slice(6,10)));
   for(let i=0;i<msg.length;i+=5){
    const id=msg.readUInt16LE(i)-0x520,off=msg.readUInt16LE(i+2),n=msg[i+4]&63,upper=!!(msg[i+4]&128);
-   check(off+n<=words.length&&upper===(id!==0&&enemy.has(id)&&ground.has(id)),'Window page selector '+id);
+   if(id===180)check(words.subarray(off,off+n).every(v=>v<128),'Shared Amon glyphs');
+   check(off+n<=words.length&&upper===(id!==0&&id!==180&&enemy.has(id)&&ground.has(id)),'Window page selector '+id);
    if(msg[i+4]&64)check(!upper&&n<14&&(id+0x520===0x649||id+0x520>=0x400&&id+0x520<0x500)&&
     words.subarray(off,off+n).every(v=>v<128+items),'Item page extent '+id);
    if(enemy.delete(id))check(n&&words.subarray(off,off+n).every(v=>v<128+(upper?surface:names)),'Window name extent '+id);

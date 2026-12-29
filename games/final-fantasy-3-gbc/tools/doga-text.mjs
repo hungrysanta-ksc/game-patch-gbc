@@ -16,6 +16,11 @@ export function dogaText(story){
  // instruction in the external translation has no matching F1 call.
  const staff=(...ids)=>ids.map(i=>line('E0262_00_323_a_',i)).join('\\n');
  return [
+  // 167..169 call the local F0 slot then a direct F1. Amon's pair
+  // already belongs to the two-region event catalog. 109 uses F1 twice.
+  [970,[1,2].map(i=>line('E0259_00_321_a_',i)).join('\\n')],[233,line('E0259_00_321_a_',3)],
+  [971,[1,2].map(i=>line('E0261_00_322_a_',i)).join('\\n')],[234,line('E0261_00_322_a_',3)],
+  [105,line('E0263_00_323_a_',1)],[106,[2,3].map(i=>line('E0263_00_323_a_',i)).join('\\n')],
   [99,staff(1,2,3)],[100,staff(4,5)],
   [59,line('E0085_00_131_a_',1)],[159,[1,2].map(i=>line('E0085_01_291_a_',i)).join('\\n')],
   [93,cave('E0086_00',1,3)],[94,cave('E0086_00',4,8)],[95,cave('E0086_01',1,4)],

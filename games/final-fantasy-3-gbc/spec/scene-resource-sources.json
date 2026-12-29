@@ -610,7 +610,7 @@
     },
     {
       "path": "src/battle-resident-bg.c",
-      "sha256": "641344fc94ab7c238fc3c4a384e9838a3682e4e531b27997a8526bcdfb5bda50",
+      "sha256": "57a6df280743ab935df46f2e90738d3c6b97832f2878d9ebcf683ac5dbf4a5ab",
       "sites": [
         {
           "line": 46,
@@ -1036,7 +1036,7 @@
     },
     {
       "path": "src/dragon-rows.inc",
-      "sha256": "3c3d9c3032985550fb3bdf7186f2d55465496507e5c136dcdb73c69e767e23f0",
+      "sha256": "6cc33e8a1b37ef568e67c6e22c6d58cab14005bc09d69b61fa147f34ab881e6c",
       "sites": []
     },
     {
@@ -1070,7 +1070,7 @@
     },
     {
       "path": "src/exploration.c",
-      "sha256": "59a8358db6095232427262efd5752d20a33447dc2ec53e5f90bee6c213e0b50b",
+      "sha256": "defe09d20de3c806c8b561104b80e997272630857cec20334e57eb6731bce384",
       "sites": [
         {
           "line": 11,
@@ -1323,7 +1323,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "73e10d2ce48bca5e3c52269d4607a2909b806ffced8d4eab6b68285e245c92e5",
+      "sha256": "67d00a12c489e72440d40a68435174b7e17ff9eb4fe134f33bb2c8619df87b9c",
       "sites": []
     },
     {
@@ -1559,7 +1559,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "ff7b8fa34fd1e05e5230919fe7bdca38c34e634be3cea9b1434f8ac717f5dfc6",
+      "sha256": "2d9785411a0873a18718884b4c63f3cd16c39fa2345dbb1c6ef645e5328d5b5b",
       "sites": []
     },
     {

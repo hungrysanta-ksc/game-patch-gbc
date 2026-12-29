@@ -29,7 +29,7 @@ test('Shared row pages, masks and mixed records preserve each 256-record boundar
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
  const banks=[...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
   ...Array(6).fill(31),...Array(6).fill(123),25,25,25,26,26,26,27,27,27,
-  73,182,9,207,79,5,157,54,5,5,154];
+  73,182,9,207,79,5,157,54,219,208,7];
  for(const [i,b] of banks.entries()){
   const data=pages.get(b)['death_mask_'+i];
   assert.equal(data.length,256*10);
@@ -170,7 +170,7 @@ test('Late death entries stay within audio and enemy prototype page tails',()=>{
  }
  while(pool.pages.get(9).bytes+20<=1536)add();
  assert.throws(add,/Death cell index bank capacity/);
- assert.equal(maskBanks.filter(b=>b===5).length*256*10,7680);
+ assert.equal(maskBanks.filter(b=>b===5).length*256*10,2560);
 });
 
 test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>{
