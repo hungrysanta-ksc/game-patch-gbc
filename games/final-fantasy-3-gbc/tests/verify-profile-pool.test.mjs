@@ -33,19 +33,23 @@ test('A738 resets both map planes between slots and rejects malformed offsets',(
 });
 
 test('Reconstruct B33E single and mixed cells, prior residual, slot limits and both stamp halves',()=>{
- const dual=Buffer.alloc(34),mask=Buffer.alloc(16),limits=Buffer.alloc(52);
- dual[0]=64;dual[17]=1;dual[33]=90;mask[15]=255;limits[51]=18;
- const get=k=>({death_duals:dual,death_mask_1:mask,death_limits:limits})[k];
+ const dual=Buffer.alloc(34),mask=Buffer.alloc(10),rows=Buffer.alloc(257*8),limits=Buffer.alloc(52);
+ dual[0]=64;dual[17]=1;dual[33]=90;mask[9]=255;limits[51]=18;
+ mask.writeUInt16LE(256);rows[256*8+7]=97;
+ const get=k=>({death_duals:dual,death_mask_4:mask,death_rows:rows,death_limits:limits})[k];
  const index=Buffer.of(0,128,0,4,219,65,0,48),bounds=Buffer.alloc(16),stamps=Buffer.alloc(1280);
  const edges=Buffer.alloc(16),maps=Buffer.alloc(1232),obj=Buffer.of(152,0,96,27,12);
  edges[1]=44;edges[15]=55;stamps[1279]=1;bounds.writeUInt16LE(1,14);maps[10*56+19]=21;
  const read=()=>expandDeath(index,bounds,stamps,edges,get,maps,obj);
  const raw=read();
  assert.deepEqual([...raw.cells.subarray(40,47)],[19,10,21,0,27,12,64]);
- assert.equal(raw.cells[6],128);assert.equal(raw.cells[22],255);
+ assert.equal(raw.cells[6],128);assert.equal(raw.cells[14],97);assert.equal(raw.cells[22],255);
  assert.equal(raw.cells[63],1);assert.equal(raw.cells[79],90);
  assert.equal(raw.bounds[207],18);
  assert.equal(raw.stamps[20],44);assert.equal(raw.stamps[10239],55);
+ mask.writeUInt16LE(257);
+ assert.throws(read,/Death source row/);
+ mask.writeUInt16LE(256);
  index[5]=64;
  assert.throws(read,/dual ownership/);
 });

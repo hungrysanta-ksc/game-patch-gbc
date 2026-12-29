@@ -14,7 +14,15 @@ test('Shared Odin rows reconstruct all eight slots, reject address wrap',()=>{
  assert.equal(table.length,32*8);
  assert.deepEqual(index.flatMap(k=>table.slice(k*8,k*8+8)),ids);
  const wide=Array.from({length:257},(_,k)=>[k&255,k>>8,0,0,0,0,0,0]).flat();
- assert.throws(()=>slashHeader(wide,[1],true),/Odin row directory/);
+ const two=slashHeader(wide,[1],true);
+ const get=name=>two.split(name+'[]={')[1].split('}')[0].split(',').map(Number);
+ const hi=get('slash_high'),slots=get('slash_ids');
+ assert.deepEqual(get('slash_rows').flatMap((v,i)=>{
+  const at=8*(v+(((hi[i>>3]>>(i&7))&1)<<8));
+  return slots.slice(at,at+8);
+ }),wide);
+ const overflow=Array.from({length:513},(_,k)=>[k&255,k>>8,0,0,0,0,0,0]).flat();
+ assert.throws(()=>slashHeader(overflow,[1],true),/Odin row directory/);
 });
 const {data:r}=await input();
 const ops=id=>decodeEvent(r,r.readUInt16LE(0x58610+2*id)).commands.map(c=>[c.op,c.operand]);

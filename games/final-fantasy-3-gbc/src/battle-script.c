@@ -1,5 +1,9 @@
 #ifndef STATE_HOST
+#ifdef FF3_PAIRED
+#pragma bank 73
+#else
 #pragma bank 45
+#endif
 #endif
 #include "battle-script.h"
 #include "battle-script-assets.h"

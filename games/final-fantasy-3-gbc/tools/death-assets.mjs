@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import {check} from './source.mjs';
 import {deathOwnership,deathCells,deathBounds,deathStamps,deathCapacity} from './battle-death-resources.mjs';
-import {DeathPool} from './death-pool.mjs';
+import {DeathPool,maskBanks} from './death-pool.mjs';
 import {sourceDeath} from './battle-command-source.mjs';
 // The hardware reader selects the physical bank separately. Its pointer
 // index is the logical mask page, including the overflow banks.
@@ -9,7 +9,7 @@ export function maskDirectory(names){
  const pages=[];
  for(const name of names){
   const match=/^death_mask_(\d+)$/.exec(name);
-  check(match&&+match[1]<33&&!pages[+match[1]],'Invalid death mask page '+name);
+  check(match&&+match[1]<maskBanks.length&&!pages[+match[1]],'Invalid death mask page '+name);
   pages[+match[1]]=name;
  }
  check(pages.length&&pages.length===names.length,'Missing death mask page');
@@ -109,6 +109,7 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
   decl.push('typedef struct {const uint8_t*stamps;uint8_t bank;} DeathStamp;');
   decl.push('static const DeathStamp death_stamp_pages[]={'+sets.join(',')+'};');
   decl.push(maskDirectory(masks));
+  decl.push('static const uint8_t death_mask_banks[]={'+maskBanks.slice(0,masks.length).join(',')+'};');
   if(shared.dual.entries.length<=960)decl.push('#define death_duals_tail ((const uint8_t*)0)');
   if(shared.dual.entries.length<=480)decl.push('#define death_duals_extra ((const uint8_t*)0)');
   if(!shared.dual.entries.length)decl.push('#define death_duals ((const uint8_t*)0)');

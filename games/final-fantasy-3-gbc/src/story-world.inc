@@ -329,7 +329,11 @@ static uint8_t travel(uint8_t x,uint8_t y){
   }
 #endif
   if(a&&(field.property>=128||v==1))return 0;
-  if(a&&v<4){
+  /* C6B9 normally strips the gate bit for flight. Page 4 keeps it.
+   * C1B0 skips the pedestrian check for the Nautilus. Preserve the
+   * gate coordinate for E28B's ordinary exit, including both mouths
+   * of room 122. Only the indoor camera changes. */
+  if(a&&(v<4||field.world==4)){
    if(field.property>=64)return 0;
    region(0x5440u+field.property,&id,1);
    if(!find_map(field.world,id))return 0;

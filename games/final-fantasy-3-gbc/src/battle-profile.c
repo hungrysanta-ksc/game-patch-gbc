@@ -27,7 +27,7 @@ void ff3_pool_select(uint16_t profile) BANKED {
  resident_profile=profile;
  memcpy(&ff3_current_bg,resident_bg_assets+profile,sizeof(ResidentBgAsset));
  /* B93A rebinds the view. Never switch banks per tile or per hit. */
- ff3_party_copy(54,hit_flash_assets+profile,(uint8_t*)&ff3_current_hit,sizeof(HitFlashAsset));
+ ff3_party_copy(214,hit_flash_assets+profile,(uint8_t*)&ff3_current_hit,sizeof(HitFlashAsset));
 }
 /* A738 keeps the physical slot index even for a vacant target. */
 void ff3_pool_objects(uint8_t slot,uint8_t *dst) BANKED {
@@ -95,7 +95,9 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
  if(n>32)n=32;
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.maps+2u*y,&key,2);
  if(!(key&0x8000u)){
-  bank=137+(key>>9);row=(const uint8_t*)0x4000u+48u*(key&511);
+  /* The last compact page follows code in bank 52. */
+  bank=key>=0x2000u?52:137+(key>>9);
+  row=FF3_ROW_BASE(bank)+48u*(key&511);
   if(origin){memset(out,0,32);memset(out+352,8,32);}
   if(origin<32){
    ff3_party_copy(bank,row+origin,out,32-origin);
@@ -107,7 +109,11 @@ void ff3_pool_row(uint8_t y,uint8_t origin,uint8_t*out) BANKED {
   }
   return;
  }
- bank=156+((key>>8)&1);row=(const uint8_t*)0x4000u+84u*(uint8_t)key;
+ /* $8000 and $8100 retain their original banks. $8200 shares 154
+  * with the mask table. $8300 is a full page in 232. Every wide
+  * page begins at $4000, independent of compact row base pointers. */
+ bank=key>=0x8300u?232:key>=0x8200u?154:156+((key>>8)&1);
+ row=(const uint8_t*)0x4000u+84u*(uint8_t)key;
  ff3_party_copy(bank,row+origin,out,n);
  attributes(bank,row+56,origin,out+352,n);
  if(n!=32){

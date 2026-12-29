@@ -17,11 +17,19 @@ function dictionary(width,limit,what){
  }};
 }
 
+// A single owner uses an 8-byte row of source Y coordinates and eight
+// bytes of dots. Index the recurring rows separately. Keep 256 masks
+// together so the key's high byte selects the bank and pointer directly.
+// 226 ends with the underwater decoder. Reserve a full future mask
+// page beside the fixed strike resources in 54 instead.
+export const maskBanks=[
+ ...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
+ ...Array(6).fill(31),...Array(6).fill(123),
+ 25,25,25,26,26,26,27,27,27,73,182,9,207,79,125,157,54,5,5,154
+];
 export class DeathPool{
- // Keep quarter page 29 in 154 and pages 30..32 in 123. Leave
- // 64 mixed records (2,176 bytes) alongside the cell spill in 30.
- single=dictionary(16,16640+3*256,'mask');
- dual=dictionary(34,1024,'mixed mask');
+ single=dictionary(16,maskBanks.length*256,'mask');
+ dual=dictionary(34,1440,'mixed mask');
  limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
  stampBanks=new Map();
@@ -44,8 +52,10 @@ export class DeathPool{
    return s;
   }
   check(source.length===10240,'Invalid death edge pair');
-  const bank=17+Math.floor(this.stampSets.size/7);
-  check(bank<=20,'Death edge bank capacity');
+  // Preserve the first four banks of seven projections. Their CHR
+  // tails leave room for one more 1280-byte stamp in 17 and 19.
+  const n=this.stampSets.size,bank=n<28?17+Math.floor(n/7):[17,19][n-28];
+  check(bank,'Death edge bank capacity');
   if(!this.stampBanks.has(bank))this.stampBanks.set(bank,dictionary(8,256,'edge'));
   const edges=this.stampBanks.get(bank),name='death_stamps_'+key,indices=Buffer.alloc(1280);
   for(let i=0;i<1280;i++){
@@ -79,14 +89,16 @@ export class DeathPool{
   // After 189, reuse the spare tail before the other party resources.
   // Pages 17..20 hold edge stamps and must stay independent.
   // Bank 6 starts with 4128 bytes of audio data. Keep its base fixed.
-  // 25..27 already hold half-page masks. The terrain arrays are
+  // 25..27 already hold 768 masks apiece. The terrain arrays are
   // linked last. Keep cell records together in the intervening 3 KiB.
   // Preserve room for the D219 interpreter in 24. Overflow uses the
   // same cell directory in 207 without an extra lookup or transfer.
+  // 172..181 have five 2560-byte mask pages each, leaving 3584 bytes.
   // Bank 11 ends with the linked job/status directory. Bank 207
-  // also holds summon 2 and the 4 KiB death_mask_18 added in finish().
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,29,157,79,43,74,11,207,30];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?2560:id===216?13312:id===29?3584:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id===30?12288:16384));
+  // also holds summon 2 and a 256-mask page added in finish().
+  // Keep 13,824 bytes for the three strike angle tables in bank 29.
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,29,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===29?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id>=172&&id<=181?3584:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);
@@ -100,16 +112,18 @@ export class DeathPool{
    const bytes=edges.entries.length*8;
    this.put(bank,'death_edges_'+bank,Buffer.concat(edges.entries,bytes+(bytes&8)));
   }
-  // Keep the ten full pages. Use half pages alongside the party
-  // resources. Start the quarter pages after the two halves in 31.
-  for(let i=0;i<this.single.entries.length;){
-   const tail=i>=10240,small=i>=12800;
-   const size=small?256:tail?512:1024,page=small?15+(i-12800)/256:tail?10+(i-10240)/512:i/1024;
-   // Quarter pages follow the hand rows or share spare kernel space.
-   this.put(small?[73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123][page-15]:page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
-   i+=size;
+  const rows=dictionary(8,2048,'source rows');
+  for(let i=0;i<this.single.entries.length;i+=256){
+   const page=i>>8,masks=this.single.entries.slice(i,i+256);
+   const packed=Buffer.alloc(masks.length*10);
+   for(const [j,mask] of masks.entries()){
+    packed.writeUInt16LE(rows.intern(mask.subarray(0,8)),10*j);
+    mask.copy(packed,10*j+2,8);
+   }
+   this.put(maskBanks[page],'death_mask_'+page,packed);
   }
-  // Two full pages of 480 pairs each, then at most 64 more pairs.
+  if(rows.entries.length)this.put(163,'death_rows',Buffer.concat(rows.entries));
+  // Mixed cells retain both independent owners in one transfer.
   if(this.dual.entries.length)this.put(68,'death_duals',Buffer.concat(this.dual.entries.slice(0,480)));
   if(this.dual.entries.length>480)this.put(158,'death_duals_extra',Buffer.concat(this.dual.entries.slice(480,960)));
   if(this.dual.entries.length>960)this.put(30,'death_duals_tail',Buffer.concat(this.dual.entries.slice(960)));

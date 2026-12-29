@@ -6,7 +6,7 @@ import {check} from './source.mjs';
 
 // Full pages use 10 low bits. Sparse extension keys leave a gap
 // after each 512-tile tail so contiguous DMA runs never cross banks.
-export const chrTails=[203,204,208,197,202,215,153,155];
+export const chrTails=[203,204,208,197,202,215,153,155,33,44,75,229,231];
 export function chrBank(key){
  const page=key>>>10;
  return page<38?128+page:chrTails[page-38];
@@ -22,9 +22,9 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    // The second wide page shares 157 with 4 KiB of masks and up to
-    // 2 KiB of death cells, leaving 121 complete 84-byte rows.
-    check(this.first===128?id<18304+512:this.first===137?id<16*341:this.first===156?id<192+121:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
+    // Leave 6 KiB for masks and death cells on 157, 4 KiB for masks
+    // on 154. Keep the existing slot numbers, including unused gaps.
+    check(id<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
    const id=this.ids.get(key);
@@ -36,8 +36,11 @@ class Dictionary {
   return result;
  }
  key(id){
-  if(this.first===156)return id<192?id:id+64;
+  if(this.first===156)return id<192?id:id<313?256+id-192:id<457?512+id-313:768+id-457;
   if(this.first===137)return Math.floor(id/341)*512+id%341;
+  if(this.first===128&&id>=20864)return 49*1024+id-20864;
+  if(this.first===128&&id>=19840)return (47+((id-19840)>>9))*1024+(id-19840)%512;
+  if(this.first===128&&id>=18816)return 46*1024+id-18816;
   if(this.first===128&&id>=18304)return 45*1024+id-18304;
   if(this.first===128&&id>=17280)return 44*1024+id-17280;
   if(this.first===128&&id>=16768)return 43*1024+id-16768;
@@ -50,8 +53,10 @@ class Dictionary {
  async emit(dir){
   const files=[];let stride=this.first===137?341:this.first===156?192:1<<this.bits;
   for(let i=0;i<this.records.length;i+=stride){
-   if(this.first===128&&i>=12288)stride=i>=17280?1024:i>=16768?512:i>=14720?1024:Math.min(512,14720-i);
-   const bank=this.first===128?chrBank(this.key(i)):(this.first+(this.key(i)>>this.bits))&255,bytes=Buffer.concat(this.records.slice(i,i+stride));
+   if(this.first===128&&i>=12288)stride=(i>=19840&&i<20864)||i===18304||i===16768?512:i>=14720?1024:Math.min(512,14720-i);
+   if(this.first===156)stride=i===0?192:i===192?121:i===313?144:192;
+   const bank=this.first===128?chrBank(this.key(i)):this.first===137&&i===16*341?52:this.first===156&&i===313?154:this.first===156&&i===457?232:this.first+(this.key(i)>>this.bits);
+   const bytes=Buffer.concat(this.records.slice(i,i+stride));
    const file=dir+'/pool'+bank+'.c';
    check(bytes.length<=16384,'Pool page size');
    await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\nconst uint8_t '+this.name+bank+'[]={'+bytes.join()+'};\n');
@@ -99,7 +104,7 @@ export function flashPatches(rows,hits){
 }
 
 export function profilePool(){
- const tiles=new Dictionary(128,142,10,16,'chr_pool'),short=new Dictionary(137,153,9,48,'row_pool'),wide=new Dictionary(156,158,8,84,'row_pool');
+ const tiles=new Dictionary(128,19840+2*512+2*1024,10,16,'chr_pool'),short=new Dictionary(137,16*341+272,9,48,'row_pool'),wide=new Dictionary(156,192+121+144+192,8,84,'row_pool');
  // The A247 ring scrolls through 56 cells. Omit only a proven blank
  // suffix. Back attacks and off-screen reserves can occupy either end.
  const rows={
@@ -116,7 +121,15 @@ export function profilePool(){
      check((lo|hi)<16,'Unsupported ring attribute');
      packed[width+(x>>1)]=lo|(hi<<4);
     }
-    if(compact)short.index(packed).copy(refs,at/56);
+    // An already interned short row keeps its key forever. Once the
+    // last short page fills, a new row can use the existing 56-column
+    // reader without another bank table or a runtime branch.
+    if(compact&&short.records.length===short.limit&&!short.ids.has(packed.toString('hex'))){
+     const full=Buffer.alloc(84);
+     r.copy(full,0,0,56);packed.copy(full,56,32);
+     full.fill(0x88,72);
+     refs.writeUInt16LE(0x8000|wide.index(full).readUInt16LE(),at/56);
+    }else if(compact)short.index(packed).copy(refs,at/56);
     else refs.writeUInt16LE(0x8000|wide.index(packed).readUInt16LE(),at/56);
    }
    return refs;

@@ -245,8 +245,9 @@ if(paired){
  }
  for(const [name,address]of Object.entries(s))if(/^_(?:chr|row)_pool\d+$/.test(name))
   check(name==='_chr_pool202'?address>>>16===202&&(address&65535)>=0x4000&&(address&65535)<=0x6800:
-   /^_chr_pool(203|204|208|197|215)$/.test(name)?
+   /^_chr_pool(203|204|208|197|215|44|75)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x6000:
+   name==='_row_pool52'?address>>>16===52&&(address&65535)>=0x4000&&(address&65535)<=0x4d00:
    /^_row_pool(207|226|220)$/.test(name)?
    address>>>16===Number(name.slice(9))&&(address&65535)>=0x4000&&(address&65535)<=0x4800:
    address===Number(name.match(/\d+$/)[0])*65536+0x4000,'Pool bank base '+name);

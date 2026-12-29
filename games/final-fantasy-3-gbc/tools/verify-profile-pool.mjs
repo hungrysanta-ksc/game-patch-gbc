@@ -41,16 +41,17 @@ export function expandProfile(fields,pools){
    const id=refs.readUInt16LE(i),at=i/2*size;
    if(first===128){
     const bank=chrBank(id),start=(id&1023)*16;
-    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||chrTails.includes(bank)&&start<8192,'Pool bank overflow '+key);
+    check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||bank===33||bank===229||bank===231||chrTails.includes(bank)&&start<(bank===202?6144:8192),'Pool bank overflow '+key);
     slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
    }else if(id&32768){
-    check(id<0x8100+121&&(id&255)<192,'Wide ring key');
-    const data=slice(pools.get(156+((id>>8)&1)),(id&255)*84,84,key);
+    const page=(id>>8)&127;
+    check((id&255)<[192,121,144,192][page],'Wide ring key');
+    const data=slice(pools.get([156,157,154,232][page]),(id&255)*84,84,key);
     data.copy(restored,at,0,56);
     for(let j=0;j<56;j++)restored[at+56+j]=(data[56+(j>>1)]>>((j&1)*4))&15;
    }else{
-    check((id>>9)<16&&(id&511)<341,'Compact ring key');
-    const data=slice(pools.get(137+(id>>9)),(id&511)*48,48,key);
+    check(id<0x2110&&(id&511)<341,'Compact ring key');
+    const data=slice(pools.get(id>=0x2000?52:137+(id>>9)),(id&511)*48,48,key);
     data.copy(restored,at,0,32);
     for(let j=0;j<32;j++)restored[at+56+j]=(data[32+(j>>1)]>>((j&1)*4))&15;
     restored.fill(8,at+88,at+112);
@@ -102,7 +103,9 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
    if(id>=16384)id-=4096;
    check(!(owners&(owners-1)),'Death single owner');
    raw[at+6]=owners;
-   raw.set(slice(get('death_mask_'+(id>=12800?15+((id-12800)>>8):id<10240?id>>10:10+((id-10240)>>9))),(id&(id>=12800?255:id<10240?1023:511))*16,16,'Death mask'),at+7);
+   const mask=slice(get('death_mask_'+(id>>8)),(id&255)*10,10,'Death mask');
+   raw.set(slice(get('death_rows'),mask.readUInt16LE(0)*8,8,'Death source row'),at+7);
+   raw.set(mask.subarray(2),at+15);
   }else{
    const bytes=id<12768?slice(get('death_duals'),(id-12288)*34,34,'Death dual'):
     id<13248?slice(get('death_duals_extra'),(id-12768)*34,34,'Death dual extension'):
@@ -163,11 +166,13 @@ function linkedTables({linked,parts}){
  const party=rows('party-video-assets','party_assets','ppppb',pooled?73:0);
  const status=rows('status-video-assets','status_assets','ppppwbb',11);
  const resident=rows('resident-bg-assets','resident_bg_assets','ppppwbb',pooled?199:124);
- const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?54:124);
+ const flash=rows('hit-assets','hit_flash_assets','ppppb',pooled?214:124);
  const stampsById=pooled?rows('death-assets','death_stamp_pages','pb',124):null;
  const wipe=rows('death-assets','death_assets',pooled?'pbbbbb':'pppbbbbbbbb',124);
  const views=profiles.length+profiles.filter(p=>p.replacement).length;
- check(offsets.length===profiles.length&&party.length===profiles.length+4&&status.length===party.length,'Linked state rows');
+ const resets=pooled?rows('status-video-assets','encounter_status_rows','ppb',11):null;
+ check(offsets.length===profiles.length&&(pooled?party.length===6&&status.length===4&&resets.length===profiles.length:
+  party.length===profiles.length+4&&status.length===party.length),'Linked state rows');
  check(command.length===profiles.length&&resident.length===views+4&&flash.length===views+4&&wipe.length===views,'Linked descriptor counts');
  // Reading a dictionary by symbol alone bypasses the C consumer's
  // static pointer array. Check the logical page order in ROM as well.
@@ -180,9 +185,13 @@ function linkedTables({linked,parts}){
    pointers.writeUInt16LE(symbol(key)&65535,2*i);
   }
   present(name,124,pointers);
+  if(name==='death_masks'){
+   const pages=Buffer.from(Array.from({length:count},(_,i)=>bankOf(prefix+i)));
+   present('death_mask_banks',124,pages);
+  }
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:k==='death_duals_tail'?30:0;
+  const expected=k==='death_rows'?163:k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:k==='death_duals_tail'?30:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
@@ -213,9 +222,10 @@ function linkedTables({linked,parts}){
    out[prefix+'death_meta']=Buffer.from([count,pool,half,back,mask,second].map(Number));
   };
   const base=2*p.key[5];
-  check(party[n].join()===['encounter_seed'+n,'encounter_input'+n,'party_tiles'+base,'party_palette'+base,p.bank].join()&&
-   status[n].join()===['encounter_tail'+n,'encounter_status'+n,'party_blocks'+base,'party_command_palette'+base,
-    status[base][4],p.bank,0].join(),'Entry and status state '+n);
+  const motion=pooled?p.motion:n,state=pooled?p.state:n;
+  const resetRow=pooled?resets[n-4]:status[n];
+  check(party[pooled?4+(n&1):n].join()===['encounter_seed'+motion,'encounter_input'+motion,'party_tiles'+base,'party_palette'+base,profiles[motion-4].bank].join()&&
+   bankOf('encounter_status'+state)===p.bank&&resetRow.join()===['encounter_tail'+n,'encounter_status'+state,...(pooled?[p.bank]:['party_blocks'+base,'party_command_palette'+base,status[base][4],p.bank,0])].join(),'Entry and status state '+n);
   out.confirmationOffsets=Buffer.from(offsets[n-4].map(Number));
   view(n);
   if(p.replacement){

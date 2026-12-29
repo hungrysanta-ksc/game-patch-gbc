@@ -137,15 +137,14 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
  cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
  if(key<12288u||key>=16384u){
   if(key>=16384u)key-=4096u;
-  page=key>>10;cell[23]=0;
-  if(page<10)ff3_party_copy(172+page,death_masks[page]+(key&1023u)*16u,cell+7,16);
-  else if(key>=12800u){
-   static const uint8_t banks[]={73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123};
-   page=(key-12800u)>>8;
-   ff3_party_copy(banks[page],death_masks[15+page]+(key&255u)*16u,cell+7,16);
-  }else{
-   page=(key-10240u)>>9;
-   ff3_party_copy(page>=3?31:25+page,death_masks[10+page]+(key&511u)*16u,cell+7,16);
+  page=key>>8;cell[23]=0;
+  /* Read the row ID into the last two bytes of the destination it
+   * describes. The following dots already occupy their final bytes.
+   * BB13 needs the source rows only during the actual wipe. */
+  ff3_party_copy(death_mask_banks[page],death_masks[page]+(key&255u)*10u,cell+13,10);
+  if(!(resident_dead&cell[6])){
+   key=cell[13]|((uint16_t)cell[14]<<8);
+   ff3_party_copy(163,death_rows+key*8u,cell+7,8);
   }
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
  else if(key<13248u)ff3_party_copy(158,death_duals_extra+(key-12768u)*34u,cell+6,34);

@@ -1,9 +1,13 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import {maskDirectory} from '../tools/death-assets.mjs';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {DeathPool} from '../tools/death-pool.mjs';
+import {DeathPool,maskBanks} from '../tools/death-pool.mjs';
 import {deathOwnership,deathCells,deathBounds,deathStamps,deathPictures,deathSourceVisible,sourceCoordinate} from '../tools/battle-death-resources.mjs';
 
 test('Death mask pointers use the logical page even when ROM banks wrap',()=>{
@@ -13,32 +17,45 @@ test('Death mask pointers use the logical page even when ROM banks wrap',()=>{
  for(const names of [[],[key(1)],[key(0),key(0)],[key(19)]])assert.throws(()=>maskDirectory(names));
 });
 
-test('Half pages and mixed mask spill preserve boundary records and stop at capacity',()=>{
+test('Shared row pages, masks and mixed records preserve each 256-record boundary',()=>{
  const pool=new DeathPool();
  const fill=(dict,count,width)=>{
-  const record=i=>{const v=Buffer.alloc(width);v.writeUInt16LE(i);return v;};
+  const record=i=>{const v=Buffer.alloc(width);v.writeUInt16LE(i,width-2);return v;};
   for(let i=0;i<count;i++)assert.equal(dict.intern(record(i)),i);
   assert.throws(()=>dict.intern(record(count)),/capacity/);
  };
- fill(pool.single,17408,16);fill(pool.dual,1024,34);
+ fill(pool.single,20992,16);fill(pool.dual,1440,34);
  pool.limits.intern(Buffer.alloc(26));
  const pages=new Map(pool.finish().map(p=>[p.bank,p.arrays]));
- for(let i=0;i<5;i++){
-  const data=pages.get(i>=3?31:25+i)['death_mask_'+(10+i)];
-  assert.equal(data.length,8192);
-  assert.equal(data.readUInt16LE(0),10240+i*512);
-  assert.equal(data.readUInt16LE(8176),10240+i*512+511);
+ const banks=[...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
+  ...Array(6).fill(31),...Array(6).fill(123),25,25,25,26,26,26,27,27,27,
+  73,182,9,207,79,125,157,54,5,5,154];
+ for(const [i,b] of banks.entries()){
+  const data=pages.get(b)['death_mask_'+i];
+  assert.equal(data.length,256*10);
+  assert.equal(data.readUInt16LE(0),0);
+  assert.equal(data.readUInt16LE(8),i*256);
+  assert.equal(data.readUInt16LE(2558),i*256+255);
  }
- for(const [i,b] of [73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123].entries()){
-  const data=pages.get(b)['death_mask_'+(15+i)];
-  const n=256;
-  assert.equal(data.length,n*16);
-  assert.equal(data.readUInt16LE((n-1)*16),12799+i*256+n);
- }
+ assert.equal(pages.get(163).death_rows.length,8);
  assert.equal(pages.get(68).death_duals.length,480*34);
- assert.equal(pages.get(158).death_duals_extra.readUInt16LE(479*34),959);
- assert.equal(pages.get(30).death_duals_tail.readUInt16LE(0),960);
- assert.equal(pages.get(30).death_duals_tail.readUInt16LE(63*34),1023);
+ assert.equal(pages.get(158).death_duals_extra.readUInt16LE(480*34-2),959);
+ assert.equal(pages.get(30).death_duals_tail.readUInt16LE(32),960);
+ assert.equal(pages.get(30).death_duals_tail.readUInt16LE(480*34-2),1439);
+});
+
+test('All source row bits survive a 16 KiB table, reject overflow',()=>{
+ const pool=new DeathPool();
+ pool.limits.intern(Buffer.alloc(26));
+ function row(i){const bytes=Buffer.alloc(16);bytes.writeUInt16LE(i);return bytes;}
+ for(let i=0;i<2048;i++)pool.single.intern(row(i));
+ const arrays=Object.assign({},...pool.finish().map(p=>p.arrays));
+ assert.equal(arrays.death_rows.length,16384);
+ assert.equal(arrays.death_mask_7.readUInt16LE(2550),2047);
+ assert.equal(arrays.death_rows.readUInt16LE(16376),2047);
+ const extra=new DeathPool();
+ extra.single.entries=pool.single.entries.concat(row(2048));
+ assert.throws(()=>extra.finish(),/source rows capacity/);
 });
 
 function unpack(arrays,profile,i){
@@ -46,9 +63,8 @@ function unpack(arrays,profile,i){
  const parts=[];
  if(id<12288||id>=16384){
   const n=id>=16384?id-4096:id;
-  const page=n>=12800?15+((n-12800)>>8):n<10240?n>>10:10+((n-10240)>>9);
-  const masks=arrays['death_mask_'+page],at=(n&(n>=12800?255:n<10240?1023:511))*16;
-  parts.push({owner:owners,sy:masks.subarray(at,at+8),bits:masks.subarray(at+8,at+16)});
+  const masks=arrays['death_mask_'+(n>>8)],at=(n&255)*10,row=masks.readUInt16LE(at)*8;
+  parts.push({owner:owners,sy:arrays.death_rows.subarray(row,row+8),bits:masks.subarray(at+2,at+10)});
  }else{
   const masks=id<12768?arrays.death_duals:id<13248?arrays.death_duals_extra:arrays.death_duals_tail;
   for(let n=0;n<2;n++){
@@ -91,7 +107,7 @@ test('pooled mixed cells and both edge directions follow the 37 NES PPU/OAM publ
  }
 });
 
-test('shared mask IDs cross a 16 KiB bank and preserve independent owners and positions',()=>{
+test('shared mask IDs cross four pages and preserve independent owners and positions',()=>{
  const pool=new DeathPool(),cells=[];
  for(let n=0;n<1025;n++){
   const bits=Buffer.alloc(8);bits.writeUInt16LE(n+1);
@@ -101,32 +117,32 @@ test('shared mask IDs cross a 16 KiB bank and preserve independent owners and po
  const moved={x:19,y:10,parts:[{...cells[1024].parts[0],owner:1}]};
  pool.view(255,[moved],Buffer.alloc(208));
  const arrays=Object.assign({},...pool.finish().map(p=>p.arrays));
- assert.equal(arrays.death_mask_0.length,16384);
- assert.equal(arrays.death_mask_1.length,16);
+ assert.equal(arrays.death_mask_0.length,2560);
+ assert.equal(arrays.death_mask_4.length,10);
  assert.deepEqual(unpack(arrays,9,23),cells[1023]);
  assert.deepEqual(unpack(arrays,9,24),cells[1024]);
  assert.deepEqual(unpack(arrays,255,0),moved);
 });
 
-test('The last old and first new quarter pages preserve owners across the mixed-key gap',()=>{
+test('A page boundary preserves owners across the mixed-key gap',()=>{
  const pool=new DeathPool();
  for(let i=0;i<16383;i++){
-  const bytes=Buffer.alloc(16);bytes.writeUInt16LE(i);
+  const bytes=Buffer.alloc(16);bytes.writeUInt16LE(i,8);
   pool.single.intern(bytes);
  }
  const cells=[0,1].map(x=>({x,y:1,parts:[{owner:128>>x,sy:Buffer.alloc(8,55),bits:Buffer.alloc(8,128>>x)}]}));
  pool.view(4,cells,Buffer.alloc(208));
  const pages=pool.finish(),arrays=Object.assign({},...pages.map(p=>p.arrays));
- assert.equal(pages.find(p=>p.bank===5).arrays.death_mask_28.length,4096);
- assert.equal(pages.find(p=>p.bank===154).arrays.death_mask_29.length,16);
+ assert.equal(pages.find(p=>p.bank===25).arrays.death_mask_63.length,2560);
+ assert.equal(pages.find(p=>p.bank===25).arrays.death_mask_64.length,10);
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,4,i)),cells);
 });
 
-test('Undersea cells straddle the last shared quarter page and the third mixed page',()=>{
+test('Undersea cells straddle the first shared bank and the third mixed page',()=>{
  const pool=new DeathPool();
  for(const [dict,n,size] of [[pool.single,16639,16],[pool.dual,959,34]]){
   for(let k=0;k<n;k++){
-   const bytes=Buffer.alloc(size);bytes.writeUInt16LE(k);
+   const bytes=Buffer.alloc(size);bytes.writeUInt16LE(k,8);
    dict.intern(bytes);
   }
  }
@@ -135,7 +151,7 @@ test('Undersea cells straddle the last shared quarter page and the third mixed p
  pool.view(909,cells,Buffer.alloc(208));
  const pages=pool.finish(),arrays=Object.assign({},...pages.map(p=>p.arrays));
  assert.deepEqual(cells.map((_,i)=>arrays.death_cells909.readUInt16LE(i*4+2)),[20735,20736,13247,13248]);
- assert.equal(pages.find(p=>p.bank===123).arrays.death_mask_30.length,16);
+ assert.equal(pages.find(p=>p.bank===26).arrays.death_mask_65.length,10);
  assert.equal(pages.find(p=>p.bank===30).arrays.death_duals_tail.length,34);
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,909,i)),cells);
 });
@@ -146,7 +162,12 @@ test('Stamp handles survive reuse and crossing the seven-set bank boundary',()=>
   const s=pool.stamp(i,Buffer.alloc(10240,i));
   assert.equal(s.index,i);assert.equal(s.bank,i<7?17:18);
  }
- assert.equal(pool.stampSets.size,8);
+ for(let i=8;i<30;i++){
+  const s=pool.stamp(i,Buffer.alloc(10240,i));
+  assert.equal(s.bank,i<28?17+Math.floor(i/7):i===28?17:19);
+ }
+ assert.equal(pool.stampSets.size,30);
+ assert.throws(()=>pool.stamp(30,Buffer.alloc(10240)),/edge bank capacity/);
 });
 
 test('An odd number of edge patterns preserves the next party DMA alignment',()=>{
@@ -169,4 +190,59 @@ test('invalid owners, colliding stamp keys and exhausted slot dictionaries fail 
  assert.equal(pool.pages.get(row.bank).arrays.death_bounds36.readUInt16LE(0),256);
  for(let i=264;i<Math.floor(16384/26);i++)pool.limits.intern(extra(i));
  assert.throws(()=>pool.limits.intern(extra(630)),/slot bounds capacity/);
+});
+
+test('Native cell reader expands both owners in place and skips rows for erased owners',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-mask-'));
+ try{
+  const text=await fs.readFile('src/battle-death-video.c','utf8');
+  const reader=text.slice(text.indexOf('static void read_cell('),text.indexOf('uint8_t ff3_enemy_build('));
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'read.exe':'read';
+  await fs.writeFile(path.join(dir,'read.c'),`
+#define FF3_PAIRED
+#define NONBANKED
+#include <stdint.h>
+#include <string.h>
+#include <assert.h>
+typedef struct {uint8_t bank,*cells;} DeathAsset;
+static uint8_t cell[41],resident_dead,calls,banks[3],storage[2560],death_rows[16384];
+static uint8_t death_duals[16320],death_duals_extra[16320],death_duals_tail[16320];
+static uint8_t *death_masks[82],death_mask_banks[]={${maskBanks.join(',')}};
+static void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t size){
+ assert(calls<3);banks[calls++]=bank;memcpy(dst,src,size);
+}
+${reader}
+int main(void){
+ uint8_t entries[8]={0,0,0,0,219,8,0,0};
+ DeathAsset a={183,entries};
+ for(int i=0;i<82;i++)death_masks[i]=storage;
+ for(int n=0;n<20992;n++){
+  int key=n+(n>=12288?4096:0),row=n&2047,at=(n&255)*10;
+  entries[6]=key;entries[7]=key>>8;
+  storage[at]=row;storage[at+1]=row>>8;
+  for(int j=0;j<8;j++){storage[at+2+j]=j+n;death_rows[row*8+j]=j+(n>>8);}
+  for(int dead=0;dead<2;dead++){
+   calls=0;resident_dead=dead?8:0;memset(cell,0xaa,sizeof cell);read_cell(&a,1);
+   assert(cell[0]==19&&cell[1]==10&&cell[6]==8&&cell[23]==0&&cell[40]==0xaa);
+   assert(calls==3-dead&&banks[0]==183&&banks[1]==death_mask_banks[n>>8]);
+   if(!dead)assert(banks[2]==163&&!memcmp(cell+7,death_rows+row*8,8));
+   assert(!memcmp(cell+15,storage+at+2,8));
+  }
+ }
+ for(int n=0;n<1440;n++){
+  int key=n+12288;
+  uint8_t *pair=(n<480?death_duals:n<960?death_duals_extra:death_duals_tail)+(n%480)*34;
+  for(int j=0;j<34;j++)pair[j]=j+n;
+  pair[0]=8;pair[17]=4;entries[5]=12;entries[6]=key;entries[7]=key>>8;
+  calls=0;read_cell(&a,1);
+  assert(calls==2&&banks[1]==(n<480?68:n<960?158:30));
+  assert(!memcmp(cell+6,pair,34)&&cell[40]==0xaa);
+ }
+ return 0;
+}`);
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','read.c','/Fe:'+exe]:['-std=c11','read.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

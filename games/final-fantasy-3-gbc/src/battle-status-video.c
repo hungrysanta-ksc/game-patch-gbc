@@ -59,7 +59,13 @@ void ff3_status_command_palette(void) BANKED {
  ff3_party_palette(0,3,1,text_staging);
 }
 void ff3_status_video_reset(Ff3Profile profile) BANKED {
- const StatusVideoAsset*a=status_assets+profile;profile_id=profile;
+#ifdef FF3_PAIRED
+ const EncounterStatus *entry=profile>=4?encounter_status_rows+profile-4:0;
+ const StatusVideoAsset *a=status_assets+FF3_PARTY_SHARED(profile);
+#else
+ const StatusVideoAsset *a=status_assets+profile;
+#endif
+ profile_id=profile;
 #ifdef FF3_SCENE_LAYOUT
  profile_id=FF3_PARTY_SHARED(profile);
 #endif
@@ -67,8 +73,16 @@ void ff3_status_video_reset(Ff3Profile profile) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  ff3_live_stone_reset();
 #endif
- ff3_party_copy(a->bank,a->tail,(uint8_t*)&status_tail,75);
- ff3_party_copy(a->bank,a->status,(uint8_t*)&status_state,35);
+#ifdef FF3_PAIRED
+ if(entry){
+  ff3_party_copy(entry->bank,entry->tail,(uint8_t*)&status_tail,75);
+  ff3_party_copy(entry->bank,entry->status,(uint8_t*)&status_state,35);
+ }else
+#endif
+ {
+  ff3_party_copy(a->bank,a->tail,(uint8_t*)&status_tail,75);
+  ff3_party_copy(a->bank,a->status,(uint8_t*)&status_state,35);
+ }
  memset(status_source,240,64);
 #ifdef FF3_BOSS
  ff3_boss_reset(profile);

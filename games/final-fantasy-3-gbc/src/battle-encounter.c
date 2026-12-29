@@ -29,7 +29,7 @@ extern volatile uint8_t party_work;
 void ff3_native_service(void) NONBANKED;
 uint8_t encounter_type,encounter_first,encounter_counts[4],encounter_error;
 static uint8_t selected;
-uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;uint16_t id=map+(world?256u:0u);if(world&&world!=2&&world!=3&&!(world==4&&map==255))return 0;for(i=0;i<ENCOUNTER_MAPS;i++)if(encounter_maps[i]==id)return 1;return 0;}
+uint8_t ff3_encounter_map(uint8_t world,uint8_t map) BANKED {uint8_t i;uint16_t id=map+(world?256u:0u);if(world&&world!=2&&world!=3&&!(world==4&&(map==255||map==122||map==224||map==133)))return 0;for(i=0;i<ENCOUNTER_MAPS;i++)if(encounter_maps[i]==id)return 1;return 0;}
 uint8_t ff3_encounter_site(uint8_t world,uint8_t map,uint8_t npc,uint8_t event,uint16_t resume) BANKED {
  uint8_t i;
  for(i=0;i<EVENT_BATTLES;i++){

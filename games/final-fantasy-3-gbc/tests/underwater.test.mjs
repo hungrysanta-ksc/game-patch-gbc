@@ -19,7 +19,7 @@ test('BC68 selects the page 4 terrain, airship speed and eight weighted slots',(
  assert.deepEqual([...new Set([...cells].filter(x=>collision[2*x]&64).map(x=>collision[2*x+1]))],[18]);
  const catalog=pairedCatalog(data);
  assert.deepEqual(catalog.groups.find(g=>g.page===256&&g.id===99).slots,[271,272,274,274,271,272,272,274]);
- assert.deepEqual(catalog.maps.filter(m=>m.world===4),[{map:255,world:4,vehicle:6,group:99,background:18}]);
+ assert.deepEqual(catalog.maps.filter(m=>m.world===4&&m.map===255),[{map:255,world:4,vehicle:6,group:99,background:18}]);
 });
 test('CC47 seek table preserves each inclusive run through column 255',()=>{
  const {index,runs}=seaRows(sea.cells),seen=new Set();

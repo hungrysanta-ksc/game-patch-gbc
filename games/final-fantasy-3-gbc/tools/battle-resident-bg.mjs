@@ -20,6 +20,17 @@ export function divisionAxis(n){
  return Math.floor(n/40)*48+(v<16?v:v<24?v*2-15:v+8);
 }
 export function storyPlacement(formation,counts=[],back){
+ // Layout 3, two rows of projected 42px bodies. Repeat the first
+ // column's attribute phase 48px later, including the A738 hit plane.
+ if(formation>=296&&formation<=311){
+  const offsets={296:[12,4],297:[12,4],298:[12,4],301:[12,0,4],302:[12,4],
+   303:[10,-1,4],304:[12,2,0],305:[12,2,0],306:[14,0,4],307:[12,2,0],
+   308:[10,0,4],309:[12,4],310:[10,0,4],311:[12,4]}[formation];
+  if(offsets){
+   const [x,dy,bottom=dy]=offsets;
+   return {dx:back?-x:x,dy,bottom,gap:0,columns:[296,301,302].includes(formation)?undefined:[34+x,42,6]};
+  }
+ }
  // The first projected 48-pixel column can start at -8. Keep the
  // projection intact, with the same horizontal phase on both copies.
  // Keep the 28/42 pixel footprint. Move the second column by
@@ -96,7 +107,12 @@ export function sourceColumn(p,x){
   const i=u%224-42;
   sx=48+256*Math.floor(u/224)+(i<14?Math.floor((i+.5)*8/7):i<30?i+2:32+Math.floor((i-30+.5)*4/3));
  }
- if((p.formation===283||p.columns?.[3]===283)&&u%224<84){
+ if(p.formation===306&&u%224<84){
+  // 10/16/16: both attribute seams on cell edges at x=16 and 32.
+  const i=u%224%42;
+  sx=48*Math.floor(u%224/42)+256*Math.floor(u/224)+(i<10?Math.floor((i+.5)*16/10):i+6);
+ }
+ if((p.formation===283||p.columns?.[3]===283||p.formation===303||p.formation===308||p.formation===310)&&u%224<84){
   // 14/16/12 samples across three source attributes, like row 340.
   const i=u%224%42;
   sx=48*Math.floor(u%224/42)+256*Math.floor(u/224)+(i<14?sx%48:i<30?i+2:32+Math.floor((i-30+.5)*4/3));
@@ -110,8 +126,14 @@ export function sourceRow(p,x,y){
  // Sewer layout 3 keeps the 42-row projection on each actor.
  // Give the two central cells independent palette boundaries. Only
  // the empty leading scanline can cross y=0 (checked below).
- if(p.formation===286){
+ if(p.formation===286||p.formation===303){
   if(y<42)return 48+(y<17?Math.floor((y+.5)*16/17):y<33?y-1:32+Math.floor((y-33+.5)*16/9));
+  return 96+(y<52?Math.floor((y-42+.5)*16/10):y-36);
+ }
+ // Preserve 42 samples on both rows. Fit the outer 16px attribute
+ // bands to the destination cells before composing the normal/flash maps.
+ if(p.formation===306||p.formation===308||p.formation===310){
+  if(y<42)return 48+(y<32?y:32+Math.floor((y-32+.5)*16/10));
   return 96+(y<52?Math.floor((y-42+.5)*16/10):y-36);
  }
  if((p.formation===401||p.formation===279||p.formation===280||p.formation===281||p.formation===282)&&y>=14&&y<70)
@@ -147,7 +169,7 @@ export function residentEnemy(p,seed){
  // A fifth BG palette would collide with frozen party colors on casting.
  // Six actors on the castle plane share a boundary color. Reuse
  // that exact color instead of another OBJ and two flash patterns.
- const seams={289:[[0,1,2,6],[0,1,3,6],[0,2,3,6]],283:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],42:p.formation===42&&p.counts.join()==='2,0,2,2'?[[0,1,2,5]]:undefined,64:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],66:[[0,1,3,7],[0,2,3,6],[0,2,3,7]],6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
+ const seams={306:[[0,2,3,7]],289:[[0,1,2,6],[0,1,3,6],[0,2,3,6]],283:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],42:p.formation===42&&p.counts.join()==='2,0,2,2'?[[0,1,2,5]]:undefined,64:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],66:[[0,1,3,7],[0,2,3,6],[0,2,3,7]],6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
  if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows
