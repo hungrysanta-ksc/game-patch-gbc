@@ -772,8 +772,8 @@
     },
     {
       "path": "docs/battle-party-defeat.md",
-      "bytes": 154584,
-      "sha256": "7ada5a9cf3b9c53d26461073de13b4dbdb4451a1f9c52f5d00f3c8c92de8f22c",
+      "bytes": 155426,
+      "sha256": "9ade7d245474d9a5fefcf42a331f1bc5f8e5b5949d96e169a6112c5c8797cd3c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5578,8 +5578,8 @@
     },
     {
       "path": "tools/verify-une.mjs",
-      "bytes": 15501,
-      "sha256": "b66acd1efc1f308d536fca6a61d6b0bda0cd05a4923cbfb7430eb06bf5d11aa5",
+      "bytes": 16596,
+      "sha256": "e6077947b68c6a3df51267a1864d3bd00df8d78cbc30c6654176d262b84b10a2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

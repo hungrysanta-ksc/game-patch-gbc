@@ -83,7 +83,9 @@ leg('ruins-land',255,[44,125],48,64);
 legs.push({name:'ruins',map:255,path:'LLLU',x:45,y:63});
 leg('passage',164,null,24,15);
 leg('camp',164,[24,15],11,26,true);
-leg('fork',165,null,10,28,true);
+const market=process.argv.includes('--market');
+if(market)leg('market',165,null,8,18);
+leg('fork',165,market?[8,18]:null,10,28,true);
 leg('first',167,null,29,4,true);
 leg('second',172,null,29,7,true);
 leg('third',173,null,0,31,true);
@@ -93,7 +95,7 @@ leg('aboard',179,null,1,20,true);
 leg('claim',180,null,22,11);
 leg('flight',180,[10,12],22,11);
 const battery=Buffer.alloc(32768,255);supplied.copy(battery,1024);
-const out=dir+'/une-'+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(market?'/unen-':'/une-')+romSha256.slice(0,12),output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/une-');
 if(!reuse){
  await fs.mkdir(home+'/Saves');
@@ -182,10 +184,27 @@ check([1,2,3].every(i=>sourceValid(data,finish,i))&&
 // Each rotor phase may be visible over several host frames.
 const positions=new Set(),reveal=stateCpu(data);
 let scanlinePeak=0;
-for(const line of q.waterFrames){
- const o=unpack(line),x=o[1],t=135-x;
- if(o[0]!==81||o[3]!==136)continue;
- check(t>=0&&t<64,'A734 column');
+const physical=q.waterFrames.map(unpack),complete=new Set(),transfers=[];
+for(const [i,o] of physical.entries()){
+ const x=o[1],t=135-x;
+ check(o.length===160,'Physical OAM length');
+ if(i===0&&!o.some(Boolean))continue; // Last blank before first mask DMA.
+ check(o[0]===81&&o[3]===136&&t>=0&&t<64,'A734 column');
+ // A debugger frame can stop between two writes of the same FF46
+ // transfer. Require a single byte-exact transition from the next
+ // page to the preceding page. Both neighbours must independently
+ // pass the CPU and scanline checks. A transition cannot earn a phase.
+ const prior=physical[i-1],next=physical[i+1];
+ if(prior&&next&&prior[1]===x+1&&next[1]===x&&!o.equals(next)&&!o.equals(prior)){
+  let prefix=0,suffix=160;
+  while(prefix<160&&o[prefix]===next[prefix])prefix++;
+  while(suffix>0&&o[suffix-1]===prior[suffix-1])suffix--;
+  if(suffix<=prefix&&suffix>0&&prefix<160){
+   transfers.push({i,phase:t,suffix,prefix});
+   continue;
+  }
+ }
+ complete.add(i);
  positions.add(t);
  const n=o[20*4+3]===136?24:20;
  reveal.m[0xbc]=t;reveal.m[0xf0]=0;
@@ -210,6 +229,7 @@ for(const line of q.waterFrames){
  check(peak<=10,'EF 09 scanline peak '+peak);
  scanlinePeak=Math.max(peak,scanlinePeak);
 }
+for(const {i} of transfers)check(complete.has(i-1)&&complete.has(i+1),'Unverified OAM neighbour '+i);
 check(positions.size===64,'A7E2 emergence phases '+positions.size);
 
 const cpu=stateCpu(data),m=cpu.m;
@@ -283,4 +303,4 @@ check(steps===q.commands.length&&edges===11&&battles===q.entries.length&&returns
 const captures=q.storyShots.filter(s=>s.flight?.submitted);
 const pixels=await auditLandings(data,w,{home,storyShots:captures});
 check(captures.length===legs.length+2&&pixels===captures.length*160*144,'All landing LCD captures');
-console.log({edges,rolls,fought:[...fought],pixels,phases:positions.size,scanlinePeak});
+console.log({edges,rolls,fought:[...fought],pixels,phases:positions.size,scanlinePeak,fullOam:complete.size,transfers});
