@@ -63,6 +63,9 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  for(selected=0;selected<ENCOUNTER_FORMATIONS;selected++)if(encounter_bounds[selected][0]==(uint8_t)scene_formation&&encounter_bounds[selected][14]==(scene_formation>>8))break;
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
 #ifdef FF3_WORLD
+#ifdef FF3_PAIRED
+ if(scene_background==16&&scene_formation>=263&&scene_formation<=266&&!encounter_bounds[selected][15]){}else
+#endif
  if(!encounter_bounds[selected][15]&&(scene_background<=5||scene_background==7)){}else
 #endif
  if(scene_background!=encounter_bounds[selected][15]){encounter_error=2;return 0;}

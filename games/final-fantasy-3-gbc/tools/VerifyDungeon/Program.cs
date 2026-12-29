@@ -411,6 +411,10 @@ class Program {
     // Castle groups can keep the party from escaping. Use the same
     // learned area spell strategy and save three charges for Hein.
     if(retreat&&F(24) is >=136 and <=146&&c.TryGetProperty("tozus",out var route)&&route.TryGetProperty("castle",out _))caveParty=true;
+    // The same black mage still has the learned ice spell for the
+    // four tavern attackers. Select the whole enemy side with the pad.
+    bool towerParty=F(23)==3&&c.TryGetProperty("tozus",out var tavern)&&tavern.TryGetProperty("garuda",out _);
+    if(towerParty&&F(24) is 37 or 38 or 76 or 157 or 158 or 159 or 207)caveParty=true;
     if(caveParty)retreat=false;
     uint cycle=Num("scene_cycles");
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
@@ -461,6 +465,7 @@ class Program {
     if(c.TryGetProperty("tozus",out _))StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,256)});
     entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
+    bool garudaFight=Num("scene_formation",2)==361&&c.TryGetProperty("tozus",out var bird)&&bird.TryGetProperty("garuda",out _);
     bool jobProbe=c.TryGetProperty("jobRoute",out var jobPlan)&&cycle==0;
     bool growthCheck=jobProbe&&c.TryGetProperty("jobGrowth",out _);
     if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
@@ -682,6 +687,13 @@ class Program {
       StoryShot("resumed",null);
       done=true;return;
      }
+     if(garudaFight&&Num("scene_phase")==5){
+      Keys("");uint serial=Num("command_serial",2);
+      for(int j=0;j<90;j++)JourneyFrame();
+      Assert(Num("defeat_frames")==20&&Num("defeat_error")==0&&Num("command_serial",2)==serial&&
+       Num("scene_cycles")==cycle&&Num("scene_formation",2)==361,"Garuda defeat at restart");
+      StoryShot("garuda-defeat");done=true;return;
+     }
      if(Num("scene_phase")==5&&c.TryGetProperty("fireLoss",out var lost)&&lost.GetBoolean()){
       Keys("");uint serial=Num("command_serial",2);
       for(int j=0;j<90;j++)JourneyFrame();
@@ -689,7 +701,7 @@ class Program {
              Num("command_serial",2)==serial&&Num("scene_cycles")==cycle,"Fire defeat at restart");
       Note("fire-defeat");done=true;return;
      }
-     Assert(i<(Num("scene_formation",2)==360?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
+     Assert(i<(Num("scene_formation",2) is 360 or 361?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
      bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
@@ -697,6 +709,9 @@ class Program {
      // Preserve Antarctic Wind and the party's HP for the seal. Choose
      // Run on the ordinary cave formations. A8BC still decides escape.
      if(retreat)escaping=true;
+     // Both Thieves attempt Escape. Keep the mage and fighter
+     // attacking even if one or both Thieves are incapacitated.
+     if(towerParty&&F(24) is 37 or 38 or 157 or 158 or 159 or 207&&JobByte(1440) is 0 or 3)escaping=true;
      if(c.TryGetProperty("ascent",out _)&&!c.GetProperty("towerBattles").GetBoolean()&&!boss&&Num("menu_enabled")==1){
       uint member=Core.GetMemoryValue(39,0x5000+1440);
       // Look up Run/ Escape on each live job, including after a change.
@@ -929,6 +944,15 @@ class Program {
        else if(Core.GetMemoryValue(39,0x5000+1506)<column)keys=new Audit.Buttons{Right=push};
       }
      }
+     if(garudaFight){
+      if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0)
+       keys=new Audit.Buttons{Down=push};
+      if(Num("command_phase")==1){
+       uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
+       if(owner==24&&!rise&&picture>=11){rise=true;StoryShot("garuda-takeoff");}
+       if(owner==25&&!fall&&picture>=7){fall=true;StoryShot("garuda-landing");}
+      }
+     }
      if(jobProbe&&Num("menu_enabled")==1&&JobByte(1440)<4&&
         Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(256+64*JobByte(1440)))==16&&JobByte(1515)<2)
       keys=new Audit.Buttons{Down=push}; // Bard has no Fight. Use Cheer on later turns.
@@ -940,7 +964,7 @@ class Program {
     Keys("");int pages=0;
     int title=0,introIndex=0;
     string candidate="",shown="";
-    for(int i=0;i<(label=="water-end"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
+    for(int i=0;i<(label is "water-end" or "alus-end" or "garuda-end"?12000:label=="amur-gate"||label=="shoes"?6000:label=="wind"||label=="desch"||label=="theft"||label=="capture"?7800:label=="seal"||label=="escape"?5000:1500);i++){
      if(label=="water-end"&&F(23)==3&&F(24)==255&&title==0){
       if(Num("story_transition")!=0){
        if((Core.GetMemoryValue(7,0xff40)&128)!=0&&Core.GetMemoryValue(7,Addr("ff3_game_state")+17)<128)
@@ -1002,7 +1026,8 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
-      if(t>=((id is 13 or 17 or 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
+      if(t>=((id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
+         (id is 13 or 17 or 43 or 50 or 51 or 52 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
        if(id==85&&F(10)==0&&F(5)==0)Keys(direction.ToString());
@@ -1231,6 +1256,108 @@ class Program {
        Walk(255,"DU");Snapshot("saronia-back");
        Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia reentry "+Status());
       }
+      void Garuda(){
+       void Forced(string name,int encounter,char contact){
+        if(contact=='A')Audit.SetInputOverrides(0,new Audit.Buttons{A=1});else Keys(contact.ToString());
+        Until(()=>Num("npc_active")!=0,name+" trigger "+Status(),260);Keys("");
+        int pages=0;
+        for(int i=0;Num("scene_phase")==1;i++){
+         Assert(i<10000,name+" approach "+Status());
+         if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+          Idle(3);StoryShot(name+"-intro-"+pages++);PageButton();
+         }else JourneyFrame();
+        }
+        Assert(Num("scene_formation",2)==encounter,"F7 "+name+" "+Status());
+        Battle(false);if(done)return;
+        AltarEvent(name+"-end");Snapshot(name+"-done");
+       }
+       string Bag(int id){
+        int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+        Assert(slot>=0,"Missing item "+id+" "+Bytes("ff3_game_state",256));
+        return new string('D',slot/2)+(slot%2==1?"R":"");
+       }
+       void Supply(){
+        for(int i=0;i<4;i++){
+         uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+         if(hp==0&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==169)){
+          Tap("SA"+Bag(169)+"AA"+new string('D',i)+"ABB");
+          hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+         }
+         if(hp>0&&hp+80<PartyByte(270+64*i)+256*PartyByte(271+64*i))Tap("SA"+Bag(167)+"AA"+new string('D',i)+"ABB");
+        }
+       }
+       // Separate castle-only diagnostic from a sealed world save.
+       if(miniRoute.TryGetProperty("castleProbe",out _)){
+        Snapshot("castle-probe");Walk(255,"DU");Snapshot("castle");
+        Walk(48,new string('U',16));Walk(22,"U");Snapshot("guards");Forced("garuda",361,'A');return;
+       }
+       // Resume the actual post-barrage party. Sell the unused equipment
+       // from earlier dungeons to clear inventory slots for the tower.
+       Snapshot("garuda-start");Walk(255,"D"+new string('L',10)+"UUU");Snapshot("saronia-nw");
+       Walk(41,"UUUUURRRRRRU");Walk(42,"UUURRRUR");MenuKey('U');
+       Counter("bazaar",9);Tap("RARA"+new string('D',13));
+       for(int j=13;j<=28;j++)Tap("AAD");
+       StoryShot("bazaar-sold");Tap("BBB");Walk(42,"DLLLLDDDDD");Walk(41,"DLLLLLLDDDDDD");
+       Walk(255,"DDDRDD");Snapshot("saronia-sw");
+       Walk(32,"UUUUUUUULLUULUUULUUUULLLLLLU");
+       Walk(33,"UUUUU");Speak("revive",'U');Snapshot("revived");Walk(33,"DDDDD");
+       Supply();Walk(32,"DRRRRRRUURRRRUUUURRRDRRU");Snapshot("tavern");
+       Forced("alus",380,'U');
+       // The last attacker remains at (5,8). Re-cross the trigger
+       // after switch 52 is set, and leave via the bottom door.
+       Walk(76,"DLLDDD");
+       Walk(32,"DLLULLLDDDDLLLLDDLLLLLLDDRRRRRRRRU");
+       Speak("armor",'R');Snapshot("armor-received");Speak("armor-repeat",'R');
+       Walk(32,"DLLLLLLLLUULLLDDDDDDDDDDD");Speak("spear",'D');Snapshot("spear-received");Speak("spear-repeat",'D');Supply();
+       Walk(32,"UUUUUUUUUUURRRRRRRRRDDDDRDDDRDDRRDDDDDDDDD");
+       Walk(255,"UU"+new string('R',17)+"UUU");Snapshot("saronia-ne");
+       Walk(44,"UUUULUUUUUUULLUUUUUUUUULULLU");
+       Walk(45,"UU");Counter("lance",7);Tap("ARA");StoryShot("lance-list");
+       Tap("A");StoryShot("lance-stock");Tap("BBB");Walk(45,"DDDD");
+       Walk(44,"DRRDRDDDDDDDDDRRRDDRDDDDDRRU");
+       Walk(46,"UUURRRUR");MenuKey('U');ListStock("escape",9);Tap("DDDDDA");StoryShot("escape-stock");Tap("BBB");
+       Walk(46,"DLLLUL");MenuKey('U');Counter("saronia-inn",2);Tap("A");MenuKey('A');
+       Until(()=>Num("npc_active")!=0,"Saronia rest",160);
+       AltarEvent("saronia-sleep");Snapshot("saronia-rested");Walk(46,"D");Walk(44,"DLLLDDDDD");recover=Supply;
+       Walk(255,"DDDDDD");Snapshot("saronia-se");
+       // The Hunter has no Run. Use the unlocked Thief job to provide a
+       // second Escape command, then return the helm to that member.
+       Tap("SDDADDDADDAABDDDADDDADDDDAAB");
+       Assert(PartyByte(448)==8,"Backup thief "+Status());
+       Tap("SDDADDDARA"+Bag(98)+"ABB");Snapshot("thieves");
+       Walk(36,"UUUUUULLLLLLLULLULUUURRRRRDDRRRUUUUUUUU");Snapshot("tower-base");
+       Walk(37,"UUUURRRRDDDDRDRRRRRRURUUUULLLULUUURRRURUUUULLLLLLLLDDDDRDDLLULLLUUUUULL");
+       Walk(38,"RURRDR");Walk(157,"LULLDL");Walk(158,"RURRDR");Walk(159,"LULLDL");
+       Snapshot("tower-loot");Walk(207,"RR"+new string('U',10));
+       for(int n=0;n<2;n++){
+        Walk(207,"L");StoryShot("west-"+n);
+        Speak("box"+n+"-nw",'U');Speak("box"+n+"-w",'L');Speak("box"+n+"-sw",'D');StoryShot("west-open-"+n);
+        Walk(207,"RR");StoryShot("east-"+n);
+        Speak("box"+n+"-ne",'U');Speak("box"+n+"-e",'R');Speak("box"+n+"-se",'D');StoryShot("east-open-"+n);
+        Walk(207,"L");if(n==0)Walk(207,new string('D',20));
+       }
+       Snapshot("tower-open");
+       Tap("SA"+Bag(176)+"AA");Assert(Num("field_menu_message")==0x65,"Tower Escape");
+       MenuKey('A');Until(()=>Num("story_transition")==0&&Num("story_world")==1,"Tower exit",480);
+       Supply();
+       // Change jobs in the field. The two gifts complete all four suits.
+       Snapshot("before-jobs");
+       for(int i=0;i<4;i++){
+        string who=new string('D',i);
+        Tap((i==0?"SDDDDDA":"SDDA"+who+"ADDAABDDDA")+who+"ADDDDDRAAB");
+        Assert(PartyByte(256+i*64)==11,"Dragoon "+i+" "+Status());
+        Tap("SDDA"+who+"AA"+Bag(26)+"ABB");
+        Assert(PartyByte(515+i*64)==26,"Lance "+i+" "+Status());
+       }
+       Snapshot("dragoons");
+       for(int i=0;i<4;i++){
+        Tap("SDDA"+new string('D',i)+"ADA"+Bag(i==0?27:26)+"AURA"+Bag(108)+"ADA"+Bag(127)+"ABB");
+        Assert(PartyByte(512+i*64)==108&&PartyByte(513+i*64)==127,"Dragon armour "+i+" "+Status());
+       }
+       Snapshot("equipped");Supply();Snapshot("armed");
+       Walk(255,"UUULLLLLLLLU");Snapshot("castle");
+       Walk(48,new string('U',16));Walk(22,"U");Snapshot("guards");Forced("garuda",361,'A');
+      }
       void Goldor(){
        void Supply(){
         for(int i=0;i<4;i++){
@@ -1394,6 +1521,7 @@ class Program {
      if(miniRoute.TryGetProperty("aria",out _)){
       recordingBoundary=true;
       bool wreck=miniRoute.TryGetProperty("wreck",out _);
+      if(miniRoute.TryGetProperty("garuda",out _)){Garuda();done=true;return;}
       if(miniRoute.TryGetProperty("saronia",out _)){Saronia();done=true;return;}
       if(miniRoute.TryGetProperty("goldor",out _)){Goldor();done=true;return;}
       if(miniRoute.TryGetProperty("townStart",out _)){Walk(255,"U");Snapshot("town-start");Walk(0,"UULULLLLLLUUULLLUUULUU");Amur();done=true;return;}

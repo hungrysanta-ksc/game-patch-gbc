@@ -1,4 +1,4 @@
-import {check} from './source.mjs';import {stateCpu} from './state-source.mjs';import {fieldAddresses} from './exploration-source.mjs';import {npcSprites} from './npc-motion-source.mjs';
+import {check} from './source.mjs';import {stateCpu,segment} from './state-source.mjs';import {fieldAddresses} from './exploration-source.mjs';import {npcSprites} from './npc-motion-source.mjs';
 import {originalTreasureTiles} from './treasure-source.mjs';
 import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
@@ -132,14 +132,16 @@ export function fieldPixels(rom,assets,report,s){
  if(s.guest&&s.state){
   const id=Buffer.from(s.state,'hex')[11];
   if(id){
-   check(id<=5,'Supported field guest');
-   const party=Buffer.from(s.state,'hex'),shared=party[258]&party[322]&party[386]&party[450];
-   if(id===4){
+   check(id<=6,'Supported field guest');
+   const cpu=stateCpu(rom);cpu.banks=[58,59,62,63];
+   cpu.m.set(Buffer.from(s.state,'hex'),0x6000);
+   segment(cpu,0xba5d,0xbaf1);
+   if(cpu.m[0x65]===13){
     const src=16+13*8192+0xf80;
     gfx.fill(0,3328);convertTiles(rom.subarray(src,src+32)).copy(gfx,3360);
-   }else g.npcGraphics[shared&32?22:shared&8?23:23+id].copy(gfx,3328);
+   }else g.npcGraphics[cpu.m[0x64]-128].copy(gfx,3328);
    if(s.world){
-    const cpu=stateCpu(rom);cpu.banks=[58,59,62,63];cpu.m[0x600b]=id;cpu.call(0x9091);
+    cpu.call(0x9091);
     cgbPalette([...cpu.m.subarray(0x3d8,0x3dc)]).copy(pal);
    }
   }

@@ -34,7 +34,7 @@ static uint8_t refill(void){
 #ifdef FF3_PAIRED
   if(!message.bank&&message.offset>=EVENT_SPLIT){
    extern void ff3_party_copy(uint8_t bank,const void *src,void *dst,uint16_t n) NONBANKED;
-   if(message.offset>=EVENT_FINAL)ff3_party_copy(79,event_return_final+(message.offset-EVENT_FINAL)+text_offset,read_buffer,read_count);
+   if(message.offset>=EVENT_FINAL)ff3_party_copy(3,event_return_final+(message.offset-EVENT_FINAL)+text_offset,read_buffer,read_count);
    else ff3_party_copy(32,event_return_tail+(message.offset-EVENT_SPLIT)+text_offset,read_buffer,read_count);
   }else
 #endif

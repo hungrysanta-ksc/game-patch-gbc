@@ -1,3 +1,4 @@
+import {saroniaText} from './saronia-text.mjs';
 import {itemUseTables} from './battle-item-use-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {cgbPalette} from './field-source.mjs';
@@ -64,7 +65,17 @@ export const ancientShops=[61,62,63,65,66];
 export const dusterShops=[270,271,272],replitoShops=[276,277];
 // Merchant records are keyed by a single byte. The upper 32 rooms are
 // reserved for surface villages so room 16 cannot wrap back to room 0.
+export const saroniaShops=[291,298,299,301,302,303,464,465];
 const surfaceRoom=224;
+// Compact sparse surface interiors into the remaining range 246..254.
+// Mirror the transform in ff3_merchant before matching a merchant.
+export function surfaceShopKey(room){
+ if(room<=21)return surfaceRoom+room;
+ if(room===35)return surfaceRoom+22;
+ if(room>=42&&room<=47)return surfaceRoom+room-19;
+ if(room===208||room===209)return surfaceRoom+room-179;
+ throw Error('Unknown shop room '+room);
+}
 export function urAssets(rom,maps=urMaps){
  const {groups:g}=makeMapAssets(rom,{verify:false}),shops=[],beds=[];
  check(rom[0x810+19]===114,'Ur world gate');
@@ -75,7 +86,7 @@ export function urAssets(rom,maps=urMaps){
    const list=[];
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
    check(id>=227&&type>=7&&type<=10&&list.length&&list.length<=8,'B220 stock');
-   const key=map>=256?surfaceRoom+map-256:map;
+   const key=map>=256?surfaceShopKey(map-256):map;
    check(map>=256?key<=255:key<surfaceRoom,'Merchant room '+map);
    shops.push({map:key,id,type,list});
   }
@@ -87,9 +98,9 @@ export function urAssets(rom,maps=urMaps){
    beds.push([map,j&31,j>>5,id,m[0x6c]]);
   }
  }
- const expected=maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
+ const city=maps.includes(291),expected=city?8:maps.includes(66)?5:maps.some(m=>m===54||m===277)?2:
   maps.some(m=>m===46||m===87||m===261||m===272)?3:4;
- check(shops.length===expected&&beds.length===4&&beds.every(b=>b[4]===62),'Town facilities '+maps);
+ check(shops.length===expected&&beds.length===(city?8:4)&&beds.every(b=>b[4]===62),'Town facilities '+maps);
  const ops=decodeEvent(rom,rom.readUInt16LE(0x58610+124)).commands;
  check(ops.map(c=>c.op.toString(16)).join()==='f8,cd,c5,d2,fc,f8,fc,fc,d3,d4,d5,e8,cc,f8,c2,fc,f1,ff','Ur sleep script');
  return {shops,beds};
@@ -115,12 +126,12 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops];
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,272,276,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,272,276,298,302,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -152,6 +163,28 @@ export function urText(story){
  const town=n=>[...story].find(([k])=>k.endsWith('_005_'+String(n).padStart(2,'0')+'_01')&&k.startsWith('N'))?.[1];
  const elder=(...n)=>row('E0010_00_020_a_',...n);
  return [
+  ...saroniaText(story),
+  // 2C/8400 city NPC suffixes and direct F1 messages in event 83.
+  [50,row('E0075_00_119_a_',1)],[51,row('E0075_00_119_a_',2,3)],
+  [52,row('E0075_00_119_a_',4)],[53,row('E0075_01_119_a_',1)],
+  [54,row('E0075_01_119_a_',2,3,4,5,6,7,8)],
+  [218,row('E1029_00_999_a_',1)],[219,row('E1030_00_999_a_',1)],
+  [822,story.get('N101_C04_121_04_01')],[823,story.get('N104_C07_121_01_02')],
+  [861,row('E0225_00_117_a_',1)],[870,story.get('N102_C02_115_02_01')],
+  [872,story.get('N102_C02_115_05_01')],[873,story.get('N105_C02_121_02_01')],
+  [875,story.get('N104_C00_121_03_01')],[876,story.get('N104_C00_121_03_02')],
+  [877,story.get('N102_C04_120_01_01')],[879,story.get('N101_C00_120_02_01')],
+  [881,row('E0222_00_115_a_',1)],[882,story.get('N101_C00_115_04_01')],
+  [883,story.get('N101_C00_115_04_02')],[884,story.get('N101_C00_115_03_01')],
+  [888,story.get('N108_C03_119_02_01')],[894,row('E0222_00_115_a_',2)],
+  [895,row('E0222_00_115_a_',3,4,5)],
+  [915,story.get('N102_C04_120_04_01')],[916,story.get('N102_C04_120_03_01')],
+  [917,story.get('N108_C03_121_05_01')],[918,story.get('N103_C03_125_01_01')],
+  ...[241,242,240,237,238,239,234,235,236].map((n,i)=>
+   [921+i,row('E0'+n+'_00_124_a_',1,2,...(n===242?[3]:[]))]),
+  [972,row('E0224_00_115_a_',1)],[973,row('E0224_00_115_a_',2,3)],
+  [974,row('E0243_00_115_a_',2,3)],[975,story.get('N008_C03_115_06_01')],
+  [991,row('E0205_00_120_a_',1)],
   // 92F3 selects the initial ghost king, his alternate line if Sara is
   // present, or the restored king. F1 labels survive FA and F7.
   [121,row('E1000_00_999_a_',1,2,3).replace('(PC1)<josa(이에요,예요)>','루네스예요')],

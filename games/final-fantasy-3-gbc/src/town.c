@@ -43,7 +43,7 @@ uint8_t shop_count,shop_type;
 uint16_t ff3_inn_price(void) BANKED {
  /* $8E55 returns a multi-byte total. Duster can charge 320 gil. */
  uint16_t n=0;
- uint8_t i,unit=field.world?(field.map==16?DUSTER_INN_UNIT:AMUR_INN_UNIT):
+ uint8_t i,unit=field.world?((field.map==16||field.map==42||field.map==46)?DUSTER_INN_UNIT:AMUR_INN_UNIT):
    field.map==66?ANCIENT_INN_UNIT:(field.map==46||field.map==87)?TOZUS_INN_UNIT:INN_UNIT;
  for(i=0;i<4;i++)if(!(ff3_game_state[258+64u*i]&192))n+=unit;
  return n;
@@ -54,8 +54,12 @@ uint8_t ff3_merchant(uint8_t id) BANKED {
  if(field.world){
   if(field.world!=3)return 0;
   if(room==80)room=5;
-  if(room>255-SURFACE_ROOM)return 0;
-  if(((room==5||room==20)&&id==224)||(room==16&&id==225)){shop_type=2;shop_count=0;return 1;}
+  if(((room==5||room==20)&&id==224)||((room==16||room==42||room==46)&&id==225)){shop_type=2;shop_count=0;return 1;}
+  /* surfaceShopKey reserves 246..254 for the eight Saronia vendors. */
+  if(room==35)room=22;
+  else if(room>=42&&room<=47)room-=19;
+  else if(room==208||room==209)room-=179;
+  else if(room>21)return 0;
   room+=SURFACE_ROOM;
  }else if(room==163)room=54;
  if(!field.world&&(((field.map==41||field.map==54||field.map==163)&&id==224)||((field.map==46||field.map==87)&&id==225)||(field.map==66&&id==226))){shop_type=2;shop_count=0;return 1;}
@@ -186,16 +190,20 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
  uint8_t m=field.map,e=npc_event;
  if(field.world==3){
   if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
-    ((m==5||m==80||m==16||m==20)&&id==36&&e==62)||(story_world&&id==15&&e==35);
+    (m==76&&id==54&&e==83)||((m==5||m==80||m==16||m==20||m==42||m==46)&&id==36&&e==62)||(story_world&&id==15&&e==35);
   if(table!=0x400)return 0;
   if(m==13)return (id>=62&&id<=65&&e==138)||(id==66&&e==171)||(id==67&&e==170);
   if(m==17)return (id==68&&e==157)||(id==76&&e==145);
+  if(m==32)return (id==91&&e==47)||(id==182&&e==174)||((id==159||id==160)&&e==id-114);
+  if(m==33)return (id==191||id==192)&&e==148;
+  if(m==18)return id==79&&e==44;
+  if(m==36)return id==184&&e==146;
   if(m==25)return (id==183||id==202)&&e==113;
   /* 2C/9DCE and 9DD4. F7 suspends event 155 before C7. The key
    * has its own record, so ending that battle never removes the chain. */
   if(m==98)return (id==37&&e==155)||(id==38&&e==156);
   return (m==4&&id==23&&e==153)||((m==0||m==79)&&id==25&&e==154)||
-    (e==175&&(((m==5||m==80||m==20)&&id==224)||(m==16&&id==225)))||(m==7&&id==192&&e==148);
+    (e==175&&(((m==5||m==80||m==20)&&id==224)||((m==16||m==42||m==46)&&id==225)))||(m==7&&id==192&&e==148);
  }
  if(field.world==2){
   if(m==65&&table==0x830)return ((id>=14&&id<=17)||id==23)&&e==150;
@@ -304,7 +312,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
  /* C9 hides the abducted party until C8 on the other side of FA. */
  if(npc_event==58&&(op==200||op==201)){cabin_hidden=op&1;field.render_dirty=1;return 1;}
  if(npc_event==135&&op==249){story_destination=npc_execution[2];story_transition=192;return 1;}
- if(npc_event==81||npc_event==82||npc_event==153||npc_event==154||npc_event==35||npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
+ if(npc_event==81||npc_event==82||npc_event==83||npc_event==153||npc_event==154||npc_event==35||npc_event==79||npc_event==150||npc_event==77||npc_event==78||npc_event==206||npc_event==58||npc_event==72||npc_event==207||npc_event==136||npc_event==137||npc_event==177||npc_event==56||npc_event==57||npc_event==67||npc_event==134||npc_event==135||npc_event==69||npc_event==63||npc_event==124||npc_event==50||npc_event==120||npc_event==51||npc_event==52){
   if(op==238){ff3_guest_set(npc_execution[2]);return 1;}
   if(op==250){story_destination=npc_execution[2];story_transition=128;return 1;}
  }else if(npc_event!=111&&(npc_event<130||npc_event>132)&&npc_event!=147&&npc_event!=173&&npc_event!=181&&npc_event!=193&&npc_event!=122&&npc_event!=115&&npc_event!=175&&npc_event!=194&&npc_event!=62&&npc_event!=148&&npc_event!=149&&field.map!=114&&(!field.map||field.map>17))return 0;
@@ -337,6 +345,9 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
+ if(npc_world==3&&npc_event==146)return op==240||op==226||op==248||op==207||op==253;
+ if(npc_world==3&&npc_event==83)
+  return op<=199||op==204||op==238||op==241||op==242||op==245||op==247||op==248||op==252;
  if(npc_world==3&&(npc_event==145||npc_event==157))
   return op<192||op==208||op==209||op==226||op==240||op==248||op==252||op>=254;
  if(npc_world==3&&(npc_event==81||npc_event==82||(npc_event>=153&&npc_event<=156)||npc_event==35))
