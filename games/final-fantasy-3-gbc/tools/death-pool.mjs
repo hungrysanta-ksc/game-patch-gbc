@@ -18,7 +18,7 @@ function dictionary(width,limit,what){
 }
 
 export class DeathPool{
- single=dictionary(16,15872,'mask');
+ single=dictionary(16,16128,'mask');
  dual=dictionary(34,960,'mixed mask');
  limits=dictionary(26,Math.floor(16384/26),'slot bounds');
  stampSets=new Map();
@@ -100,7 +100,7 @@ export class DeathPool{
    const tail=i>=10240,small=i>=12800;
    const size=small?256:tail?512:1024,page=small?15+(i-12800)/256:tail?10+(i-10240)/512:i/1024;
    // Quarter pages follow the hand rows or share spare kernel space.
-   this.put(small?[73,182,9,62,163,163,163,163,79,125,157,215][page-15]:page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
+   this.put(small?[73,182,9,62,163,163,163,163,79,125,157,226,226][page-15]:page>=13?31:tail?25+page-10:172+page,'death_mask_'+page,Buffer.concat(this.single.entries.slice(i,i+size)));
    i+=size;
   }
   // Two full pages of 480 pairs each.

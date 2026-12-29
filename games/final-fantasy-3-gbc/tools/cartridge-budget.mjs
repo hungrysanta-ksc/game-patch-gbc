@@ -77,6 +77,24 @@ export async function readRegion(root,area){
   check(indexBank===42&&symbols._ff3_encounter_map>>>16===indexBank,'Paired encounter index code bank');
   checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(indexBank*PAGE,(indexBank+1)*PAGE));
  }else checkProfileKeys(headerText,profiles);
+ if(pooled){
+  // A valid bank address alone cannot detect a stale short cursor array.
+  // Four player hands share a prefix, then eight enemy hands per view.
+  const hands=arrays(sources.get('live-menu-anchors.c'),bytes,symbols,banks).get('live_menu_anchors');
+  check(hands?.bank===7&&hands.data.length===16*(1+profiles.length),'Linked encounter hand positions');
+ }
+ if(pooled&&manifest.events.some(e=>e.formation===360)){
+  // B909 and BEA4 read both directions from different code banks,
+  // but they always use the one CHR source beside the front view.
+  for(const side of [0,1]){
+   const page=arrays(sources.get('goldor-entry'+side+'.c'),bytes,symbols,banks);
+   const rise=page.get('goldor_rise_code'+side),fall=page.get('goldor_fall_code'+side),bank=side?203:226;
+   check(rise?.bank===bank&&fall?.bank===bank&&fall.data.readUInt16LE(28)===fall.data.length,'Goldor shift stream '+side);
+   if(!side)check(page.get('goldor_rise_raw')?.data.length===14*64&&page.get('goldor_rise_raw').bank===bank,'Goldor CHR page');
+  }
+  const planes=profiles.filter(p=>p.key[0]===360);
+  check(planes.length===2&&planes.every(p=>p.reveal.length===112&&p.fallHashes.length===112&&!p.residualObjects),'Goldor shift count');
+ }
  const keys=profiles.map(p=>p.key),ids=new Set(keys.map(k=>k[0]));
  const listed=new Set([...manifest.formations,...manifest.events.map(e=>e.formation)]);
  check(ids.size===listed.size&&[...ids].every(id=>listed.has(id)&&(area==='paired'||(area==='world'?id<256:id>=256))),'Regional formation pages');
@@ -85,10 +103,10 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215].includes(bank)&&data.length<=(bank===202?6144:bank===215?4096:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
-    data.length%(chr?16:bank<156?64:112)===0,'Packed VRAM page '+key);
+   check(!pools.has(bank)&&(local===0||!chr&&bank===207&&local<=2048&&data.length<=14336||chr&&[203,204,208,197,202,215].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+    data.length%(chr?16:bank===207||bank<156?64:112)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
-   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?64:112);}
+   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank===207||bank<156?64:112);}
   }
  }
  if(pooled)check(chrBytes&&rowBytes,'Missing shared CHR or map rows');
@@ -120,8 +138,7 @@ export async function readRegion(root,area){
   check(declared&&declared.tiles*16===chrBytes&&declared.rows===rowCount&&
    declared.bytes===sum([...pages.values()])-kernelBytes&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
  }
- // The shared strike center index follows the final CHR tail and
- // precedes the overflow mask page in bank 215.
+ // The shared strike center index follows the last CHR page in bank 215.
  if(pooled&&pages.has(215)){
   for(const row of arrays(sources.get('strike-centers.c'),bytes,symbols,banks).values()){
    check(row.bank===215&&row.local===pages.get(215),'Shared strike centers');

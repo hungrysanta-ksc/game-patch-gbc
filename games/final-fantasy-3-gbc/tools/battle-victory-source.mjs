@@ -129,6 +129,15 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
   }
   messages.push([id,[...tokens,0]]);
  }
+ if(paired){
+  // E494 can target the crystal itself before Goldor. Actor 40 uses
+  // F0 00 with $34 on the surface page. EE9A reads a terminator at
+  // once, unlike actor 39's event 0 which never calls the window.
+  const crystal=0x50010+rom.readUInt16LE(0x58410+2*40);
+  const id=768+rom[crystal+2],end=rom[0x30010+rom.readUInt16LE(0x30010+2*id)];
+  check(rom[crystal]===255&&rom[crystal+1]===1&&id===820&&end===0,'Goldor crystal dialogue');
+  messages.push([id,[end]]);
+ }
  if(world)for(const [id,words] of await treasureText(rom,config,story,system,font))messages.push([id,[...words,0]]);
  const {pages:[bytes,tail,final],index,book}=packEventText(messages,paired);
  const split=bytes.length,last=split+tail.length;

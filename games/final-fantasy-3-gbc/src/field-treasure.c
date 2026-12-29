@@ -51,6 +51,16 @@ void ff3_treasure_check(void) BANKED {
  if((field.target_x|field.target_y)&32)return;
  at=(uint16_t)field.target_y*32+field.target_x;
  tile=map_workspace.tiles[at];
+#ifdef FF3_PAIRED
+ /* E917 -> E968 tests the character currently displayed by $600E.
+  * $71 becomes a numbered $90..9F tile on the NES at 918A. */
+ if(tile==0x71){
+  if(ff3_game_state[256u+ff3_game_state[14]]==8){
+   ff3_game_state[33]|=64;npc_text_id=0x17a;
+  }else npc_text_id=0x103;
+  goto show;
+ }
+#endif
  if(tile<0x78||tile>0x7c)return;
  page=room();end=treasure_offsets[page+1];
  for(i=treasure_offsets[page];i<end;i++)if(treasure_cells[i]==at)break;
@@ -73,6 +83,9 @@ void ff3_treasure_check(void) BANKED {
   *flag(id)^=mask(id);
   if(chest)ff3_field_refresh_tile(at,0x7d);
  }
+#ifdef FF3_PAIRED
+show:
+#endif
  npc_draw_valid=0;field.dialogue_frame=field.frame;
  if(ff3_text_open_source(npc_text_id))field.mode=2;
 }

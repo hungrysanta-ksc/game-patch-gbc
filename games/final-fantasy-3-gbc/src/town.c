@@ -27,7 +27,9 @@ uint8_t ff3_guest_chat(void) BANKED {
  t=((field.target_x|field.target_y)&32)?map_workspace.properties[3]:
   map_workspace.tiles[(uint16_t)field.target_y*32+field.target_x];
  d=map_workspace.collision[(uint16_t)t*2+1];
- if((map_workspace.collision[(uint16_t)t*2]&128)&&(d&240)==144)return 0;
+ /* EAB0 tests the resolved $90..9F door. The GBC retains the
+  * pre-918A $71 cell, so the B item selector also owns that face. */
+ if((map_workspace.collision[(uint16_t)t*2]&128)&&(t==0x71||(d&240)==144))return 0;
  if(!ff3_guest_dialogue(ff3_game_state)||!npc_active)return 0;
  d=field_guest.steps[0]&15;
  field.direction=d&1?2:d&2?1:d&8?4:8;
@@ -183,6 +185,9 @@ uint8_t ff3_town_site(uint16_t table,uint8_t id) BANKED {
   if(table==0x880)return (m==86&&id==52&&e==81)||(m==90&&id==53&&e==82)||
     ((m==5||m==80)&&id==36&&e==62)||(story_world&&id==15&&e==35);
   if(table!=0x400)return 0;
+  /* 2C/9DCE and 9DD4. F7 suspends event 155 before C7. The key
+   * has its own record, so ending that battle never removes the chain. */
+  if(m==98)return (id==37&&e==155)||(id==38&&e==156);
   return (m==4&&id==23&&e==153)||((m==0||m==79)&&id==25&&e==154)||
     ((m==5||m==80)&&id==224&&e==175)||(m==7&&id==192&&e==148);
  }
@@ -323,7 +328,7 @@ uint8_t ff3_town_command(uint8_t op) BANKED {
 }
 
 uint8_t ff3_town_accept(uint8_t op) BANKED {
- if(npc_world==3&&(npc_event==81||npc_event==82||npc_event==153||npc_event==154||npc_event==35))
+ if(npc_world==3&&(npc_event==81||npc_event==82||(npc_event>=153&&npc_event<=156)||npc_event==35))
   return op<=199||op==201||op==208||op==209||op==216||op==226||(op>=240&&op<=245)||op==247||op==248||op>=250;
  if(npc_event==79)return op<192||(op>=192&&op<=201)||op==204||op==205||
   op==208||op==209||(op>=212&&op<=215)||op==217||op==222||op==226||op==232||
