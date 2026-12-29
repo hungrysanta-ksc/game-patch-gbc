@@ -59,7 +59,9 @@ test('Lossless A02A page mapping, rejected tuples and separate 340 replacements'
 test('Disjoint world regions and complete groups including BD4D high page',()=>{
  const c=pairedCatalog(data),pages=new Set();
  assert.equal(c.formations.length,165);
- assert.equal(c.maps.length,170);
+ assert.equal(c.maps.length,173);
+ for(const [sector,group] of [[25,91],[22,87]])assert.ok(c.maps.some(m=>m.world===3&&m.sector===sector&&m.group===group));
+ assert.ok(c.maps.some(m=>m.world===3&&m.map===136&&m.group===143&&m.background===8));
  assert.equal(c.groups.length,92);
  const tower=c.maps.filter(m=>m.world===3&&dragoonFloors.includes(m.map));
  assert.deepEqual(tower.map(({map,group,background})=>[map,group,background]),[37,38,157,158,159,207].map(m=>[m,91,16]));
@@ -84,7 +86,7 @@ test('Disjoint world regions and complete groups including BD4D high page',()=>{
    const g=c.groups.find(g=>g.id===m.group&&g.page===(m.world?256:0));
    assert.equal(g.slots.length,8);
    for(const id of g.slots)assert.ok(c.formations.includes(id)&&c.terrainByFormation[id]===(m.world===3&&dragoonFloors.includes(m.map)&&m.group===91&&m.background===16?0:
-    m.world===3&&ruinsFloors.includes(m.map)?12:m.background));
+    m.world===3&&(ruinsFloors.includes(m.map)||m.map===136)?12:m.background));
   }
  }
 });

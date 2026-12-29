@@ -46,6 +46,17 @@ export const seabedFloors=[122,224,133,123,124,130,134,225,227,
 // B2FD in the submerged approach to Saronia resolves object CD.
 // The boss owns its background via the room, independent of the
 // high-page encounter group. Room 34 has no movement encounters.
+// 3B/B70F resumes after the operand. Neither event's F7 marks a
+// rising plane. Their A02A placements are the ordinary layouts 0 and 6.
+export function darkBattles(rom){
+ const {calls}=eventBattleRecords(rom);
+ return [[164,2,51,147,186,382],[165,3,147,150,195,388]].map(([event,index,map,npc,monster,formation])=>{
+  const call=calls.find(c=>c.event===event&&c.index===index);
+  check(call?.operand===formation-256&&call.candidates[1]===formation,'Dark blade F7 site '+event);
+  const {operand,offset,resumeOffset}=call;
+  return {event,index,operand,offset,resumeOffset,formation,world:1,map,npc,monster,background:rom[at(57,0xbc00)+256+map]};
+ });
+}
 export function odinRoom(rom){
  const call=eventBattleRecords(rom).calls.find(c=>c.event===87&&c.index===8);
  check(call?.operand===125&&call.candidates[1]===381,'Odin F7 site');
@@ -129,12 +140,12 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id),...ruinsFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id),...ruinsFloors.map(id=>256+id),256+136]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
  // Bind the sectors reachable on foot from the two supported landings.
- if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57],...(division?[[170,65],[201,153],[171,182],[171,205],[171,227]]:[])]:[[37,24],...(division?[[95,34],[96,41],[86,66],[61,82],[15,94],[62,97],[63,32],[31,48]]:[])]){
+ if(worldRoute&&region!==undefined)for(const [x,y] of region?[[196,49],[159,57],...(division?[[170,65],[201,153],[171,182],[171,205],[171,227],[35,108],[212,94]]:[])]:[[37,24],...(division?[[95,34],[96,41],[86,66],[61,82],[15,94],[62,97],[63,32],[31,48]]:[])]){
   const sector=(x>>5)+(y>>5)*(region?8:4);
   maps.push({map:255,world:region,group:rom[at(46,region?0x9d00:0x9cf0)+sector],background:0,sector});
  }
@@ -161,12 +172,12 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
   const index=map+256;
   maps.push({map,world:4,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
  }
- const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map));
+ const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136);
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three
   // groups with raw terrain $28 (including the escape restriction).
   const background=world===3&&id===91&&room===16&&dragoonFloors.includes(map)?0:
-   world===3&&id===143&&room===11&&ruinsFloors.includes(map)?12:room;
+   world===3&&id===143&&((room===11&&ruinsFloors.includes(map))||(room===8&&map===136))?12:room;
   const page=world?256:0;
   const previous=groups.find(g=>g.id===id&&g.page===page);
   if(previous){

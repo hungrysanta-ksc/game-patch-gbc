@@ -76,11 +76,12 @@ export const argusMaps=[78,79,80,81,82,83,84,171,172];
 export const canaanMaps=[31,32,33,35,36,38,39,41,42,92,94,193];
 export const ancientShops=[61,62,63,65,66];
 export const dusterShops=[270,271,272],replitoShops=[276,277];
-// Merchant records are keyed by a single byte. The upper 32 rooms are
+// Merchant records are keyed by a single byte. The upper 36 rooms are
 // reserved for surface villages so room 16 cannot wrap back to room 0.
 export const saroniaShops=[291,298,299,301,302,303,464,465];
 export const ruinShops=[256+9,256+11,256+12];
 export const dogaShops=[256+58];
+export const falgabardShops=[309,310,311,312];
 const surfaceRoom=224;
 // Compact sparse surface interiors into the remaining range 246..255.
 // Mirror the transform in ff3_merchant before matching a merchant.
@@ -88,6 +89,9 @@ export function surfaceShopKey(room){
  // The Invincible carries the same four B220 lists across both worlds.
  if(room===180)return room;
  if(room<=21)return surfaceRoom+room;
+ // The original 224..255 aliases are occupied. Extend down four
+ // unused keys, leaving all existing merchant addresses unchanged.
+ if(room>=53&&room<=56)return room-53+surfaceRoom-4;
  if(room===58)return surfaceRoom+31;
  if(room===35)return surfaceRoom+22;
  if(room>=42&&room<=47)return surfaceRoom+room-19;
@@ -106,7 +110,7 @@ export function urAssets(rom,maps=urMaps){
    for(let j=1;j<=8&&rom[at+j];j++)list.push(rom[at+j]);
    check(id>=227&&type>=7&&type<=10&&list.length&&list.length<=8,'B220 stock');
    const key=map>=256?surfaceShopKey(map-256):map;
-   check(map>=256?key<=255:key<surfaceRoom,'Merchant room '+map);
+   check(map>=256?key<=255:key<surfaceRoom-4,'Merchant room '+map);
    shops.push({map:key,id,type,list});
   }
   const c=stateCpu(rom),m=c.m;c.banks=[58,59,62,63];
@@ -147,13 +151,13 @@ export function sleepPalette(rom,map){
  return {cuts,bytes:Buffer.concat(pages)};
 }
 export function townHeader(rom){
- const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops,...urAssets(rom,ruinShops).shops,...urAssets(rom,[180]).shops];
+ const shops=[...urAssets(rom).shops,...urAssets(rom,[36,38,39,41]).shops,...urAssets(rom,tozusFacilities).shops,...urAssets(rom,[54]).shops,...urAssets(rom,ancientShops).shops,...urAssets(rom,[87,88,89]).shops,...urAssets(rom,[258,259,261]).shops,...urAssets(rom,dusterShops).shops,...urAssets(rom,replitoShops).shops,...urAssets(rom,saroniaShops).shops,...urAssets(rom,dogaShops).shops,...urAssets(rom,ruinShops).shops,...urAssets(rom,falgabardShops).shops,...urAssets(rom,[180]).shops];
  const {masks,index}=itemMasks(rom);
  const rows=shops.map(({map,id,type,list})=>'{'+[map,id,type,list.length,...list]+'}');
  const table=(name,at,n)=>'static const uint8_t '+name+'[]={'+rom.subarray(16+59*8192+at-0xa000,16+59*8192+at-0xa000+n).join()+'};\n';
  // D440/D410 change both palette and fade length at the castle.
  const colors=[],fadeRows=[],steps=[];
- for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,267,272,276,298,302,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87],[180,436]]){
+ for(const [first,...rooms] of [[8,9,12,13,41,46,66,261,267,272,276,298,302,312,336],[20,21,23,25,26,27,175,177,178],[187,188,189,190],[54,163],[87],[180,436]]){
   const {cuts,bytes}=sleepPalette(rom,first);
   check(cuts[1]===2*cuts[0]&&rooms.every(i=>bytes.equals(sleepPalette(rom,i).bytes)),'Shared inn palettes '+first);
   steps.push(fadeRows.length/4,cuts[0]);
@@ -173,8 +177,9 @@ export function townHeader(rom){
  check(rom[ancient+1]===175,'Ancient inn continuation');
  const amur=0x50010+rom.readUInt16LE(0x58410+224*2);
  const duster=0x50010+rom.readUInt16LE(0x58410+225*2);
- check(rom[amur+1]===175&&rom[duster+1]===175,'Surface inn event');
- return '#define SURFACE_ROOM '+surfaceRoom+'u\n#define DUSTER_INN_UNIT '+5*rom[duster]+'u\n#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+masks.flat()+'},shop_mask_id[]={'+index+'};\n'+
+ const falgabard=0x50010+rom.readUInt16LE(0x58410+226*2);
+ check(rom[amur+1]===175&&rom[duster+1]===175&&rom[falgabard+1]===175,'Surface inn event');
+ return '#define SURFACE_ROOM '+surfaceRoom+'u\n#define FALGABARD_INN_UNIT '+5*rom[falgabard]+'u\n#define DUSTER_INN_UNIT '+5*rom[duster]+'u\n#define AMUR_INN_UNIT '+5*rom[amur]+'u\n#define ANCIENT_INN_UNIT '+5*rom[ancient]+'u\n#define TOZUS_INN_UNIT '+5*rom[tozus]+'u\n#define INN_UNIT '+5*rom[inn]+'u\nstatic const uint8_t desert_oam[]={'+poses+'},desert_sand[]={'+sand.join()+'},shop_masks[]={'+masks.flat()+'},shop_mask_id[]={'+index+'};\n'+
  'static const uint8_t inn_steps[]={'+steps+'},inn_palette[]={'+fadeRows+'},inn_colors[]={'+Buffer.concat(colors).join()+'};\n'+
  'static const uint16_t prices[]={'+Array.from({length:256},(_,i)=>rom.readUInt16LE(0x21e10+2*i))+'};\n'+'static const uint8_t shops[][12]={'+rows+'};\n'+table('jump',0xac0c,24)+table('spin',0xac64,4)+
   table('dance_x',0xadb1,50)+table('dance_y',0xae05,50)+table('dance_dir',0xae59,50);
@@ -361,7 +366,8 @@ export function urText(story){
   [857,row('E0221_00_138_a_',1)],[858,row('E0221_00_138_a_',2,3)],
   [859,story.get('N104_C06_138_01_01')],[860,story.get('P020_C00_138_03_01')],
   [868,story.get('N102_C02_115_01_01')],[869,story.get('N102_C02_115_01_02')],
-  [999,story.get('N999_C10_999_1_01')],[1004,story.get('N028_C00_999_06_03')],
+  [999,story.get('N999_C10_999_1_01')],
+  [517,story.get('N028_C00_999_06_02')],[1004,story.get('N028_C00_999_06_03')],
   [129,row('E0074_01_105_00_',1)],
   [40,row('E0067_03_100_a_',1,2)],[41,row('E0067_03_100_a_',3,4)],
   [33,row('E0066_00_260_a_',1)],[32,row('E0066_00_260_a_',2,3)],[142,row('E0066_00_260_a_',4,5)],

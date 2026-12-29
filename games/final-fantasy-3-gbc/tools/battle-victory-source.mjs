@@ -123,6 +123,15 @@ export async function eventTextHeader(config,world=false,rom,paired=false){
   // EAEC / 92EE use direct F1 slots during the awakening. F0 in
   // event A1 uses the newly visible object 135's $AF / $B0 pair.
   const parts=(prefix,...ids)=>ids.map(i=>story.get(prefix+String(i).padStart(2,'0'))).join('\\n');
+  // Falgabard's $93 dialogue suffixes skip $C0. Event A4 uses
+  // direct F1 $7F after battle and F0 01 ($C1) on later visits.
+  const blade='E0244_00_150_a_';
+  rows.push([954,story.get('N030_C00_144_01_01')],[955,story.get('N030_C00_144_02_01')],
+   [956,story.get('N030_C00_144_03_01')],[957,story.get('N030_C00_144_04_01')],
+   [958,story.get('N104_C04_144_07_01')],[959,parts(blade,1)],[127,parts(blade,2,3)],
+   [961,story.get('N008_C03_150_01_01')],[962,story.get('N030_C00_144_06_01')],[963,story.get('N103_C00_144_05_01')],
+   [831,story.get('N030_C01_280_01_01')],[832,parts('E0285_00_280_a_',1,2,3,4,5)],
+   [964,parts('E0084_00_291_a_',1,2,3)],[126,parts('E0084_01_291_a_',1,2)]);
   const wake='E0081_00_142_a_',join='E0318_00_142_a_',fang='E0315_00_142_a_';
   const ruins='E0082_00_253_a_',ship='E0083_01_143_a_';
   rows.push([836,parts(wake,1)],[175,parts(wake,2)],[176,parts(wake,3,4).replaceAll('~','ー')],[177,parts(wake,5,6,7).replaceAll('~','ー')],[178,parts(wake,8)],

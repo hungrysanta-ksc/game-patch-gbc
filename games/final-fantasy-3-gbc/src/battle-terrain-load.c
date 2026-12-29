@@ -26,13 +26,13 @@ void ff3_terrain_load(Ff3Profile profile) BANKED {uint8_t page,bank,i,row,offset
 #ifdef FF3_WORLD
  if(scene_background<=5||scene_background==7
 #ifdef FF3_PAIRED
-    ||scene_background==16||(scene_background==11&&scene_formation>=316&&scene_formation<=321)
+    ||scene_background==16||((scene_background==11||scene_background==8)&&scene_formation>=316&&scene_formation<=321)
 #endif
     ){
   static const uint8_t*const outdoor[]={outdoor0,outdoor1,outdoor2,outdoor3,outdoor4,outdoor5,0,outdoor7};
   const uint8_t*bg=
 #ifdef FF3_PAIRED
-    scene_background==11?outdoor11:scene_background==16?outdoor16:
+    scene_background==8?outdoor8:scene_background==11?outdoor11:scene_background==16?outdoor16:
 #endif
     outdoor[scene_background];
   ff3_party_copy(195,bg,terrain_source,256);ff3_native_service();

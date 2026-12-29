@@ -24,6 +24,17 @@ extern volatile uint8_t native_request,native_argument;
 uint16_t dialogue_name_state[24];
 static uint8_t neskeys(uint8_t k){return (k&3)|((k&4)<<1)|((k&8)>>1)|((k&0x10)<<3)|((k&0x20)<<1)|((k&0x40)>>1)|((k&0x80)>>3);}
 static void deadline(void){field.deadline=ff3_clock_now()+FF3_LOGIC_STEP;field.fraction=0;}
+/* C148 displays each flight tick before the next input. Publishing every
+ * strip can accumulate over 32768 timer ticks of lag on long flights,
+ * making the signed deadline look 8 seconds early. Rebase only elapsed
+ * wall time while still overdue. Keep the pixel, pose and audio clocks. */
+static uint8_t field_due(void){
+ int16_t lag=(int16_t)(ff3_clock_now()-field.deadline);
+#ifdef FF3_PAIRED
+ if(lag>=0x4000&&story_world&&field.vehicle>=4)field.deadline+=0x4000u;
+#endif
+ return lag>=0;
+}
 static void advance(void){field.frame++;field.deadline+=FF3_LOGIC_STEP;field.fraction+=FF3_LOGIC_FRACTION;if(field.fraction>=FF3_LOGIC_DENOMINATOR){field.fraction-=FF3_LOGIC_DENOMINATOR;field.deadline++;}}
 /* ECB5/ECC7/ECDB keep $F0 running while NPC movement is suspended. Account
  * for time spent inside the Korean window renderer without moving any NPC. */
@@ -151,7 +162,7 @@ BANKED
   if(memory_probe_request){memory_probe_request=0;ff3_memory_probe();}
   if(field.request){switch(field.request){case 1:ff3_field_front();break;case 2:field.result=ff3_field_touch();break;case 3:field.result=ff3_field_talk();break;case 4:field.result=ff3_field_terrain();break;case 5:ff3_field_pixel();break;case 6:npc_draw_valid=0;ff3_field_render(0);break;case 7:ff3_npc_pixels();break;case 8:ff3_npc_schedule();break;case 9:ff3_npc_pixels();ff3_npc_schedule();ff3_field_render(0);break;case 10:npc_execution[0]+=ff3_npc_command(npc_execution[1]);break;case 11:ff3_npc_frame();break;case 12:field.result=ff3_field_video_suspend();break;case 13:ff3_field_video_init();npc_draw_valid=0;field.result=ff3_field_render(0);break;case 14:ff3_field_encounter(field.keys);break;case 15:ff3_field_tick();break;case 16:ff3_field_battle_background();break;}field.request=0;}
   if(field.pause||field.error||asset_error||text_error||npc_error||field.video_fault){__asm halt __endasm;continue;}
-  if((int16_t)(ff3_clock_now()-field.deadline)<0){__asm halt __endasm;continue;}
+  if(!field_due()){__asm halt __endasm;continue;}
   for(i=0;i<16;i++)if(((volatile uint8_t*)0xd7f0)[i]!=0xa7||((volatile uint8_t*)0xd940)[i]!=0xa7||((volatile uint8_t*)0xdb60)[i]!=0xa7||((volatile uint8_t*)0xdca0)[i]!=0xa7)field.error=10;
   k=joypad();field.polled=k;pressed=k&~old;old=k;
 #ifdef FF3_WORLD
@@ -168,6 +179,7 @@ BANKED
    /* E35B allows Select indoors, even on the Nautilus's page.
     * C25C requires an unmounted player only on the world map. */
    ((pressed&(J_A|J_B|J_SELECT))==J_SELECT&&(!story_world||!field.vehicle))||
+   (!story_world&&field.map==180&&(pressed&J_B))||
    (!story_world&&((field.world==2&&field.map==65)||(field.world==4&&(field.map==122||field.map==127||field.map==132)))&&(pressed&J_B))||
    (!story_world&&!field.world&&(field.map==114||field.map==33||field.map==44||field.map==86||field.map==96||field.map==184)&&(pressed&J_B))||
 #endif
