@@ -196,6 +196,8 @@ files.push('tools/cartridge-inventory.mjs','tools/cartridge-budget.mjs','tools/c
 files.push('tests/inventory.test.mjs','tests/cartridge-budget.test.mjs','tests/cartridge-pair.test.mjs');
 files.push('docs/cartridge-inventory.md','docs/cartridge-budget.md','docs/cartridge-integration.md');
 files.push('tests/earth-crystal.test.mjs','tests/key-seals.test.mjs','tools/verify-earth-seals.mjs');
+files.push('tests/xande-battle.test.mjs','tests/xande-field.test.mjs','tests/xande-graphics.test.mjs',
+ 'tools/summit-planes.mjs','tools/xande-source.mjs');
 files.push('tests/eureka-guardians.test.mjs','tests/eureka-town.test.mjs','tests/tower-mirror.test.mjs',
  'tools/tower-mirror-source.mjs','tools/verify-eureka-shops.mjs','tools/verify-eureka.mjs','tools/verify-tower-mirror.mjs');
 files.push('tests/doga-keys.test.mjs','tests/doga-grotto.test.mjs','tools/verify-doga-keys.mjs');

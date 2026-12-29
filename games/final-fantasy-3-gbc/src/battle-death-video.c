@@ -76,7 +76,7 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
  uint8_t second=a->second_mask;
 #endif
 #ifdef FF3_PAIRED
- const uint8_t*edges=death_edge_pages[bank-17];
+ const uint8_t*edges=death_edge_pages[bank==255?4:bank-17];
 #endif
  memset(erase,0,8);SWITCH_ROM(bank);
  for(p=0;p<2;p++){k=6+p*17;owner=cell[k];if(!owner||!((resident_dead|(d?mask:0))&owner))continue;
@@ -275,7 +275,7 @@ static uint8_t appear(void){
 }
 #endif
 #ifdef RISING_PLANE
-uint8_t ff3_resident_fall(uint8_t picture) BANKED;
+uint8_t ff3_resident_fall(uint8_t chunk,uint8_t picture) BANKED;
 /* BB5E -> BEA4. The boss is credited once before the prefix wait.
  * BEC9 shifts the same CHR as entry, in ascending address order. */
 static uint8_t disappear(void){
@@ -285,19 +285,22 @@ static uint8_t disappear(void){
   if(effect_signed||!command_phase||!ff3_live_command_remove(animation_state.mask,1))goto fault;
   active=1;effect_freeze_cache_valid=0;death_video_picture=254;
   page^=1;memcpy(page?party_oam1:party_oam0,animation_base,160);
- }else if((death_video_picture&7)==7&&(death_video_picture>>3)+1==ff3_boss_chunks(status_tail.graphic)){
+ }else if((death_video_picture&7)==7&&active-1==ff3_boss_chunks(status_tail.graphic)){
   resident_dead|=animation_state.mask;active=0;
   /* BEA4 publishes only BG/CHR. Unlike the ordinary wipe below it
    * never stores a survivor OAM page in WRAM6. Invalidate both cache
    * tags so victory cannot pick up a previous encounter's objects. */
   ff3_resident_fix();party_work=0;return 1;
  }else{
-  death_video_picture=death_video_picture==254?0:death_video_picture+1;
+  /* 36 blocks exceed one byte of shifts. Keep the prefix (1) and
+   * the active block (2..37) separately from the modulo-256 picture. */
+  death_video_picture=active==1?0:death_video_picture+1;
   if(!(death_video_picture&7)){
+   active++;
    while(native_request){ff3_native_service();__asm halt __endasm;}
    native_argument=60;native_request=7;
   }
-  if(!ff3_resident_fall(death_video_picture))goto fault;
+  if(!ff3_resident_fall(active-2,death_video_picture))goto fault;
   if(!(death_video_picture&7))ff3_terrain_prepare(resident_page);
  }
  publish(page);party_work=0;return 0;

@@ -15,7 +15,13 @@ export function dogaText(story){
  // The NES message ends with the two titles. The extra class-menu
  // instruction in the external translation has no matching F1 call.
  const staff=(...ids)=>ids.map(i=>line('E0262_00_323_a_',i)).join('\\n');
+ // Event 172 resumes after each F7. Keep the two speeches after the
+ // resurrection in script order (F1 D4 precedes F1 D2).
+ const tower=(scene,first,last=first)=>Array.from({length:last-first+1},(_,i)=>line('E0092_0'+scene+'_314_a_',first+i))
+  .join('\\n').replace(/\(PC([1-4])\)/g,(_,i)=>['루네스','아르크','레피아','잉구스'][i-1]);
  return [
+  [204,tower(0,1)],[205,tower(1,1)],[206,tower(1,2,3)],[207,tower(2,1,7)],
+  [208,tower(2,8,10)],[212,tower(2,11,19)],[210,tower(2,20,23)],
   // 167..169 call the local F0 slot then a direct F1. Amon's pair
   // already belongs to the two-region event catalog. 109 uses F1 twice.
   [970,[1,2].map(i=>line('E0259_00_321_a_',i)).join('\\n')],[233,line('E0259_00_321_a_',3)],

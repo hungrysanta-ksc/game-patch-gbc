@@ -50,7 +50,7 @@ if worldAudit and sym.world_oam_clock then
    lastStar=table.concat(bytes)
    awaitStar=false
   end
-  if read(sym.scene_phase)~=1 or read(sym.npc_event)~=188 or read(sym.npc_execution+1)~=239 then return end
+  if read(sym.scene_phase)~=1 or read(sym.npc_event)~=(warpEvent or 188) or read(sym.npc_execution+1)~=239 then return end
   local clock=read(sym.world_oam_clock)
   if clock<1 or clock>112 then return end
   local h=0
@@ -203,9 +203,9 @@ end
 -- then re-emit the complete bounded set at the final audio boundary.
 local bossSeen,fieldPoll=false,0
 emu.addEventCallback(function()
- -- The long all-win route ends on 204. Keep observing every bus write
- -- and request, but only serialize the complete history at its destination.
- if towerAudit and (read(sym.scene_phase)~=1 or read(sym.field+24)~=204) then return end
+ -- Keep observing every bus write and request, but serialize long
+ -- tower journeys only at the summit or beyond the portal.
+ if towerAudit and (read(sym.scene_phase)~=1 or read(sym.field+24)~=(towerDestination or 204)) then return end
  if journeyAudit and (read(sym.scene_event_resume)~=0 or read(sym.scene_event_resume+1)~=0) then bossSeen=true end
  if bossSeen and read(sym.scene_phase)==1 then fieldPoll=fieldPoll+1 end
  if worldAudit or read(sym.native_done)~=0 or (bossSeen and read(sym.scene_phase)==1 and read(sym.npc_active)==0 and fieldPoll%8==0) or (dungeonAudit and read(sym.scene_cycles)>=3) then

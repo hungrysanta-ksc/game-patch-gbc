@@ -212,7 +212,7 @@ export function worldDoors(rom,paired=false){
 // the legitimate map zero operand, through the original D219 stream.
 export function mirrorRooms(rom,paired=false){
  const {groups:g}=makeMapAssets(rom,{verify:false}),steps=[],maps=new Set([74,75,156,203]);
- for(const [map,event] of [[74,94],[75,94],[203,95],[231,108],...(paired?[[164,90]]:[])]){
+ for(const [map,event] of [[74,94],[75,94],[203,95],[231,108],...(paired?[[164,90],[204,96]]:[])]){
   const id=map+256,p=g.properties[id],c=stateCpu(rom),m=c.m;
   c.banks=[58,59,62,63];m[0x78]=3;m.set(p,0x780);
   m.set(g.layout[g.selection[id][0]],0x7400);c.call(0x918a);
@@ -220,8 +220,13 @@ export function mirrorRooms(rom,paired=false){
   const trigger=m[0x720],ptr=rom.readUInt16LE(0x58890+2*trigger);
   m.set(rom.subarray(0x50010+ptr,0x50010+ptr+64),0x7b00);
   if(map===164)m[0x6027]=2;
+  if(map===204)m[0x6028]=64; // F2 46 between the two F7 calls in event 172
   c.banks=[60,61,62,63];c.call(0x9319);
   check(cell>=0&&m[0x6c]===event,'Mirror trigger '+map);
+  if(map===204){
+   m[0x6028]=0;c.call(0x9319);
+   check(trigger===66&&m[0x6c]===0,'Dark World gate before F2 46');
+  }
   // 164 has a conditional floor event. With both switches set
   // the original returns event zero. A first visit selects script 90.
   if(map===164){

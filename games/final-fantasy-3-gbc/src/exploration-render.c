@@ -302,7 +302,7 @@ static uint8_t objects(uint8_t *o){
   * during both EF 01 and Saronia's scripted fall. F2 7E re-arms
   * the switch, not the counter. Retain C2's actual direction. */
  if((ff3_game_state[47]&64)&&((story_world&&(field.world==3||(!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))))||
-    (field.world==3&&npc_active&&(npc_event==37||npc_event==86)))){
+    (field.world==3&&npc_active&&(npc_event==37||npc_event==86||npc_event==172)))){
   pose=field_player_poses[spin_dirs[(field.frame>>3)&3]]+16;
   px=72;py=61;
   if(npc_event!=86&&++field.npc_tile==64){ff3_game_state[47]&=0xbf;if(field.world)field.npc_tile=0;}
@@ -512,7 +512,7 @@ void ff3_fire_warp(void) BANKED {
 #ifdef FF3_PAIRED
   /* E244 draws once after F2 7E. B6B4 zeroes F0 for EF 0D.
    * A20C draws the remaining 63 spin poses, then C7 facing up. */
-  if(field.world==3&&field.map==61&&(ff3_game_state[47]&64)){
+  if(field.world==3&&(field.map==61||field.map==73)&&(ff3_game_state[47]&64)){
    i=spin_dirs[((frame+1)>>3)&3];
    if(frame==62)ff3_game_state[47]&=0xbf;
   }
@@ -576,7 +576,7 @@ uint8_t ff3_field_render(uint8_t boot) BANKED {
 #endif
   /* Slots 0..3 are the room's NPCs, 12 is the player. Restore the
    * shared overlap patterns with the field after combat as well. */
-  if((!field.world&&(field.map==149||field.map==115))||(field.world==3&&(field.map==61||field.map==74||field.map==75||field.map==231))){
+  if((!field.world&&(field.map==149||field.map==115))||(field.world==3&&(field.map==61||field.map==73||field.map==74||field.map==75||field.map==231))){
    for(i=0;i<sizeof(warp_tiles)/256;i++){
     VBK_REG=1;memcpy((void*)(0x8400u+((uint16_t)i<<8)),warp_tiles+((uint16_t)i<<8),256);VBK_REG=0;
     ff3_native_service();

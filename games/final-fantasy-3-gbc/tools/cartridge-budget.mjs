@@ -138,6 +138,21 @@ export async function readRegion(root,area){
   for(const name of ['_ff3_hand_xy','_ff3_number_xy'])
    check(symbols[name]>>>16===7,'Coordinate reader bank '+name);
  }
+ if(pooled){
+  const shared=arrays(sources.get('summit-entry4.c'),bytes,symbols,banks);
+  check(symbols._ff3_summit_map>>>16===254&&[...shared.values()].every(a=>a.bank===254),'Summit map bank');
+  for(const [g,formation] of [371,377].entries()){
+   const chunks=g?36:28,planes=profiles.filter(p=>p.key[0]===formation);
+   check(planes.length===2&&planes.every(p=>p.reveal.length===chunks*8&&p.fallHashes.length===chunks*8&&!p.residualObjects)&&
+    shared.get('summit_raw'+g)?.data.length===chunks*64,'Summit CHR and shifts '+formation);
+   for(const i of [2*g,2*g+1]){
+    const page=arrays(sources.get('summit-entry'+i+'.c'),bytes,symbols,banks),key='summit'+i;
+    const tail=page.get(key+'_fall')?.data;
+    check(symbols['_ff3_'+key+'_rows']>>>16===250+i&&[...page.values()].every(a=>a.bank===250+i)&&
+     page.has(key+'_luts')&&page.has(key+'_rise')&&tail&&tail.readUInt16LE(chunks*2)===tail.length&&shared.has('summit_updates'+i),'Summit selector bank '+i);
+   }
+  }
+ }
  // The weapon guardians use existing column selectors. Check their own
  // map readers and streams against the linked bytes in both directions.
  if(pooled)for(const [formation,name,bank,chunks,g] of [
@@ -224,7 +239,7 @@ export async function readRegion(root,area){
    check(owner<=profile&&source?.[key]?.toString('hex')===p[key],'Shared '+key+' '+profile);
    fields[key]=source[key];
   }
-  const decoded=pooled?expandProfile(fields,pools):fields;
+  const decoded=pooled?expandProfile(fields,pools,true):fields;
   check(n===p.bytes&&(pooled||n%16===0)&&hash(decoded.patterns)===p.patternsSha256&&
    hash(decoded.maps)===p.mapsSha256,'Regional profile payload '+profile);
   pages.set(bank,(pages.get(bank)??0)+n);

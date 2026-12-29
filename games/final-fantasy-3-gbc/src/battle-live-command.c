@@ -194,6 +194,10 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  effect_freeze_cache_valid=0;
  if(!transfer(0,battle_result,sizeof(*battle_result),0))goto done;
  battle_result->actor=a;if(!transfer(832,fight,sizeof(*fight),0))goto done;
+ /* 34/9E31..9E5F restores just the acting monster's high HP byte before
+  * checking its status. Keep the low byte and all pending death flags. */
+ if(a>=4&&(scene_formation==0x055||scene_formation==0x179||scene_formation==0x190))
+  battle_result->records[a][4]=battle_result->records[a][6];
  /* A cure can leave the already selected A68A action in place. */
  status_action=(battle_result->records[a][1]&192)||(battle_result->records[a][2]&192)||
   (battle_result->records[a][46]==1&&!(battle_result->records[a][44]&24));

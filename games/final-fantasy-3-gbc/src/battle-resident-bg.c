@@ -130,10 +130,11 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
 #ifdef RISING_PLANE
 /* B909 shifts a 64-byte CHR chunk eight times. The field and battle
  * overlays share D200, and this function completes before map refill.
- * Keep the completed enemy in VBK1 0..127 for the subsequent hit, spell
- * and death owners. Only the entry and death owners can use
- * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
+ * Reserve 32 terrain tiles immediately after the completed enemy and hit
+ * patterns. Shifting CHR starts at max(160,resident + 32), including
+ * tile 170 on the larger summit plane. BEC9 shares the chunk order. */
 #ifdef FF3_PAIRED
+#include "summit-planes.h"
 void ff3_weapon0_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_weapon1_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_scylla_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
@@ -156,7 +157,17 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  uint8_t bank=195;
  const uint8_t *source=rise_raw,*colors=rise_pal,*tail=back?fall_code1:fall_code0;
 #ifdef FF3_PAIRED
- if((s->graphic&31)==18&&s->chunk<20){
+ /* B909 and BEA4 consume different selectors per facing. Only the
+  * raw NES CHR and the map update lists use the common bank 254. */
+ if((s->graphic&31)==7&&s->chunk<28){
+  bank=250+back;source=summit_raw0;colors=summit0_pal;
+  index=back?summit1_index:summit0_index;code=back?summit1_rise:summit0_rise;
+  tail=back?summit1_fall:summit0_fall;
+ }else if((s->graphic&31)==8&&s->chunk<36){
+  bank=252+back;source=summit_raw1;colors=summit1_pal;
+  index=back?summit3_index:summit2_index;code=back?summit3_rise:summit2_rise;
+  tail=back?summit3_fall:summit2_fall;
+ }else if((s->graphic&31)==18&&s->chunk<20){
   bank=205;source=dragon_rise_raw;colors=dragon_pal;
   index=back?dragon_index1:dragon_index0;code=back?dragon_rise_code1:dragon_rise_code0;
   tail=back?dragon_fall_code1:dragon_fall_code0;
@@ -215,7 +226,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
  if(size){
   if(size>640){resident_error=7;return;}
   ff3_party_copy(bank,code+at,resident_map,size);
-  ff3_party_copy(bank==203?226:bank==2?1:bank,source+(uint16_t)s->chunk*64,text_staging,64);
+  ff3_party_copy(bank>=250?254:bank==203?226:bank==2?1:bank,source+(uint16_t)s->chunk*64,text_staging,64);
   if(s->shift==8)memset(raw,0,64);
   else if(!ff3_entry_tail_bytes(s,text_staging,raw)){resident_error=7;return;}
   service();slot=resident_map[0];count=resident_map[1];n=resident_map[2];
@@ -235,6 +246,10 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   if(!fading)memcpy(text_staging,resident_map+3,size);
   r=resident_map+3+size;
 #ifdef FF3_PAIRED
+  if(bank==250)ff3_summit0_rows(back,n,r);else
+  if(bank==251)ff3_summit1_rows(back,n,r);else
+  if(bank==252)ff3_summit2_rows(back,n,r);else
+  if(bank==253)ff3_summit3_rows(back,n,r);else
   if(bank==231||bank==54)ff3_scylla_rows(back,n,r);else
   if(bank==45)ff3_odin_rows(back,n,r);else
   if(bank<=2)ff3_garuda_rows(back,n,r);else if((s->graphic&31)==19)ff3_kraken_rows(back,n,r);else if(bank==205)ff3_dragon_rows(back,n,r);else
@@ -268,6 +283,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 #endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
 #ifdef FF3_PAIRED
+ if(bank>=250)ff3_summit_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==5||bank==195)ff3_weapon0_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==54)ff3_weapon1_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==231)ff3_scylla_map(back,s->chunk,fading,s->graphic&31);else
@@ -292,9 +308,9 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 }
 /* The entry interpreter has finished. Borrow only its CHR descriptor,
  * keeping the status and job records live across the event battle. */
-uint8_t ff3_resident_fall(uint8_t picture) BANKED {
+uint8_t ff3_resident_fall(uint8_t block,uint8_t picture) BANKED {
  uint8_t phase=status_tail.phase,chunk=status_tail.chunk,shift=status_tail.shift;
- status_tail.phase=FF3_TAIL_BOSS;status_tail.chunk=picture>>3;status_tail.shift=(picture&7)+1;
+ status_tail.phase=FF3_TAIL_BOSS;status_tail.chunk=block;status_tail.shift=(picture&7)+1;
  rise(&status_tail,1);
  status_tail.phase=phase;status_tail.chunk=chunk;status_tail.shift=shift;
  return !resident_error;
