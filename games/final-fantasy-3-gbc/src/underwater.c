@@ -1,7 +1,7 @@
 /* CC47 expands rows in the absence of a second world buffer. Keep
  * the seek table and the run decoder in the same ROM bank. */
 #ifndef FF3_SEA_TEST
-#pragma bank 152
+#pragma bank 226
 #include <gb/gb.h>
 #include <string.h>
 #include "story-field.h"

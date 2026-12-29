@@ -1282,6 +1282,28 @@ class Program {
              Num("story_world")==1&&F(23)==w&&F(79)==6&&F(64)==0,
              "Nautilus world "+w+" "+Status(),1400);
        }
+       if(miniRoute.TryGetProperty("seabed",out var site)){
+        // The airship is above open water. Check the real A button,
+        // step onto the gate, then use the actual E2BC return tile.
+        byte room=site.GetByte();
+        Assert(room is 122 or 224 or 133,"Seabed gate");
+        Snapshot("air");Depth(4);Snapshot("dive");
+        Walk(255,room==133?"UU":"U");Snapshot("inside");
+        Assert(F(24)==room&&Num("story_world")==0,"Gate "+Status());
+        int previous=entries.Count;
+        if(room!=224)Walk(room,"D");
+        // Pace on reachable encounter cells. Never write probability,
+        // pending requests, random counters, outcomes or party records.
+        string laps=room==224?"UUUUUUDDDDDD":room==122?"DDDUUU":"DDUU";
+        for(int i=0;i<48&&entries.Count==previous;i++)Walk(room,laps);
+        Assert(entries.Count>previous,"No dungeon battle "+Status());
+        Snapshot("floor");Walk(room,room==224?"D":"U");Snapshot("gate");
+        // Both halves of the 122 entrance are distinct return cells.
+        Walk(255,room==122?"DRU":"DU");Snapshot("again");
+        Walk(room,room==224?"D":"DU");Snapshot("gate-again");
+        Walk(255,room==133?"DD":"D");Snapshot("water");
+        Depth(3);Snapshot("surface");return;
+       }
        Snapshot("parked");
        // Restore the surviving party from Mini with the same white mage
        // who passed Doga's tunnels, then use her learned Cure before flight.

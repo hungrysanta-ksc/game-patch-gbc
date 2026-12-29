@@ -89,6 +89,7 @@ export async function readRegion(root,area){
    if(p.startsWith('src/'))staleSources.push(p);
    else throw Error('Stale regional asset '+p);
   }
+  if(p.endsWith('/magic1.c'))sources.set('magic1.c',b.toString());
   if(/^build\/battle-effects\/generated\/hit[123]\.c$/.test(p))sources.set(path.basename(p),b.toString());
   if(p.startsWith(base+'generated/'))sources.set(path.basename(p),b.toString());
  }
@@ -140,6 +141,11 @@ export async function readRegion(root,area){
    const page=arrays(sources.get('goldor-entry'+side+'.c'),bytes,symbols,banks);
    const rise=page.get('goldor_rise_code'+side),fall=page.get('goldor_fall_code'+side),bank=side?203:226;
    check(rise?.bank===bank&&fall?.bank===bank&&fall.data.readUInt16LE(28)===fall.data.length,'Goldor shift stream '+side);
+   if(!side&&sources.has('underwater-data.h')){
+    const base=bank*65536+0x4000;
+    check(symbols._ff3_sea_copy===base+fall.local+fall.data.length&&symbols._ff3_sea_row>symbols._ff3_sea_copy&&
+     symbols._ff3_sea_row<base+banks.get(bank),'Underwater row decoder placement');
+   }
    if(!side)check(page.get('goldor_rise_raw')?.data.length===14*64&&page.get('goldor_rise_raw').bank===bank,'Goldor CHR page');
   }
   const planes=profiles.filter(p=>p.key[0]===360);
@@ -153,10 +159,10 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215,155].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
-    data.length%(chr?16:bank<156?48:84)===0,'Packed VRAM page '+key);
+   check(!pools.has(bank)&&(local===0||!chr&&bank===52&&data.length<=13056||chr&&[203,204,208,197,202,215,155,44,75].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+    data.length%(chr?16:bank<=152?48:84)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
-   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?48:84);}
+   if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<=152?48:84);}
   }
  }
  if(pooled)check(chrBytes&&rowBytes,'Missing shared CHR or map rows');
@@ -165,7 +171,7 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,182,155,21,22,23,205,8,16,230,7,3,195].includes(bank);
+  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,182,155,21,22,23,205,8,16,230,214,51,50,49,15,67].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
@@ -177,6 +183,13 @@ export async function readRegion(root,area){
    if(!pooled&&m[1]==='patterns')check(entry.local%16===0,'Regional DMA alignment');
    n+=entry.data.length;
   }
+  // A shared immutable input still has to match this formation's own
+  // 6502 initialization, including every status byte.
+  if(pooled)for(const [key,owner]of [['seed',p.motion],['input',p.motion],['status',p.state]]){
+   const source=owner===profile?fields:parts[owner-4];
+   check(owner<=profile&&source?.[key]?.toString('hex')===p[key],'Shared '+key+' '+profile);
+   fields[key]=source[key];
+  }
   const decoded=pooled?expandProfile(fields,pools):fields;
   check(n===p.bytes&&(pooled||n%16===0)&&hash(decoded.patterns)===p.patternsSha256&&
    hash(decoded.maps)===p.mapsSha256,'Regional profile payload '+profile);
@@ -187,6 +200,13 @@ export async function readRegion(root,area){
   const declared=manifest.poolStats;
   check(declared&&declared.tiles*16===chrBytes&&declared.rows===rowCount&&
    declared.bytes===sum([...pages.values()])-kernelBytes&&declared.after===sum(profiles.map(p=>p.bytes)),'Linked profile pool byte counts');
+ }
+ // The HitFlashAsset directory follows the last byte-addressed
+ // encounter on the summon page. Strike DMA stays aligned in 54.
+ if(pooled&&pages.has(214)){
+  check(symbols._hit_flash_assets===214*65536+0x4000+pages.get(214),'Flash directory placement');
+  const size=9*(4+profiles.length+profiles.filter(p=>p.replacement).length);
+  pages.set(214,pages.get(214)+size);kernelBytes+=size;
  }
  // The shared strike center index follows the last CHR page in bank 215.
  if(pooled&&pages.has(215)){
@@ -251,12 +271,25 @@ export async function readRegion(root,area){
    pages.set(220,row.local+row.data.length);kernelBytes+=row.data.length;
   }
  }
- // The underwater row decoder and its private tables follow the shared rows.
- if(pooled&&pages.has(152)){
-  const base=152*65536+0x4000;
-  check(symbols._ff3_sea_copy===base+pages.get(152)&&symbols._ff3_sea_row>symbols._ff3_sea_copy&&
-   symbols._ff3_sea_row<base+banks.get(152),'Underwater row decoder placement');
-  kernelBytes+=banks.get(152)-pages.get(152);pages.set(152,banks.get(152));
+ // Static and banked programs after the encounter data share the
+ // same page. Verify each boundary against the linked symbols.
+ if(pooled)for(const [bank,file]of [[50,'effects.c'],[67,'magic1.c'],[15,'dragon-flight.c']]){
+  if(!pages.has(bank))continue;
+  for(const row of arrays(sources.get(file),bytes,symbols,banks).values()){
+   // SDCC puts the local part() helper before path_xy in the same unit.
+   if(bank===15){
+    const helper=row.local-pages.get(bank);
+    check(helper>=0&&helper<=64,'Dragon flight sprite helper');
+    pages.set(bank,row.local);kernelBytes+=helper;
+   }
+   check(row.bank===bank&&row.local===pages.get(bank),'Shared encounter tail '+file);
+   pages.set(bank,row.local+row.data.length);kernelBytes+=row.data.length;
+  }
+  if(bank===15){
+   const base=bank*65536+0x4000;
+   check(symbols._wings===symbols._path_xy+1056&&symbols._carried+16===base+pages.get(bank)&&symbols._ff3_dragon_flight===base+pages.get(bank)&&symbols._ff3_dragon_flight<base+banks.get(bank),'Flight code tail');
+   kernelBytes+=banks.get(bank)-pages.get(bank);pages.set(bank,banks.get(bank));
+  }
  }
  const holes=[];
  // The linked command directory follows the shared tile tail.

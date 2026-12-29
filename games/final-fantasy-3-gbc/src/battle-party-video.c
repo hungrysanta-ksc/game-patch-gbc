@@ -81,7 +81,7 @@ static uint8_t loaded;
 /* The first function owns SDCC's static const area. Keep the expanded
  * party directory with its two readers in 73, outside the fixed IRQ bank.
  * The linked directory is checked against every generated row. */
-static const PartyVideoAsset*party_asset(Ff3Profile id){return party_assets+id;}
+static const PartyVideoAsset*party_asset(Ff3Profile id){return party_assets+(id<4?id:4+(id&1));}
 #else
 #define party_asset(id) (party_assets+(id))
 #endif

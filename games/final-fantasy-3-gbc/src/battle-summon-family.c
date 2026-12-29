@@ -52,7 +52,7 @@ static void fetch(uint16_t pos,uint8_t*p,uint8_t n){
  if(w->bank==34){
   extern const uint8_t summon_tokkul[];
   extern volatile uint16_t scene_formation;
-  if(scene_formation==59||(scene_formation>=279&&scene_formation<=281)||scene_formation==283||scene_formation==289){ff3_party_copy(34,summon_tokkul+pos,p,n);return;}
+  if(scene_formation==59||(scene_formation>=279&&scene_formation<=281)||scene_formation==283||scene_formation==289||scene_formation==306||scene_formation==308){ff3_party_copy(34,summon_tokkul+pos,p,n);return;}
  }
 #endif
  ff3_party_copy(w->bank,(const void*)(0x4000+pos),p,n);
@@ -106,7 +106,11 @@ static uint8_t flash_plane(void){
   /* 8x16 body occupies tiles 16..83. Split-color fragments can
    * share a vertical pair. Preserve holes from already-dead owners. */
 #ifdef FF3_PAIRED
-  plan=slash_slots+10*(uint16_t)slash_ids[(uint16_t)slash_rows[resident_profile-4]*8+slot];
+  {
+   uint16_t index=resident_profile-4,row=slash_rows[index];
+   if(slash_high[index>>3]&(1u<<(index&7)))row+=256;
+   plan=slash_slots+10*(uint16_t)slash_ids[row*8+slot];
+  }
 #else
   plan=slash_slots+10*(uint16_t)slash_ids[(resident_profile-4)*8+slot];
 #endif
@@ -193,7 +197,7 @@ static uint8_t begin(void){
  w->active=1;w->id=animation_state.summon_id*3+animation_state.summon_kind;
  w->bank=205+w->id;
 #ifdef FF3_PAIRED
- {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==41||scene_formation==42||scene_formation==47||scene_formation==59||(scene_formation>=279&&scene_formation<=281)||scene_formation==283||scene_formation==289))w->bank=34;}
+ {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==41||scene_formation==42||scene_formation==47||scene_formation==59||(scene_formation>=279&&scene_formation<=281)||scene_formation==283||scene_formation==289||scene_formation==306||scene_formation==308))w->bank=34;}
 #endif
  w->back=party_state.battle_type==0x88;
  fetch(0,w->header,16);

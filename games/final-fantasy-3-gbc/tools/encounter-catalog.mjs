@@ -37,6 +37,8 @@ export const crystalRooms=[149,256+219];
 export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from({length:12},(_,i)=>164+i)];
 export const sewerFloors=[84,85,86,87,88,89,90];
 // FA 64, then E2AF follows the two ordinary stairs to the circle.
+// The gate keeps $78=4. Rooms still use the high property and BD4D pages.
+export const seabedFloors=[122,224,133];
 export const circleFloors=[100,101,103];
 export const dragoonFloors=[37,38,157,158,159,207];
 export function saroniaBattles(rom){
@@ -141,6 +143,10 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
  }
  // Enumerate original terrain owners first so additional callers do not
  // renumber existing battle profiles, position tables or mask references.
+ if(worldRoute&&region===3&&division)for(const map of seabedFloors){
+  const index=map+256;
+  maps.push({map,world:4,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
+ }
  const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map));
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three

@@ -163,7 +163,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "df938cd16d912ca4845b08bf6901d391fb11711d6f69bf33aa159bcc087f5f20",
+      "sha256": "cfc5297e14c7381e2ee9de6906f38e6ca7c71810c33fae485b8193ff1a9e8e21",
       "sites": [
         {
           "line": 48,
@@ -178,15 +178,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 212,
+          "line": 211,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 215,
+          "line": 214,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 336,
+          "line": 335,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -275,7 +275,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "7dc49c0abe0f504c41cbc0a55e2429839052cadf03b70506c273f27658e83f51",
+      "sha256": "716a1b5b88aab393b7bd98acbd3964af9fadc90175e29655f50a9942de503d3f",
       "sites": []
     },
     {
@@ -556,7 +556,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "7c5d6c464e730c28d68b3421998e07a9dfe1e61fade7d1b42671110a1926ef67",
+      "sha256": "9814209a796109579df777b1fea52a66bfdd98c824ee251ee5066b8828c0e73a",
       "sites": [
         {
           "line": 71,
@@ -582,7 +582,7 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "e077efd86abde49347374763bdc30aa26b62597cab6fead87f83455a6ea3e96f",
+      "sha256": "905581291a3f5cd1c0c30eacf090701967f74cdfa2e73a645b608be110cd2554",
       "sites": []
     },
     {
@@ -620,7 +620,7 @@
     },
     {
       "path": "src/battle-status-video.c",
-      "sha256": "2210ff48cd2b7d82fda69c91f3791867fda18c7dbe41d2171e1ac1161c56b1da",
+      "sha256": "e4d1e6551e38ea0408158b9673a02e190f40ec713ce8439f7fb3adb94fee713a",
       "sites": [
         {
           "line": 44,
@@ -670,7 +670,7 @@
     },
     {
       "path": "src/battle-summon-family.c",
-      "sha256": "883106cfb069509350086174bee4ee9af34de25c1e8266ac6e3cc9ecd4a17f0a",
+      "sha256": "bf9d0ac79ec3654bf66e2ee540ac76723325fdad0a20c4b54b3204e8b1d5de53",
       "sites": [
         {
           "line": 20,
@@ -1432,10 +1432,10 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "66bc9646329701f0dafb2eda75d88ce2c3701eb0d301a3a0d37deb250d2ac78c",
+      "sha256": "b8f463759f9c6dbb01de4095d2a915b7331169f3e033ba3705880b9cef2176a7",
       "sites": [
         {
-          "line": 601,
+          "line": 605,
           "text": "extern uint8_t __at(0xda60) text_lookup[256];"
         }
       ]

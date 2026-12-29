@@ -223,6 +223,27 @@ export async function auditLandings(data,r,q,projectLayout){
         fieldOam(data,{groups,world},f,unpack(p.part1),unpack(last.part2),
          {...s,guest:p.guest,oamClock:prior}).oam.equals(unpack(p.oam)))
       return [{...p,clock:prior,part2:last.part2}];
+     // A stop just before 9442 followed by a stop after the next
+     // update can skip the submitted frame's pre-draw registers.
+     // Replay that single stationary tick. Require its full output
+     // state and random index to equal the next observed input, and
+     // its OAM to match all 160 published bytes.
+     if(f[23]===4&&last?.field&&last.clock===prior&&prior&&clock&&
+        unpack(last.field).subarray(0,6).equals(f.subarray(0,6))&&!f[5]){
+      const prev=unpack(last.part2),now=unpack(p.part2);
+      if(prev[136]===prior-1&&now[136]===clock&&!prev[132]&&!now[132]&&
+         prev[133]===now[133]&&prev[135]===now[135]){
+       const bridge=Buffer.from(prev),c=stateCpu(data),m=c.m;
+       prev.copy(bridge,66,0,66);bridge[134]=prev[137];bridge[136]=prior;
+       c.banks=[58,59,62,63];m.set(prev.subarray(0,66),0x110);
+       m[0x34]=0;m[0xf1]=prev[133];m[0xee]=prev[137];m[0x33]=prev[135];m[0xf0]=prior;
+       c.call(0x9442);
+       if(now.subarray(66,132).equals(m.subarray(0x110,0x152))&&now[134]===m[0xee]&&
+          fieldOam(data,{groups,world},f,unpack(p.part1),bridge,
+           {...s,guest:p.guest,oamClock:prior}).oam.equals(unpack(p.oam)))
+        return [{...p,clock:prior,part2:bridge.toString('hex')}];
+      }
+     }
      f[73]=p.clock;
     }
     // B17C can move a walking NPC one tick past the submitted page
