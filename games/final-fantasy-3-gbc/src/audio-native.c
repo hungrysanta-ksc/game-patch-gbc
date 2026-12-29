@@ -296,6 +296,13 @@ native_busy=1;if(native_request==255)start(1);else if(native_request&&!native_pl
   /* WRAM2 diagnostic copies mask IE and switch out the per-line D100
    * table. Coalesce snapshots only. TIMA, mixing and output stay live. */
   &&!(STAT_REG&8)
+#ifdef FF3_PAIRED
+  /* DC reads the live D000 map and D260 CHR over several HBlanks.
+   * Switching to WRAM2 even for one diagnostic chunk would let the
+   * DMA controller pick up a different 16-byte block. Only the
+   * observation can wait. Keep producing and mixing sound above. */
+  &&HDMA5_REG==255
+#endif
 #endif
 #ifdef FF3_COMPOSITION_CACHE
   &&!AUDIO_CACHE_REQUEST

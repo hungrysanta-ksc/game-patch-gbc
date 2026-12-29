@@ -156,7 +156,16 @@ static void publish_irq(void) NONBANKED {
   LYC_REG=*(uint8_t*)(_shadow_OAM_base==0xdc?0xcf61:0xcf60);STAT_REG=0x40;IE_REG|=LCD_IFLAG;
  }else if(IE_REG&LCD_IFLAG){IE_REG&=~LCD_IFLAG;STAT_REG=0;}
 #endif
- if(field.pending){SCX_REG=field.scroll_x;SCY_REG=field.scroll_y;field.pending=0;}
+ if(field.pending){
+  SCX_REG=field.scroll_x;SCY_REG=field.scroll_y;
+#ifdef FF3_PAIRED
+  /* DC has finished both HDMAs. Select the matching background in
+   * the very VBlank that installed its shadow OAM, even if the
+   * foreground audio producer has not returned yet. */
+  if(field.render_busy==2)LCDC_REG^=8;
+#endif
+  field.pending=0;
+ }
  /* Guarantee a bounded first transfer before a pending timer ISR. Admit it
   * before the remaining row bank/column batches; never mask a whole strip. */
  if(strip_pending){if(strip_stride==1)row_step();

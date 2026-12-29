@@ -309,6 +309,8 @@ files.push(
  'tools/mixed-magic.mjs'
 );
 files.push('tools/dark-source.mjs','tests/dark-field.test.mjs','tests/dark-guardians.test.mjs','docs/dark-crystals.md');
+files.push('docs/dark-finale.md','src/battle-final-video.c','src/dark-epilogue.c','tests/dark-epilogue.test.mjs','tests/final-battle.test.mjs','tests/final-field.test.mjs',
+ 'tools/battle-final-assets.mjs','tools/dark-epilogue.mjs','tools/final-source.mjs','tools/verify-epilogue.mjs','tools/verify-finale.mjs');
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);

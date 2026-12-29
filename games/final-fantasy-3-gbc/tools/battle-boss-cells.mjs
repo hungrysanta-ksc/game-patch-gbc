@@ -45,7 +45,9 @@ export function risingBoss(rom,p,bg,shared){
  const written=[];
  for(const [j,block]of parts.entries()){
   const used=new Set(ids.values()),cells=[...block.keys()];
-  let slot=Math.max(160,bg.patterns.length/16+32);
+  // All $C8 callers share the same selectors, even when their hit palette
+  // deduplicates more CHR than the summit variant. Reserve its full prefix.
+  let slot=Math.max(graphic===8?170:160,bg.patterns.length/16+32);
   while(cells.some((_,i)=>used.has(slot+i)))slot++;
   check(slot+cells.length<=256&&cells.length<=16,'Entry-only VRAM window');
   const retire=[...ids.keys()].filter(k=>!parts.slice(j).some(b=>b.has(k)));
@@ -147,7 +149,8 @@ export function risingBoss(rom,p,bg,shared){
   return hashes;
  }
  const hashes=trace(p.extra.filter(v=>v.tail?.[67]===1),false);
- const fallHashes=trace(bossDeath82(rom,p.back,p.formation).waits,true);
+ // BEB7 branches to BF93 for $0178. No BEC9 shifts run on final victory.
+ const fallHashes=p.formation===376?[]:trace(bossDeath82(rom,p.back,p.formation).waits,true);
  return {hashes,fall,fallHashes,updates:Buffer.from(updates),palette,raw,luts:Buffer.concat(tables),code:Buffer.from(code),index,keys};
 }
 

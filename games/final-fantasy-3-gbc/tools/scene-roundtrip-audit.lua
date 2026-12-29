@@ -258,16 +258,91 @@ end,emu.eventType.codeBreak)
 emu.addMemoryCallback(function(_,v)
  if not started and v==0 and read(sym.native_request)==255 and read(sym.native_irq_busy)==0 then started=true end
 end,emu.callbackType.write,sym.native_clock,sym.native_clock,emu.cpuType.gameboy)
+local dissolveWrites,flashWrites=0,0
+local violations={}
+local skyCopy={left=0,total=0,observed=0,invalid=0}
 local function video(a,v)
  writes=writes+1
- if (read(0xff40)&128)~=0 and (read(0xff41)&3)~=1 then bad=bad+1 end
+ if skyCopy.left>0 and a>=0x8000 and a<0xa000 then
+  -- Mesen reports every HDMA store through the same callback as
+  -- direct CPU writes. Verify its address, bank and source value.
+  if a~=skyCopy.dest or (read(0xff4f)&1)~=skyCopy.bank or (read(0xff70)&7)~=1 or v~=read(skyCopy.source) then
+   bad=bad+1
+   skyCopy.invalid=skyCopy.invalid+1
+  end
+  skyCopy.source=skyCopy.source+1;skyCopy.dest=skyCopy.dest+1
+  skyCopy.left=skyCopy.left-1;skyCopy.observed=skyCopy.observed+1
+  return
+ end
+ if (read(0xff40)&128)==0 then return end
+ local mode=read(0xff41)&3
+ if mode==1 then return end
+ -- BF93 explicitly uses HBlank. Check the physical store, including
+ -- any spill into OAM search. VRAM and palettes lock only in mode 3.
+ if finaleAudit and mode~=3 and read(sym.scene_phase)==3
+  and read(sym.scene_formation)==120 and read(sym.scene_formation+1)==1 then
+  local p=read(sym.death_video_picture)
+  if p==251 and a>=0x8000 and a<0x9000 and (read(0xff4f)&1)==1 then dissolveWrites=dissolveWrites+1;return end
+  if (p==252 or p==250) and (a==0xff69 or a==0xff6b) then flashWrites=flashWrites+1;return end
+ end
+ if finaleAudit and #violations<64 then
+  violations[#violations+1]=table.concat({a,mode,read(0xff44),read(sym.scene_phase),read(sym.death_video_picture),read(0xff4f)&1},',')
+ end
+ bad=bad+1
 end
 emu.addMemoryCallback(video,emu.callbackType.write,0x8000,0x9fff,emu.cpuType.gameboy)
 emu.addMemoryCallback(video,emu.callbackType.write,0xff69,0xff69,emu.cpuType.gameboy)
 emu.addMemoryCallback(video,emu.callbackType.write,0xff6b,0xff6b,emu.cpuType.gameboy)
+-- Event 101's DC is the sole field cutscene here that arms HBlank DMA.
+-- HDMA1..4 are write-only. Mirror the source and destination at each
+-- arm, independently of the renderer and the requested number of blocks.
+local hdma={}
+local skyMaps,skyTiles,skyEdge,skyBlank=0,0,0,0
+local function sky()
+ return finaleAudit and read(sym.scene_phase)==1 and read(sym.npc_event)==101
+  and read(sym.npc_execution+1)==0xdc and read(sym.npc_pc)==0x42 and read(sym.npc_pc+1)==0x2f
+  and read(sym.field+24)==217 and read(sym.scene_video_owner)==1
+end
+if finaleAudit then
+ -- BF93 must restore the blank field page on every downward sweep.
+ -- Capture physical writes, not just the two correct VRAM maps.
+ local enter,leave,wrong,latest=0,0,0,0
+ emu.addMemoryCallback(function(_,v)
+  if read(sym.scene_phase)~=3 or read(sym.final_drop)==0 then return end
+  local y,page=read(0xff44),(v>>3)&1
+  if page==read(sym.resident_page) then
+   if enter~=leave+1 or y<105 or y>110 then wrong=wrong+1 end
+   leave=leave+1
+   latest=math.max(latest,y)
+  else
+   if enter~=leave or y<11 or y>16 then wrong=wrong+1 end
+   enter=enter+1
+  end
+ end,emu.callbackType.write,0xff40,0xff40,emu.cpuType.gameboy)
+ emu.addMemoryCallback(function(a,v)hdma[a-0xff50]=v end,emu.callbackType.write,0xff51,0xff54,emu.cpuType.gameboy)
+ emu.addEventCallback(function()
+  if #violations>0 then emu.log('ending-faults:'..table.concat(violations,'|')) end
+  emu.log('ending-copy:'..table.concat({skyCopy.total,skyCopy.observed,skyCopy.left,skyCopy.invalid},','))
+  emu.log('ending-split:'..table.concat({enter,leave,wrong,latest},','))
+  emu.log('ending-writes:'..dissolveWrites..','..flashWrites)
+  emu.log('ending-dma:'..table.concat({skyMaps,skyTiles,skyEdge,skyBlank},','))
+ end,emu.eventType.codeBreak)
+end
 emu.addMemoryCallback(function(_,v)
  dma=dma+1;local ly=read(0xff44)
- if (read(0xff40)&128)~=0 and (ly<144 or ly>150 or (read(0xff41)&3)~=1) then badDma=badDma+1 end
+ if sky() and v>=128 then
+  local source=256*hdma[1]+(hdma[2]&240)
+  local dest=0x8000+256*(hdma[3]&31)+(hdma[4]&240)
+  local bank,blocks=read(0xff4f)&1,v-127
+  local inactive=1-((read(0xff40)>>3)&1)
+  if source==0xd000 and dest==0x9800+inactive*1024 and bank==0 and blocks==38 then skyMaps=skyMaps+1
+  elseif source==0xd260 and dest==0x8c00 and bank==inactive and blocks<=63 then skyTiles=skyTiles+1
+  else badDma=badDma+1 end
+  if (read(0xff41)&3)==0 then skyEdge=skyEdge+1 end
+  if (read(0xff40)&128)==0 or (read(0xff70)&7)~=1 or read(0xff55)~=255 or skyCopy.left~=0 then badDma=badDma+1 end
+  skyCopy.source=source;skyCopy.dest=dest;skyCopy.bank=bank;skyCopy.left=blocks*16
+  skyCopy.total=skyCopy.total+skyCopy.left
+ elseif (read(0xff40)&128)~=0 and (ly<144 or ly>150 or (read(0xff41)&3)~=1) then badDma=badDma+1 end
 end,emu.callbackType.write,0xff55,0xff55,emu.cpuType.gameboy)
 emu.addMemoryCallback(function(_,v)
  if (v&128)==0 then off=off+1;local phase=read(sym.scene_phase);local transition=phase==1 and sym.story_transition and read(sym.story_transition)~=0 and read(sym.scene_video_owner)==0
@@ -280,6 +355,11 @@ emu.addMemoryCallback(function(_,v)
    if (read(0xff40)&128)~=0 then
     prologueBlank=prologueBlank+1
     if (read(0xff41)&3)~=1 or prologueBlank>2 then badOff=badOff+1 end
+   end
+  elseif sky() then
+   if (read(0xff40)&128)~=0 then
+    skyBlank=skyBlank+1
+    if (read(0xff41)&3)~=1 or skyBlank>2 then badOff=badOff+1 end
    end
   elseif phase~=2 and phase~=4 and not transition then badOff=badOff+1 end end
 end,emu.callbackType.write,0xff40,0xff40,emu.cpuType.gameboy)

@@ -173,7 +173,8 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   index=back?summit1_index:summit0_index;code=back?summit1_rise:summit0_rise;
   tail=back?summit1_fall:summit0_fall;
  }else if((s->graphic&31)==8&&s->chunk<36){
-  bank=252+back;source=summit_raw1;colors=summit1_pal;
+  extern volatile uint16_t scene_formation;
+  bank=252+back;source=summit_raw1;colors=scene_formation==376?final_cloud_pal:summit1_pal;
   index=back?summit3_index:summit2_index;code=back?summit3_rise:summit2_rise;
   tail=back?summit3_fall:summit2_fall;
  }else if((s->graphic&31)==18&&s->chunk<20){

@@ -5,7 +5,8 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {profilePool,chrTails} from './profile-pool.mjs';
-import {grottoBattles,darkGuardians,summitBattles,weaponRooms,elderRoom,darkBattles,odinRoom,saroniaBattles,goldorRoom,sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {grottoBattles,finalBattles,darkGuardians,summitBattles,weaponRooms,elderRoom,darkBattles,odinRoom,saroniaBattles,goldorRoom,sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {cloudProjection,finalHeader} from './battle-final-assets.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -13,7 +14,7 @@ import {battleCpu,originalFormation} from './battle-placement-source.mjs';
 import {segment} from './state-source.mjs';
 import {statusVideoOracle} from './battle-status-video.mjs';
 import {divisionAssets} from './division-assets.mjs';
-import {divides,divisionAxis,residentEnemy,enemyOffset,storyPlacement,columnShift} from './battle-resident-bg.mjs';
+import {divides,divisionAxis,cloudPlane,residentEnemy,enemyOffset,storyPlacement,columnShift} from './battle-resident-bg.mjs';
 import {slashPlan,summonProgram} from './summon-program.mjs';
 import {hitFlashAssets} from './battle-hit-assets.mjs';
 import {terrainAssets} from './battle-terrain.mjs';
@@ -167,7 +168,7 @@ export function pairedHands(profiles,hands){
 }
 // FF3_RISING_BATTLE must capture B909 waits and use the same final
 // PPU for the command screen, flash masks and BEA4.
-const risingPlane=n=>[77,78,79,80,81,82,85,359,360,361,366,367,368,371,372,375,377,381].includes(n);
+const risingPlane=n=>cloudPlane(n)||[77,78,79,80,81,82,85,359,360,361,366,367,368,371,372,375,381].includes(n);
 export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],journey=false,worldRoute=false,region,paired=false}={}){
  const world=0,group=rom[at(0x2e,0x92f0)+map],background=rom[at(0x39,0xbc00)+map];
  check([0,8].includes(background),'Registered terrain consumer');
@@ -175,18 +176,22 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  // World 4 shares ROM property page 1, not the surface room whitelist.
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world===4?512:m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom),odinRoom(rom),...darkBattles(rom),...grottoBattles(rom),elderRoom(rom),...weaponRooms(rom),...summitBattles(rom),...darkGuardians(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom),odinRoom(rom),...darkBattles(rom),...grottoBattles(rom),elderRoom(rom),...weaponRooms(rom),...summitBattles(rom),...darkGuardians(rom),...finalBattles(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>[345,346,347,350,354,355,356,495,496,497,498,372,373,374,375].includes(n)?28:n===371||n===377?27:n>=365&&n<=369&&n!==368?26:n===336||n===337||n===368?25:(n>=322&&n<=325)||n===363||n===384?24:n===382||n===388?23:n===381?22:n>=499&&n<=510?21:n===299?20:n>=296&&n<=311?19:[271,272,274].includes(n)?18:n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>[357,376,400].includes(n)?29:[345,346,347,350,354,355,356,495,496,497,498,372,373,374,375].includes(n)?28:n===371||n===377?27:n>=365&&n<=369&&n!==368?26:n===336||n===337||n===368?25:(n>=322&&n<=325)||n===363||n===384?24:n===382||n===388?23:n===381?22:n>=499&&n<=510?21:n===299?20:n>=296&&n<=311?19:[271,272,274].includes(n)?18:n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
   if(event){
    check(ids[0]===event.monster&&ranges.join()===(event.event===83?'68,0,0,0':event.event===81?'136,0,0,0':event.event===48?'36,0,0,0':'17,0,0,0'),'F7 monster and counts');
-   segment(c,0x9d6b,0x9d84);event.song=c.a;event.graphic=c.m[0x7d73];
+   segment(c,0x9d6b,0x9d84);
+   for(const site of events.filter(e=>e.formation===formation)){
+    check(site.monster===event.monster&&site.background===event.background,'Shared F7 battle');
+    site.song=c.a;site.graphic=c.m[0x7d73];
+   }
   }
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
@@ -202,6 +207,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  }
  const singles=[],swaps=[],pool=paired?profilePool(true):null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
+ const cloudProjections=[];
+ let finalPalette;
  const guardians=[[],[]],summit=[[],[]],guards=[[],[]],guardData=[[],[]],scyllaEntry=[],staff=[],odinEntry=[],vault=[],garuda=[],wings=[[],[]],goldor=[],manor=[[],[]],kraken=[],thief=[],gutsco=[],snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const coastOdin=paired?summonProgram(rom,16,'tokkul').body:null;
  const urOdin=paired?summonProgram(rom,16,'ur').body:null;
@@ -247,15 +254,23 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    divisionAssets(rom,p,bg,hit);
   }
   if(risingPlane(p.formation)){
-   check(bg.patterns.length<=(p.formation===377?2208:2048)&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
+   check(bg.patterns.length<=(cloudPlane(p.formation)?2208:2048)&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
    if(p.formation===372||p.formation===375){
     // A single row selector directory serves both graphics and directions.
     const b=risingBoss(rom,p,bg,guardians.flat().at(-1)?.luts);
     guardians[+(p.formation===375)].push(b);
     p.reveal=b.hashes;p.fallHashes=b.fallHashes;
-   }else if(p.formation===371||p.formation===377){
+   }else if(p.formation===371||cloudPlane(p.formation)){
     const b=risingBoss(rom,p,bg);
-    summit[+(p.formation===377)].push(b);
+    if(p.formation===376||p.formation===400){
+     // Same $C8 source graphic and shift program as the tower. Only
+     // the freed-warriors route selects a different pair of palettes.
+     const ref=summit[1][+p.back];
+     check(['raw','luts','code','updates','fall'].every(k=>ref[k].equals(b[k]))&&
+      ref.index.join()===b.index.join(),'Shared Cloud selectors');
+     if(p.formation===376){finalPalette??=b.palette;cloudProjections.push(cloudProjection(p,bg));}
+     check(b.palette.equals(p.formation===376?finalPalette:ref.palette),'Shared Cloud palette');
+    }else summit[+(p.formation===377)].push(b);
     p.reveal=b.hashes;p.fallHashes=b.fallHashes;
    }else{
     const guard=p.formation-366,weapon=guard===0||guard===1;
@@ -638,8 +653,9 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   generated.push(file);
  }
  if(paired){
+  await fs.writeFile(gen+'/final-cloud.h',finalHeader(rom,cloudProjections));
   const {guardianPlanes,summitPlanes}=await import('./summit-planes.mjs');
-  generated.push(...await summitPlanes(gen,summit),await guardianPlanes(gen,guardians));
+  generated.push(...await summitPlanes(gen,summit,finalPalette),await guardianPlanes(gen,guardians));
  }
  check(plans.length<=256,'Flash plan ids');
  await fs.writeFile(gen+'/summon-flash.h',slashHeader(slash,Buffer.concat(plans),paired));

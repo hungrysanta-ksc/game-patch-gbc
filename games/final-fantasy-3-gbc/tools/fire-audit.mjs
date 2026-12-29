@@ -70,7 +70,22 @@ export function auditWarpDma(pages,expected,log,prior){
  // Admit a single old page only with a physical sample of it.
  // Require the whole new sequence below.
  if(!stars[0].startsWith('1:')){
-  const [clock,hash]=stars.shift().split(':').map(Number);
+  const old=stars.shift(),[clock,hash]=old.split(':').map(Number);
+  // Room 217 transfers eleven CHR pages before A20C resets the clock.
+  // Prove every additional FF46 and corresponding LCD sample repeats
+  // the exact same field page before testing the reset boundary.
+  const held=stars[0]===old;
+  while(stars[0]===old){
+   const [a,b]=pages;
+   check(prior&&a?.clock===clock&&buf(a.oam).equals(prior)&&
+    Number.isInteger(a.frames)&&b?.frames===a.frames+1,'Held field DMA at warp entry');
+   stars.shift();pages=pages.slice(1);
+  }
+  if(held&&pages[1]?.clock===clock){
+   check(pages[0].clock===clock&&buf(pages[0].oam).equals(prior)&&
+    pages[1].frames===pages[0].frames+1,'Field sample before first FF46');
+   pages=pages.slice(1);
+  }
   // The old DMA can be observed at the reset, or one frame before
   // it. In the latter case clock 1 can already show star 1, provided
   // the samples are contiguous and that next DMA is in the trace.
@@ -117,8 +132,13 @@ export function auditWarpOam(pages,expected,log,transitions){
   // the preceding physical page and a completed next sample. Only the
   // exact new prefix followed by the old suffix is possible mid-copy.
   const before=observed[i-1],after=observed[i+1];
+  // A stop on clock N-1 may itself precede its DMA. Accept N-2
+  // only when the observer verified both consecutive DMA boundaries
+  // and the sample below contains the exact N-1 suffix.
+  const preceding=before&&buf(before.oam);
   check(transitions?.has(clock)&&Number.isInteger(frames)&&
-   before?.frames===frames-1&&before.clock===clock-1&&buf(before.oam).equals(from)&&
+   before?.frames===frames-1&&before.clock===clock-1&&
+   (preceding.equals(from)||(clock>=3&&transitions.has(clock-1)&&preceding.equals(expected[clock-3])))&&
    after?.frames===frames+1&&[clock,clock+1].includes(after.clock)&&
    buf(after.oam).equals(expected[after.clock-1])&&page.length===160,'Warp LCD sample '+clock);
   let n=0;

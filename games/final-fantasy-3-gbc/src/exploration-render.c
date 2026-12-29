@@ -518,18 +518,28 @@ void ff3_fire_warp(void) BANKED {
   }
 #endif
   n=quad(o,0,72,61,192,field_player_poses+16+field_player_poses[i],field.current);
-  pose=field_npc_poses+16+(((frame+1)>>1)&8);
-  angle=(uint16_t)frame<<2;
-  for(i=0;i<(frame<103?8:2);i++,angle+=128){
-   dx=projection(angle,radius);
-   dy=projection(angle+256,radius);
-   n=quad(o,n,72+dx,65+dy,0,pose,0);
-  }
-  /* Preserve all six back stars, including their transparent pixels.
-   * Only the nine overloaded phases need the merged OBJ patterns. */
-  if(frame>=103){
-   tail=warp_tail+warp_index[frame-103];i=*tail++;
-   memcpy(o+n*4,tail,i*4);n+=i;
+#ifdef FF3_PAIRED
+  /* 217 has broader opaque areas. Keep the player live and replace
+   * all eight copies only on the nine overloaded frames. */
+  if(field.map==217&&frame>=103){
+   extern uint8_t ff3_cloud_tail(uint8_t *o,uint8_t frame) BANKED;
+   n=ff3_cloud_tail(o,frame-103);
+  }else
+#endif
+  {
+   /* B27E uses the slot-zero palette selector C0 for the Cloud. */
+   pose=field_npc_poses+(field.map==217?208:16)+(((frame+1)>>1)&8);
+   angle=(uint16_t)frame<<2;
+   for(i=0;i<(frame<103?8:2);i++,angle+=128){
+    dx=projection(angle,radius);
+    dy=projection(angle+256,radius);
+    n=quad(o,n,72+dx,65+dy,0,pose,0);
+   }
+   /* Star portals keep the front pair live, merging the back six. */
+   if(frame>=103){
+    tail=warp_tail+warp_index[frame-103];i=*tail++;
+    memcpy(o+n*4,tail,i*4);n+=i;
+   }
   }
   object_oam_count=n;object_line_peak=line_peak(o,n);
   if(field.error||object_line_peak>10){field.error=9;break;}

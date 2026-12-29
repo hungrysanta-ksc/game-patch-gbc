@@ -5,7 +5,7 @@
  * The paired cartridge contains the additional map-specific decoders.
  * A large layout alone is not enough to claim this transfer owner. */
 #ifdef FF3_PAIRED
-#define FF3_RISING_BATTLE(f) (((f)>=77&&(f)<=82)||(f)==85||((f)>=359&&(f)<=361)||((f)>=366&&(f)<=368)||((f)>=371&&(f)<=372)||(f)==375||(f)==377||(f)==381)
+#define FF3_RISING_BATTLE(f) (((f)>=77&&(f)<=82)||(f)==85||((f)>=359&&(f)<=361)||((f)>=366&&(f)<=368)||((f)>=371&&(f)<=372)||((f)>=375&&(f)<=377)||(f)==381||(f)==400)
 #else
 #define FF3_RISING_BATTLE(f) ((f)==82)
 #endif

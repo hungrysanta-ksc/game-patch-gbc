@@ -45,11 +45,11 @@ function linePeak(parts){
  for(const [y] of parts)for(let row=Math.max(0,y-16);row<Math.min(144,y-8);row++)counts[row]++;
  return Math.max(...counts);
 }
-function mergedStars(parts,graphic,patterns){
- const kept=parts.slice(0,12),pixels=new Map();
+function mergedStars(parts,graphic,patterns,live){
+ const kept=parts.slice(0,live),pixels=new Map();
  let left=160,right=0,top=144,bottom=0;
- for(const [y,x,t,a] of parts.slice(12)){
-  check(a===8&&t<16,'Star palette and pose');
+ for(const [y,x,t,a] of parts.slice(live)){
+  check(a===(live===4?9:8)&&t<16,'EF 0D palette and pose');
   for(let j=0;j<8;j++)for(let i=0;i<8;i++){
    const at=t*16+j*2,bit=7-i,color=((graphic[at]>>bit)&1)|(((graphic[at+1]>>bit)&1)<<1);
    if(!color)continue;
@@ -68,7 +68,7 @@ function mergedStars(parts,graphic,patterns){
     const v=pixels.get((y+j)*256+x+i)||0;
     bytes[j*2]|=(v&1)<<(7-i);bytes[j*2+1]|=(v>>1)<<(7-i);
    }
-   if(bytes.some(v=>v))cells.push([y,x,bytes,8]);
+   if(bytes.some(v=>v))cells.push([y,x,bytes,parts[live][3]]);
   }
   if((!best||cells.length<=best.length)&&linePeak(kept.concat(cells))<=10)best=cells;
  }
@@ -79,7 +79,7 @@ function mergedStars(parts,graphic,patterns){
  for(const [y,x,t,a] of best){
   let id=patterns.findIndex(b=>b.equals(t));
   if(id<0)id=patterns.push(t)-1;
-  kept.push([y,x,64+id,a]);
+  kept.push([y,x,(live===4?16:64)+id,a]);
   const b=patterns[id];
   for(let j=0;j<8;j++)for(let i=0;i<8;i++){
    const key=(y+j)*256+x+i,mask=128>>i;
@@ -91,12 +91,14 @@ function mergedStars(parts,graphic,patterns){
  check(!remaining.size,'Merged star extent');
  return kept;
 }
-export function fireWarpAssets(rom,direction=8){
+export function fireWarpAssets(rom,direction=8,cloud=false){
  const c=stateCpu(rom),m=c.m,oam=[],patterns=[],tail=[],index=[];
- c.banks=[58,59,62,63];m.set(rom.subarray(0x4960,0x4970),0x780);m[0x33]=direction;
+ const properties=0x4010+16*(cloud?256+217:149),live=cloud?4:12;
+ c.banks=[58,59,62,63];m.set(rom.subarray(properties,properties+16),0x780);m[0x33]=direction;m[0x78]=cloud?3:0;
  c.call(0xb2fd);
- check(m[0x700a]===202&&m[0x7001]===224&&rom[0x1410+m[0x700a]]===79,'Fire room star slot');
- const half=rom.subarray(0x14790,0x14810),graphic=convertTiles(Buffer.concat([half,half])); // 3E/DF50 repeats this 8-tile asset.
+ const id=rom[0x1410+m[0x700a]+(cloud?256:0)],start=0x14010+(id-64)*128;
+ check(m[0x700a]===(cloud?181:202)&&m[0x7001]===224&&id===(cloud?83:79),'EF 0D slot zero');
+ const half=rom.subarray(start,start+128),graphic=convertTiles(Buffer.concat([half,half])); // 3E/DF50 repeats this 8-tile asset.
  const sine=rom.subarray(0x75e4e,0x75f4e); // 3A/9E3E
  segment(c,0xa1f7,0xa209);
  do{
@@ -111,13 +113,17 @@ export function fireWarpAssets(rom,direction=8){
   }
   if(linePeak(parts)>10){
    check(oam.length>=103&&parts.length===36,'Dense star interval');
-   parts=mergedStars(parts,graphic,patterns);
-   index.push(tail.length);tail.push(parts.length-12,...parts.slice(12).flat());
+   // 217 rotates the Cloud's actual slot 0. Its larger opaque area
+   // needs all eight copies merged behind the player in the final nine
+   // frames. Slots 1..11 are free once all four warriors have vanished.
+   parts=mergedStars(parts,graphic,patterns,live);
+   index.push(tail.length);tail.push(parts.length-live,...parts.slice(live).flat());
   }
   check(parts.length<=40&&linePeak(parts)<=10,'Star OBJ budget');
   const page=Buffer.alloc(160);page.set(parts.flat());oam.push(page);
  }while(m[0x65]>=12);
- check(oam.length===112&&index.length===9&&patterns.length===112&&m[0x704a]===0,'EF 0D trajectory and VBK1 space');
+ check(oam.length===112&&index.length===9&&(cloud?patterns.length<=176:patterns.length===112&&m[0x704a]===0),'EF 0D trajectory and VBK1 space');
+ if(cloud)while(patterns.length<176)patterns.push(Buffer.alloc(16));
  return {oam,tiles:Buffer.concat(patterns),sine,index,tail};
 }
 // A3EA loads angle low/high, radius and signed speed for each call

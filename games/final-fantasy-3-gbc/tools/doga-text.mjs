@@ -17,15 +17,26 @@ export function dogaText(story){
  const staff=(...ids)=>ids.map(i=>line('E0262_00_323_a_',i)).join('\\n');
  // Event 172 resumes after each F7. Keep the two speeches after the
  // resurrection in script order (F1 D4 precedes F1 D2).
- const tower=(scene,first,last=first)=>Array.from({length:last-first+1},(_,i)=>line('E0092_0'+scene+'_314_a_',first+i))
+ const tower=(scene,first,last=first,event='0092')=>Array.from({length:last-first+1},(_,i)=>line('E'+event+'_0'+scene+'_314_a_',first+i))
   .join('\\n').replace(/\(PC([1-4])\)/g,(_,i)=>['루네스','아르크','레피아','잉구스'][i-1]);
  // F1 50..57 alternate between the four guardian encounters and the
  // four independently selected crystal conversations. Repeats use F0 00 → 07.
  const dark=(event,room,count=1)=>Array.from({length:count},(_,i)=>
   line('E'+String(event).padStart(4,'0')+'_00_'+room+'_a_',i+1)).join('\\n');
+ // 58 and 59 are shared. 5A includes the reply before F8 3F begins,
+ // then 5B follows the four sacrifices. NES-only 5C after an impossible
+ // victory has three lines. Join the matching clause from Xande's last
+ // words and the Cloud's challenge without the qualification about light.
+ const cloud=(...ids)=>ids.map(i=>line('E0101_00_335_a_',i)).join('\\n');
+ const taunt=cloud(3).split('\\n');
+ const futile=tower(1,1).split('\\n')[0].split(' ').slice(-2).join(' ');
+ const subject=cloud(9).split('\\n').at(-1).split(' ').at(-3);
+ const challenge=[subject,...taunt.at(-1).split(' ').slice(2)].join(' ').replace(/\.$/,'!');
  return [
   [80,dark(93,327)],[81,dark(94,327,4)],[82,dark(95,329)],[83,dark(96,329,3)],
   [84,dark(97,331)],[85,dark(98,331,2)],[86,dark(99,333)],[87,dark(100,333,2)],
+  [88,cloud(1)],[89,cloud(2,3)],[90,cloud(4,5,6,7)],[91,cloud(8,9)],[92,[futile,challenge,taunt[0]].join('\\n')],
+  [236,tower(2,1,7,'0101')],
   [204,tower(0,1)],[205,tower(1,1)],[206,tower(1,2,3)],[207,tower(2,1,7)],
   [208,tower(2,8,10)],[212,tower(2,11,19)],[210,tower(2,20,23)],
   // 167..169 call the local F0 slot then a direct F1. Amon's pair

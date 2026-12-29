@@ -50,6 +50,21 @@ export function weaponRooms(rom){
 // 3E/C911 selects the tile event, 3B/B70F suspends at F7. These
 // are switch-guarded floor triggers, independent of the prisoner NPCs.
 export const darkFloors=[205,206,210,211,212];
+export const centralFloors=[216];
+// Trigger 71 falls through to 102 at the first dark warrior still bound.
+// Keep its three separate F7 return addresses even though they share CHR.
+export function finalBattles(rom){
+ const {calls}=eventBattleRecords(rom),map=217,trigger=71;
+ const start=0x50010+rom.readUInt16LE(0x58890+2*trigger);
+ check(rom.subarray(start,start+10).join()==='187,188,189,190,255,101,255,102,255,0','Cloud trigger');
+ return [[101,71,376,229],[102,3,400,230],[102,5,400,230],[102,7,400,230]].map(([event,index,formation,monster])=>{
+  const call=calls.find(c=>c.event===event&&c.index===index);
+  check(call?.candidates[1]===formation,'Cloud F7 '+event+'/'+index);
+  const {operand,offset,resumeOffset}=call;
+  return {event,index,operand,offset,resumeOffset,formation,world:1,map,trigger,npc:trigger,monster,
+   background:rom[at(57,0xbc00)+256+map]};
+ });
+}
 export function darkGuardians(rom){
  const {calls}=eventBattleRecords(rom);
  return [220,221,222,223].map((map,i)=>{
@@ -234,11 +249,11 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
   const index=map+256;
   maps.push({map,world:4,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
  }
- if(worldRoute&&region===3&&division)for(const map of [...lowerEureka,...darkFloors]){
+ if(worldRoute&&region===3&&division)for(const map of [...lowerEureka,...darkFloors,...centralFloors]){
   const index=map+256;
   maps.push({map,world:3,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
  }
- const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136||grottoFloors.includes(m.map)||lowerEureka.includes(m.map)||darkFloors.includes(m.map));
+ const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136||grottoFloors.includes(m.map)||lowerEureka.includes(m.map)||darkFloors.includes(m.map)||centralFloors.includes(m.map));
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three
   // groups with raw terrain $28 (including the escape restriction).
