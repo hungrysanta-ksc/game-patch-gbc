@@ -130,6 +130,22 @@ export function slashHeader(ids,patterns,paired){
  }
  return 'static const uint8_t '+rows+'slash_ids[]={'+values.join()+'}, slash_slots[]={'+patterns.join()+'};\n';
 }
+// 32/9A69 addresses enemy cursors by physical slot. 33/AD2B uses the
+// same slot order but its anchors differ. Keep independent 16-byte
+// records, including holes and both facings. A little-endian byte
+// offset lets the banked reader fetch a pair without expanding a row.
+export function anchorSource(name,bytes){
+ const data=Buffer.from(bytes),rows=[],ids=new Map(),offsets=Buffer.alloc(data.length/8);
+ check(data.length>0&&data.length%16===0,'Incomplete target coordinates');
+ for(let i=0;i<data.length;i+=16){
+  const row=data.subarray(i,i+16),key=row.toString('hex');
+  if(!ids.has(key)){ids.set(key,rows.length*16);rows.push(row);}
+  check(rows.length*16+offsets.length<=16384,'Target coordinate page capacity');
+  offsets.writeUInt16LE(ids.get(key),i/8);
+ }
+ return 'const uint8_t '+name+'[]={'+Buffer.concat(rows).join()+'};\n'+
+  'const uint8_t '+name+'_offsets[]={'+offsets.join()+'};\n';
+}
 export function pairedHands(profiles,hands){
  check(hands.length===24*profiles.length&&profiles.length>=2,'Cursor rows');
  const packed=Buffer.alloc(16*(1+profiles.length)),source=Buffer.from(hands);
@@ -147,7 +163,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  check([0,8].includes(background),'Registered terrain consumer');
  check(maps.includes(map),'Primary map belongs to catalog');
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
- if(journey)maps=catalog.maps.map(m=>m.map+(m.world?256:0));
+ // World 4 shares ROM property page 1, not the surface room whitelist.
+ if(journey)maps=catalog.maps.map(m=>m.map+(m.world===4?512:m.world?256:0));
  const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
@@ -526,11 +543,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    // regional bank has room for the separately fetched number anchors.
    const line=s.match(/const uint8_t effect_anchors\[\]=\{[0-9,]+\};/)?.[0];
    if(paired){
-    check(line&&16*(profiles.length+1)<=16384&&16*(profiles.length+4)<=16384,'Paired cursor and number banks');
+    const anchors=line?.split('[]={')[1].split('}')[0].split(',').map(Number);
+    check(anchors?.length===16*(profiles.length+4),'Paired number rows');
     const name=gen+'/live-menu-anchors.c';
     await fs.writeFile(name,'#pragma bank 7\n#include <stdint.h>\n');generated.push(name);
     const numbers=gen+'/number-anchors.c';
-    await fs.writeFile(numbers,'#pragma bank 45\n#include <stdint.h>\n'+line+'\n');generated.push(numbers);
+    await fs.writeFile(numbers,'#pragma bank 7\n#include <stdint.h>\n'+anchorSource('effect_anchors',anchors)+'#include "battle-coordinates.inc"\n');generated.push(numbers);
    }else{
     check(line&&extra.reduce((n,[,b])=>n+b.length,0)+16*(profiles.length+4)<=16384,'World number anchor page');
     await fs.appendFile(gen+'/world-extra.c',line+'\n');

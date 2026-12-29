@@ -168,12 +168,11 @@ static uint8_t menu_plan(uint8_t*out,uint8_t moving){
 }
 static void read_hand(uint8_t id,uint8_t *xy){
 #ifdef FF3_PAIRED
- /* First 16 bytes are the two shared party rows. */
- uint16_t off=id<8?(uint16_t)(party_profile-3)*16+id*2:(party_profile&1)*8+(id-8)*2;
+ ff3_hand_xy(party_profile,id,xy);
 #else
  uint16_t off=(uint16_t)(party_profile-4)*24+id*2;
-#endif
  ff3_party_copy(FF3_HAND_BANK,live_menu_anchors+off,xy,2);
+#endif
 }
 #ifdef FF3_ROUTE
 /* 9F11 leaves two transparent CHR 0 records per unaffected member.

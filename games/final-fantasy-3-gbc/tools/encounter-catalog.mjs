@@ -38,7 +38,7 @@ export const divisionMaps=[...Array.from({length:11},(_,i)=>137+i),...Array.from
 export const sewerFloors=[84,85,86,87,88,89,90];
 // FA 64, then E2AF follows the two ordinary stairs to the circle.
 // The gate keeps $78=4. Rooms still use the high property and BD4D pages.
-export const seabedFloors=[122,224,133];
+export const seabedFloors=[122,224,133,123,124,130,134,225,227];
 export const circleFloors=[100,101,103];
 export const dragoonFloors=[37,38,157,158,159,207];
 export function saroniaBattles(rom){

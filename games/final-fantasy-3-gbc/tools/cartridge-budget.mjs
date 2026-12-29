@@ -117,10 +117,23 @@ export async function readRegion(root,area){
   checkEncounterIndex(headerText,profiles,manifest.bounds,bytes.subarray(indexBank*PAGE,(indexBank+1)*PAGE));
  }else checkProfileKeys(headerText,profiles);
  if(pooled){
-  // A valid bank address alone cannot detect a stale short cursor array.
-  // Four player hands share a prefix, then eight enemy hands per view.
-  const hands=arrays(sources.get('live-menu-anchors.c'),bytes,symbols,banks).get('live_menu_anchors');
-  check(hands?.bank===7&&hands.data.length===16*(1+profiles.length),'Linked encounter hand positions');
+  // The party hand prefix occupies row 0. The first four number
+  // records are the standalone profiles. Validate the private slots too.
+  for(const [file,name,count]of [['live-menu-anchors','live_menu_anchors',1],['number-anchors','effect_anchors',4]]){
+   const page=arrays(sources.get(file+'.c'),bytes,symbols,banks);
+   const rows=page.get(name),index=page.get(name+'_offsets');
+   check(rows?.bank===7&&index?.bank===7&&rows.data.length%16===0&&
+    index.data.length===2*(profiles.length+count),'Linked target coordinates '+name);
+   const seen=new Set();
+   for(let i=0;i<index.data.length;i+=2){
+    const pos=index.data.readUInt16LE(i);
+    check(!(pos&15)&&pos<rows.data.length&&(!i?pos===0:true),'Target row offset '+name);
+    seen.add(pos);
+   }
+   check(seen.size*16===rows.data.length,'Unreferenced coordinate rows '+name);
+  }
+  for(const name of ['_ff3_hand_xy','_ff3_number_xy'])
+   check(symbols[name]>>>16===7,'Coordinate reader bank '+name);
  }
  if(pooled&&manifest.events.some(e=>e.formation===361)){
   for(const i of [1,2,3,4,5])check(symbols['_text_audio_bank'+i]===i*65536+0x4000,'Native audio page '+i);

@@ -247,8 +247,14 @@ function linkedTables({linked,parts}){
   // AD2B uses 96-byte seeds and 8 pairs of coordinates. Menu hands have
   // four additional party targets. A7A5 has a separate angle indirection.
   out.numbers=at('effect_seeds',96,96*number[n],50);
-  out.anchors=at('effect_anchors',16,n*16,pooled?45:195);
-  out.hands=pooled?Buffer.concat([at('live_menu_anchors',16,(n-3)*16,7),at('live_menu_anchors',8,(n&1)*8,7)]):at('live_menu_anchors',24,(n-4)*24,43);
+  if(pooled){
+   const coords=(name,i)=>at(name,16,at(name+'_offsets',2,2*i,7).readUInt16LE(),7);
+   out.anchors=coords('effect_anchors',n);
+   out.hands=Buffer.concat([coords('live_menu_anchors',n-3),coords('live_menu_anchors',0).subarray(8*(n&1),8*(1+(n&1)))]);
+  }else{
+   out.anchors=at('effect_anchors',16,n*16,195);
+   out.hands=at('live_menu_anchors',24,(n-4)*24,43);
+  }
   out.centers=at('strike_centers',32,(pooled?at('strike_center_index',1,n,215)[0]:n)*32,pooled?215:54);
   for(const k of ['angles','impact_centers','arrow_centers'])out[k]=at('strike_'+k,32,strike[n]*32,29);
   const [name,bank,flags]=command[n-4];

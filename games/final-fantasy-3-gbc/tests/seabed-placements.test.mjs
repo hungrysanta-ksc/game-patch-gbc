@@ -2,20 +2,57 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {pairedCatalog,seabedFloors} from '../tools/encounter-catalog.mjs';
-import {originalFormation} from '../tools/battle-placement-source.mjs';
+import {stateCpu,segment} from '../tools/state-source.mjs';
+import {offset} from '../tools/render-budget-source.mjs';
+import {battleCpu,originalFormation} from '../tools/battle-placement-source.mjs';
 import {deathOwnership} from '../tools/battle-death-resources.mjs';
 import {hitFlashAssets} from '../tools/battle-hit-assets.mjs';
 import {slashPlan,summonProgram} from '../tools/summon-program.mjs';
 
-test('Seabed A02A count ranges, A247 death coverage and every A738/Odin target',async()=>{
- const {data}=await input(),catalog=pairedCatalog(data);
+const {data}=await input(),catalog=pairedCatalog(data);
+const maps=catalog.maps.filter(m=>m.world===4&&seabedFloors.includes(m.map));
+test('Indoor BDB9 keeps distinct BD4D weights on floors that reuse all enemy art',()=>{
+ assert.deepEqual(maps.map(m=>m.map).sort((a,b)=>a-b),[122,123,124,130,133,134,224,225,227]);
+ assert.ok(!catalog.chests.some(r=>seabedFloors.includes(r.index-256)));
+ const battle=battleCpu(data);
+ battle.m[0x7ed8]=4;segment(battle,0x9e8e,0x9e98);
+ const page=battle.m[0x7cee]<<8;
+ assert.equal(page,256);
+ const random=offset(63,0xfe00),rollTable=offset(61,0xbd78);
+ for(const {map,group,background} of maps){
+  const c=stateCpu(data),bg=stateCpu(data),m=c.m;
+  bg.banks=[58,57,62,63];c.banks[0]=46;
+  m[0x78]=bg.m[0x78]=4;m[0x48]=bg.m[0x48]=map;
+  bg.call(0x8538);segment(bg,0xe8aa,0xe8bb);segment(c,0xbdc9,0xbdd2);
+  assert.deepEqual([c.a,bg.m[0x6b],bg.m[0xf8]],[group,background,10]);
+  const {slots}=catalog.groups.find(g=>g.page===page&&g.id===group);
+  m[0xf8]=bg.m[0xf8];
+  // Keep the step and formation cursors independent. If both ran
+  // in lockstep the threshold would hide the rarer BD78 slots.
+  const step=data.subarray(random,random+256).findIndex(n=>n<m[0xf8]);
+  assert.ok(step>=0);
+  const seen=new Set();
+  for(let i=0;i<256;i++){
+   m[0xab]=m[0xf6]=m[0x6c]=0;m[0xf5]=(step-1)&255;m[0xf7]=i;
+   c.call(0xbdb9);
+   const next=(i+1)&255,slot=data[rollTable+(data[random+next]&63)];
+   assert.deepEqual([m[0xab],m[0xf7],page|m[0x6a]],[32,next,slots[slot]]);
+   assert.equal(catalog.terrainByFormation[slots[slot]],background);
+   seen.add(slot);
+  }
+  assert.equal(seen.size,8);
+ }
+});
+
+test('Seabed A02A count ranges, A247 death coverage and every A738/Odin target',()=>{
  const regular=summonProgram(data,16,'paired').body,coast=summonProgram(data,16,'tokkul').body;
- const maps=catalog.maps.filter(m=>m.world===4&&seabedFloors.includes(m.map));
- assert.deepEqual(maps.map(m=>[m.map,m.group,m.background]),[[122,123,13],[224,131,16],[133,135,10]]);
+ const drawn=new Set();
  let views=0,targets=0;
  for(const {group,background:terrain} of maps){
   const {slots}=catalog.groups.find(g=>g.page===256&&g.id===group);
-  for(const formation of new Set(slots)){
+  for(const formation of slots){
+   if(drawn.has(formation))continue;
+   drawn.add(formation);
    const {ranges}=originalFormation(data,formation);
    // A02A chooses each count independently. Keep intermediate sizes
    // and combinations as well as the two extrema and both directions.
@@ -43,5 +80,5 @@ test('Seabed A02A count ranges, A247 death coverage and every A738/Odin target',
    }
   }
  }
- assert.deepEqual([views,targets],[80,226]);
+ assert.deepEqual([drawn.size,views,targets],[14,80,226]);
 });
