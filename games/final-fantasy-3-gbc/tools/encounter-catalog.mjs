@@ -31,6 +31,16 @@ export const towerMaps=[187,188,189,190,191,192,193,195,196];
 // E2AF takes the southern stair on 231 to 232. The type-zero
 // return at the landing pops the parent position through E2BC.
 export const eurekaMaps=[231,232,233,234,235,236];
+// Only the 236 branch reaches 237. Keep the lower groups after the
+// previous paired entries so existing A02A profile numbers stay stable.
+export const lowerEureka=[237,238,239,240];
+export function elderRoom(rom){
+ const call=eventBattleRecords(rom).calls.find(c=>c.event===107);
+ check(call?.index===2&&call.operand===112&&call.candidates[1]===368,'Staff guardian F7');
+ const {event,index,operand,offset,resumeOffset}=call;
+ return {event,index,operand,offset,resumeOffset,formation:368,world:1,map:240,npc:157,
+  monster:221,background:rom[at(57,0xbc00)+256+240]};
+}
 export const dungeonMaps=[107,108,109,110,...[181,182,148,183,149,184,150,186,185,151,...towerMaps,156,...eurekaMaps].map(id=>256+id)];
 export const crystalRooms=[149,256+219];
 // Nonzero world pages use the high byte in both map and formation tables.
@@ -186,7 +196,11 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
   const index=map+256;
   maps.push({map,world:4,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
  }
- const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136||grottoFloors.includes(m.map));
+ if(worldRoute&&region===3&&division)for(const map of lowerEureka){
+  const index=map+256;
+  maps.push({map,world:3,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
+ }
+ const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136||grottoFloors.includes(m.map)||lowerEureka.includes(m.map));
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three
   // groups with raw terrain $28 (including the escape restriction).

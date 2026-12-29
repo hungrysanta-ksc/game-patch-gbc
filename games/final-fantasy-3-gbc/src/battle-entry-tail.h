@@ -1,6 +1,14 @@
 #ifndef FF3_ENTRY_TAIL_H
 #define FF3_ENTRY_TAIL_H
 #include "battle-entry.h"
+/* A rising plane owns B909 entry, B469 shifts and BEA4 death together.
+ * The paired cartridge contains the additional map-specific decoders.
+ * A large layout alone is not enough to claim this transfer owner. */
+#ifdef FF3_PAIRED
+#define FF3_RISING_BATTLE(f) (((f)>=77&&(f)<=82)||(f)==85||((f)>=359&&(f)<=361)||(f)==368||(f)==381)
+#else
+#define FF3_RISING_BATTLE(f) ((f)==82)
+#endif
 enum {FF3_TAIL_BOSS=1,FF3_TAIL_CANONICAL,FF3_TAIL_HIDE,FF3_TAIL_LOAD,
  FF3_TAIL_MOVE,FF3_TAIL_INNER,FF3_TAIL_STATUS,FF3_TAIL_DONE};
 typedef struct {

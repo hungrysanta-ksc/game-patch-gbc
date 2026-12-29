@@ -10,6 +10,9 @@ extern uint8_t effect_keep_head,effect_retained;
 /* 4..7 reserve a party palette. A residual-free plane can instead
  * pair every column of the horizontal B5B8 pose. */
 #define FF3_FREEZE_PRONE 8
+/* 10..12 encode the only party color allowed to move to BG.
+ * All other actors remain in their original object palettes. */
+#define FF3_FREEZE_SINGLE 10
 /* Scene teardown invalidates this only after effect_signed has been released. */
 extern uint8_t effect_freeze_cache_valid;
 uint8_t ff3_effect_freeze(void) BANKED;

@@ -5,7 +5,7 @@ import {reinforcementPlane,reinforcementAssets,shareEntry} from './reinforcement
 import {initializedBattle} from './battle-transition-source.mjs';
 import fs from 'node:fs/promises';
 import {profilePool,chrTails} from './profile-pool.mjs';
-import {grottoBattles,darkBattles,odinRoom,saroniaBattles,goldorRoom,sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
+import {grottoBattles,elderRoom,darkBattles,odinRoom,saroniaBattles,goldorRoom,sewerRescue,krakenRoom,prisonGuard,gutscoRoom,medusaRoom,neptoSea,ratRoom,bahamutRoom,djinnRoom,encounterCatalog,journeyCatalog,pairedCatalog,buildEncounterIndex} from './encounter-catalog.mjs';
 import {risingBoss} from './battle-boss-cells.mjs';
 import {earthRoom,fireRoom,windRoom,openingRoom,storySites} from './story-field-source.mjs';
 import {check,hash} from './source.mjs';
@@ -165,12 +165,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  const catalog=paired?pairedCatalog(rom):journey?journeyCatalog(rom,worldRoute,region):encounterCatalog(rom,maps),formations=catalog.formations,profiles=[],keys=[],bounds=[];
  // World 4 shares ROM property page 1, not the surface room whitelist.
  if(journey)maps=catalog.maps.map(m=>m.map+(m.world===4?512:m.world?256:0));
- const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom),odinRoom(rom),...darkBattles(rom),...grottoBattles(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
+ const events=paired?[fireRoom(rom),earthRoom(rom),openingRoom(rom),windRoom(rom),djinnRoom(rom),bahamutRoom(rom),ratRoom(rom),neptoSea(rom),medusaRoom(rom),gutscoRoom(rom),krakenRoom(rom),storySites(rom)[0],sewerRescue(rom),goldorRoom(rom),...saroniaBattles(rom),odinRoom(rom),...darkBattles(rom),...grottoBattles(rom),elderRoom(rom)]:worldRoute?[region?earthRoom(rom):fireRoom(rom)]:map===181?storySites(rom):[];
  if(worldRoute)for(const event of events)if(!maps.includes(event.map+event.world*256))maps.push(event.map+event.world*256);
  // Keep stable indexes for the existing paired catalog, including event owners.
  const order=[...new Set([...formations,...events.map(e=>e.formation)])];
  if(paired){
-  const phase=n=>(n>=322&&n<=325)||n===363||n===384?24:n===382||n===388?23:n===381?22:n>=499&&n<=510?21:n===299?20:n>=296&&n<=311?19:[271,272,274].includes(n)?18:n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
+  const phase=n=>n===336||n===337||n===368?25:(n>=322&&n<=325)||n===363||n===384?24:n===382||n===388?23:n===381?22:n>=499&&n<=510?21:n===299?20:n>=296&&n<=311?19:[271,272,274].includes(n)?18:n>=292&&n<=295?17:n===361||n===380?16:n===360||n===290||n===291?15:n===401||(n>=284&&n<=289)?14:n===359?13:n>=259&&n<=262||n>=279&&n<=283?12:n===83||n>=40&&n<=44?11:n===81||n>=30&&n<=34?10:n===80||n>=25&&n<=29||n>=63&&n<=66?9:n===59?8:n>=22&&n<=24||n>=57&&n<=59?7:n===87?6:n===79||n>=16&&n<=21?5:[88,89,90].includes(n)?4:[13,14,15,85].includes(n)?3:n>=45&&n<=48?1:n>=3&&n<=12||n===254||n===78?2:0;
   order.sort((a,b)=>phase(a)-phase(b));
  }
  for(const formation of order){const c=battleCpu(rom);c.m[0x7ced]=formation;c.m[0x7cee]=formation>>8;segment(c,0xa02a,0xa0b7);const ranges=[...c.m.subarray(0x7d6f,0x7d73)],ids=[...c.m.subarray(0x7d6b,0x7d6f)];const event=events.find(e=>e.formation===formation);
@@ -181,8 +181,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   const terrain=event?.background??catalog.terrainByFormation?.[formation]??background;
   bounds.push([formation&255,...ranges,c.m[0x7d68]>>6,...ids,...ids.map(id=>id===255?0:rom[at(0x30,0x8000)+id*16]),formation>>8,terrain]);
   const visit=counts=>{if(counts.length<4){const r=ranges[counts.length];for(let n=r>>4;n<=(r&15);n++)visit([...counts,n]);return;}
-   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===85||formation===77||formation===78||formation===359||formation===381||formation===361||formation===360||formation===81||formation===80||formation===79||formation===82||formation===44||formation===328||formation===268||[260,296,302,312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
-   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===85||formation===82||formation===77||formation===78||formation===359||formation===381||formation===361||formation===360||formation===81||formation===80||formation===79,partyStatus:[0,0,0,0]}));}
+   const f=originalFormation(rom,formation,{counts});check(!f.unresolved&&(f.layout!==9||formation===337||formation===368||formation===85||formation===77||formation===78||formation===359||formation===381||formation===361||formation===360||formation===81||formation===80||formation===79||formation===82||formation===44||formation===328||formation===268||[260,296,302,312,339,342,385,386,387,494].includes(formation)),'Registered source placement');
+   for(const back of [false,true]){keys.push([formation,...counts,+back]);profiles.push(statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:formation===368||formation===85||formation===82||formation===77||formation===78||formation===359||formation===381||formation===361||formation===360||formation===81||formation===80||formation===79,partyStatus:[0,0,0,0]}));}
   };visit([]);
  }
  if(paired){
@@ -192,7 +192,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
  }
  const singles=[],swaps=[],pool=paired?profilePool():null;
  if(paired)await fs.mkdir(gen+'/raw',{recursive:true});
- const odinEntry=[],vault=[],garuda=[],wings=[[],[]],goldor=[],manor=[[],[]],kraken=[],thief=[],gutsco=[],snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
+ const scyllaEntry=[],staff=[],odinEntry=[],vault=[],garuda=[],wings=[[],[]],goldor=[],manor=[[],[]],kraken=[],thief=[],gutsco=[],snake=[],medusa=[],rat=[],dragon=[],peak=[],djinn=[],sand=[],wind=[],rising=[],packed=[],extra=[],entryPage=paired?[]:extra,entries=[],terrainOwners=new Map();
  const coastOdin=paired?summonProgram(rom,16,'tokkul').body:null;
  const urOdin=paired?summonProgram(rom,16,'ur').body:null;
  const plans=[],slash=[],odin=summonProgram(rom,16,worldRoute?region:undefined).body;
@@ -224,7 +224,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   // The first CHR page for B909 is deliberately empty. Only after the
   // last shift can hit, spell and death readers own the immutable plane.
-  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===359||p.formation===381||p.formation===361||p.formation===360||p.formation===81||p.formation===80||p.formation===79){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
+  if(p.formation===368||p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===359||p.formation===381||p.formation===361||p.formation===360||p.formation===81||p.formation===80||p.formation===79){p.initialPpu=p.extra.at(-1).ppu;p.frames=[];}
   // B93A may refill a dead caller while the other still lives. The
   // lower replacement is already the one-caller plane. Give both an
   // identical CHR prefix so even a mid-scan page switch needs no upload.
@@ -236,12 +236,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
    p.reserve=true;
    divisionAssets(rom,p,bg,hit);
   }
-  if(p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===359||p.formation===381||p.formation===361||p.formation===360||p.formation===81||p.formation===80||p.formation===79){
+  if(p.formation===368||p.formation===85||p.formation===82||p.formation===77||p.formation===78||p.formation===359||p.formation===381||p.formation===361||p.formation===360||p.formation===81||p.formation===80||p.formation===79){
    check(bg.patterns.length<=2048&&!bg.objects.length,'Rising plane has a disjoint resident prefix');
-   const turtle=p.formation===77,side=Number(p.back),prefix=p.formation===381?'odin_':p.formation===361?'garuda_':p.formation===360?'goldor_':p.formation===359?'kraken_':p.formation===81?'gutsco_':p.formation===80?'medusa_':p.formation===85?'dragon_':turtle?'wind_':p.formation===79?'rat_':p.formation===78?'djinn_':'',page=p.formation===381?vault:p.formation===361?wings[side]:p.formation===360?manor[side]:p.formation===359||p.formation===81?thief:p.formation===80?snake:p.formation===85?peak:turtle?entryPage:(p.formation===78||p.formation===79)?sand:extra;
-   const shared=p.formation!==381&&p.formation!==361&&p.formation!==359&&p.formation!==85&&p.formation!==82?rising[side].luts:undefined,b=risingBoss(rom,p,bg,shared);
+   const turtle=p.formation===77,side=Number(p.back),prefix=p.formation===368?'scylla_':p.formation===381?'odin_':p.formation===361?'garuda_':p.formation===360?'goldor_':p.formation===359?'kraken_':p.formation===81?'gutsco_':p.formation===80?'medusa_':p.formation===85?'dragon_':turtle?'wind_':p.formation===79?'rat_':p.formation===78?'djinn_':'',page=p.formation===368?staff:p.formation===381?vault:p.formation===361?wings[side]:p.formation===360?manor[side]:p.formation===359||p.formation===81?thief:p.formation===80?snake:p.formation===85?peak:turtle?entryPage:(p.formation===78||p.formation===79)?sand:extra;
+   const shared=p.formation!==368&&p.formation!==381&&p.formation!==361&&p.formation!==359&&p.formation!==85&&p.formation!==82?rising[side].luts:undefined,b=risingBoss(rom,p,bg,shared);
    check(!shared||b.luts.equals(shared),'Shared boss shift tables');
-   (p.formation===381?odinEntry:p.formation===361?garuda:p.formation===360?goldor:p.formation===359?kraken:p.formation===81?gutsco:p.formation===80?medusa:p.formation===85?dragon:turtle?wind:p.formation===79?rat:p.formation===78?djinn:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
+   (p.formation===368?scyllaEntry:p.formation===381?odinEntry:p.formation===361?garuda:p.formation===360?goldor:p.formation===359?kraken:p.formation===81?gutsco:p.formation===80?medusa:p.formation===85?dragon:turtle?wind:p.formation===79?rat:p.formation===78?djinn:rising).push(b);p.reveal=b.hashes;p.fallHashes=b.fallHashes;
    if(!p.back)page.push([prefix+'rise_raw',b.raw]);
    page.push([prefix+'rise_code'+side,b.code],[prefix+'fall_code'+side,b.fall]);
   }
@@ -310,7 +310,8 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // Reserve the state/save code in 11 and keep the first 80 enemy
   // prototypes in 196 addressable by their existing 64-byte indices.
   // The last 1 KiB of that page is reserved for death cell indices.
-  const tails=[12800,13200,13800,13000,15000,15000,14500,14500,14200,13700,14000,12400,12400,10240,10240,7168,8704,8704,9000,8192,2304,2304,2304,2400,2304,2304,1024,5300,7400,5000,3200,4100,6000,5200,5100,5000,5200,4700,3328,7680,4480,10240];
+  // Bank 58 has room for 3 KiB beside the throw code and death cells.
+  const tails=[12800,13200,13800,13000,15000,15000,14500,14500,14200,13700,14000,12400,12400,10240,10240,7168,8704,8704,9000,8192,2304,2304,2304,2400,2304,2304,1024,5300,7400,5000,3200,4100,6000,5200,5100,5000,5200,4700,3328,7680,4480,10240,3072];
   const capacity=j=>!paired||j<36?16384:(tails[j-36]??0);
   let page=worldRoute?packed.findIndex((n,j)=>n+bytes+pad<=capacity(j)):-1;
   if(page<0){page=packed.length;packed.push(0);}
@@ -318,7 +319,7 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   // Paired CHR and row IDs occupy 128..165. Both world bindings
   // (37..41 and 190..194) must stay blank. Only bank-addressed records
   // may share a code bank. Leave 4 KiB for the kernels in 47 and 48.
-  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,155,21,22,23,205,8,16,230,214,51,50,49,15,67,210,78,76,56,119,11,73,125,196][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
+  const bank=paired?(page<2?35+page:page<8?164+page:page<30?234+page-8:[69,70,71,198,217,233,47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,155,21,22,23,205,8,16,230,214,51,50,49,15,67,210,78,76,56,119,11,73,125,196,58][page-30]):page<44?128+page:page<66?234+page-44:[71,70,69,68,31,...(worldRoute?[32,33,34,35,36,37,38,39,40,41,7,199]:[])][page-66];
   const motion=paired?motions.get(p.seed.toString('hex')+'/'+p.initial.toString('hex')):i;
   const partyBank=motion===i?bank:proof[motion-4].bank;
   // Keep tail and status in one bank. No additional read at runtime.
@@ -409,18 +410,23 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
      generated.push(path);
     }
     lines.push('static const uint8_t garuda_pal[]={'+[...garuda[0].palette]+'};');
-    // 2F/B909 and BEA4. Graphic D6 uses 14 chunks and its own
-    // attribute shifts. Keep both facings with the bank-local decoder.
-    check(odinEntry.length===2,'Both Odin directions');
-    for(const [i,b]of odinEntry.entries()){
-     check(b.index.length===15&&b.raw.length===896,'Odin shift chunks');
-     lines.push('static const uint16_t odin_index'+i+'[]={'+b.index+'};');
-     vault.push(['odin_luts'+i,b.luts],['odin_updates'+i,b.updates]);
+    // B909 and BEA4 read the raw CHR once for each forward/reverse
+    // shift sequence. Keep both facings beside their bank-local reader.
+    for(const [name,bank,chunks,views,objects] of [
+     ['odin',45,14,odinEntry,vault],['scylla',231,18,scyllaEntry,staff]
+    ]){
+     check(views.length===2,'Both directions for '+name);
+     for(const [i,b]of views.entries()){
+      check(b.index.length===chunks+1&&b.raw.length===64*chunks,name+' shift chunks');
+      lines.push('static const uint16_t '+name+'_index'+i+'[]={'+b.index+'};');
+      objects.push([name+'_luts'+i,b.luts],[name+'_updates'+i,b.updates]);
+     }
+     lines.push('static const uint8_t '+name+'_pal[]={'+[...views[0].palette]+'};');
+     const file=gen+'/'+name+'-entry.c';
+     check(objects.reduce((sum,[,bytes])=>sum+bytes.length,0)<16384,name+' reveal page');
+     await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+objects.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n')+'\n#define '+name.toUpperCase()+'_ROWS\n#include "dragon-rows.inc"\n');
+     generated.push(file);
     }
-    lines.push('static const uint8_t odin_pal[]={'+[...odinEntry[0].palette]+'};');
-    const odinFile=gen+'/odin-entry.c';
-    await fs.writeFile(odinFile,'#pragma bank 45\n#include <stdint.h>\n'+vault.map(([name,bytes])=>'const uint8_t '+name+'[]={'+[...bytes]+'};').join('\n')+'\n#define ODIN_ROWS\n#include "dragon-rows.inc"\n');
-    generated.push(odinFile);
     check(goldor.length===2,'Both Goldor directions');
     for(const [i,b]of goldor.entries()){
      lines.push('static const uint16_t goldor_index'+i+'[]={'+b.index+'};');
@@ -489,11 +495,12 @@ export async function encounterScreenAssets(rom,gen,battle,{map=29,maps=[map],jo
   }
   const path=gen+'/world-extra.c';
   await fs.writeFile(path,'#pragma bank 195\n#include <stdint.h>\n'+extra.map(([k,v])=>'const uint8_t '+k+'[]={'+[...v]+'};').join('\n'));generated.push(path);
-  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage,sand,peak,snake,thief,...manor,...wings,vault):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t division_rows[]={'+Array.from({length:80},(_,i)=>(8+divisionAxis(i))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
+  await fs.writeFile(gen+'/world-extra.h',(paired?extra.concat(entryPage,sand,peak,snake,thief,...manor,...wings,vault,staff):extra).map(([k])=>'extern const uint8_t '+k+'[];').join('\n')+'\n#ifdef RESERVE_ENTRY\n'+(entries.length?'static const ResidentBgAsset reserve_entry[]={'+entries.join(',')+'};\n#define RESERVE_PLANES 1\n':'')+'#endif\n#ifdef RESERVE_COMMAND\nstatic const uint8_t reserve_record[]={'+[...record,...tower.record]+'};\n#endif\n#ifdef RESERVE_FADE\nstatic const uint8_t reserve_rows[]={'+Array.from({length:84},(_,i)=>(8+i+Math.floor((i+3)/7))%55).join(',')+'};\nstatic const uint8_t division_rows[]={'+Array.from({length:80},(_,i)=>(8+divisionAxis(i))%55).join(',')+'};\nstatic const uint8_t reserve_fade[]={'+[...fade]+'};\n#endif\n');
  }
  let poolStats;
  if(paired){
   const {files,stats}=await pool.emit(gen);
+  check(!scyllaEntry.length||!files.includes(gen+'/pool231.c'),'CHR spill overlaps Scylla row bank');
   // Wide row IDs use $4000. Place the dictionary before the
   // relocatable encounter records and reserve the whole bank.
   const wide=files.findIndex(f=>f.endsWith('/pool157.c'));

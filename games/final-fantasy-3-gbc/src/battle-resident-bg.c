@@ -134,6 +134,8 @@ void ff3_resident_base_row(uint8_t page,uint8_t row,uint8_t*out) NONBANKED {uint
  * and death owners. Only the entry and death owners can use
  * 160..255 for shifting CHR. BEC9 shares the selectors, in chunk order. */
 #ifdef FF3_PAIRED
+void ff3_scylla_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
+void ff3_scylla_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_odin_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
 void ff3_odin_map(uint8_t back,uint8_t chunk,uint8_t fading,uint8_t graphic) BANKED;
 void ff3_garuda_rows(uint8_t back,uint8_t n,const uint8_t *r) BANKED;
@@ -164,6 +166,10 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   bank=back?2:1;source=garuda_rise_raw;colors=garuda_pal;
   index=back?garuda_index1:garuda_index0;code=back?garuda_rise_code1:garuda_rise_code0;
   tail=back?garuda_fall_code1:garuda_fall_code0;
+ }else if((s->graphic&31)==3&&s->chunk<18){
+  bank=231;source=scylla_rise_raw;colors=scylla_pal;
+  index=back?scylla_index1:scylla_index0;code=back?scylla_rise_code1:scylla_rise_code0;
+  tail=back?scylla_fall_code1:scylla_fall_code0;
  }else if((s->graphic&31)==22&&s->chunk<14){
   bank=45;source=odin_rise_raw;colors=odin_pal;
   index=back?odin_index1:odin_index0;code=back?odin_rise_code1:odin_rise_code0;
@@ -219,6 +225,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
   if(!fading)memcpy(text_staging,resident_map+3,size);
   r=resident_map+3+size;
 #ifdef FF3_PAIRED
+  if(bank==231)ff3_scylla_rows(back,n,r);else
   if(bank==45)ff3_odin_rows(back,n,r);else
   if(bank<=2)ff3_garuda_rows(back,n,r);else if((s->graphic&31)==19)ff3_kraken_rows(back,n,r);else if(bank==205)ff3_dragon_rows(back,n,r);else
 #endif
@@ -249,6 +256,7 @@ static void rise(const Ff3EntryTail*s,uint8_t fading){
 #endif
  }else{memset(resident_map,0,352);memset(resident_map+352,8,352);}
 #ifdef FF3_PAIRED
+ if(bank==231)ff3_scylla_map(back,s->chunk,fading,s->graphic&31);else
  if(bank==45)ff3_odin_map(back,s->chunk,fading,s->graphic&31);else
  if(bank<=2)ff3_garuda_map(back,s->chunk,fading,s->graphic&31);else
  if(bank!=195)ff3_dragon_map(back,s->chunk,fading,s->graphic&31);else
@@ -282,7 +290,7 @@ void ff3_resident_prepare(const Ff3EntryDisplay*s,uint8_t page,uint8_t*oam) FF3_
  uint8_t saved=CURRENT_BANK,y,i,world,n=24,coarse,hidden=s->ticket==0,origin,delta,count;uint16_t scroll,base,from,to,x,begin,elapsed;const ResidentBgAsset*a=FF3_CURRENT_BG;const uint8_t*r;
 #ifdef RISING_PLANE
  {extern volatile uint16_t scene_formation;
-  if(scene_formation==85||scene_formation==82||scene_formation==77||scene_formation==78||scene_formation==79||scene_formation==80||scene_formation==81||scene_formation==359||scene_formation==360||scene_formation==361||scene_formation==381){
+  if(FF3_RISING_BATTLE(scene_formation)){
    if(!resident_fixed){memset(oam+96,0,64);resident_scroll=0;return;}
    if(status_stage==1&&status_tail.phase==FF3_TAIL_BOSS){
     memset(oam+96,0,64);rise(&status_tail,0);return;

@@ -1045,6 +1045,9 @@ class Program {
      // always retains ordinary encounters, including the sealed cavern.
      if((id is >=103 and <=106&&c.TryGetProperty("sealIsolation",out _))||
         (id is >=105 and <=120&&c.TryGetProperty("keyIsolation",out _))||
+        (c.TryGetProperty("earthSeals",out var gateProbe)&&
+         ((id is >=231 and <=240&&gateProbe.GetProperty("mode").GetString()=="final"&&c.GetProperty("lowerIsolation").GetBoolean())||
+          (id==156&&gateProbe.GetProperty("mode").GetString()=="both"&&c.GetProperty("mirrorIsolation").GetBoolean())))||
         (entries.Count>0&&c.TryGetProperty("divisionWalkOnly",out var isolate)&&isolate.GetBoolean()))
       Core.SetMemoryValue(7,Addr("field")+25,0);
      int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
@@ -1133,7 +1136,7 @@ class Program {
       }
       // The DDF0 sentinel is installed only by battle-party-video.
       // Field-only visits use the four guards set by exploration-viewer.
-      if(c.TryGetProperty("tozus",out var chapterPlan)&&chapterPlan.TryGetProperty("manorKeys",out _))
+      if(c.TryGetProperty("tozus",out var chapterPlan)&&(chapterPlan.TryGetProperty("manorKeys",out _)||c.TryGetProperty("earthSeals",out _)))
        before=new{submitted=pages,visible=visible.TakeLast(3).ToArray(),
         guards=Mem(39,0x17f0,16)+Mem(39,0x1940,16)+Mem(39,0x1b60,16)+Mem(39,0x1ca0,16)};
       else before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
@@ -1171,6 +1174,110 @@ class Program {
      Assert(Num("world_save")==target&&Num("text_visible")==Math.Min(target,1u),"Save availability "+Status());
     }
     Idle(24);
+    if(c.TryGetProperty("earthSeals",out var seals)){
+     string sealMode=seals.GetProperty("mode").GetString()!;
+     uint ReadState(int i)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)i);
+     void Input(string keys){foreach(char key in keys)MenuKey(key);}
+     int Find(int item)=>Enumerable.Range(0,32).FirstOrDefault(i=>ReadState(192+i)==item&&ReadState(224+i)>0,-1);
+     string Pick(int id){
+      int index=Find(id);Assert(index>=0,"Missing item "+id);
+      return new string('D',index/2)+(index%2==0?"":"R");
+     }
+     void JobList(int count,string label){
+      int who=Enumerable.Range(0,4).First(i=>(ReadState(258+i*64)&192)==0);
+      Input((F(24)==255?"SUUA":"SUA")+new string('D',who)+"AL");
+      Assert(Num("field_menu_phase")==3&&Num("field_menu_pick")==count-1,"F38A "+label+" "+Num("field_menu_phase")+" "+Num("field_menu_pick"));
+      StoryShot(label,new{last=Num("field_menu_pick"),actor=who});
+      Input("R");Assert(Num("field_menu_pick")==0,"Job wrap");
+      Input("BB");Assert(Num("field_menu_phase")==0,"Exit job list");
+     }
+     void BattleEvent(string name,uint formation,uint script){
+      int page=0;
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<1600,"Event "+script+" "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+        Idle(3);StoryShot(name+"-text-"+page++);PageButton();
+       }else JourneyFrame();
+      }
+      Assert(Num("scene_formation",2)==formation&&Num("scene_event_id")==script,"Event battle "+Status());
+      StoryShot("dispatch-"+formation,new{resume=Num("scene_event_resume",2),script,world=Num("scene_event_world")});
+      Battle(false);AltarEvent(name+"-end");Snapshot(name+"-return");
+     }
+     Snapshot("start");
+     if(sealMode=="springs"){
+      Walk(255,"UR");Snapshot("manor");
+      Walk(57,"DDR"+new string('D',12)+"RRRUUU");Snapshot("hall");
+      Walk(58,"UUUULLLLLLU"+"D"+new string('R',12)+"ULLLLLLUUUUUUU");Snapshot("library");
+      Walk(59,"UULLU");Input("LA");AltarEvent("revive");
+      Walk(59,"D");Input("LA");AltarEvent("heal");Snapshot("rested");
+      Idle(25);done=true;return;
+     }
+     if(sealMode=="earth"){
+      JobList(17,"water-jobs");Snapshot("prepared");
+      Walk(255,"U");Snapshot("labyrinth");
+      Walk(181,"UUUUU");Snapshot("earth");
+      Keys("U");Until(()=>Num("npc_event")==92&&Num("text_visible")==1,"Earth trigger",450);Keys("");
+      BattleEvent("titan",364,92);
+      Walk(219,"UUUUU");Snapshot("altar");
+      MenuKey('A');AltarEvent("crystal");Snapshot("unlocked");
+      JobList(20,"earth-jobs");MenuKey('A');AltarEvent("revisit");Snapshot("restored");
+      Walk(219,"DDDDDDDDD");Snapshot("exit");Walk(181,"DDDDDD");Snapshot("shore");
+      Idle(25);done=true;return;
+     }
+     void Gate(bool tower,bool reject){
+      string name=tower?"tower":"eureka";int key=tower?163:157;
+      MenuKey('U');Snapshot(name+"-locked");
+      MenuKey('A');AltarEvent(name+"-hint");
+      var before=Bytes("ff3_game_state",1024);
+      Input("BB");Assert(Num("field_menu_phase")==0&&Bytes("ff3_game_state",1024)==before,"Cancel at seal");
+      if(Find(tower?157:163)>=0){
+       Input("B"+Pick(tower?157:163)+"A");
+       Assert(Num("field_menu_phase")==0&&Bytes("ff3_game_state",1024)==before,"Wrong key");
+      }
+      Input("B"+Pick(key));
+      Assert(Num("field_menu_phase")==6&&Num("field_menu_pick")==Find(key),"Seal key selected");
+      StoryShot(name+"-offer",new{key,pick=Num("field_menu_pick")});MenuKey('A');
+      AltarEvent(name+"-use");Snapshot(name+"-result");
+      if(reject){MenuKey('U');Snapshot("denied");}
+     }
+     void Mirror(int destination){
+      int next=0,prior=F(24);Keys("U");
+      for(int i=0;i<12000;i++){
+       JourneyFrame();
+       if(F(24)!=prior){prior=F(24);Assert(prior==(next++==0?73:destination),"Mirror map "+prior);}
+       if(Num("text_visible")!=0)Audit.SetInputOverrides(0,new Audit.Buttons{A=(byte)(i%24<4?1:0)});
+       else if(i>5)Keys("");
+       if(F(24)==destination&&F(19)==0&&Num("npc_active")==0&&Num("story_transition")==0){
+        Assert(next==2,"Mirror crossing");Idle(20);return;
+       }
+      }
+      throw new Exception("Mirror did not complete "+Status());
+     }
+     if(sealMode=="tower"&&!c.TryGetProperty("skipTowerJobs",out _)){JobList(17,"water-jobs");Snapshot("prepared");}
+     Walk(255,"U");Snapshot("tower");
+     if(sealMode!="tower"){
+      Walk(187,"UUUUUUUUUU");Snapshot("barrier");
+      Walk(74,"UUUUU");Gate(false,sealMode=="denied");
+      if(sealMode=="denied"){Idle(20);done=true;return;}
+      Walk(74,"UUU");Mirror(231);Snapshot("eureka-in");
+      if(sealMode=="final"){
+       foreach(var step in seals.GetProperty("descent").EnumerateArray()){
+        var map=step.GetProperty("map").GetByte();
+        Walk(map,step.GetProperty("path").GetString()!);Snapshot("down-"+map);
+       }
+       Assert(F(24)==240&&F(0)==2&&F(1)==0,"Eureka altar "+Status());
+       MenuKey('U');Snapshot("pedestal");
+       MenuKey('A');BattleEvent("guardian",368,107);
+       JobList(22,"final-jobs");MenuKey('A');Idle(40);Snapshot("recheck");
+       Idle(25);done=true;return;
+      }
+      Mirror(75);Snapshot("eureka-back");
+      Walk(75,"DDDDDDDDDD");Snapshot("return");
+     }
+     Walk(F(24),seals.GetProperty("tower").GetString()!);Gate(true,false);
+     Walk(F(24),"U");Snapshot("up");
+     Idle(25);done=true;return;
+    }
     if(c.TryGetProperty("tozus",out var miniRoute)){
      // A local Desch checkpoint. Only buttons from here, including each
      // movement that advances BC68 and every attempt to flee.

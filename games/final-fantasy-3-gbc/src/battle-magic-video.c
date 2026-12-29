@@ -68,6 +68,19 @@ static void complete(void){while(party_pending){ff3_native_service();__asm halt 
 static void publish(uint8_t page){request(page);complete();}
 static void sound(uint8_t v){while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=v&127;native_request=v==255?8:7;}
 #ifdef FF3_PAIRED
+/* The 340 reserve includes three distinct four-color seams. Even a
+ * hidden reinforcement can become visible again through B959. Leave
+ * all three colors resident and borrow just one BG palette for actors.
+ * Count standing sprites only, since prone rows stay paired in OBJ. */
+static uint8_t single_policy(void){
+ uint8_t counts[3]={0,0,0},i,p,best=0;const uint8_t*r=animation_base+32;
+ for(i=0;i<4;i++,r+=24){
+  p=r[3]&7;
+  if(p<3&&r[0]&&r[0]!=r[8])counts[p]++;
+ }
+ for(p=1;p<3;p++)if(counts[p]>counts[best])best=p;
+ return FF3_FREEZE_SINGLE+best;
+}
 /* Formation 8 needs two seam palettes throughout B68D. A four-actor
  * party with three colors has at least two unique users. Prefer an
  * isolated row away from the y=40 enemy fragments. */
@@ -102,6 +115,7 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #endif
 #ifdef FF3_PAIRED
  {extern volatile uint16_t scene_formation;
+  if(scene_formation==340)effect_keep_head=single_policy();
   /* A738 leaves two seam palettes active on the manor plane.
    * Keep one party color in OBJ across the spell. */
   if((scene_formation==8||scene_formation==289||scene_formation==359)&&effect_keep_head==1)effect_keep_head=seam_policy();
