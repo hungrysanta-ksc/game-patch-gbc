@@ -211,9 +211,36 @@ export function blizzardAssets(rom,tiles){
  check(patterns.length<=64&&objects.every(o=>o.length<=120)&&Math.max(...lines)<=6,'Blizzard OAM budget');
  return {ice_tiles:Buffer.concat(patterns),ice_a:objects[0],ice_b:objects[1],ice_lines:lines,ice_palette:poses[0].palette};
 }
+// A400/A4F6 prepare eight independent 64-byte records, including the
+// original empty-slot and slot flag bytes. Share only identical immutable
+// records. Store a separate tuple per unique formation/count arrangement.
+export function enemyDictionary(){
+ const rows=[],ids=new Map(),pages=[121,122,196];
+ function pack(records){
+  check(records.length===520,'Enemy record tuple');
+  const tuple=Buffer.alloc(24);
+  for(let i=0;i<8;i++){
+   const row=records.subarray(i*64,i*64+64),key=row.toString('hex');
+   if(!ids.has(key)){ids.set(key,rows.length);rows.push(Buffer.from(row));}
+   const index=ids.get(key),bank=pages[index>>8];
+   check(bank&&rows[index].equals(row),'Enemy prototype page');
+   tuple[2*i]=index&255;tuple[2*i+1]=bank;
+  }
+  records.copy(tuple,16,512);
+  return tuple;
+ }
+ function emit(groups){
+  for(let i=0;i<rows.length;i+=256){
+   const bank=pages[i>>8];
+   check(!groups.has(bank),'Conflicting prototype page');
+   groups.set(bank,[{name:'live_enemy_page'+bank,records:Buffer.concat(rows.slice(i,i+256))}]);
+  }
+ }
+ return {pack,emit};
+}
 export async function liveCommandAssets(rom,gen,profiles,paired=false){
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
- const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[],owners=new Map();
+ const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[],owners=new Map(),dictionary=enemyDictionary();
  for(const p of profiles){const [formation,...rest]=p.key,counts=rest.slice(0,4),back=!!rest[4];
   const {m}=initializedBattle(rom,{formation,counts,back,rows:[0,0,0,0],terrain:0,partyState:state}),c=m.c;
   const records=Buffer.concat([Buffer.from(c.m.subarray(0x7675,0x7875)),Buffer.from(c.m.subarray(0x7ec4,0x7ecc))]),flags=(c.m[0x7d68]>>7)|((c.m[0x7d68]&64)<<1)|((formation>>8)<<3);
@@ -221,33 +248,18 @@ export async function liveCommandAssets(rom,gen,profiles,paired=false){
   // a different image simply because its monster ID occurs elsewhere.
   check(Buffer.from(c.m.subarray(0x7da7,0x7daf)).equals(Buffer.from(p.types)),'Enemy property/spatial slot identity');
   for(let i=0;i<8;i++)if(p.types[i]!==255)check((records[i*64+44]&135)===(128|i),'Enemy property slot flags');
-  // A400/A4F6 initialize the same enemy records for many front/back
-  // views. Keep flags per encounter. Only share the immutable 520 bytes
-  // copied into the battle workspace, never mutable AI or HP state.
   const key=records.toString('hex');
   if(!owners.has(key)){
-   // The paired B93A entry planes already occupy 7,402 bytes of 218.
-   // Page 196 is released by the shared death stencil dictionary.
-   // The eighth page shares spare capacity in bank 58. Keep each
-   // 520-byte record whole so A400 can copy it in one bank switch.
-   const perPage=paired?Math.floor(0x4000/records.length):30;
-   // 58 also holds the action kernel. Its last 3 KiB cannot hold
-   // the rest of a full page. Continue after summon program 9.
-   const bank=paired&&owners.size>=7*perPage+20?
-    (owners.size<7*perPage+48?214:owners.size<7*perPage+72?52:
-     owners.size<7*perPage+88?75:owners.size<7*perPage+104?44:owners.size<7*perPage+118?51:owners.size<7*perPage+129?50:owners.size<7*perPage+131?15:
-     owners.size<7*perPage+137?49:owners.size<7*perPage+141?46:owners.size<7*perPage+142?154:owners.size<7*perPage+148?15:
-     // A738 attribute deltas free these former encounter tails.
-     [56,76,78,210,119,67,226,154,154][Math.floor((owners.size-7*perPage-148)/8)]):
-    profiles.length>72?[121,122,123,30,paired?196:218,219,33,58][Math.floor(owners.size/perPage)]:121+Math.floor(owners.size/24);
-   check(Number.isInteger(bank),'Enemy record page capacity');
+   const bank=paired?219:profiles.length>72?[121,122,123,30,218,219,33,58][Math.floor(owners.size/30)]:121+Math.floor(owners.size/24);
+   check(Number.isInteger(bank)&&(!paired||owners.size<682),'Enemy record page capacity');
    const name='live_enemy_records'+p.profile;
    if(!groups.has(bank))groups.set(bank,[]);
-   groups.get(bank).push({name,records});owners.set(key,{name,bank});
+   groups.get(bank).push({name,records:paired?dictionary.pack(records):records});owners.set(key,{name,bank});
   }
   const {name,bank}=owners.get(key);
   descriptors.push({name,bank,flags});proof.push({profile:p.profile,bank,name,source:'31/A400,A4F6..A65D',sha256:hash(records)});
  }
+ if(paired)dictionary.emit(groups);
  const files=[];for(const [bank,rows]of groups){const file=gen+'/live-command'+bank+'.c';await fs.writeFile(file,'#pragma bank '+bank+'\n#include <stdint.h>\n'+rows.map(({name,records})=>'const uint8_t '+name+'[]={'+[...records]+'};').join('\n'));files.push(file);}
  await fs.writeFile(gen+'/live-command-assets.h','#include <stdint.h>\ntypedef struct {const uint8_t *records;uint8_t bank,flags;} LiveCommandAsset;\n#define LIVE_COMMAND_PROFILES '+profiles.length+'\n'+[...owners.values()].map(d=>'extern const uint8_t '+d.name+'[];').join('\n')+'\n#if !defined(FF3_PAIRED) || defined(FF3_COMMAND_DIRECTORY)\n'+(paired?'':'static ')+'const LiveCommandAsset live_command_assets[]={'+descriptors.map(d=>'{'+[d.name,d.bank,d.flags]+'}').join(',')+'};\n#else\nextern const LiveCommandAsset live_command_assets[];\n#endif\n');
  if(paired){

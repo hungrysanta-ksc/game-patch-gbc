@@ -1,7 +1,11 @@
 /* E7F8 -> E803/E81B, deliberately omitting E811's fresh NPC load.
  * RAM context is already restored. Replace only display resources; keep
  * positions, NPC motion/event state, dynamic tiles and GameState intact. */
+#ifdef FF3_PAIRED
+#pragma bank 59
+#else
 #pragma bank 77
+#endif
 #include <gb/cgb.h>
 #include <string.h>
 #include "exploration.h"

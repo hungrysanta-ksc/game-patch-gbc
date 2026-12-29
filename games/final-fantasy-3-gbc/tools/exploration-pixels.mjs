@@ -64,7 +64,17 @@ export function fieldOam(rom,assets,f,part1,part2,s){
    c.m[0x35]=f[2];c.m[0x36]=f[3];c.call(0xd537);draw();
    c.m[0x27]=c.m[0x28]=c.m[0x35]=c.m[0x36]=0;
   };
-  for(const [proc,slot] of [[0xd666,4],[0xdb09,0],[0xdb2f,0],[0xdad4,0]]){
+  if(f[23]===4){
+   // D85A selects bank 3A and jumps through 850F directly to 9442.
+   // Execute the source update from the published pre-draw registers.
+   // This world has no parked vehicles and reuses the NPC workspace.
+   const m=c.m;
+   c.banks=[58,59,62,63];m[38]=0;
+   m.set(part2.subarray(66,132),0x110);
+   m[0x34]=part2[132];m[0xf1]=part2[133];m[0xee]=part2[134];
+   m[0x33]=part2[135];m[0xf0]=part2[136];
+   c.call(0x9442);draw();
+  }else for(const [proc,slot] of [[0xd666,4],[0xdb09,0],[0xdb2f,0],[0xdad4,0]]){
    if(proc===0xdb09&&lateGuest)rock();
    c.m[38]=0;c.m[0x6001+slot]=c.m[0x6002+slot]=7;
    c.call(proc);
@@ -126,6 +136,7 @@ export function fieldPixels(rom,assets,report,s){
  for(let i=0;i<12;i++)if(a[i*16+10])g.npcGraphics[g.npcSelection[0][a[i*16+10]+(f[23]>=2?256:0)]].copy(gfx,i*256);g.npcGraphics[0].copy(gfx,3072);
  if(assets.world){
   assets.world.vehicles.copy(gfx,512);
+  if(f[23]===4)assets.world.whirlpool.copy(gfx);
   if(s.guest&&!f[23]&&(Buffer.from(s.state,'hex')[32]&5)===4)assets.world.whirlpool.copy(gfx);
   if(s.guest&&!f[23]&&(Buffer.from(s.state,'hex')[32]&1))assets.world.boulder.copy(gfx,192);
  }

@@ -6,7 +6,7 @@ import {check} from './source.mjs';
 
 // Full pages use 10 low bits. Sparse extension keys leave a gap
 // after each 512-tile tail so contiguous DMA runs never cross banks.
-export const chrTails=[203,204,208,197,202,215,153];
+export const chrTails=[203,204,208,197,202,215,153,155];
 export function chrBank(key){
  const page=key>>>10;
  return page<38?128+page:chrTails[page-38];
@@ -22,7 +22,9 @@ class Dictionary {
    const row=bytes.subarray(at,at+this.size),key=row.toString('hex');
    if(!this.ids.has(key)){
     const id=this.records.length;
-    check(this.first===128?id<17280+1024:this.first===137?id<16*341:this.first===156?id<320:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
+    // The second wide page shares 157 with 4 KiB of masks and up to
+    // 2 KiB of death cells, leaving 121 complete 84-byte rows.
+    check(this.first===128?id<18304+512:this.first===137?id<16*341:this.first===156?id<192+121:this.first+(id>>this.bits)<this.limit,'No free page for '+this.name);
     this.ids.set(key,id);this.records.push(Buffer.from(row));
    }
    const id=this.ids.get(key);
@@ -36,6 +38,7 @@ class Dictionary {
  key(id){
   if(this.first===156)return id<192?id:id+64;
   if(this.first===137)return Math.floor(id/341)*512+id%341;
+  if(this.first===128&&id>=18304)return 45*1024+id-18304;
   if(this.first===128&&id>=17280)return 44*1024+id-17280;
   if(this.first===128&&id>=16768)return 43*1024+id-16768;
   if(this.first===128&&id>=14720)return 33*1024+id-14720;

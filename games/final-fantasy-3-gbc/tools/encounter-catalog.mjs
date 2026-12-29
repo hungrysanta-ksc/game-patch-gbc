@@ -1,3 +1,4 @@
+import {stateCpu} from './state-source.mjs';
 import {treasureCatalog} from './treasure-source.mjs';
 import {check} from './source.mjs';
 import {eventBattleRecords} from './battle-resource-contracts.mjs';
@@ -128,9 +129,19 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
   }
  }
  const groups=[],terrain=new Map();
+ // BC68 selects 9D46 on page 4 regardless of the wind switch.
+ // C19D uses the second property of the sea floor ($40).
+ if(worldRoute&&region===3&&division){
+  const c=stateCpu(rom);
+  c.banks=[58,59,62,63];c.m[0x78]=4;c.call(0x8f43);
+  const terrain=new Set();
+  for(let i=0x400;i<0x500;i+=2)if(c.m[i]&64)terrain.add(c.m[i+1]);
+  check(terrain.size===1,'Ambiguous underwater encounter terrain');
+  maps.push({map:255,world:4,vehicle:6,group:rom[at(46,0x9d46)],background:[...terrain][0]});
+ }
  // Enumerate original terrain owners first so additional callers do not
  // renumber existing battle profiles, position tables or mask references.
- const shared=m=>m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map));
+ const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map));
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three
   // groups with raw terrain $28 (including the escape restriction).

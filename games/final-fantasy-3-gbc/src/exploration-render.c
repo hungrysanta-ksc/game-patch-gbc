@@ -205,6 +205,10 @@ static uint8_t whirlpool(uint8_t*o,uint8_t n,uint8_t f,uint8_t clock){
 }
 #endif
 uint8_t world_oam_clock;
+#ifdef FF3_PAIRED
+uint8_t ff3_abyss(uint8_t*o,uint8_t n,uint8_t clock) BANKED;
+void ff3_spray(uint8_t*o,uint8_t clock) BANKED;
+#endif
 static uint8_t fleet(uint8_t*o,uint8_t n,uint8_t move){
  uint8_t v=field.vehicle,d=field.direction,f=ff3_game_state[32],clock=field.frame,j=world_jump&31;
 #ifdef FF3_PAIRED
@@ -212,7 +216,7 @@ static uint8_t fleet(uint8_t*o,uint8_t n,uint8_t move){
   * The Invincible stays above the island. A smaller craft and its shadow
   * take four or six slots, so two leading island pieces may move too. */
  int16_t ix=(int8_t)(32-story_world_x-field.x-7),iy=(int8_t)(222-story_world_y-field.y-7);
- uint8_t island=field.world&&ix>=-6&&ix<=6&&iy>=-6&&iy<=5,behind=v>=4&&v<7;
+ uint8_t island=field.world&&field.world<4&&ix>=-6&&ix<=6&&iy>=-6&&iy<=5,behind=v>=4&&v<7;
  if(island){
   ix=72+16*ix-field.subx;iy=64+16*iy-field.suby;
   if(behind)n=parts(o,n,(clock&1)?71:72,ix,iy);
@@ -232,7 +236,18 @@ static uint8_t fleet(uint8_t*o,uint8_t n,uint8_t move){
 #ifdef FF3_PAIRED
   /* D7DF jitters the ship for 96 ticks, then raises it. D761
    * uses bit 3 for the rotor, whereas D8E8 normally uses bit 2. */
-  if(move<96)n=parts(o,n,18,move&4?73:71,64);
+  /* D697 rises off the top of the cropped viewport. Keep the original
+   * signed Y. BEB7 puts its spray before the shadow and the ship. */
+  if(v==6&&move<112){
+   if(move>=106){
+    ff3_spray(o+(n<<2),clock);n+=4;
+    if(clock&1)n=parts(o,n,56,72,64);
+   }
+   n=parts(o,n,26+!!(clock&8),72,(int16_t)move-31);
+   if(field.world==4&&clock&1)n=parts(o,n,56,72,64);
+   if(move>=106||field.world==4)goto ship_done;
+  }
+  else if(move<96)n=parts(o,n,18,move&4?73:71,64);
   else if(move<128)n=parts(o,n,18,72,57+((128-move)>>2));
   else if(move!=255)n=parts(o,n,26+!!(clock&8),72,64+move-128);
   else
@@ -242,6 +257,8 @@ static uint8_t fleet(uint8_t*o,uint8_t n,uint8_t move){
   if(v>=4&&(clock&1))n=parts(o,n,v==7?61:56,world_jump?71:72,64);
  }
 #ifdef FF3_PAIRED
+ship_done:
+ if(field.world==4)return ff3_abyss(o,n,clock);
  if(island&&(!behind||!(clock&1)))n=parts(o,n,behind?73:70+(clock&1),ix,iy);
 #endif
  if(ff3_game_state[4]&&v!=7&&ff3_game_state[7]==field.world){

@@ -44,7 +44,7 @@ export function expandProfile(fields,pools){
     check(bank>=128&&bank<137||bank===159||bank===160||bank===161||bank===162||bank===165||bank===153||chrTails.includes(bank)&&start<8192,'Pool bank overflow '+key);
     slice(pools.get(bank),start,size,key+' '+id).copy(restored,at);
    }else if(id&32768){
-    check(id<33152&&(id&255)<192,'Wide ring key');
+    check(id<0x8100+121&&(id&255)<192,'Wide ring key');
     const data=slice(pools.get(156+((id>>8)&1)),(id&255)*84,84,key);
     data.copy(restored,at,0,56);
     for(let j=0;j<56;j++)restored[at+56+j]=(data[56+(j>>1)]>>((j&1)*4))&15;
@@ -105,7 +105,8 @@ export function expandDeath(cells,bounds,stamps,edges,get,maps,objects){
    raw.set(slice(get('death_mask_'+(id>=12800?15+((id-12800)>>8):id<10240?id>>10:10+((id-10240)>>9))),(id&(id>=12800?255:id<10240?1023:511))*16,16,'Death mask'),at+7);
   }else{
    const bytes=id<12768?slice(get('death_duals'),(id-12288)*34,34,'Death dual'):
-    slice(get('death_duals_extra'),(id-12768)*34,34,'Death dual tail');
+    id<13248?slice(get('death_duals_extra'),(id-12768)*34,34,'Death dual extension'):
+    slice(get('death_duals_tail'),(id-13248)*34,34,'Death dual tail');
    check(bytes[0]&&bytes[17]&&(bytes[0]|bytes[17])===owners,'Death dual ownership');
    raw.set(bytes,at+6);
   }
@@ -181,7 +182,7 @@ function linkedTables({linked,parts}){
   present(name,124,pointers);
  }
  if(pooled)for(const k of death.keys()){
-  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,154][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:0;
+  const expected=k.startsWith('death_mask_')?(Number(k.slice(11))>=15?[73,182,9,207,163,163,163,163,79,125,157,226,5,5,154,123,123,123][Number(k.slice(11))-15]:Number(k.slice(11))>=13?31:(Number(k.slice(11))<10?172:15)+Number(k.slice(11))):k==='death_duals'?68:k==='death_limits'?46:k==='death_duals_extra'?158:k==='death_duals_tail'?30:0;
   if(expected)check(bankOf(k)===expected,'Death dictionary bank '+k);
  }
  function read(p){
@@ -241,7 +242,12 @@ function linkedTables({linked,parts}){
   out.centers=at('strike_centers',32,(pooled?at('strike_center_index',1,n,215)[0]:n)*32,pooled?215:54);
   for(const k of ['angles','impact_centers','arrow_centers'])out[k]=at('strike_'+k,32,strike[n]*32,29);
   const [name,bank,flags]=command[n-4];
-  out.enemy=at(name,520,0,+bank);out.flags=Buffer.of(+flags);
+  if(pooled){
+   const refs=at(name,24,0,+bank);
+   const records=Array.from({length:8},(_,i)=>at('live_enemy_page'+refs[i*2+1],64,refs[i*2]*64,refs[i*2+1]));
+   out.enemy=Buffer.concat([...records,refs.subarray(16)]);
+  }else out.enemy=at(name,520,0,+bank);
+  out.flags=Buffer.of(+flags);
   return out;
  }
  const hand=at('live_menu_hand',64,0,43);

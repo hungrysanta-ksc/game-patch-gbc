@@ -168,6 +168,8 @@ export function travelTables(rom,world){
  const songs=get(0x76027+offset,8),sounds=get(0x76047+offset,8);
  const groups=get(0x5dd40,7),rates=get(0x5dd47,9);
  return Array.from({length:8},(_,v)=>{
+  // CD7E and BC68 override the airship on the fourth world page.
+  if(world===4&&v===6)return [masks[v],get(0x7cd85,1)[0],land[v],songs[v],sounds[v]|128,rates[8],groups[6]];
   const k=world===2?(v?-1:0):v===0?0:v===1?-1:v<=3?v-1:world?3:-1;
   return [masks[v],speeds[v],land[v],songs[v],sounds[v]|128,k<0?0:rates[(world===2?3:world?4:0)+k],
    k<=0?255:groups[(world?3:0)+k-1]];
@@ -191,7 +193,7 @@ export function vehicleGraphics(rom,state){
 }
 export function worldRegion(rom,state){
  const world=state[8],x=(state[9]+7)&255,y=(state[10]+7)&255;
- check([0,2,3].includes(world)&&state[15]<8&&!(state[17]&128),'Vehicle 0..7, world 0, 2 or 3 required');
+ check([0,2,3,4].includes(world)&&(world!==4||state[15]===6)&&state[15]<8&&!(state[17]&128),'Vehicle 0..7, world 0, 2, 3 or 4 required');
  const c=stateCpu(rom),m=c.m;
  c.banks=[58,59,62,63];m.set(state,0x6000);m[0x78]=world;c.call(0x8f43);
  const cells=Buffer.alloc(65536),meta=Buffer.alloc(512),attr=Buffer.alloc(128);
@@ -225,6 +227,9 @@ export function worldSlot(rom,battery,slot){
  const state=battery.subarray(slot*1024,(slot+1)*1024);
  check(sourceValid(rom,state,slot),'AE97 rejected save');
  check(!(state[14]&63),'Invalid party leader');
+ // Page 4 is a transient ride using the paired surface resources.
+ // A standalone imported world must own a base page for packing.
+ check(state[8]!==4,'Vehicle page 4 cannot replace a surface base');
  const region=worldRegion(rom,state),counter=battery.subarray(0x1f38,0x1f3b);
  return {state,counter,region,slot};
 }
@@ -232,6 +237,38 @@ export function worldSlot(rom,battery,slot){
 // sets belong to one diagnostic executable, not embedded cartridges.
 export const pairedPages=Object.freeze({0:190,3:37});
 export const pairHeader=()=>`#define PAIR_FLOATING ${pairedPages[0]}\n#define PAIR_SURFACE ${pairedPages[3]}\n`;
+
+// CC47 expands 256 rows. Store the inclusive run ends of each distinct
+// row once. A 16-bit directory can seek directly to any of the 256 rows.
+export function seaRows(cells){
+ check(cells.length===65536,'Sea extent');
+ const index=Buffer.alloc(512),data=[],known=new Map();
+ for(let y=0;y<256;y++){
+  const row=cells.subarray(y*256,y*256+256),key=row.toString('hex');
+  if(!known.has(key)){
+   known.set(key,data.length);
+   for(let x=0;x<256;x++)if(row[x]!==row[x+1])data.push(x,row[x]);
+  }
+  index.writeUInt16LE(known.get(key),y*2);
+ }
+ return {index,runs:Buffer.from(data)};
+}
+export function seaHeader(rom){
+ const s=sourceInitialState(rom);
+ s[8]=4;s[15]=6;s[32]|=192;
+ const water=worldRegion(rom,s),{index,runs}=seaRows(water.cells);
+ const sprite=vehicleGraphics(rom,s),surface=Buffer.from(s);
+ surface[8]=3;
+ check(sprite.vehicles.equals(vehicleGraphics(rom,surface).vehicles),'BDE0 shared airship');
+ const fade=Buffer.concat([false,true].flatMap(enter=>boundaryFade(rom,s,4,enter)
+  .filter((_,i)=>!i||i%4===3).map(a=>cgbPalette([...a]))));
+ const terrain=Buffer.concat([water.meta,water.attr,water.collision,water.palette]);
+ check(terrain.length===928&&fade.length===288&&sprite.whirlpool.length===256,'Underwater resources');
+ const arrays={terrain,fish:sprite.whirlpool,
+  ride:Buffer.concat([Buffer.from(water.travel.flat()),water.vehiclePalette]),fade,index,runs};
+ return Object.entries(arrays).map(([name,b])=>'static const uint8_t sea_'+name+'[]={'+b.join(',')+'};\n').join('');
+}
+
 // 2 and 3 select the same immutable 8F43 base. Only 3 applies 8FD1
 // switches. Keep the resource pages independent of either slot's history.
 export function floodRows(cells){
@@ -271,6 +308,12 @@ function additions(rom,info){
   // $6020.2 is set. Reuse the other region's floating-island slot.
   s[32]=4;
   extra.push([0x2600,vehicleGraphics(rom,s).whirlpool]);
+  // DDC6/DDF6 retain the first 128 tiles. Keep the underwater second
+  // half in the otherwise empty tail opposite the flooded row dictionary.
+  const sea=Buffer.from(s);sea[8]=4;sea[15]=6;sea[32]=192;
+  const art=worldRegion(rom,sea).graphics;
+  check(art.subarray(0,2048).equals(r.graphics.subarray(0,2048)),'Shared sea CHR');
+  extra.push([0x3000,art.subarray(2048)]);
  }
  // Both region banks have the same idle tail. Put the selection tables
  // at fixed offsets so no writable pointers survive a map change.

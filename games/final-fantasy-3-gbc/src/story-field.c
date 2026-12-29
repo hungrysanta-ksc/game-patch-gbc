@@ -174,6 +174,7 @@ uint8_t ff3_story_change(void) BANKED {
  uint8_t op=story_transition;
 #ifdef FF3_PAIRED
  uint8_t crossing=story_world&&op==192;
+ uint8_t rising=crossing&&field.world==4;
  if(crossing){ff3_field_flush();ff3_text_drain();world_fade(0);}
 #endif
 #ifdef FF3_WORLD
@@ -234,6 +235,7 @@ uint8_t ff3_story_change(void) BANKED {
 #endif
 #ifdef FF3_PAIRED
  if(crossing)world_fade(1);
+ if(rising)ff3_nautilus(2);
 #endif
  story_transition=0;story_revision++;return 1;
 }

@@ -94,6 +94,22 @@ export async function readRegion(root,area){
  }
  const profiles=manifest.profiles,pooled=area==='paired',headerText=sources.get('encounter-screen-assets.h');
  if(pooled){
+  const {profiles:proof}=await json('live-command-resources');
+  check(proof.length===profiles.length,'Command directory size');
+  for(const [i,row] of proof.entries()){
+   const offset=204*PAGE+(symbols._live_command_assets&16383)+4*i;
+   const addr=bytes.readUInt16LE(offset),bank=bytes[offset+2],base=bank*PAGE+(addr&16383);
+   check(row.profile===profiles[i].profile&&bank===row.bank&&symbols['_'+row.name]===bank*65536+addr&&
+    addr>=0x4000&&addr+24<=0x4000+banks.get(bank),'Command tuple '+row.profile);
+   const parts=[];
+   for(let j=0;j<16;j+=2){
+    const slot=bytes[base+j],page=bytes[base+j+1],at=page*PAGE+slot*64;
+    check(symbols['_live_enemy_page'+page]===page*65536+0x4000&&(slot+1)*64<=banks.get(page),'Enemy prototype page '+page);
+    parts.push(bytes.subarray(at,at+64));
+   }
+   parts.push(bytes.subarray(base+16,base+24));
+   check(hash(Buffer.concat(parts))===row.sha256,'Linked enemy initialization '+row.profile);
+  }
   checkEventPages(sources.get('event-return-text.h'),bytes,symbols);
   const indexBank=symbols._ff3_encounter_prepare>>>16;
   check(indexBank===42&&symbols._ff3_encounter_map>>>16===indexBank,'Paired encounter index code bank');
@@ -137,7 +153,7 @@ export async function readRegion(root,area){
  if(pooled)for(const [name,src] of sources)if(/^pool\d+\.c$/.test(name)){
   for(const [key,{bank,local,data}] of arrays(src,bytes,symbols,banks)){
    const chr=key.startsWith('chr_pool');
-   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
+   check(!pools.has(bank)&&(local===0||chr&&[203,204,208,197,202,215,155].includes(bank)&&data.length<=(bank===202?6144:8192))&&key===(chr?'chr_pool':'row_pool')+bank&&
     data.length%(chr?16:bank<156?48:84)===0,'Packed VRAM page '+key);
    pools.set(bank,data);pages.set(bank,local+data.length);kernelBytes+=local;
    if(chr)chrBytes+=data.length;else {rowBytes+=data.length;rowCount+=data.length/(bank<156?48:84);}
@@ -149,7 +165,7 @@ export async function readRegion(root,area){
   let n=0;
   // Animation, numerals, bows, hits and the fixed-address summon
   // programs precede contiguous profile tails on the paired cartridge.
-  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,182].includes(bank);
+  const overlap=pooled&&[47,48,57,63,206,209,212,221,223,213,227,228,222,126,127,64,60,61,62,207,226,220,29,157,56,73,199,76,78,210,125,119,11,182,155,21,22,23,205,8,16,230,7,3,195].includes(bank);
   for(const [name,entry] of arrays(sources.get('encounter'+profile+'.c'),bytes,symbols,banks)){
    const m=name.match(/^encounter_([a-z_]+)(\d+)$/);
    check(m&&Number(m[2])===profile&&entry.bank===bank,'Regional profile symbol '+name);
@@ -193,6 +209,25 @@ export async function readRegion(root,area){
    }
   }
  }
+ if(pooled){
+  // Tails of the underwater profiles share their banks with the
+  // resident terrain, Dragon Peak animation and the audio driver page.
+  for(let i=0;i<3;i++){
+   const bank=21+i,base=bank*65536+0x4000;
+   if(!pages.has(bank))continue;
+   check(symbols['_resident_patterns'+i]===base+pages.get(bank)&&
+    symbols['_resident_palette'+i]+32===base+banks.get(bank),'Resident terrain tail '+i);
+   kernelBytes+=banks.get(bank)-pages.get(bank);pages.set(bank,banks.get(bank));
+  }
+  if(pages.has(205))for(const row of arrays(sources.get('dragon-entry.c'),bytes,symbols,banks).values()){
+   check(row.bank===205&&row.local===pages.get(205),'Dragon Peak tail');
+   pages.set(205,row.local+row.data.length);kernelBytes+=row.data.length;
+  }
+  if(pages.has(8)){
+   check(symbols._ff3_audio_bank36===8*65536+0x4000+pages.get(8),'Audio page tail');
+   pages.set(8,pages.get(8)+8192);kernelBytes+=8192;
+  }
+ }
  if(pooled&&pages.has(29)){
   for(const row of arrays(sources.get('angles.c'),bytes,symbols,banks).values()){
    check(row.bank===29&&row.local===pages.get(29),'Strike arrays follow the encounter records');
@@ -215,6 +250,13 @@ export async function readRegion(root,area){
    check(row.bank===220&&row.local===pages.get(220),'Shared Gutsco payload');
    pages.set(220,row.local+row.data.length);kernelBytes+=row.data.length;
   }
+ }
+ // The underwater row decoder and its private tables follow the shared rows.
+ if(pooled&&pages.has(152)){
+  const base=152*65536+0x4000;
+  check(symbols._ff3_sea_copy===base+pages.get(152)&&symbols._ff3_sea_row>symbols._ff3_sea_copy&&
+   symbols._ff3_sea_row<base+banks.get(152),'Underwater row decoder placement');
+  kernelBytes+=banks.get(152)-pages.get(152);pages.set(152,banks.get(152));
  }
  const holes=[];
  // The linked command directory follows the shared tile tail.

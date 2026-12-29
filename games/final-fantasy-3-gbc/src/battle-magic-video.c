@@ -4,9 +4,6 @@
 #include "battle-magic-video.h"
 #ifdef FF3_PAIRED
 #include "battle-ordinary-video.h"
-#define FF3_PRECAST_GRID
-#include "precast-assets.h"
-#undef FF3_PRECAST_GRID
 #endif
 #include "battle-magic-frames.h"
 #include "battle-strike-video.h"
@@ -66,30 +63,6 @@ void ff3_native_service(void) NONBANKED;
 #define read_vram ff3_effect_read
 static uint8_t reverse_bits(uint8_t v){v=((v&85)<<1)|((v>>1)&85);v=((v&51)<<2)|((v>>2)&51);return(v<<4)|(v>>4);}
 static void orient(uint8_t*out,uint8_t a){uint8_t y,i;for(y=0;y<8;y++){i=(a&64?7-y:y)*2;out[y*2]=a&32?reverse_bits(glyph[i]):glyph[i];out[y*2+1]=a&32?reverse_bits(glyph[i+1]):glyph[i+1];}}
-#ifdef FF3_PAIRED
-/* B129: the last eight star orbits can meet four residuals on a
- * single line. Fold just the stars, keeping their original OAM order
- * within the tile. The staff has already released tiles 74..86. */
-uint8_t ff3_white_grid(uint8_t*out,uint8_t t,uint8_t back) BANKED {
- uint8_t i,x,y,n=t<4?9:t==7?1:4;
- if(t<4){
-  memcpy(text_staging,star_grid+144u*t,144);
-  ff3_text_copy(0,0x84a0,text_staging,144);
- }else if(t==4){
-  memcpy(text_staging,star_last,256);
-  ff3_text_copy(0,0x8490,text_staging,256);
- }
- for(i=0;i<n;i++){
-  if(t<4){x=(i%3)*8-4;y=(i/3)*8;}
-  else{x=t==7?4:8*(i&1);y=t==7?7:3+8*(i>>1);}
-  out[24+i*4]=out[0]+y;
-  out[25+i*4]=out[1]+(back?-1-x:x);
-  out[26+i*4]=74+(t<4?0:(t-4)*4)+i;
-  out[27+i*4]=back?35:3;
- }
- return 6+n;
-}
-#endif
 static void request(uint8_t page){next_page=page;party_pending=1;}
 static void complete(void){while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 static void publish(uint8_t page){request(page);complete();}
