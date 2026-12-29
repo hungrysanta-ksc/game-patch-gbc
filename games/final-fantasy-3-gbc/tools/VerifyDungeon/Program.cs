@@ -1302,6 +1302,76 @@ class Program {
     if(c.TryGetProperty("towerMirror",out var mirrorPlan)){
      Snapshot("start");
      if(mirrorPlan.TryGetProperty("finale",out var finale)){
+      // FC at AF73 leaves the PC on AF75 for the whole delay. Count
+      // actual map publications and acknowledge only complete windows.
+      void Homecoming(){
+       int rooms=0,lines=0,finalLoop=-1;
+       uint revision=Num("story_revision");
+       string Guards()=>Mem(39,0x17f0,16)+Mem(39,0x1940,16)+Mem(39,0x1b60,16)+Mem(39,0x1ca0,16);
+       uint Roll(uint i)=>Core.GetMemoryValue(39,0x17e0+i);
+       var seen=new HashSet<string>();
+       string progress=Text("output")+".progress";
+       void Save(string label,object info){
+        File.AppendAllText(progress,$"{label} frame={frames} pc={Num("npc_pc",2):x} map={F(23)}/{F(24)} rev={Num("story_revision")} song={Num("native_external_serial",2)}\n");
+        StoryShot(label,info);
+       }
+       Save("ending",new{guards=Guards()});
+       for(int start=frames;frames-start<125000;){
+        Assert(Num("scene_phase")==1&&(Num("story_transition")!=0||Num("npc_event")==101&&Num("npc_active")!=0),"Homecoming owner "+Status());
+        if(Num("story_transition")==0&&Num("story_revision")!=revision){
+         Assert(Num("story_revision")==((revision+1)&255),"One transition "+Status());
+         revision=Num("story_revision");
+         Save("homecome-"+rooms++,new{hidden=Num("cabin_hidden"),guards=Guards()});
+        }
+        if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+         Idle(3);
+         Save("home-text-"+lines++,new{hidden=Num("cabin_hidden"),guards=Guards(),
+          shadow=Mem(7,(uint)F(46)<<8,160),split=Mem(7,0xcf00,102)});
+         PageButton();continue;
+        }
+        uint cursor=Num("npc_pc",2);
+        if(Num("story_world")!=0&&Num("story_transition")==0&&
+           cursor is 0x2f8c or 0x303d or 0x307a or 0x30d3 or 0x30fa&&
+           (Core.GetMemoryValue(7,Addr("npc_execution")+4)&128)!=0&&seen.Add("flight-"+cursor)){
+         // Observe the active airship and its shadow during FC, after
+         // the final tile has been submitted and before the next FB.
+         var sample=new List<object>();
+         var visible=new List<string>();
+         for(int j=0;j<14;j++){
+          JourneyFrame();
+          Assert((Num("npc_pc",2)==cursor||Num("npc_pc",2)==cursor+2)&&Num("story_transition")==0,"Unbroken airship dwell "+Status());
+          if(F(46) is 192 or 220)sample.Add(new{clock=Num("world_oam_clock"),
+           oam=Mem(7,(uint)F(46)<<8,160),guest=Bytes("field_guest",12),
+           field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)});
+          visible.Add(Mem(44,0,160));
+         }
+         Save($"flight-{cursor:x}",new{submitted=sample,visible=visible.TakeLast(3).ToArray(),guards=Guards()});
+        }
+        if(Num("npc_pc",2)==0x316b&&Roll(0)==221){
+         uint stage=Roll(1),step=Roll(2)+256*Roll(3),page=Roll(4),subframe=Roll(5)+256*Roll(6);
+         void Capture(string label){
+          if(seen.Add(label))Save(label,new{stage,step,page,subframe,guards=Guards(),l=Mem(7,0xff40,24)});
+         }
+         if(stage==1&&step>=1900)Capture("roll-intro");
+         if(stage==1&&step>=2900)Capture("roll-pulse");
+         // Sample after the 60 walking frames, 65 swing frames,
+         // full text upload and 112-step fade of party members.
+         if(stage==2&&subframe>=(page>=31?280:page is >=1 and <=8?170:130))Capture("roll-page-"+page);
+         if(stage==3&&step>=190)Capture("roll-end");
+         if(stage==4&&step>=100){
+          if(finalLoop<0)finalLoop=frames;
+          if(frames-finalLoop==60){
+           Capture("roll-stars");Audit.SetInputOverrides(0,new Audit.Buttons{A=1,B=1,Start=1,Select=1});
+          }
+          if(frames-finalLoop==75)Keys("");
+          if(frames-finalLoop>=240&&Core.GetMemoryValue(7,0xff55)==255){Capture("credits");done=true;return;}
+         }
+        }
+        if(frames%240==0)File.AppendAllText(progress,$"frame={frames} pc={Num("npc_pc",2):x} stage={Roll(1)} step={Roll(2)+256*Roll(3)} map={F(23)}/{F(24)} phase={F(19)} tr={Num("story_transition")}\n");
+        JourneyFrame();
+       }
+       throw new Exception("Homecoming timeout "+Status());
+      }
       // This is a section probe, not a dungeon save feature. Load
       // the carried party through AE97, then ask the normal map
       // loader for the hub. From there use only controller input.
@@ -1363,9 +1433,7 @@ class Program {
           reunion=true;StoryShot("reunion");
          }
          if(reunion&&Num("npc_event")==101&&Num("npc_pc",2)==0x2f75){
-          Idle(180);
-          Assert(Num("npc_active")!=0&&Num("npc_pc",2)==0x2f75,"Reunion handoff "+Status());
-          StoryShot("ending");done=true;return;
+          Homecoming();return;
          }
         }
        }

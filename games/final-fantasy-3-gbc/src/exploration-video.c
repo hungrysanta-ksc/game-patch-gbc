@@ -145,11 +145,13 @@ static void publish_irq(void) NONBANKED {
  /* This scratch belongs to the field overlay only. Latch the same
   * page as the DMA that just completed, until the next VBlank. */
  if((_shadow_OAM_base==0xdc||_shadow_OAM_base==0xc0)&&
-    ((!field.world&&field.map==67)||(field.world==3&&field.map==86))&&
+    ((!field.world&&(field.map==67||field.map==253))||(field.world==3&&field.map==86))&&
     *(uint8_t*)(_shadow_OAM_base==0xdc?0xcf61:0xcf60)){
   *(uint8_t*)0xcf62=_shadow_OAM_base==0xdc?(field.world?48:32):0;
   *(uint8_t*)0xcf63=field.world?112:128;
-  *(uint8_t*)0xcf64=field.world?2:4;
+  /* Ur's lower pair can already be walking. Finish seven
+   * intervals in 21 lines, leaving ten lines for a timer IRQ. */
+  *(uint8_t*)0xcf64=field.world?2:field.map==253?3:4;
   *(uint8_t*)0xcf65=0;
   /* The previous owner drains STAT in ff3_scene_lcd_stop. During
    * VBlank LY exceeds the first split line. Never race the timer by rewriting IF here. */

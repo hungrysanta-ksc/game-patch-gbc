@@ -110,7 +110,7 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   atCell('ending',reunion.map,...reunion.position);
   check(ending.pc===reunion.pc&&actorPositions(unpack(ending.part1)).join()===reunion.actors.join(),'Reunion state');
   ref.pages.push(...reunion.pages);
-  const songs=sound.requests.slice(shot('after-cloud').serial).map(r=>[r.op,r.arg]);
+  const songs=sound.requests.slice(shot('after-cloud').serial,ending.serial).map(r=>[r.op,r.arg]);
   check(songs.join()===[[2,60],[5,127],[2,55],...reunion.audio].join(),'DC and FA FE audio '+songs);
   console.log({collapse,split,dma,copy,songs});
  }

@@ -98,6 +98,11 @@ if(paired){
 }
 if(paired)await fs.writeFile(gen+'/saronia.h',(await import('./saronia-source.mjs')).saroniaHeader(data));
 if(paired)await fs.writeFile(gen+'/town.h',(await import('./ur-town.mjs')).townHeader(data));
+if(paired){
+ const {code,assets}=await (await import('./staff-roll.mjs')).staffRollHeaders(data,local.text);
+ await fs.writeFile(gen+'/staff-roll.h',code);
+ await fs.writeFile(gen+'/staff-roll-data.h',assets);
+}
 if(paired)await fs.writeFile(gen+'/epilogue.h',await (await import('./dark-epilogue.mjs')).epilogueHeader(data,local.text));
 if(paired)await fs.writeFile(gen+'/prologue.h',await (await import('./wind-prologue.mjs')).prologueHeader(data,local.text));
 if(world)await fs.writeFile(gen+'/vehicle-poses.h',vehicleHeader(data,paired));
@@ -167,7 +172,7 @@ if(episode)flags.push('-DFF3_EPISODE_SLOT='+episode.slot,'-DFF3_EPISODE_PRESET='
 async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,maxBuffer:8e6,timeout:600000});await fs.writeFile(out+'/'+name+'.log',r.stdout+r.stderr);}catch(e){await fs.writeFile(out+'/'+name+'.log',(e.stdout||'')+(e.stderr||''));throw e;}}
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
-const entries=[...(paired?[['field-text-bank',null],['field-storage','FF3_FIELD'],['nautilus','FF3_FIELD'],['underwater','FF3_FIELD'],['battle-white-grid',null],['boulder','FF3_FIELD'],['saronia','FF3_FIELD'],['town','FF3_FIELD'],['wind-prologue',null],['dark-epilogue',null],['battle-final-video',null],['battle-profile',null],['battle-directory',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+const entries=[...(paired?[['field-text-bank',null],['field-storage','FF3_FIELD'],['nautilus','FF3_FIELD'],['underwater','FF3_FIELD'],['battle-white-grid',null],['boulder','FF3_FIELD'],['saronia','FF3_FIELD'],['town','FF3_FIELD'],['wind-prologue',null],['dark-epilogue',null],['staff-roll',null],['staff-roll-data',null],['battle-final-video',null],['battle-profile',null],['battle-directory',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];
@@ -208,7 +213,7 @@ if(paired){
 // Keep storage after the native audio page in 4. The B129 star grid
 // and field display restore share bank 59 after its aligned job CHR.
 // Move the object by name so the entries array keeps its compile order.
-if(paired)for(const module of ['dark-epilogue','battle-final-video','field-storage','battle-white-grid','field-restore','nautilus','underwater']){
+if(paired)for(const module of ['world-chart','staff-roll','staff-roll-data','dark-epilogue','battle-final-video','field-storage','battle-white-grid','field-restore','nautilus','underwater']){
  const index=objects.indexOf(out+'/'+module+'.o');
  check(index>=0,'Missing tail module '+module);
  assetObjects.push(...objects.splice(index,1));

@@ -1,6 +1,6 @@
 # 어둠의 구름 최종전과 첫 재회
 
-[네 수호자와 전사 해방](dark-crystals.md)에서 이어지는 구간이다. 통합 ROM에서 중앙 통로의 일반 조우, 최종전 두 분기, 전멸 복귀, 구름 소멸과 한글 에필로그를 거쳐 254번 방 첫 대화까지 실행한다. 대화 직후 원작 PC AF75에서 후속 구현을 기다린다. 귀환 순회와 스태프 롤은 아직 실행하지 않는다.
+[네 수호자와 전사 해방](dark-crystals.md)에서 이어지는 구간이다. 통합 ROM에서 중앙 통로의 일반 조우, 최종전 두 분기, 전멸 복귀, 구름 소멸과 한글 에필로그를 거쳐 254번 방 첫 대화까지 실행한다. 이 문서의 검증 범위는 첫 대화 직후인 원작 PC AF75까지다. 이후는 [귀환 순회와 스태프 롤](homecoming-credits.md)에서 이어진다.
 
 ## 원본 진행 조건
 
@@ -25,9 +25,9 @@
 ```powershell
 node tools/build-scene-layout.mjs --paired
 $run = @('tools/verify-tower-mirror.mjs', $guardians, "--argus=$argus", '--poll', '--finale')
-node @run
+node @run --pause=120
 node @run --incomplete
-node @run --pause=120 --expect-defeat
+node @run --expect-defeat
 node --test tests/final-field.test.mjs tests/final-battle.test.mjs tests/dark-epilogue.test.mjs
 ```
 
@@ -35,7 +35,7 @@ $guardians와 $argus에 각 결과 JSON 경로를 지정한다. 호스트 C 대�
 
 205번은 원작의 저장 지점이 아니다. 검증기는 앞선 플레이 기록의 1,024바이트 상태를 사용해 월드에서 부팅하고 205번으로 전환을 요청한다. 이후에는 이동, 필드 회복과 전투 명령 모두 입력으로 진행한다. 일반 조우와 난수는 그대로 둔다. 새 게임부터 무중단으로 완주한 기록은 아니다. 로컬 배포 시험용 저장 슬롯은 205번 검증과 별개로 일반 부팅에서 45레벨로 고대인의 미궁 앞, SELECT 부팅에서 53레벨로 수정탑 앞에서 시작한다.
 
-## 통합 ROM에서 확인한 결과
+## PR #238 당시 통합 ROM에서 확인한 결과
 
 Mesen에서 각 경로를 한 번씩 부팅했다. 세 경로 모두 81걸음 동안 70회 조우를 판정하고 357번 편성을 두 번 만났다. 101번 경로에는 실제 MP를 쓴 필드 회복 한 번이 포함된다.
 

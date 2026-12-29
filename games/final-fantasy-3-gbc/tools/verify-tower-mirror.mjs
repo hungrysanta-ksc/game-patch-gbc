@@ -58,7 +58,9 @@ check(Number.isInteger(pause)&&pause>=0&&pause<=1800&&(finale||!pause),'--pause=
 // Only the assertions differ. A delayed final step is normal input,
 // and the same captured run can never validate both outcomes.
 const expectDefeat=process.argv.includes('--expect-defeat');
-check(!expectDefeat||(finale&&!incomplete&&pause>0),'Use --expect-defeat for --finale --pause=N only');
+// Battle RNG includes the live field phase. Even an immediate final
+// step can lose. Keep the assertion explicit for both input schedules.
+check(!expectDefeat||(finale&&!incomplete),'Use --expect-defeat with --finale for formation 376 only');
 const defeat=incomplete||expectDefeat;
 const reverseGuardians=process.argv.includes('--reverse-guardians');
 const dark=reverseGuardians||process.argv.includes('--guardians');
@@ -242,7 +244,12 @@ function auditEntry({pc,formation,state},index){
 if(finale){
  const branch=auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,auditEntry,incomplete,defeat,enemySounds,busLog});
  pages.push(...branch.pages);messages.push(...branch.messages);
- if(!defeat)console.log('DC verified',await (await import('./verify-epilogue.mjs')).verifyEpilogue(data,local.text,q.storyShots));
+ if(!defeat){
+  console.log('DC verified',await (await import('./verify-epilogue.mjs')).verifyEpilogue(data,local.text,q.storyShots));
+  const tour=await (await import('./verify-homecoming.mjs')).auditHomecoming(data,g,q,sound,busLog);
+  pages.push(...tour.pages);messages.push(...tour.messages);
+  console.log('DD verified',await (await import('./verify-roll.mjs')).verifyRoll(data,local,q));
+ }
 }
 if(xande){
  atCell('audience',204,7,11);atCell('revived',204,7,11);atCell('portal',204,7,8);
@@ -409,7 +416,7 @@ if(xande||finale){
   line.forEach((v,i)=>bytes.writeUInt16LE(v,2*i));towerWords.set(id,bytes);
  }
 }
-const captures=q.storyShots.filter(s=>s.flight?.submitted);
+const captures=q.storyShots.filter(s=>s.flight?.submitted&&!s.label.startsWith('flight-'));
 check(captures.length===(finale?5:dark?67:xande?18:13)&&captures.every(s=>s.flight.guards==='a7'.repeat(64)),'Landing count and field guards');
 const pixels=await auditLandings(data,w,{home,storyShots:captures});
 check(pixels===captures.length*160*144,'Arrival LCD');
@@ -431,7 +438,7 @@ for(const s of pages){
    words=raw.subarray(start,start+length);
   }
  }else check(more,'Extra page '+s.label);
- const f=unpack(s.field),expected=messages[group],map=256+f[24];
+ const f=unpack(s.field),expected=messages[group],map=(f[23]?256:0)+f[24];
  check(s.page===++page&&s.text===expected.id&&s.pc===expected.pc&&f[24]===expected.map&&
   s.flight.hidden===expected.hidden&&actorPositions(unpack(s.part1)).join()===expected.actors.join(),'D219 actors and PC '+s.label);
  const party=unpack(s.state),leader=256+party[14],status=party[leader+2];

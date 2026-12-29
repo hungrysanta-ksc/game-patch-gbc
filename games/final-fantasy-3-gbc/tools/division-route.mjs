@@ -188,7 +188,7 @@ export async function auditLandings(data,r,q,projectLayout){
   const actual=screenshotRgb(await fs.readFile(dir+files[s.shot]));
   // Validate the live hardware state unconditionally. A previous pose
   // is admissible only with its measured OAM, clock and object records.
-  let sample={},visible=[];
+  let sample={},visible=[],interrupted=false;
   if((map===67||map===342)&&s.flight?.first){
    const f=unpack(s.field);f[73]=s.oamClock;sample={field:f.toString('hex')};
   }
@@ -297,7 +297,15 @@ export async function auditLandings(data,r,q,projectLayout){
     const guest=g.toString('hex');
     return matches(guest)?[{...p,guest}]:[];
    });
-   const page=submitted.findLast(p=>p.oam===s.screen.oam);
+   let page=submitted.findLast(p=>p.oam===s.screen.oam);
+   if(!page&&s.world&&s.flight.visible?.length===3){
+    // A VBlank stop can catch the *last* DMA in progress. Require
+    // four consecutive verified pages on the same stationary cell,
+    // two measured prior frames, and an exact prefix/suffix match.
+    // Only the last complete page can have reached the LCD.
+    page=flightDmaPage(s.flight.submitted,submitted,s.flight.visible,s.screen.oam);
+    interrupted=true;
+   }
    check(page,'Missing submitted OAM '+s.label);
    const field=unpack(page.field??s.field);field[73]=page.clock;
    sample={...page,oamClock:page.clock,field:field.toString('hex')};
@@ -354,8 +362,20 @@ export async function auditLandings(data,r,q,projectLayout){
    }
   }
   const current=render(sample);
-  check(current.equals(actual)||visible.some(page=>render(page).equals(actual))||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);
+  if(interrupted)check(current.equals(actual),'Pre-DMA picture '+s.label);
+  else check(current.equals(actual)||visible.some(page=>render(page).equals(actual))||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);
   pixels+=160*144;
  }
  return pixels;
+}
+
+export function flightDmaPage(raw,verified,visible,live){
+ if(raw.length<4||visible.length!==3||live.length!==320||live!==visible[2])return;
+ const pages=raw.slice(-4),[z,a,b,c]=pages;
+ if(!c.field||z.oam!==visible[0]||a.oam!==visible[1]||live===b.oam||live===c.oam)return;
+ if(!pages.every((p,i)=>p.field&&p.field.slice(4,8)==='0000'&&p.oam.length===320&&
+   p.field.slice(0,4)===c.field.slice(0,4)&&p.field.slice(46,50)===c.field.slice(46,50)&&
+   p.field.slice(80,88)===c.field.slice(80,88)&&p.clock===((z.clock+i)&255)&&
+   verified.includes(p)))return;
+ for(let k=2;k<320;k+=2)if(live===c.oam.slice(0,k)+b.oam.slice(k))return b;
 }

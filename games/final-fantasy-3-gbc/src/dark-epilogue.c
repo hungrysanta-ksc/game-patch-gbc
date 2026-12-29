@@ -12,6 +12,8 @@
 #include "epilogue.h"
 void ff3_native_service(void) NONBANKED;
 void ff3_event_audio(uint8_t) BANKED;
+extern const uint8_t roll_logo[];
+void ff3_party_copy(uint8_t bank,const void *src,void *dst,uint16_t n) NONBANKED;
 typedef struct {uint8_t life,speed,phase,angle,age;} Particle;
 #define STARS ((Particle *)0xd650)
 #define MAP ((uint8_t *)0xd000)
@@ -73,10 +75,13 @@ static void picture(uint16_t scroll,uint8_t count,uint8_t speed){
  uint8_t i,x,y,n=0,objects=0,mask,*cell,*b,*o;
  const uint8_t *r;
  uint8_t other=(LCDC_REG&8)?0:1,page=_shadow_OAM_base==0xc0?0xdc:0xc0;
+ uint8_t end=scroll==0xffff;
  Particle *p=STARS;
+ if(end)scroll=0;
  o=page==0xdc?field_oam:(uint8_t*)shadow_OAM;
  memset(o,0,160);
  memcpy(MAP,sky_pages+(scroll>>3)*32,608);
+ if(end)for(i=0;i<3;i++)memcpy(MAP+261+i*32,(void*)(0xd7a0u+i*10),10);
  ff3_native_service();
  for(i=0;i<count;i++,p++){
   if(i==31)ff3_native_service();
@@ -86,7 +91,7 @@ static void picture(uint16_t scroll,uint8_t count,uint8_t speed){
    /* B370 #1..3. Keep each pattern at native size and center it. */
    if((uint8_t)(y+4)>=152||(uint8_t)(x+4)>=168)continue;
    if(objects==40){field.video_fault=1;return;}
-   *o++=y+12;*o++=x+4;*o++=p->age>=120?1:p->age>=100?2:3;*o++=(i&15)?1:0;
+   *o++=y+12;*o++=x+4;*o++=p->age>=120?1:p->age>=100?2:3;*o++=((i&15)?1:0)|(end?128:0);
    objects++;
   }else{
    /* CHR #4 is one pixel. Merge into a copy of the glyph, including
@@ -99,12 +104,15 @@ static void picture(uint16_t scroll,uint8_t count,uint8_t speed){
    if(!*cell&&(i&15)){*cell=128+(y&7)*8+(x&7);continue;}
    if(*cell<192){
     b=TILES+(uint16_t)n*16;
-    if(*cell<128)memcpy(b,sky_letters+(uint16_t)*cell*16,16);
+    if(end&&*cell&&*cell<128)ff3_party_copy(148,roll_logo+((uint16_t)(*cell-5)<<4),b,16);
+    else if(*cell<128)memcpy(b,sky_letters+(uint16_t)*cell*16,16);
     else{memset(b,0,16);b[((*cell>>2)&14)+1]=0x80>>(*cell&7);}
     *cell=192+n++;
    }
    b=TILES+(uint16_t)(*cell-192)*16+2*(y&7);
    mask=0x80>>(x&7);
+   /* B38B priority bit 5 protects only opaque logo pixels. */
+   if(end&&((b[0]|b[1])&mask))continue;
    b[0]&=~mask;b[1]&=~mask;b[(i&15)!=0]|=mask;
   }
 
@@ -121,6 +129,9 @@ static void picture(uint16_t scroll,uint8_t count,uint8_t speed){
  ff3_field_publish(page,0,scroll&7);ff3_field_flush();
 
 }
+
+/* B9EF keeps the same B413 engine behind the final emblem forever. */
+void ff3_end_picture(void) BANKED {picture(0xffff,63,0);}
 
 uint8_t ff3_epilogue(void) BANKED {
  uint8_t i,j,k,level,visible=63;

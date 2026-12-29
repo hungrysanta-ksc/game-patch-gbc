@@ -15,10 +15,10 @@ export async function verifyEpilogue(rom,config,shots){
   }
   return {label:s.label,bank,scroll:parseInt(s.scroll.slice(0,2),16),oam:oam.toLowerCase(),bg};
  });
- const stars=Array.from({length:63},()=>({angle:0,life:1,age:0,phase:255,speed:255}));
+ const stars=Array.from({length:63},()=>({angle:0,life:1,age:0,phase:0,speed:255}));
  let angle=112,next=0,frame=0;
  function step(count,spin,scroll){
-  const pending=captures.filter(c=>!c.matched&&c.scroll===(scroll&7)&&c.bank===(frame&1));
+  const pending=captures.filter(c=>!c.matched&&c.scroll===(scroll&7)&&c.bank===((frame+1)&1));
   if(pending.length){
    const oam=Buffer.alloc(160),points=[];
    let off=0;
@@ -58,6 +58,9 @@ export async function verifyEpilogue(rom,config,shots){
   }
   frame++;
  }
+ // B3EA publishes one unscrolled sky on the second map before the
+ // fade. The very first 255 increment does not yet carry.
+ step(63,0,0);
  for(let i=0;i<6;i++){
   for(let j=0;j<7;j++)step(63,0,i*144);
   for(let j=1;j<=240;j++)step(63,0,i*144+Math.floor(j*3/5));

@@ -32,7 +32,19 @@ export function dogaText(story){
  const futile=tower(1,1).split('\\n')[0].split(' ').slice(-2).join(' ');
  const subject=cloud(9).split('\\n').at(-1).split(' ').at(-3);
  const challenge=[subject,...taunt.at(-1).split(' ').slice(2)].join(' ').replace(/\.$/,'!');
+ // AF75..B16A. F1 D1 belongs to the same conversation as F5.
+ // In Ur, FE precedes FD. The 18/8000 lines split before the
+ // village crowd and once again after all twelve actors turn.
+ const home=(scene,room,first,last)=>Array.from({length:last-first+1},(_,i)=>
+  line('E0101_'+String(scene).padStart(2,'0')+'_'+room+'_a_',first+i)).join('\\n')
+  .replace(/\(PC([1-4])\)/g,(_,i)=>['루네스','아르크','레피아','잉구스'][i-1]).replaceAll('~','ー');
  return [
+  [240,home(3,'143',1,2)],[241,home(4,'097',3,5)],[242,home(4,'097',6,8)],
+  [243,home(5,'143',1,2)],[244,home(6,'108',3,5)],
+  [245,home(7,'143',1,2)],[209,home(7,'143',3,10)],
+  [246,home(8,'036',1,2)],[247,home(8,'036',3,5)],[248,home(8,'036',6,7)],[249,home(8,'036',8,16)],
+  [250,home(9,'143',1,6)],[251,home(10,'005',1,2)],[252,home(10,'005',3,7)],
+  [254,home(10,'005',8,17)],[253,home(10,'005',18,22)],
   [80,dark(93,327)],[81,dark(94,327,4)],[82,dark(95,329)],[83,dark(96,329,3)],
   [84,dark(97,331)],[85,dark(98,331,2)],[86,dark(99,333)],[87,dark(100,333,2)],
   [88,cloud(1)],[89,cloud(2,3)],[90,cloud(4,5,6,7)],[91,cloud(8,9)],[92,[futile,challenge,taunt[0]].join('\\n')],

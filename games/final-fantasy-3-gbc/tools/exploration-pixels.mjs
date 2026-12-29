@@ -113,6 +113,32 @@ export function fieldOam(rom,assets,f,part1,part2,s){
    upper.subarray(0,112),lower.subarray(0,n),upper.subarray(112+n)]))),'Sewer OAM transfer');
   return {oam,physical,cameraX,cameraY};
  }
+ if(s?.flight?.shadow&&!f[23]&&f[24]===253&&cameraY>=352&&cameraY<=368){
+  // B0..B1 Ur crowd. Keep every DB58 OBJ for the pixel comparison.
+  // The last eight hardware entries are reused only after the top
+  // guests and before the bottom guests, verified on the FE80 bus.
+  const oam=Buffer.from(sprites),top=Buffer.alloc(160),tail=Buffer.alloc(32);
+  let common=0,high=128,low=0;
+  for(let i=0;i<oam.length;i+=4){
+   const slot=oam[i+2]>>4;
+   if(slot===3||slot===7){oam.copy(top,high,i,i+4);high+=4;}
+   else if(slot===6||slot===10){oam.copy(tail,low,i,i+4);low+=4;}
+   else{ oam.copy(top,common,i,i+4);common+=4; }
+  }
+  const split=Buffer.from(s.flight.split,'hex'),page=f[46]===220?1:0;
+  check(common<=128&&high<=160&&low<=32&&f[46]===(page?220:192)&&
+   top.toString('hex')===s.flight.shadow&&tail.equals(split.subarray(32*page,32*page+32))&&
+   split[96+page]===396-cameraY,'Ur submitted OAM split '+s.label);
+  for(let y=16;y<160;y++){
+   let count=0;
+   for(let i=0;i<oam.length;i+=4)if(y>=oam[i]&&y<oam[i]+8)count++;
+   check(count<=10,'Ur scanline '+y);
+  }
+  const physical=Buffer.from(s.screen.oam,'hex');
+  check(Array.from({length:9},(_,n)=>n*4).some(n=>physical.equals(Buffer.concat([
+   top.subarray(0,128),tail.subarray(0,n),top.subarray(128+n)]))),'Ur physical OAM '+s.label);
+  return {oam,physical,cameraX,cameraY};
+ }
  if(s?.flight?.first&&f[24]===67&&cameraY===224){
   // Independent reference at (15,18). Keep all source objects for
   // the pixel comparison. Derive the two OAM bands from Y alone.
