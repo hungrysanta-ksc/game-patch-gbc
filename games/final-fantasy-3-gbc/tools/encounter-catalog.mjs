@@ -65,6 +65,20 @@ export function odinRoom(rom){
   monster:202,background:rom[at(57,0xbc00)+256+34]};
 }
 export const circleFloors=[100,101,103];
+// FA 69 leads to 105. E2AF selects three property records for the
+// split floor. 116..118 share a layout and the same four chest bits.
+export const grottoFloors=[105,106,115,116,117,118,120,121];
+// Two B70F calls in the same event. Retain both script continuations
+// independently even though the room, trigger and terrain are identical.
+export function grottoBattles(rom){
+ const {calls}=eventBattleRecords(rom);
+ return [[23,215,363],[31,216,384]].map(([index,monster,formation])=>{
+  const call=calls.find(c=>c.event===106&&c.index===index);
+  check(call?.candidates[1]===formation&&call.operand===formation-256,'Grotto F7 site '+index);
+  const {event,operand,offset,resumeOffset}=call;
+  return {event,index,operand,offset,resumeOffset,formation,world:1,map:121,npc:75,monster,background:rom[at(57,0xbc00)+256+121]};
+ });
+}
 export const dragoonFloors=[37,38,157,158,159,207];
 export function saroniaBattles(rom){
  const {calls}=eventBattleRecords(rom);
@@ -140,7 +154,7 @@ export function djinnRoom(rom){
   formation:call.candidates[0],monster:205,background:rom[0x73c10+map]};
 }
 export function journeyCatalog(rom,worldRoute=false,region,division=false){
- const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id),...ruinsFloors.map(id=>256+id),256+136]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
+ const maps=(worldRoute?(dungeonMaps.concat(division?[181,115,114,...sealedEncounters,92,123,183,97,98,99,100,...owenMaps,116,117,118,119,136,137,138,140,141,142,143,144,145,146,...divisionMaps.map(id=>256+id),...waterFloors.map(id=>256+id),...sewerFloors.map(id=>256+id),...goldorFloors.map(id=>256+id),...dragoonFloors.map(id=>256+id),...circleFloors.map(id=>256+id),...ruinsFloors.map(id=>256+id),256+136,...grottoFloors.map(id=>256+id)]:[]).filter(index=>region===undefined||(index>=256)===!!region)):[142,143,256+236,256+237]).map(index=>({
   map:index&255,world:index>255?3:0,group:rom[at(0x2e,0x92f0)+index],background:rom[at(0x39,0xbc00)+index]
  }));
  // C6F7 uses the camera before the step. C19D reads terrain after it.
@@ -172,7 +186,7 @@ export function journeyCatalog(rom,worldRoute=false,region,division=false){
   const index=map+256;
   maps.push({map,world:4,group:rom[at(46,0x92f0)+index],background:rom[at(57,0xbc00)+index]});
  }
- const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136);
+ const shared=m=>m.world===4||m.world===3&&(dragoonFloors.includes(m.map)||circleFloors.includes(m.map)||ruinsFloors.includes(m.map)||m.map===136||grottoFloors.includes(m.map));
  for(const {world,group:id,background:room,map} of [...maps.filter(m=>!shared(m)),...maps.filter(shared)]){
   // Tower and surface share group 91. The circle has its own three
   // groups with raw terrain $28 (including the escape restriction).

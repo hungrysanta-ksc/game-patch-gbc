@@ -47,12 +47,18 @@ typedef char size_check[sizeof(Family)<=128?1:-1];
 #define dots (battle_workspace.map+176)
 #define tall (w->header[0])
 static uint16_t word(uint8_t*p){return p[0]|((uint16_t)p[1]<<8);}
+#ifdef FF3_PAIRED
+/* Same packed Odin emitter as the A738 slash plans in the compiler. */
+static uint8_t coastal_odin(uint16_t f){
+ return f==59||(f>=279&&f<=281)||f==283||f==289||f==306||f==308||(f>=323&&f<=325);
+}
+#endif
 static void fetch(uint16_t pos,uint8_t*p,uint8_t n){
 #ifdef FF3_PAIRED
  if(w->bank==34){
   extern const uint8_t summon_tokkul[];
   extern volatile uint16_t scene_formation;
-  if(scene_formation==59||(scene_formation>=279&&scene_formation<=281)||scene_formation==283||scene_formation==289||scene_formation==306||scene_formation==308){ff3_party_copy(34,summon_tokkul+pos,p,n);return;}
+  if(coastal_odin(scene_formation)){ff3_party_copy(34,summon_tokkul+pos,p,n);return;}
  }
 #endif
  ff3_party_copy(w->bank,(const void*)(0x4000+pos),p,n);
@@ -197,7 +203,7 @@ static uint8_t begin(void){
  w->active=1;w->id=animation_state.summon_id*3+animation_state.summon_kind;
  w->bank=205+w->id;
 #ifdef FF3_PAIRED
- {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==41||scene_formation==42||scene_formation==47||scene_formation==59||(scene_formation>=279&&scene_formation<=281)||scene_formation==283||scene_formation==289||scene_formation==306||scene_formation==308))w->bank=34;}
+ {extern volatile uint16_t scene_formation;if(w->id==16&&(scene_formation==28||scene_formation==41||scene_formation==42||scene_formation==47||coastal_odin(scene_formation)))w->bank=34;}
 #endif
  w->back=party_state.battle_type==0x88;
  fetch(0,w->header,16);

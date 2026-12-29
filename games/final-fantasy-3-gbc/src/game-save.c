@@ -1,5 +1,5 @@
 #ifdef FF3_PAIRED
-#pragma bank 42
+#pragma bank 11
 #else
 #pragma bank 10
 #endif

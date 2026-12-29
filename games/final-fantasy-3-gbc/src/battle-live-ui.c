@@ -20,7 +20,22 @@ void ff3_native_service(void) NONBANKED;
 volatile uint8_t live_ui_request,live_ui_error,live_ui_ready;
 volatile uint8_t live_ui_transfer;
 uint8_t live_ui_input[18];
-static uint8_t hp[60],words[5][14],lengths[5],mask,primed;
+#ifdef FF3_SCENE_LAYOUT
+/* 95E1 / 9C4D redraw a row from the current party and command. Keep the
+ * GBC row cache next to the two 160-byte DMA sources in live WRAM1.
+ * DCA0..DCAF is the field guard, DDF0..DDFF guards the scene stack.
+ * Neither the field snapshot nor the IRQ consumes this cache. Load seeds
+ * HP and clears lengths before a new party can publish its first page. */
+uint8_t __at(0xdcb0) live_ui_hp[60];
+uint8_t __at(0xdcec) live_ui_lengths[5];
+uint8_t __at(0xdda0) live_ui_words[5][14];
+#define hp live_ui_hp
+#define lengths live_ui_lengths
+#define words live_ui_words
+#else
+static uint8_t hp[60],words[5][14],lengths[5];
+#endif
+static uint8_t mask,primed;
 #ifdef FF3_SCENE_LAYOUT
 static uint8_t menu_open,menu_queued;
 #endif

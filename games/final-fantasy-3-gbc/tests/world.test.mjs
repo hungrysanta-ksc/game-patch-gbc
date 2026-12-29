@@ -671,6 +671,50 @@ test('35 uses B51F full HP message, fourfold damage, death and BB38 flash',()=>{
  }
 });
 
+test('D666 exposes the parked rotor from the Nautilus and shares the lower three rows on foot',()=>{
+ const header=vehicleHeader(data,true);
+ const offsets=header.match(/vehicle_index\[\]=\{([^}]+)\}/)[1].split(',').map(Number);
+ const bytes=header.match(/vehicle_parts\[\]=\{([^}]+)\}/)[1].split(',').map(Number);
+ const pose=id=>{
+  const p=offsets[id];
+  return Array.from({length:bytes[p]},(_,i)=>{
+   const q=p+1+4*i;
+   return [bytes[q]<<24>>24,bytes[q+1]<<24>>24,bytes[q+2],bytes[q+3]];
+  });
+ };
+ let maxLine=0,maxObjects=0;
+ for(const phase of [0,1])for(const odd of [0,1])for(let ride=0;ride<=7;ride++){
+  const c=stateCpu(data),m=c.m;
+  m[0x42]=ride;m[0xf0]=phase*16+odd;m[0x6004]=1;m[0x6005]=m[0x6006]=7;
+  c.call(0xd666);
+  const original=[];
+  for(let at=512;at<512+m[38];at+=4){
+   const [y,t,a,x]=m.subarray(at,at+4);
+   if(y<240)original.push([x-112,y-111,t-64,12|((a&192)>>1)|((a&32)<<2)]);
+  }
+  const body=pose(59+phase);
+  assert.equal(body.length,16);
+  const parked=ride===7?[]:body.slice(ride<4?4:0).concat(odd?pose(61):[]);
+  assert.deepEqual(parked,original);
+  if(ride<4||ride===7)continue;
+  // Sweep both propeller phases and every relative scanline. No
+  // horizontal clipping, even when both craft and shadows coincide.
+  for(let i=0;i<8;i++){
+   const flying=pose((ride-1)*8+i).concat(odd?pose(56):[]);
+   maxObjects=Math.max(maxObjects,parked.length+flying.length);
+   for(let dy=-96;dy<=96;dy++){
+    const line=new Uint8Array(144);
+    for(const [parts,shift] of [[flying,0],[parked,dy]])for(const [,y] of parts){
+     const start=64+shift+y;
+     for(let row=Math.max(0,start);row<Math.min(144,start+8);row++)
+      maxLine=Math.max(maxLine,++line[row]);
+    }
+   }
+  }
+ }
+ assert.deepEqual([maxObjects,maxLine],[26,6]);
+});
+
 test('8876 adds all four shadow cells to the parked and flying Invincible',()=>{
  const shadow=vehiclePose(data,12,1,0);
  assert.equal(shadow.length,4);

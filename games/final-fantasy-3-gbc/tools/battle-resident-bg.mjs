@@ -22,6 +22,9 @@ export function divisionAxis(n){
 export function storyPlacement(formation,counts=[],back){
  // Layout 3, two rows of projected 42px bodies. Repeat the first
  // column's attribute phase 48px later, including the A738 hit plane.
+ // Doga's layout 3 floor encounters have two 42px columns. Leave
+ // the poses intact and align the three attribute bands like 308.
+ if(formation>=322&&formation<=325)return {dx:back?-10:10,dy:0,bottom:4,gap:0,columns:[44,42,6]};
  if(formation>=296&&formation<=311){
   const offsets={296:[12,4],297:[12,4],298:[12,4],299:[14,0,4],301:[12,0,4],302:[12,4],
    303:[10,-1,4],304:[12,2,0],305:[12,2,0],306:[14,0,4],307:[12,2,0],
@@ -41,6 +44,9 @@ export function storyPlacement(formation,counts=[],back){
  }
  if(formation===59)return {dx:back?-10:10,dy:4,bottom:2,gap:6};
  if(divides(formation))return {dx:back?-7:7,dy:7,bottom:5,gap:0};
+ // Both 121 duels use the leftmost 48px slot in layout 3. A
+ // ten-pixel inset keeps its leading eight samples on the visible page.
+ if(formation===363||formation===384)return {dx:back?-10:10,dy:0,gap:0};
  if(formation===313)return {dx:back?-10:10,dy:2,gap:0};
  if(formation===312)return {dx:back?-12:12,dy:4,gap:0};
  const pair=formation===335&&counts[0]===2;
@@ -125,7 +131,7 @@ export function sourceColumn(p,x){
   const i=u%224%42;
   sx=48*Math.floor(u%224/42)+256*Math.floor(u/224)+(i<10?Math.floor((i+.5)*16/10):i+6);
  }
- if((p.formation===283||p.columns?.[3]===283||p.formation===303||p.formation===308||p.formation===310)&&u%224<84){
+ if((p.formation===283||p.columns?.[3]===283||p.formation===303||p.formation===308||p.formation===310||(p.formation>=322&&p.formation<=325))&&u%224<84){
   // 14/16/12 samples across three source attributes, like row 340.
   const i=u%224%42;
   sx=48*Math.floor(u%224/42)+256*Math.floor(u/224)+(i<14?sx%48:i<30?i+2:32+Math.floor((i-30+.5)*4/3));
@@ -148,7 +154,7 @@ export function sourceRow(p,x,y){
  }
  // Preserve 42 samples on both rows. Fit the outer 16px attribute
  // bands to the destination cells before composing the normal/flash maps.
- if(p.formation===299||p.formation===306||p.formation===308||p.formation===310){
+ if(p.formation===299||p.formation===306||p.formation===308||p.formation===310||(p.formation>=322&&p.formation<=325)){
   if(y<42)return 48+(y<32?y:32+Math.floor((y-32+.5)*16/10));
   return 96+(y<52?Math.floor((y-42+.5)*16/10):y-36);
  }
@@ -185,7 +191,7 @@ export function residentEnemy(p,seed){
  // A fifth BG palette would collide with frozen party colors on casting.
  // Six actors on the castle plane share a boundary color. Reuse
  // that exact color instead of another OBJ and two flash patterns.
- const seams={306:[[0,2,3,7]],289:[[0,1,2,6],[0,1,3,6],[0,2,3,6]],283:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],42:p.formation===42&&p.counts.join()==='2,0,2,2'?[[0,1,2,5]]:undefined,64:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],66:[[0,1,3,7],[0,2,3,6],[0,2,3,7]],6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
+ const seams={323:[[0,2,3,7]],306:[[0,2,3,7]],289:[[0,1,2,6],[0,1,3,6],[0,2,3,6]],283:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],42:p.formation===42&&p.counts.join()==='2,0,2,2'?[[0,1,2,5]]:undefined,64:[[0,1,2,5],[0,1,3,5],[0,2,3,5]],66:[[0,1,3,7],[0,2,3,6],[0,2,3,7]],6:[[0,1,2,6],[0,2,3,6]],7:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],8:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],10:[[0,1,3,7],[0,1,2,5],[0,2,3,7]],46:[[0,1,2,7],[0,1,3,7]],47:[[0,1,2,7],[0,1,3,7]],48:[[0,1,2,7],[0,1,3,7]],313:[[0,1,2,5]],340:[[0,1,2,6],[0,1,3,6],[0,1,3,7]],256:[[0,2,5,6],[0,2,3,6]],270:[[0,1,2,7]]}[p.formation];
  if(seams)palettes.push(palettes[0],...seams.map(row=>row.map(i=>pal.readUInt16LE(2*i))),...(seams.length===1?[palettes[0]]:[]));
  if(gap===6&&p.formation===335){
   // The two source palettes share the grey ramp. Two mixed BG rows

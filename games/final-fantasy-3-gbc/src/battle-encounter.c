@@ -47,13 +47,19 @@ uint8_t ff3_encounter_site(uint8_t world,uint8_t map,uint8_t npc,uint8_t event,u
 }
 /* 3B/B70F takes the operand from the script. 2E/9E8E selects its
  * page from the caller's world, independently of the terrain owner. */
-uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world) BANKED {
+uint16_t ff3_encounter_event(uint8_t event,uint8_t index,uint8_t world,uint16_t resume) BANKED {
  uint8_t i;world=!!world;scene_event_resume=0;
  for(i=0;i<EVENT_BATTLES;i++){
   const uint8_t*r=event_battles[i];
-  if(r[0]==event&&r[1]==index&&r[2]==world){
+  if(r[0]==event&&r[2]==world){
+   /* D219 can reach another F7 in the same stream after a victory.
+    * Its advanced PC selects the current site, not the last site
+    * encountered during script validation. */
+   uint16_t at=r[4]|((uint16_t)r[5]<<8);
+   if(resume?resume!=at:index!=r[1])continue;
+   scene_event_index=r[1];
    scene_background=r[8];
-   scene_event_resume=r[4]|((uint16_t)r[5]<<8);
+   scene_event_resume=at;
    return ((uint16_t)world<<8)|r[3];
   }
  }

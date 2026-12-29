@@ -148,7 +148,10 @@ uint8_t ff3_story_step_trigger(void) BANKED {
  }
  else if(field.world==3){
   for(i=0;i<sizeof(mirror_steps)/sizeof(mirror_steps[0]);i++)
-   if(field.map==mirror_steps[i][0]&&field.target_x==mirror_steps[i][1]&&field.target_y==mirror_steps[i][2])break;
+   /* The same tile can select a different program on a later visit.
+    * C3 re-enters the tile while D219 still owns that program. */
+   if(field.map==mirror_steps[i][0]&&field.target_x==mirror_steps[i][1]&&field.target_y==mirror_steps[i][2]&&
+      (!npc_active||npc_event==mirror_steps[i][4]))break;
   if(i==sizeof(mirror_steps)/sizeof(mirror_steps[0]))return 0;
   site=mirror_steps[i]+1;
  }else return 0;

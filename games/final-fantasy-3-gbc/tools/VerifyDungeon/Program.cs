@@ -962,7 +962,8 @@ class Program {
       }
      }
      if(garudaFight||odinFight||ruinsFight||darkJourney){
-      if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0)
+      if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0&&
+         (!darkJourney||Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(256+64*JobByte(1440)))==11))
        keys=new Audit.Buttons{Down=push};
       if(!ruinsFight&&!darkJourney&&Num("command_phase")==1){
        uint owner=Num("animation_video_owner"),picture=Num("animation_video_frames",2);
@@ -1043,6 +1044,7 @@ class Program {
      // Separate event-only diagnostic. The default Sasune itinerary
      // always retains ordinary encounters, including the sealed cavern.
      if((id is >=103 and <=106&&c.TryGetProperty("sealIsolation",out _))||
+        (id is >=105 and <=120&&c.TryGetProperty("keyIsolation",out _))||
         (entries.Count>0&&c.TryGetProperty("divisionWalkOnly",out var isolate)&&isolate.GetBoolean()))
       Core.SetMemoryValue(7,Addr("field")+25,0);
      int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
@@ -1129,7 +1131,12 @@ class Program {
        // Require samples on both sides of the LCD boundary.
        if(t>=(miniShot?20:9)&&published.Contains(visible[^1])&&((!miniShot&&F(79) is not (5 or 6)&&F(24)!=31)||published.Contains(visible[^2])))break;
       }
-      before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
+      // The DDF0 sentinel is installed only by battle-party-video.
+      // Field-only visits use the four guards set by exploration-viewer.
+      if(c.TryGetProperty("tozus",out var chapterPlan)&&chapterPlan.TryGetProperty("manorKeys",out _))
+       before=new{submitted=pages,visible=visible.TakeLast(3).ToArray(),
+        guards=Mem(39,0x17f0,16)+Mem(39,0x1940,16)+Mem(39,0x1b60,16)+Mem(39,0x1ca0,16)};
+      else before=new{submitted=pages,visible=visible.TakeLast(3).ToArray()};
      }else if(c.TryGetProperty("divisionRoute",out _)&&Num("story_world")==0){
       // The LCD may still show the previous DMA page on an NPC pose change.
       // Keep the two preceding physical pages without adding a single tick.
@@ -1943,7 +1950,20 @@ class Program {
         Assert(Num("scene_formation",2)==formation,name+" F7 "+Status());
         Battle(false);AltarEvent(name+"-end");StoryShot(name+"-award");
        }
-       if(miniRoute.TryGetProperty("shore",out _)){
+       bool manorKeys=miniRoute.TryGetProperty("manorKeys",out _);
+       if(manorKeys){
+        if(miniRoute.TryGetProperty("fromCave",out _))
+         Assert(F(24)==255&&F(79)==0&&F(23)==3,"Fang landing "+Status());
+        else{
+         Assert(F(24)==255&&F(79)==6&&F(23)==3,"Manor air "+Status());
+         Enterprise(0);Snapshot("parked");
+        }
+        // A return visit with switch 76 set is a check of the carried
+        // party and bag. Leave even the last potion exactly as saved.
+        if((PartyByte(41)&16)==0)Restore();
+        recover=Restore;
+        Snapshot("ready");
+       }else if(miniRoute.TryGetProperty("shore",out _)){
         Assert(F(24)==255&&F(79)==0&&F(23)==3,"Resumed shore "+Status());
         recover=Restore;
        }else{Cabin();Snapshot("cabin");}
@@ -1955,6 +1975,62 @@ class Program {
         if(map==255&&F(79)==7)Fly(path);else Walk(map,path);
         if(name is "shinobi" or "fang" or "kotetsu")StoryShot(name+"-arrival");
         switch(name){
+         case "launch":Enterprise(6);break;
+         case "wind":
+          Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)!=0,"Wind corridor "+Status(),720);
+          break;
+         case "parked":Snapshot("overhead");Enterprise(0);break;
+         case "summons":
+          StoryShot("portal-approach");Keys("D");
+          Until(()=>Num("npc_active")!=0,"Mansion portal "+Status(),180);
+          Assert(Num("npc_event")==85,"Portal event 85 "+Status());
+          AltarEvent("portal");
+          Assert(F(24)==105,"Portal destination "+Status());break;
+         case "duel":{
+          StoryShot("duel-approach");Keys("U");
+          Until(()=>Num("npc_active")!=0,"Final chamber "+Status(),180);Keys("");
+          Assert(Num("npc_event")==106,"Doga and Une trigger "+Status());
+          // The two F7 calls share one event and permit no player movement
+          // or healing between them. Let the engine resume its own PC.
+          int page=0;
+          foreach(int id in new[]{363,384}){
+           for(int i=0;Num("scene_phase")==1;i++){
+            Assert(i<3200,"Event 106 before "+id+" "+Status());
+            if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+             Idle(3);StoryShot("duel-text-"+page++);PageButton();
+            }else JourneyFrame();
+           }
+           Assert(Num("scene_formation",2)==id,"Expected duel "+id+" "+Status());
+           StoryShot("dispatch-"+id,new{resume=Num("scene_event_resume",2),script=Num("scene_event_id"),world=Num("scene_event_world")});
+           Battle(false);
+          }
+          AltarEvent("duel-end");
+          Assert((PartyByte(41)&16)!=0,"Duel complete "+Status());break;
+         }
+         case "key-195":case "key-196":{
+          if(miniRoute.TryGetProperty("fullBag",out _)&&(PartyByte(38)&192)==0){
+           // Put two distinct weapons back in the bag. F6 must stop
+           // before either NPC is consumed. Use #4 in the older party.
+           const int member=3,hand=515+64*member;
+           string select="SDDA"+new string('D',member)+"AA";
+           int first=(int)PartyByte(hand),second=(int)PartyByte(hand+2);
+           Assert(first!=second&&Enumerable.Range(0,32).Count(j=>PartyByte(192+j)==0)==2,"Two open slots");
+           Tap(select+"ADAABB");
+           Assert(Enumerable.Range(0,32).All(j=>PartyByte(192+j)!=0)&&PartyByte(hand)==0&&PartyByte(hand+2)==0,"Full equipment bag "+Status());
+           StoryShot("full");Speak("refused",'U');StoryShot("still-full");
+           Tap(select+Pick(first)+"ADA"+Pick(second)+"ABB");
+           Assert(PartyByte(hand)==first&&PartyByte(hand+2)==second,"Restored both weapons "+Status());
+           StoryShot("retry");
+          }
+          Speak(name,'U');
+          Assert((PartyByte(38)&(name=="key-195"?64:128))!=0,"Key "+name+" "+Status());
+          string once=Bytes("ff3_game_state",1024);MenuKey('A');
+          Assert(F(19)==0&&Num("npc_active")==0&&Bytes("ff3_game_state",1024)==once,"Repeat "+name);break;
+         }
+         case "walk-through":
+          Assert(F(24)==57&&Num("npc_active")==0,"Portal inactive "+Status());break;
+         case "cleared":
+          Assert(F(24)==121&&Num("npc_active")==0&&Num("scene_phase")==1,"Duel already complete "+Status());break;
          case "summon":MenuKey('L');Tap("B"+Pick(153)+"A");AltarEvent(name);break;
          case "vault":
           MenuKey('U');MenuKey('A');

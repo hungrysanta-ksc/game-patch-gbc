@@ -21,11 +21,13 @@ function dictionary(width,limit,what){
 // bytes of dots. Index the recurring rows separately. Keep 256 masks
 // together so the key's high byte selects the bank and pointer directly.
 // 226 ends with the underwater decoder. Reserve a full future mask
-// page beside the fixed strike resources in 54 instead.
+// page beside the fixed strike resources in 54 instead. Bank 125
+// holds encounter profiles. Three 2560-byte pages fit after the 8 KiB
+// native audio prefix in 5, addressed through the same mask directory.
 export const maskBanks=[
  ...Array.from({length:50},(_,i)=>172+Math.floor(i/5)),
  ...Array(6).fill(31),...Array(6).fill(123),
- 25,25,25,26,26,26,27,27,27,73,182,9,207,79,125,157,54,5,5,154
+ 25,25,25,26,26,26,27,27,27,73,182,9,207,79,5,157,54,5,5,154
 ];
 export class DeathPool{
  single=dictionary(16,maskBanks.length*256,'mask');
@@ -98,8 +100,10 @@ export class DeathPool{
   // also holds summon 2 and a 256-mask page added in finish().
   // Leave 29 to the three variable-size strike tables. The same 2560
   // bytes of indexed records fit beside the Odin row decoder in 45.
-  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181];
-  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id>=172&&id<=181?3584:16384));
+  // Native audio occupies 4000..5FFF in 3. These bank-addressed
+  // indices follow it, with no new mask format or decoder on GBC.
+  const pages=[183,184,185,186,187,188,189,21,22,23,24,216,6,34,224,225,25,26,27,53,58,164,45,157,79,43,74,11,207,172,173,174,175,176,177,178,179,180,181,3,4,196];
+  const bank=pages.find(id=>(this.pages.get(id)?.bytes??0)+bytes<=([34,224,225].includes(id)?7000:id===3?8192:id===4?2304:id===196?1024:id===6?11264:id===24?2432:id===11?736:id<25?10240:id<=27?3072:id===53?3584:id===58?10240:id===216?13312:id===45?2560:id===157?2048:id===79?3520:id===43?3072:id===74?2180:id===207?9728:id>=172&&id<=181?3584:16384));
   check(bank,'Death cell index bank capacity');
   this.put(bank,'death_cells'+profile,entries);
   this.put(bank,'death_bounds'+profile,slots);

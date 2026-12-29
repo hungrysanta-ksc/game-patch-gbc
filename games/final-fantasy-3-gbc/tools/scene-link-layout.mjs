@@ -38,6 +38,14 @@ function checkAt(s,overlayBase){
  check(commonEnd<=overlayBase,'Common state overlaps scene arena');
  check(s.s__FF3_FIELD===overlayBase&&s.s__FF3_BATTLE===overlayBase,'Explicit shared scene address');
  if(s._ff3_merchant!==undefined)check(s._status_source===0xd4c0&&s._effect_members+320===s._status_source&&s._status_source+64===s._terrain_pixels,'WRAM1 status source bounds');
+ // Two live DMA pages. DCA0..DCAF belongs to the field guard even in
+ // battle. DDF0..DDFF separates the second page from the stack at DE00.
+ if(s._ff3_merchant!==undefined||s._live_ui_hp!==undefined){
+  check(s._party_oam0===0xdc00&&s._party_oam1===0xdd00&&
+   s._live_ui_hp===s._party_oam0+160+16&&s._live_ui_lengths===s._live_ui_hp+60&&
+   s._live_ui_lengths+5<=s._party_oam1&&s._live_ui_words===s._party_oam1+160&&
+   s._live_ui_words+5*14<=0xddf0,'WRAM1 battle UI / OAM / guard bounds');
+ }
  const end=overlayBase+Math.max(fieldBytes,battleBytes);check(end<=0xd000,'Scene arena overflows fixed RAM');
  check(overlayBase+fieldBytes<=0xcf00,'Field display scratch overlap');
  check(fieldBytes+3072<=4096,'Field suspension overflows WRAM 7');
