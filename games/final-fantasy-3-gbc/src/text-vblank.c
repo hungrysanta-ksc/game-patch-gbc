@@ -1,9 +1,7 @@
 #include <gb/cgb.h>
 #include <string.h>
 #include "text-vblank.h"
-#ifdef FF3_TEXT_AUDIO
 #include "memory.h"
-#endif
 void (*text_idle)(void);
 volatile uint8_t text_transfer_busy,text_transfer_fault,text_transfer_max_ly;
 volatile uint16_t text_transfer_chunks,text_transfer_bytes,text_transfer_frames,text_transfer_max_frames;
@@ -302,14 +300,14 @@ void ff3_text_clear_map(uint8_t bank) NONBANKED {
  * prepared retained-pattern mirror, 10 the frozen patterns, then 5 the four
  * BG palettes. All three sources stay immutable until completion. */
 uint8_t ff3_text_frozen_patterns(uint8_t cells) NONBANKED {
- if(pending||!(KEY1_REG&128)||(SVBK_REG&7)!=1||cells>80){text_transfer_fault=1;return 0;}
+ if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||cells>80){text_transfer_fault=1;return 0;}
  frozen_bytes=(uint16_t)cells*16;transfer_source=(uint16_t)text_staging;transfer_address=0x9700u;transfer_count=256;
  transfer_bank=0;transfer_rom_bank=3;pending=11;finish();return 1;
 }
 /* One synchronous lifetime covers all dirty runs. VBlank consumes the next
  * resident span without waking the foreground producer between spans. */
 uint8_t ff3_text_restore_map(uint8_t page,const uint8_t *dirty,uint8_t pairs) NONBANKED {uint8_t i=0,n=0,first;
- if(pending||!(KEY1_REG&128)||(SVBK_REG&7)!=1||page>1||pairs>1){text_transfer_fault=1;return 0;}
+ if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||page>1||pairs>1){text_transfer_fault=1;return 0;}
  /* Prepare all spans in foreground, as the original NMI consumes prepared
   * descriptors. No dirty-bit scanning belongs inside the VBlank budget. */
  while(i<72){if(!(dirty[i>>3]&(1<<(i&7)))){i++;continue;}first=i;

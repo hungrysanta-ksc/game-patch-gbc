@@ -1,4 +1,7 @@
 import test from 'node:test';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {ROOT,input} from '../tools/source.mjs';
@@ -48,4 +51,43 @@ test('existing field memory report shares claims without weakening its fixed-RAM
  assert.match(r.storage.find(b=>b.bank===7).availability,/Not an allocation grant/);
  assert.throws(()=>memoryLayout({...symbols,s__HEAP:0xcfa0},{explore:true}),/256 bytes/);
  assert.throws(()=>memoryLayout({...symbols,_field_oam:0xdd00},{explore:true}),/placement/);
+});
+
+test('FF70 aliases 0 and 1 allow the first audio snapshot while storage banks stay blocked',
+ {skip:!process.env.FF3_HOST_CC},async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-svbk-'));
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const src=await fs.readFile(ROOT+'/src/memory.c','utf8');
+ const start=src.indexOf('uint8_t ff3_wram_copy('),end=src.indexOf('\n}',start);
+ assert.ok(start>0&&end>start);
+ await fs.mkdir(path.join(dir,'gb'));
+ await fs.writeFile(path.join(dir,'gb/gb.h'),'#include <stdint.h>\n#define NONBANKED\n#define BANKED\n');
+ // No address is dereferenced. Exercise the actual guard and fixed-buffer path.
+ await fs.writeFile(path.join(dir,'bank.c'),`#include <string.h>
+#include "memory.h"
+volatile uint8_t memory_busy,SVBK_REG;
+uint8_t memory_bridge[FF3_WRAM_CHUNK],transfer_bank,transfer_count,transfer_write;
+uint16_t transfer_offset,transfer_buffer,transfer_remaining;
+static int copies;
+static void fixed_transfer(void){copies++;}
+static void ff3_wram_transfer(void){}
+${src.slice(start,end+2)}
+int main(void){
+ for(int i=0;i<256;i++){
+  SVBK_REG=(uint8_t)i;copies=0;
+  int home=(i&7)<=1;
+  int ok=ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,0,(void*)0xc600,216,1);
+  if(ok!=home||copies!=home||memory_busy)return 1;
+  if(ff3_wram_copy(1,0,(void*)0xc600,216,1))return 2;
+ }
+ return 0;
+}`);
+ const cc=process.env.FF3_HOST_CC,exe=process.platform==='win32'?'bank.exe':'bank';
+ const args=/^cl(\.exe)?$/i.test(path.basename(cc))
+  ?['/nologo','/std:c11','/I.','/I'+ROOT+'/src','/Fe:'+exe,'bank.c']
+  :['-I.','-I'+ROOT+'/src','bank.c','-o',exe];
+ const build=spawnSync(cc,args,{cwd:dir,encoding:'utf8'});
+ assert.equal(build.status,0,String(build.error||build.stdout+build.stderr));
+ const run=spawnSync(path.join(dir,exe),[],{cwd:dir});
+ assert.equal(run.status,0,String(run.error||run.stderr));
 });
