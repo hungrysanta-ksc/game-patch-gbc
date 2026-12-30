@@ -212,6 +212,7 @@ class Program {
    string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
+   bool owenJourney=shrinePlan=="owen";
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -804,7 +805,11 @@ class Program {
              Num("command_serial",2)==serial&&Num("scene_cycles")==cycle,"Fire defeat at restart");
       Note("fire-defeat");done=true;return;
      }
-     Assert(i<(Num("scene_formation",2) is 360 or 361 or 371 or 377||finale?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
+     // A low-level rear formation can outlast the ordinary watchdog.
+     // Only extend the host timeout, never skip GBC frames or actions.
+     bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377||
+        owenJourney&&Num("scene_formation",2)==80;
+     Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
      bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
@@ -813,6 +818,7 @@ class Program {
      // floor. The trained party fights on, including after Sara joins.
      if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
+     if(owenJourney)escaping=Num("scene_formation",2)!=80&&(F(79)!=3||cycle==0);
      // Use Run when the fifth enemy slot is occupied. Some
      // mixed packs leave gaps in the preceding four slots.
      bool shore=templeJourney&&practice&&F(24)==255;
@@ -878,6 +884,20 @@ class Program {
       if(mode==1&&JobByte(7+64*caster)>0)keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
       if(mode==9&&JobByte(1504)>JobByte(1505))keys=new Audit.Buttons{Down=push};
       if(mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+     }
+     // Move to the rear on the outward voyage. Confirm each arrow
+     // through A71C/A7AA. Only the actual action can change the row.
+     if(owenJourney&&cycle==0&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
+        JobByte(1440)<4&&(JobByte(51+64*JobByte(1440))&1)==0)
+      keys=Num("encounter_type")==136?new Audit.Buttons{Left=push}:new Audit.Buttons{Right=push};
+     if(owenJourney&&!escaping&&Num("turn_phase")==1&&JobByte(1440)<2){
+      bool medusa=Num("scene_formation",2)==80;
+      int who=JobByte(1440),level=medusa&&JobByte(9+64*who)>0?2:JobByte(8+64*who)>0?1:0;
+      uint mode=Num("menu_enabled");
+      if(mode==1&&JobByte(7+64*who+level)>0)
+       keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+      if(!medusa&&mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+      if(mode==9&&JobByte(1504)-JobByte(1505)>level)keys=new Audit.Buttons{Down=push};
      }
      if(templeJourney&&Num("turn_phase")==1&&JobByte(1440)<4&&
         (Num("scene_formation",2)==79||shore&&!escaping&&(volley||Num("scene_formation",2)!=48))){
@@ -3111,7 +3131,23 @@ class Program {
       }
       done=true;return;
      }
-     if(miniRoute.TryGetProperty("owen",out _)){
+     if(owenJourney||miniRoute.TryGetProperty("owen",out _)){
+      if(owenJourney){
+       Snapshot("tower-sea");
+       Walk(255,new string('D',39)+new string('R',16)+"DDDDDDRRRR");Snapshot("supply-port");
+       Walk(161,"DDDDDDLDDDDLDLDDDDDLLLLLLLLLLLDDD");Snapshot("supply-hall");
+       Walk(160,"DDRRRU");Walk(163,"UUURRRUR");MenuKey('U');ListStock("supply-items",9);
+       Tap("BRRAA");StoryShot("supply-potions");Tap("BLLADD");
+       Tap("AAA");StoryShot("supply-stock");Tap("BBB");
+       Walk(163,"DLLLUL");MenuKey('U');Counter("supply-inn",2);
+       Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Supply rest",160);
+       AltarEvent("supply-sleep");Snapshot("supply-rested");
+       recover?.Invoke();
+       Walk(163,"D");Walk(160,"DLLLUU");
+       Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("supply-exit");
+       Walk(255,"LLL");Snapshot("supply-ship");
+       Walk(255,"L"+new string('U',6)+new string('L',16)+new string('U',39));
+      }
       Snapshot("offshore");
       Walk(255,"LLLLLLLL");Snapshot("ashore");
       Walk(255,"LLLLLLLLLDDDDDDLDLLLLDLDLLDDDDLDLLLLLLU");Snapshot("valley");
@@ -3135,11 +3171,18 @@ class Program {
        Tap("SA"+new string('R',bag)+"AAABB");Snapshot("learn");
        done=true;return;
       }
+      if(owenJourney){
+       int bag=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==246);
+       Tap("SA"+new string('D',bag/2)+(bag%2==1?"R":"")+"AADDDABB");
+       Snapshot("learn");
+      }
       Walk(68,"ULUURUU");Walk(67,"UUUUUUUUUUURRRRRRRRRRRUUUUUUU");Snapshot("exit");
       Walk(255,"DRRRRRRURUUUURRURURRRRURUUUUUURRRRRRRRRR");Snapshot("board");
       Walk(255,"RRRRRRRUUU");Snapshot("tower");
-      Transform("full",true);
-      recover=()=>Tend(miniRoute.TryGetProperty("rest",out _)?65:90);
+      if(!owenJourney){
+       Transform("full",true);
+       recover=()=>Tend(miniRoute.TryGetProperty("rest",out _)?65:90);
+      }
       Walk(124,"DLLDLLLLLLLLLLLLLLLDDDDDRRRRRRRDDRRRR");Snapshot("pool");
       MenuKey('R');AltarEvent("hint");Snapshot("dry");
       Toad("frogs");MenuKey('R');AltarEvent("dive");Snapshot("deep");
@@ -3155,7 +3198,8 @@ class Program {
       Walk(131,"UULLULLLUUUUUURRRDDRRUU");Snapshot("floor132");
       Walk(132,"UULLDLLLLLLLUUUUUUUULLLLDDDDDDDDDRRUU");Snapshot("floor133");
       Walk(133,"UULLLLLLLLLLDDDDDLLLDDDDRRRRRRRRRRRUUUU");Snapshot("summit");
-      Tend(85);Walk(134,"U");MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      if(!owenJourney)Tend(85);
+      Walk(134,"U");MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
       Until(()=>F(19)!=0,"Medusa contact",200);Keys("");
       for(int i=0;Num("scene_phase")==1;i++){
        Assert(i<1800,"Medusa approach "+Status());
@@ -3165,6 +3209,7 @@ class Program {
       Assert(Num("scene_formation",2)==80,"F7 Medusa");
       Battle(false);AltarEvent("after-medusa");Snapshot("victory");
       Walk(134,"UUU");Speak("desch",'U');Snapshot("released");
+      if(owenJourney)CampaignSave();
       done=true;return;
      }
      if(miniRoute.TryGetProperty("enterprise",out _)){
@@ -3830,15 +3875,25 @@ class Program {
        recover=()=>{
         int Hp(int i)=>ReadGear(268+64*i)+256*ReadGear(269+64*i);
         int Max(int i)=>ReadGear(270+64*i)+256*ReadGear(271+64*i);
+        if(owenJourney)for(int i=0;i<4;i++){
+         if((ReadGear(258+64*i)&194)!=2)continue;
+         int herb=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==175,-1);
+         if(herb<0)break;
+         Idle(12);Snapshot("herb-"+entries.Count+"-"+i);
+         PressGear("SA"+new string('D',herb/2)+(herb%2==1?"R":"")+"AA"+new string('D',i)+"ABB");
+         Assert((ReadGear(258+64*i)&2)==0,"Antidote "+Status());
+         Snapshot("clean-"+entries.Count+"-"+i);
+        }
         for(int n=0;n<4;n++){
          int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
          bool tunnel=southbound&&(F(24) is 123 or 183);
-         if(templeJourney&&slot>=0)canCast=false;
+         if(templeJourney&&!owenJourney&&slot>=0)canCast=false;
+         if(owenJourney&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
          if(tunnel&&slot>=0&&(passagePlan is "supplies" or "reserve"))canCast=false;
-         bool conserve=tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful"||templeJourney&&practice&&F(24)==255&&entries.Count<12;
+         bool conserve=!owenJourney&&tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful"||templeJourney&&practice&&F(24)==255&&entries.Count<12;
          int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
-          (conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
+          (owenJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
          if(who<0)break;
          if(canCast){
