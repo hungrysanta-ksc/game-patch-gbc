@@ -131,7 +131,7 @@ void ff3_wram_transfer(void) NONBANKED __naked {
 }
 uint8_t ff3_wram_copy(uint8_t bank,uint16_t offset,void *buffer,uint16_t count,uint8_t write) NONBANKED {
  uint8_t *p=buffer;uint16_t address=(uint16_t)buffer;
- if(memory_busy||(SVBK_REG&7)!=1||bank<2||bank>7||write>1||offset>4096||count>4096-offset||address<0xc000||address>0xe000||count>0xe000u-address)return 0;
+ if(memory_busy||!FF3_WRAM_IS_HOME(SVBK_REG)||bank<2||bank>7||write>1||offset>4096||count>4096-offset||address<0xc000||address>0xe000||count>0xe000u-address)return 0;
  memory_busy=1;transfer_bank=bank;transfer_offset=offset;transfer_write=write;
  /* Most audio snapshots already reside in fixed RAM. Stream them directly
   * with the same bounded leaf, avoiding two copies and C stack spills per

@@ -63,7 +63,7 @@ void ff3_memory_probe(void) BANKED {
    ff3_native_service();
   }
  }
- result((SVBK_REG&7)==1&&CURRENT_BANK==saved&&!memory_busy&&!memory_fault);
+ result(FF3_WRAM_IS_HOME(SVBK_REG)&&CURRENT_BANK==saved&&!memory_busy&&!memory_fault);
  memory_probe_done=0xa5;
 #endif
 }

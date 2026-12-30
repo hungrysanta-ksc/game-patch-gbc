@@ -49,7 +49,7 @@ static void run(void) BANKED {uint8_t cycle;
   state_index=3;region(FF3_SCENE_ARENA,FF3_BATTLE_DATA_BYTES,cycle+2,0);region(0xd000,3072,cycle+3,0);ff3_game_state[512]=cycle+1;
   require(ff3_scene_field_restore());require(scene_arena_owner==1);require(ff3_game_state[512]==cycle+1);
   region(FF3_SCENE_ARENA,FF3_FIELD_DATA_BYTES,cycle,1);region(0xd000,3072,cycle+1,1);
-  require((SVBK_REG&7)==1);require(!scene_arena_fault&&!memory_fault);
+  require(FF3_WRAM_IS_HOME(SVBK_REG));require(!scene_arena_fault&&!memory_fault);
  }
  state_index=4;while(!native_done){ff3_native_service();__asm halt __endasm;}
  require(!native_underruns&&!native_max_late);state_status=state_failure?2:1;while(1){ff3_native_service();__asm halt __endasm;}

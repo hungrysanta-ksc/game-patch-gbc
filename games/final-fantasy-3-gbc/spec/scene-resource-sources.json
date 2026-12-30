@@ -1223,7 +1223,7 @@
     },
     {
       "path": "src/memory-probe.c",
-      "sha256": "6cec6cfdb3233b146f0bd0cb45b94da787450c04e71decb3bad7e7511ece5cdc",
+      "sha256": "7a3eee329f939905ca8390d638665356481ffbde6296b60f79461158a6a9b6b0",
       "sites": [
         {
           "line": 23,
@@ -1291,13 +1291,13 @@
         },
         {
           "line": 66,
-          "text": "result((SVBK_REG&7)==1&&CURRENT_BANK==saved&&!memory_busy&&!memory_fault);"
+          "text": "result(FF3_WRAM_IS_HOME(SVBK_REG)&&CURRENT_BANK==saved&&!memory_busy&&!memory_fault);"
         }
       ]
     },
     {
       "path": "src/memory.c",
-      "sha256": "aa5853a4da1b2afe4f45e39b95b326c0b8911639547b64e5fb95286fd8a6a6ea",
+      "sha256": "06abc17838bd9abdf64f6fe20c4021eb2eaf62ed9ff513a7023a19273add8b5b",
       "sites": [
         {
           "line": 107,
@@ -1317,16 +1317,16 @@
         },
         {
           "line": 134,
-          "text": "if(memory_busy||(SVBK_REG&7)!=1||bank<2||bank>7||write>1||offset>4096||count>4096-offset||address<0xc000||address>0xe000||count>0xe000u-address)return 0;"
+          "text": "if(memory_busy||!FF3_WRAM_IS_HOME(SVBK_REG)||bank<2||bank>7||write>1||offset>4096||count>4096-offset||address<0xc000||address>0xe000||count>0xe000u-address)return 0;"
         }
       ]
     },
     {
       "path": "src/memory.h",
-      "sha256": "ce1d52ae96ab4489e156a906fd76cb33842b9fbb85160ad0643493077526ad7e",
+      "sha256": "56dbc5074593825e371ce9c62df83071e30b341061465f3c452e39ac35f90771",
       "sites": [
         {
-          "line": 22,
+          "line": 26,
           "text": "uint8_t ff3_wram_copy(uint8_t bank,uint16_t offset,void *buffer,uint16_t count,uint8_t write) NONBANKED;"
         }
       ]
@@ -1358,15 +1358,15 @@
     },
     {
       "path": "src/platform-boot.inc",
-      "sha256": "283c42d197b339b53d68e5dca13d16472b3c0f66454c32531eccd77450cbd738",
+      "sha256": "1f57b37d2638df047ba0e36c7bb3d1edc15dea20c5ed84cbd6937f83c65bc806",
       "sites": [
         {
-          "line": 4,
+          "line": 5,
           "text": "SVBK_REG=1;rROMB1=0;"
         },
         {
-          "line": 14,
-          "text": "if((SVBK_REG&7)!=1)platform_error=2;"
+          "line": 15,
+          "text": "if(!FF3_WRAM_IS_HOME(SVBK_REG))platform_error=2;"
         }
       ]
     },
@@ -1397,11 +1397,11 @@
     },
     {
       "path": "src/scene-layout-probe.c",
-      "sha256": "3d911049501a19deb19bdad78d2b35212d9444614500297cbb4e8000486b7fca",
+      "sha256": "98a8e7386dee8b27fbe39a2d016cd9f8fd92fa3cc720fb328e047c93c4685341",
       "sites": [
         {
           "line": 52,
-          "text": "require((SVBK_REG&7)==1);require(!scene_arena_fault&&!memory_fault);"
+          "text": "require(FF3_WRAM_IS_HOME(SVBK_REG));require(!scene_arena_fault&&!memory_fault);"
         }
       ]
     },
@@ -1422,11 +1422,11 @@
     },
     {
       "path": "src/scene-video-probe.c",
-      "sha256": "e96ec80e8b2addbc6385e8e0687be9e4f638fd97f86478c20e5f133aa8e7c749",
+      "sha256": "f1e9e3513c44a50425de221afa11d776ac0c35b1dffdbe698cc93a6986de8666",
       "sites": [
         {
           "line": 49,
-          "text": "require(state_hash()==initial);require((SVBK_REG&7)==1);ff3_text_video_init();"
+          "text": "require(state_hash()==initial);require(FF3_WRAM_IS_HOME(SVBK_REG));ff3_text_video_init();"
         }
       ]
     },
@@ -1495,51 +1495,51 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "c9a52cf57c1a47f378ea4bb29815f877b0b73245aac2b6ee313711be61609eb6",
+      "sha256": "9c3f0372d3fc0ac8ed700bc7bea841cb1ac0b2069a2407a17c780befe09d15a3",
       "sites": [
         {
-          "line": 10,
+          "line": 8,
           "text": "uint8_t __at(0xd950) text_staging[256];"
         },
         {
-          "line": 22,
+          "line": 20,
           "text": "if(text_video_initialized)remove_VBL(video_irq);"
         },
         {
-          "line": 23,
+          "line": 21,
           "text": "add_VBL(publish);if(text_video_initialized)add_VBL(video_irq);"
         },
         {
-          "line": 24,
+          "line": 22,
           "text": "}else remove_VBL(publish);"
         },
         {
-          "line": 30,
+          "line": 28,
           "text": "extern uint8_t __at(0xd380) effect_members[320];"
         },
         {
-          "line": 31,
+          "line": 29,
           "text": "extern uint8_t __at(0xd870) effect_palettes[128];"
         },
         {
-          "line": 176,
+          "line": 174,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 180,
+          "line": 178,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 257,
+          "line": 255,
           "text": "void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}"
         },
         {
-          "line": 305,
-          "text": "if(pending||!(KEY1_REG&128)||(SVBK_REG&7)!=1||cells>80){text_transfer_fault=1;return 0;}"
+          "line": 303,
+          "text": "if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||cells>80){text_transfer_fault=1;return 0;}"
         },
         {
-          "line": 312,
-          "text": "if(pending||!(KEY1_REG&128)||(SVBK_REG&7)!=1||page>1||pairs>1){text_transfer_fault=1;return 0;}"
+          "line": 310,
+          "text": "if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||page>1||pairs>1){text_transfer_fault=1;return 0;}"
         }
       ]
     },

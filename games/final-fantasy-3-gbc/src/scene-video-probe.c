@@ -46,7 +46,7 @@ void main(void){uint8_t i;uint16_t initial;
   state_index=4;require(ff3_scene_video_detach(1));require(!scene_video_owner&&!_shadow_OAM_base);active(0);
   state_index=5;require(ff3_scene_video_attach(2,b,ready,leave));require(ff3_scene_video_attach(2,b,ready,leave));active(2);
   require(ff3_scene_video_detach(2));require(!scene_video_owner&&!_shadow_OAM_base);active(0);
-  require(state_hash()==initial);require((SVBK_REG&7)==1);ff3_text_video_init();
+  require(state_hash()==initial);require(FF3_WRAM_IS_HOME(SVBK_REG));ff3_text_video_init();
  }
  state_index=6;require(handoff_leaves==128&&handoff_pending_rejected==64);
  while(!native_done){ff3_native_service();__asm halt __endasm;}
