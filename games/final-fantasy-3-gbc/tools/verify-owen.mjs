@@ -6,7 +6,7 @@ import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
 import {campaign} from './world-source.mjs';
 import {sourceSeal} from './state-source.mjs';
-import {rewardTables} from './battle-victory-source.mjs';
+import {auditOwen} from './shrine-audit.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {passageLayout} from './desch-audit.mjs';
 import {readRegion} from './cartridge-budget.mjs';
@@ -50,9 +50,8 @@ const shot=label=>{
  const s=q.storyShots.find(t=>t.label===label);
  check(s,'Missing shot '+label);return s;
 };
-const state=l=>Buffer.from(shot(l).state,'hex'),f=l=>Buffer.from(shot(l).field,'hex');
-const worldAt=(l,x,y)=>shot(l).world&&[x,y].every((v,i)=>((shot(l).origin[i]+f(l)[i]+7)&255)===v);
 if(crowd){
+ const state=l=>Buffer.from(shot(l).state,'hex');
  const shots=q.storyShots.filter(s=>s.label.startsWith('crowd'));
  check(shots.length===8&&shots.every(s=>Buffer.from(s.field,'hex')[24]===67),'Valley samples');
  const bag=state('once').subarray(192,224).indexOf(246);
@@ -62,38 +61,7 @@ if(crowd){
  console.log({frames:q.frames,pixels,bus:sound.bus,timerSpreadMs:sound.timerSpreadMs});
  process.exit(0);
 }
-const labels=['offshore','ashore','valley','elder','gift','once','exit','board','tower','full','pool','dry','frogs','deep','human','voice',...Array.from({length:8},(_,i)=>'floor'+(126+i)),'summit','victory','released'];
-const flag=(l,n)=>!!(state(l)[32+(n>>3)]&(1<<(n&7)));
-const qty=l=>state(l).subarray(192,224).reduce((sum,id,i)=>sum+(id===246?state(l)[224+i]:0),0);
-check(worldAt('offshore',63,35)&&f('valley')[24]===67&&f('elder')[24]===68,'Gulgan approach');
-check(!flag('elder',26)&&flag('gift',26)&&qty('gift')===qty('elder')+1&&qty('once')===qty('gift'),'Single Toad grant');
-check(f('dry')[24]===124&&f('deep')[24]===125&&shot('hint-text-0').text===101,'Owen water gate');
-for(let i=0;i<4;i++)check(state('frogs')[258+i*64]&32&&!(state('human')[258+i*64]&32),'Toad status');
-for(const [map,text]of [[125,17],[128,19],[129,18]])check(shot('hint-'+map+'-text-0').text===text,'Owen taunt '+map);
-for(let i=126;i<=133;i++)check(f('floor'+i)[24]===i,'Owen stairs '+i);
-check(f('summit')[24]===134&&q.entries.filter(e=>e.formation===80).length===1&&flag('victory',47),'Medusa victory');
-check(shot('released').world&&state('victory')[11]===3&&!state('released')[11]&&flag('released',27)&&!flag('released',2),'Desch departure');
-const medusa=q.entries.find(e=>e.formation===80);
-const {reveal,fallHashes}=(await read(dir+'/encounter-resources.json')).profiles.find(p=>p.profile===medusa.profile);
-const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
-const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
-const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20)),fall=end.flatMap(m=>m[3].split(','));
-check(reveal.length===128&&rise.length===128&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Medusa appearance');
-check(fallHashes.length===128&&[128,129].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
- fall.length===count&&fall.every((s,i)=>s===Math.min(i,127)+':'+fallHashes[Math.min(i,127)]),'Medusa removal');
-const pay=rewardTables(data).victory_rows.subarray(207*6,208*6);
-const old=state('summit'),won=state('victory'),alive=[258,322,386,450].filter(i=>!(won[i]&192)).length;
-check(won.readUIntLE(28,3)-old.readUIntLE(28,3)===pay.readUInt16LE(2)&&
- won[27]===old[27]+(pay[4]?(pay[4]>>2)+1:0)&&!(won[146]&1)&&(old[146]&1),'Medusa rewards and removal');
-for(const i of [258,322,386,450])check(won.readUIntLE(i+1,3)-old.readUIntLE(i+1,3)===
- (won[i]&192?0:Math.floor(pay.readUInt16LE()/alive)),'Medusa EXP '+i);
-check(worldAt('released',63,32)&&flag('offshore',2)&&!flag('victory',27)&&
- [704,705,706,707,708,709].every(id=>q.storyShots.some(s=>s.label.startsWith('desch-text-')&&s.text===id)),'Desch return sequence');
-const whirlpool=l=>{
- const oam=Buffer.from(shot(l).screen.oam,'hex');
- return [...Array(40).keys()].filter(i=>oam[4*i]&&oam[4*i+2]<16&&(oam[4*i+3]&15)===12).length;
-};
-check(whirlpool('offshore')===4&&whirlpool('released')===0,'D54C visible whirlpool before and after F3');
+const {labels,alive,appearance,removal}=auditOwen(data,q,log,(await read(dir+'/encounter-resources.json')).profiles);
 const pixels=await auditLandings(data,region,{home:q.home,storyShots:labels.map(shot)},passageLayout(data));
 // Native readers use an absolute pitch-table base. A capacity check alone
 // cannot detect a preceding cell directory shifting that table.
@@ -102,5 +70,5 @@ const conversion=await fs.readFile(dir+'/conversion.bin');
 check(link.linked.symbols._text_audio_bank6===0x64000&&conversion.length===4128&&
  bytes.subarray(6*16384,6*16384+conversion.length).equals(conversion),'Mounted APU table');
 const residentViews=verifyResidentViews(link);
-console.log({residentViews,alive,appearance:rise.length,removal:fall.length,frames:q.frames,stack:q.stack.untouched,formations:q.entries.map(e=>e.formation),steps:q.commands.length,
+console.log({residentViews,alive,appearance,removal,frames:q.frames,stack:q.stack.untouched,formations:q.entries.map(e=>e.formation),steps:q.commands.length,
  pixels,bus:sound.bus,timerSpreadMs:sound.timerSpreadMs,sfx:sound.requests.filter(t=>t.op===7).length});

@@ -1,3 +1,5 @@
+import {medusaRoom} from './encounter-catalog.mjs';
+import {rewardTables} from './battle-victory-source.mjs';
 import {check} from './source.mjs';
 import {stateCpu} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
@@ -357,4 +359,104 @@ function auditVolleys(r,q){
    digits.every(v=>v<=9)&&digits.join('')===values.join(''),'Every damage digit on the first cast '+formation);
   return {formation,profile:e.profile,mask,handCells:shown.size,spell:a[3],values};
  });
+}
+
+// Continue from the battery, with no pre-learned Toad or borrowed party.
+function auditOwenParty(data,q,shot,state,f,sound){
+ // Match both F8 sequences in order. The field request path can also
+ // issue footsteps, dialog clicks and a map song between commands.
+ for(const [id,from,to] of [[133,'elder','gift'],[135,'victory','released']]){
+  const segment=sound.requests.slice(shot(from).serial,shot(to).serial);
+  let index=0;
+  for(const {op,operand} of ops(data,id)){
+   if(op!==0xf8)continue;
+   const command=operand&128?7:operand===126?4:2,arg=operand&127;
+   while(index<segment.length&&(segment[index].op!==command||segment[index].arg!==arg))index++;
+   check(index++<segment.length,'F8 sound order '+id+' '+operand);
+  }
+ }
+ check(state('resumed').equals(state('tower-sea')),'Start from the loaded Enterprise party');
+ for(let i=0;i<4;i++){
+  const offset=527+64*i;
+  check(!(state('tower-sea')[offset]&1)&&(state('supply-rested')[offset]&1)&&
+   (state('summit')[offset]&1),'Rear row retained for member '+i);
+ }
+ const {shops}=urAssets(data,[54]),items=shops.find(s=>s.id===227).list;
+ const potions=purchaseItems(data,state('supply-items-list'),items[0],10);
+ const herbs=purchaseItems(data,potions.state,items[2],3);
+ check(potions.state.equals(state('supply-potions'))&&herbs.state.equals(state('supply-stock')),'Viking supplies');
+ const bed=lodge(data,state('supply-inn-desk'),224);
+ check(bed.fee===40&&bed.state.equals(state('supply-rested'))&&shot('supply-sleep-text-0').text===227,'Viking rest');
+ check(shot('toad-text-0').text===691&&shot('again-text-0').text===692&&
+  state('gift').equals(state('once')),'Gulgan repeat conversation preserves the whole save');
+ const bag=state('once').subarray(192,224).indexOf(246);
+ check(bag>=0&&sourceFieldScroll(data,state('once'),3,bag).state.equals(state('learn')),'A170 learn Toad');
+ for(const [from,to] of [['dry','frogs'],['deep','human']]){
+  const spell=sourceFieldCast(data,state(from),3,246,4,...f(from).subarray(14,16));
+  check(spell.state.equals(state(to))&&f(to).subarray(14,16).equals(Buffer.from(spell.rng)),'Toad party, MP and RNG '+to);
+ }
+ const paths=[
+  ['tower-sea','supply-port','supply-hall','supply-items-list'],
+  ['supply-stock','supply-inn-desk'],
+  ['supply-rested','supply-exit','supply-ship','offshore','ashore','valley','elder'],
+  ['learn','exit','board','tower','pool','dry'],
+  ['frogs','deep'],
+  ['human','voice',...Array.from({length:8},(_,i)=>'floor'+(126+i)),'summit']
+ ];
+ const walks=paths.map(path=>auditWalkingParty(data,q,path,'Owen',()=>3));
+ check(walks.reduce((n,w)=>n+w.encounters,0)+1===q.entries.length,'All Owen encounters and Medusa');
+ check(shot('challenge').text===703&&state('summit').equals(state('challenge')),'Medusa introduction');
+ check(state('released').equals(state('save-before')),'Desch departure to battery');
+ return walks;
+}
+
+export function auditOwen(data,q,log,profiles,{campaign=false,sound}={}){
+ const shot=label=>{
+  const s=q.storyShots.find(t=>t.label===label);
+  check(s,'Missing shot '+label);return s;
+ };
+ const state=l=>Buffer.from(shot(l).state,'hex'),f=l=>Buffer.from(shot(l).field,'hex');
+ const worldAt=(l,x,y)=>shot(l).world&&[x,y].every((v,i)=>((shot(l).origin[i]+f(l)[i]+7)&255)===v);
+ const labels=[
+  ...(campaign?['tower-sea','supply-port','supply-hall','supply-rested','supply-exit','supply-ship']:[]),
+  'offshore','ashore','valley','elder','gift','once',...(campaign?['learn']:[]),
+  'exit','board','tower',...(campaign?[]:['full']),'pool','dry','frogs','deep','human','voice',
+  ...Array.from({length:8},(_,i)=>'floor'+(126+i)),'summit','victory','released'
+ ];
+ const flag=(l,n)=>!!(state(l)[32+(n>>3)]&(1<<(n&7)));
+ const qty=l=>state(l).subarray(192,224).reduce((sum,id,i)=>sum+(id===246?state(l)[224+i]:0),0);
+ check(worldAt('offshore',63,35)&&f('valley')[24]===67&&f('elder')[24]===68,'Gulgan approach');
+ check(!flag('elder',26)&&flag('gift',26)&&qty('gift')===qty('elder')+1&&qty('once')===qty('gift'),'Single Toad grant');
+ check(f('dry')[24]===124&&f('deep')[24]===125&&shot('hint-text-0').text===101,'Owen water gate');
+ for(let i=0;i<4;i++)check(state('frogs')[258+i*64]&32&&!(state('human')[258+i*64]&32),'Toad status');
+ for(const [map,text]of [[125,17],[128,19],[129,18]])check(shot('hint-'+map+'-text-0').text===text,'Owen taunt '+map);
+ if(campaign)check(flag('deep',118)&&!flag('voice',118)&&flag('voice',106)&&
+  flag('floor129',108)&&!flag('floor129',107)&&flag('floor130',107),'Owen event sequence');
+ for(let i=126;i<=133;i++)check(f('floor'+i)[24]===i,'Owen stairs '+i);
+ const room=medusaRoom(data);
+ check(f('summit')[24]===room.map&&q.entries.filter(e=>e.formation===room.formation).length===1&&flag('victory',47),'Medusa victory');
+ check(shot('released').world&&state('victory')[11]===3&&!state('released')[11]&&flag('released',27)&&!flag('released',2),'Desch departure');
+ const medusa=q.entries.find(e=>e.formation===room.formation);
+ const {reveal,fallHashes}=profiles.find(p=>p.profile===medusa.profile);
+ const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
+ const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
+ const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20)),fall=end.flatMap(m=>m[3].split(','));
+ check(reveal.length===128&&rise.length===128&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Medusa appearance');
+ check(fallHashes.length===128&&[128,129].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
+  fall.length===count&&fall.every((s,i)=>s===Math.min(i,127)+':'+fallHashes[Math.min(i,127)]),'Medusa removal');
+ const pay=rewardTables(data).victory_rows.subarray(room.monster*6,(room.monster+1)*6);
+ const old=state('summit'),won=state('victory'),alive=[258,322,386,450].filter(i=>!(won[i]&192)).length;
+ check(won.readUIntLE(28,3)-old.readUIntLE(28,3)===pay.readUInt16LE(2)&&
+  won[27]===old[27]+(pay[4]?(pay[4]>>2)+1:0)&&!(won[146]&1)&&(old[146]&1),'Medusa rewards and removal');
+ for(const i of [258,322,386,450])check(won.readUIntLE(i+1,3)-old.readUIntLE(i+1,3)===
+  (won[i]&192?0:Math.floor(pay.readUInt16LE()/alive)),'Medusa EXP '+i);
+ check(worldAt('released',63,32)&&flag('offshore',2)&&!flag('victory',27)&&
+  [704,705,706,707,708,709].every(id=>q.storyShots.some(s=>s.label.startsWith('desch-text-')&&s.text===id)),'Desch return sequence');
+ const whirlpool=l=>{
+  const oam=Buffer.from(shot(l).screen.oam,'hex');
+  return [...Array(40).keys()].filter(i=>oam[4*i]&&oam[4*i+2]<16&&(oam[4*i+3]&15)===12).length;
+ };
+ check(whirlpool('offshore')===4&&whirlpool('released')===0,'D54C visible whirlpool before and after F3');
+ const walks=campaign?auditOwenParty(data,q,shot,state,f,sound):[];
+ return {labels,alive,appearance:rise.length,removal:fall.length,walks};
 }
