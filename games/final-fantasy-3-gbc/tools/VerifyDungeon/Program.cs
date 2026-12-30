@@ -209,6 +209,7 @@ class Program {
    // input and allow any naturally selected fights to interrupt the trip.
    bool opening=c.TryGetProperty("opening",out var startChoice);
    bool campaignResume=c.TryGetProperty("campaignResume",out _);
+   string tactic=c.TryGetProperty("tactic",out var planC)?planC.GetString()??"":"";
    bool djinn=c.TryGetProperty("djinn",out _);
    bool training=c.TryGetProperty("training",out var trainingGoal);
    bool hein=journey.GetString()=="hein";
@@ -553,6 +554,9 @@ class Program {
     // one of two winds if the leader has no lightning left. On reload
     // preserve both winds for Djinn. Only the game can resolve Run.
     bool spareWind=false;
+    // Save the attack items for Djinn. Run can fail and never
+    // replaces the ordinary battle roll or its consequences.
+    if(tactic=="reserve"&&F(24) is 105 or 106&&Num("scene_formation",2)!=78)retreat=true;
     if(djinn&&F(24)==106&&Num("scene_formation",2)!=78){
      int Stock(int id){
       uint bag=Addr("ff3_game_state")+192;
@@ -915,7 +919,7 @@ class Program {
      // Kazus has a single Zeus's Wrath. Use it on the large undead
      // pack before considering any of the winds. The menu
      // alone decides eligibility, target mask and actual consumption.
-     bool lightning=campaignResume&&(Num("scene_formation",2)==10||djinn&&Num("scene_formation",2)==11)&&JobByte(1440)==0;
+     bool lightning=!retreat&&campaignResume&&(Num("scene_formation",2)==10||djinn&&Num("scene_formation",2)==11)&&JobByte(1440)==0;
      if(c.TryGetProperty("sasune",out _)&&(lightning||Num("scene_formation",2)==78)&&Num("scene_phase")==3){
       int actor=JobByte(1440),mode=(int)Num("menu_enabled");
       if(actor<4&&(mode==1||mode==5)){
@@ -3532,7 +3536,9 @@ class Program {
         for(int n=0;n<4;n++){
          int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
-         int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&(djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
+         bool conserve=tactic!=""&&entries.Count==1;
+         int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
+          (conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
          if(who<0)break;
          if(canCast){

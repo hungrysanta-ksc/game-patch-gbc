@@ -9,6 +9,7 @@ import {input} from '../tools/source.mjs';
 import {sourceInitialState,stateCpu} from '../tools/state-source.mjs';
 import {worldRegion} from '../tools/world-source.mjs';
 import {canaanSteps} from '../tools/story-field-source.mjs';
+import {auditCidParty} from '../tools/campaign-resume.mjs';
 import {canaanEvent} from '../tools/canaan-audit.mjs';
 
 const {data}=await input();
@@ -143,4 +144,27 @@ int main(void){
   assert.equal(result.status,0);
   assert.equal(result.stdout.toString(),'1'.repeat(rows.length)+'0');
  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('An intact event alone cannot hide a reset between the forge and Canaan',()=>{
+ const labels=['cid-walk','smith-gate','smith-text-0','smith-done','smith-repeat-done',
+  'kazus-upgraded','boulder-near','boulder-burst','boulder-gone','boulder-crossed',
+  'canaan','cid-left','cid-absent'];
+ const state=atForge(),field=Buffer.alloc(80);
+ const storyShots=labels.map((label,i)=>{
+  if(label==='smith-done')state[34]|=16;
+  if(label==='cid-left')state[11]=0;
+  if(label==='boulder-crossed'){field[24]=255;field[28]++;}
+  return {label,frames:i+1,field:field.toString('hex'),state:state.toString('hex')};
+ });
+ const q={storyShots,shots:[],commands:[{after:field.toString('hex')}]};
+ assert.equal(auditCidParty(data,q).steps,1);
+ const original=storyShots[5].state;
+ for(const offset of [11,27,28,192,224,259,268,496,512,711]){
+  const bad=Buffer.from(original,'hex');bad[offset]^=1;
+  storyShots[5].state=bad.toString('hex');
+  assert.throws(()=>auditCidParty(data,q),/Cid (guest|party)/);
+ }
+ storyShots[5].state=original;
+ assert.throws(()=>auditCidParty(data,{...q,commands:[]}),/Missing Cid step/);
 });

@@ -65,7 +65,7 @@ export async function auditCampaignSave(data,rom,q,{
 }
 
 export async function auditCampaignResume(data,rom,checkpoint,q,{
- menu='resume-menu',choice='resume-slot',loaded='resumed',saveAgain=false
+ menu='resume-menu',choice='resume-slot',loaded='resumed',saveAgain=false,destinationSha256
 }={}){
  const {state,battery,slot,position,romSha256}=checkpoint;
  let next;
@@ -74,7 +74,8 @@ export async function auditCampaignResume(data,rom,checkpoint,q,{
   next={serial:saved.state[20],position:saved.position,bytes:saved.state.length};
  }else{
   const image=await cartridge(rom,q);
-  check(image.romSha256===romSha256&&image.battery.equals(battery),'Unchanged cartridge and battery after load');
+  check(image.romSha256===(destinationSha256??romSha256)&&image.battery.equals(battery),
+   'Expected cartridge and unchanged battery after load');
  }
  const start=scene(q,menu),pick=scene(q,choice),world=scene(q,loaded);
  const slots=battery.subarray(0,3072),{valid,poses,ppu}=restartSource(data,slots);
@@ -313,7 +314,57 @@ export function auditCampaignBattles(data,q,training,djinn){
   ...(djinn?{cure:auditCure(data,q),potions:auditMedicine(data,q)}:{})};
 }
 
-// Replay ordinary steps at Ur, in the cave and back to Kazus.
+// Each event is replayed separately in auditCanaan. Link those samples
+// across walking, normal encounters and field recovery so a fresh party
+// at the forge or after the explosion cannot satisfy the event checks.
+export function auditCidParty(data,q){
+ const labels=['cid-walk','smith-gate','smith-text-0','smith-done','smith-repeat-done',
+  'kazus-upgraded','boulder-near','boulder-burst','boulder-gone','boulder-crossed',
+  'canaan','cid-left','cid-absent'];
+ const path=labels.map(label=>scene(q,label));
+ const begin=path[0].frames,end=path.at(-1).frames,departure=scene(q,'cid-left').frames;
+ check(path.every((s,i)=>!i||s.frames>path[i-1].frames),'Cid journey order');
+ const between=s=>s.frames>begin&&s.frames<end;
+ const battles=q.shots.filter(s=>between(s)&&['random','return'].includes(s.label));
+ const recovery=q.storyShots.filter(s=>between(s)&&/^(medicine-|treated-|cure-before-|cure-after-)/.test(s.label));
+ const points=[...path,...battles,...recovery].sort((a,b)=>a.frames-b.frames);
+ const count=s=>unpack(s.field).readUInt16LE(28);
+ const moves=new Map();
+ for(const step of q.commands){
+  const f=unpack(step.after),k=f.readUInt16LE(28);
+  if(k<=count(path[0])||k>count(path.at(-1)))continue;
+  check(!moves.has(k),'Duplicate Cid step '+k);
+  moves.set(k,f);
+ }
+ const c=stateCpu(data);c.banks=[58,59,62,63];
+ let encounters=0;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],from=count(a),to=count(b);
+  const before=unpack(a.state??a.party),after=unpack(b.state??b.party);
+  check(before.length===1024&&after.length===1024&&from<=to,'Cid save records');
+  check(after[11]===(b.frames<departure?2:0),'Cid guest continuity '+b.label);
+  // BB49/811C and the field item/spell audits own these mutations.
+  if(a.label==='random'){
+   check(b.label==='return'&&from===to&&b.cycles===a.cycles+1,'Cid route encounter return');
+   encounters++;continue;
+  }
+  if(a.label.startsWith('medicine-')||a.label.startsWith('cure-before-')){
+   check(from===to&&b.label===a.label.replace('medicine-','treated-').replace('before-','after-'),'Cid recovery order');
+   continue;
+  }
+  c.m.set(before,0x6000);
+  for(let k=from+1;k<=to;k++){
+   const f=moves.get(k);check(f,'Missing Cid step '+k);
+   if(f[24]!==255){c.m[0x34]=f[5];c.call(0xa0b1);}
+  }
+  check(after.subarray(27,31).equals(before.subarray(27,31))&&after.subarray(192).equals(c.m.subarray(0x60c0,0x6400)),
+   'Cid party, inventory, capacity and gil '+b.label);
+ }
+ const final=unpack(path.at(-1).state);
+ return {steps:count(path.at(-1))-count(path[0]),encounters,levels:levels(final),gil:final.readUIntLE(28,3)};
+}
+
+// Replay ordinary steps at Ur, in the cave and from Sasune through Kazus to Canaan.
 // The world stream re-centres its grid while walking. Track the global
 // coordinates from each landing, not from the local tile indices.
 export function auditCampaignRolls(data,q){
@@ -321,6 +372,9 @@ export function auditCampaignRolls(data,q){
  const start=q.storyShots.find(s=>s.label==='castle-fighters');
  const back=q.storyShots.find(s=>s.label==='sasune-free');
  const w=(start||back)&&worldRegion(data,unpack((start||back).state));
+ const smith=q.storyShots.find(s=>s.label==='kazus-upgraded');
+ const west=smith?{walkRolls:0,flight:0,contacts:0,entries:0}:null;
+ let beyond=false,kazus=false;
  const encounters=[],entries=q.entries.filter(e=>e.formation!==78);
  let ur=false,grass=0,cave=0,steps=0,foot=0,canoe=0,flight=0,changes=0;
  let previous=0,cleared=!start&&!!back,home=false,x,y;
@@ -334,13 +388,23 @@ export function auditCampaignRolls(data,q){
   if(world&&a[79])ur=false;
   if(world&&previous){
    home=cleared&&previous===186;
+   // E28B puts the party on the same world gate when leaving
+   // Canaan. The two extra steps re-enter it after Cid's departure.
+   if(west&&previous===10){
+    check(kazus&&!beyond&&scene(q,'smith-repeat-done').frames<smith.frames,'Leave Kazus after the upgrade');
+    beyond=true;
+    x=smith.origin[0]+a[0]+7;y=smith.origin[1]+a[1]+7;
+    check(x===93&&y===59,'Kazus world exit');
+   }else if(beyond){
+    check(previous===31&&west.entries===1&&x===86&&y===66,'E28B Canaan exit');
+   }
    if(ur||home){
     const site=home?back:start;
     x=site.origin[0]+a[0]+7;y=site.origin[1]+a[1]+7;
    }
    previous=0;
   }
-  if(world?!ur&&!home:map<103||map>106){
+  if(world?!ur&&!home&&!beyond:map<103||map>106){
    check(b[10]!==32,'Unexpected encounter outside the route');continue;
   }
   const vehicle=world?a[79]:0;
@@ -363,6 +427,24 @@ export function auditCampaignRolls(data,q){
    changes++;
   }
   if(vehicle===5)flight++;
+  if(world&&b[10]===128){
+   const gate=col[2*tile+1];
+   check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
+   if(home){
+    check(w.gates[gate]===10&&!kazus,'Return to Kazus');
+    kazus=true;
+   }else if(beyond){
+    check(gate===20&&w.gates[gate]===31&&x===86&&y===66,'Canaan gate '+where);
+    west.entries++;
+   }
+  }
+  if(beyond&&world){
+   if(vehicle===5)west.flight++;
+   if(x===82&&(y===54||y===55)){
+    check(vehicle===(west.contacts?0:5)&&(flags&128)&&b[10]===0,'C911 boulder approach '+where);
+    west.contacts++;
+   }
+  }
   if(change||vehicle===5||(flags&192)!==64){
    check(a[14]===b[14]&&a[15]===b[15]&&a[76]===b[76]&&b[10]!==32,'No encounter roll '+where);continue;
   }
@@ -370,6 +452,7 @@ export function auditCampaignRolls(data,q){
   if(!world)cave++;
   else if(ur)grass++;
   else if(vehicle===2)canoe++;
+  else if(beyond)west.walkRolls++;
   else foot++;
   m[0xf5]=a[14];m[0xf6]=a[15];m[0xf7]=a[76];m[0x6a]=a[77];
   c.call(world?0xbc68:0xbdb9);
@@ -387,6 +470,7 @@ export function auditCampaignRolls(data,q){
   }
  }
  check(encounters.length===entries.length,'All regular formations');
- if(back)check(foot&&canoe&&changes===2&&flight&&w.gates[w.collision[2*w.cells[y*256+x]+1]]===10,'Canoe, airship and Kazus');
- return {steps,grass,cave,foot,canoe,changes,flight,encounters};
+ if(back)check(foot&&canoe&&changes===2&&flight&&kazus,'Canoe, airship and Kazus');
+ if(west)check(west.flight&&west.contacts===2&&west.walkRolls&&west.entries===2,'Flight, blast and Canaan revisit');
+ return {...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
 }
