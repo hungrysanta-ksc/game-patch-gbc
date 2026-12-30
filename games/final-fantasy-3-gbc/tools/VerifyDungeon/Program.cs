@@ -16,6 +16,7 @@ class Program {
  static void Wait(Func<bool> f){var t=Stopwatch.StartNew();while(!f()){if(t.ElapsedMilliseconds>30000)throw new Exception("Debugger timeout");PausePoll();}}
  static void Step(int n=1,int kind=6){var before=Core.GetTimingInfo(7).clock;Core.Step(7,n,kind);Wait(()=>Core.GetTimingInfo(7).clock>before&&Core.IsExecutionStopped()&&Core.IsPaused());}
  static void Main(string[] args){using var doc=JsonDocument.Parse(File.ReadAllText(args[0]));var c=doc.RootElement;
+ if(c.TryGetProperty("campaignSave",out _)||c.TryGetProperty("campaignResume",out _))Core.RequireInputOnly();
  string Text(string k)=>c.GetProperty(k).GetString()!;var addresses=c.GetProperty("symbols").EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value.GetUInt32());
  uint Addr(string k)=>addresses[k];
  int profileBytes=c.TryGetProperty("paired",out var pairedImage)&&pairedImage.GetBoolean()?2:1;
@@ -207,6 +208,7 @@ class Program {
    // No debugger writes, including at boot. Walk each map with joypad
    // input and allow any naturally selected fights to interrupt the trip.
    bool opening=c.TryGetProperty("opening",out var startChoice);
+   bool campaignResume=c.TryGetProperty("campaignResume",out _);
    bool hein=journey.GetString()=="hein";
    bool paired=c.TryGetProperty("paired",out var pairFlag)&&pairFlag.GetBoolean();
    // Same cartridge and button logic on fresh boots, resumes and
@@ -773,6 +775,9 @@ class Program {
      bool escaping=runProbe&&hein&&!boss&&Num("scene_formation",2)==35;
      // Preserve Antarctic Wind and the party's HP for the seal. Choose
      // Run on the ordinary cave formations. A8BC still decides escape.
+     // After Sara joins, attempt Run on the lower floor. Each
+     // selection is still subject to the live A8BC escape roll.
+     if(campaignResume&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
      // Both Thieves attempt Escape. Keep the mage and fighter
      // attacking even if one or both Thieves are incapacitated.
@@ -888,14 +893,18 @@ class Program {
      }
      // In the sealed cavern, use the regular two-hand exchange. Choose
      // a free left hand and the first spare knife from the live bag.
-     if(c.TryGetProperty("sasune",out _)&&Num("scene_formation",2)==78&&Num("scene_phase")==3){
+     // Kazus has a single Zeus's Wrath. Use it on the large undead
+     // pack, keeping both Antarctic Winds for Djinn. The battle menu
+     // alone decides eligibility, target mask and actual consumption.
+     bool lightning=campaignResume&&Num("scene_formation",2)==10&&JobByte(1440)==0;
+     if(c.TryGetProperty("sasune",out _)&&(lightning||Num("scene_formation",2)==78)&&Num("scene_phase")==3){
       int actor=JobByte(1440),mode=(int)Num("menu_enabled");
       if(actor<4&&(mode==1||mode==5)){
        byte Bag(int n)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+n));
        int FindItem(int id)=>Enumerable.Range(0,32).FirstOrDefault(k=>Bag(k)==id&&Bag(k+32)>0,-1);
-       int slot=Bag(512+5-192+64*actor)==0?FindItem(30):-1;
+       int slot=!lightning&&Bag(512+5-192+64*actor)==0?FindItem(30):-1;
        bool equip=slot>=0;
-       if(slot<0)slot=FindItem(178);
+       if(!lightning&&slot<0)slot=FindItem(178);
        if(slot<0)slot=FindItem(179);
        if(slot>=0){
         if(mode==1&&JobByte(1515)<3)keys=new Audit.Buttons{Down=push};
@@ -1189,7 +1198,9 @@ class Program {
      Keys(direction.ToString());
      for(int t=0;;t++){
       // Wait for walking villagers to clear the aisle, keeping the direction held.
-      if(t>=((id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
+      // Returning from a long job menu can leave a roaming guard in the
+      // castle aisle. Wait on the pad and let B17C move the actual NPC.
+      if(t>=(campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
          (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
@@ -1204,7 +1215,7 @@ class Program {
      Keys("");
      var after=Bytes("field",size);
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
-     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _))||c.TryGetProperty("tozus",out _));if(done)return;recover?.Invoke();}
+     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(!campaignResume&&c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _))||c.TryGetProperty("tozus",out _));if(done)return;recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){if(t>=600)throw new Exception("Stair "+Status());JourneyFrame();}
      }
@@ -1229,7 +1240,7 @@ class Program {
      if(miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128){
       Idle(3);before=new{first=Mem(7,(uint)F(46)<<8,160),second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48),sewer=true};
      }else if(miniShot||opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
-        (c.TryGetProperty("ur",out _)&&((label.StartsWith("ur-")||label.StartsWith("kazus-")||c.TryGetProperty("sasune",out _)&&Num("story_revision")>26)&&F(24)!=255||F(79)==5)))){
+        (c.TryGetProperty("ur",out _)&&((label.StartsWith("ur-")||label.StartsWith("kazus-")||c.TryGetProperty("sasune",out _)&&(campaignResume||Num("story_revision")>26))&&F(24)!=255||F(79)==5)))){
       // During idle the two spring objects still alternate their OAM order.
       // Capture submitted buffers and their clocks ahead of the LCD DMA.
       var pages=new List<object>();
@@ -3183,6 +3194,29 @@ class Program {
      done=true;return;
     }
     if(opening){
+     void WindPad(string key){
+      Keys(key);Until(()=>Num("npc_active")!=0,"Wind tile "+Status(),120);Keys("");
+     }
+     void TalkWind(string name){
+      Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      Until(()=>F(19)!=0,"Crystal interaction "+Status(),120);
+      AltarEvent(name);Snapshot(name+"-done");
+     }
+     void CampaignSave(){
+      Snapshot("save-before");Menu(1);MenuKey('A');
+      Assert(Num("world_save")==2,"Campaign slot write "+Status());Snapshot("saved");
+      MenuKey('B');Assert(Num("world_save")==0,"Campaign save closed");
+      Snapshot("save-closed");
+     }
+     if(campaignResume){
+      // Select slot 1 on the real title screen. Leave its speed alone.
+      StoryShot("resume-menu");Press(new Audit.Buttons{Down=1});StoryShot("resume-slot");
+      Press(new Audit.Buttons{A=1});
+      Until(()=>Num("scene_phase")==1&&Num("world_loaded")==1&&F(26)==165,"Campaign slot load "+Status(),800);
+      Idle(24);Snapshot("resumed");
+      if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
+      done=true;return;
+     }
      StoryShot("start-menu");
      if(startChoice.GetInt32()==1)Press(new Audit.Buttons{Down=1});
      Press(new Audit.Buttons{Right=1});
@@ -3240,9 +3274,6 @@ class Program {
       }
      }
      if(c.TryGetProperty("wind",out _)){
-      void WindPad(string key){
-       Keys(key);Until(()=>Num("npc_active")!=0,"Wind tile "+Status(),120);Keys("");
-      }
       Walk(148,"UUUU");Snapshot("wind-gate");
       WindPad("U");
       for(int i=0;Num("scene_phase")==1;i++){
@@ -3255,11 +3286,6 @@ class Program {
       Battle(false);AltarEvent("turtle");Snapshot("turtle-won");
       Assert(F(24)==148&&F(19)==0&&Num("scene_result")==64,"Land Turtle return "+Status());
       Walk(148,"UUUUU");Snapshot("crystal");
-      void TalkWind(string name){
-       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
-       Until(()=>F(19)!=0,"Crystal interaction "+Status(),120);
-       AltarEvent(name);Snapshot(name+"-done");
-      }
       TalkWind("wind");
       MenuKey('S');MenuKey('U');MenuKey('A');MenuKey('A');
       Assert(Num("field_menu_phase")==3,"First job list "+Status());StoryShot("wind-jobs");
@@ -3358,164 +3384,238 @@ class Program {
          // Controller itinerary only. First park south of the castle, then
          // north of the lake so the post-battle canoe is needed to return.
          Walk(255,"ULUUUUUUUULLLLLLLLLLLL");MenuKey('A');Snapshot("sasune-park");
-         Walk(255,"U");Snapshot("sasune-gate");
-         Walk(18,"UUUUUUUUURUULU");Snapshot("sasune-hall");
-         Walk(25,"UULLLLUULLL");WindPad("U");AltarEvent("castle-sleep");Snapshot("sasune-rested");
-         Walk(25,"RRRDDRRUUUURRUU");Snapshot("sasune-passage");
-         Walk(26,"ULLUUUUULLDDDDDDLLLLLDDDRRRRRRRRRRRRRRRRRRUUULLLUUUUUUU");
-         Walk(27,"DDDRR");MenuKey('U');TalkWind("castle-gil-a");
-         Walk(27,"R");MenuKey('U');TalkWind("castle-gil-b");
-         Walk(27,"LLULUU");
-         Walk(187,"DDDDDDDRRRDDDLLLLLLLLLLLLLLLLLLUUURRRRRUUUUUURRDDDDDRRUUU");
-         Walk(28,"UUUU");Walk(29,"UUUUUUU");TalkWind("ghost-king");
-         void LeaveCastle(){
-          Walk(29,"DDDDDDD");Walk(191,"DDDD");Walk(189,"DDDD");
-          Walk(188,"DDDDDDDDDD");Walk(186,"RDDDDLDDDDDDDD");
+         if(c.TryGetProperty("campaignSave",out _)){
+          CampaignSave();done=true;return;
          }
-         LeaveCastle();Snapshot("sasune-return");Walk(255,"D");MenuKey('A');
-         Assert(F(79)==5,"Board at castle "+Status());
-         Walk(255,"UUURURRRURRRURURUUUUUL");MenuKey('A');Snapshot("sealed-park");
-         Walk(255,"U");Snapshot("sealed-gate");
-         Walk(103,"DDDDDDDDDDDLLLLDDDDRRRRRRRRRUURRUURRUUURRRRRRRRDDDDDDDDLLLLLLDLDDDDRRRRRRRRRDD");
-         Walk(104,"DDRRRUURRRR");MenuKey('U');TalkWind("skull");
-         Assert(Core.GetMemoryValue(7,Addr("map_workspace")+19*32+25)==94,"B8A6 skull passage");
-         Walk(104,"RURR");Walk(105,"RR");TalkWind("sara");
-         Walk(105,"DDD");Snapshot("sealed-deep");
-         // EA56 picks 208..211 for Sara, 212..215 for Cid. Verify the
-         // initial line, all replies and the first wrap on a real B press.
-         void GuestAdvice(string guest,uint first){
-          for(int i=0;i<5;i++){
-           string label=guest+"-advice-"+i;
-           Audit.SetInputOverrides(0,new Audit.Buttons{B=1});
-           Until(()=>Num("npc_active")!=0,"Guest interaction "+label+" "+Status(),120);
-           AltarEvent(label);Snapshot(label+"-done");
-           Assert(Num("npc_text_id",2)==first+(uint)(i==4?1:i),"Guest reply "+label+" "+Status());
-          }
-         }
-         Walk(106,"DDDD");GuestAdvice("sara",121);
-         Walk(106,"LLDDDDDDLDDLLLLLDLLDDDDDRRRRRRRDRDDDR");MenuKey('R');TalkWind("cave-wind");
-         Walk(106,"ULUULULLLLLLLUUUUURUUUUUURUUUULULLLLLLLDDDDLLLLLLLLDDDDDDDLDDDDDDDDRRRR");
-         Snapshot("djinn-gate");WindPad("R");
-         int page=0;
-         for(int i=0;Num("scene_phase")==1;i++){
-          Assert(i<2000,"Djinn approach "+Status());
-          if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
-           Idle(3);StoryShot("djinn-line-"+page++);PageButton();
-          }else JourneyFrame();
-         }
-         Assert(Num("scene_formation",2)==78,"B70F Djinn");
-         Battle(false);AltarEvent("seal");Snapshot("seal-return");
-         Assert(F(24)==29&&Num("scene_result")==64,"Sasune throne "+Status());
-         Walk(29,"UUUUUUU");TalkWind("canoe");
-         Assert((Core.GetMemoryValue(7,Addr("ff3_game_state")+46)&1)!=0,"Royal canoe");
-         LeaveCastle();Snapshot("sasune-free");
-         Walk(255,"DDDRRUUUUUURRURRRURURUUUUUL");Snapshot("sealed-bank");
-         MenuKey('A');Assert(F(79)==5,"Recover the airship "+Status());
-         Walk(255,"DDDRDDDDDDDDDDDDDDDRRRDDDDRRRR");MenuKey('A');Walk(255,"R");
-         Snapshot("kazus-free");Walk(10,"UU");WindPad("R");AltarEvent("cid-join");Snapshot("cid-guest");GuestAdvice("cid",107);Walk(10,"RRUUU");Snapshot("cid-walk");
-         if(c.TryGetProperty("canaan",out _)){
-          // Controller-only continuation. The F0 pages for Taka and
-          // F1 10 for Cid are read from the same live event interpreter.
-          Walk(10,"URRUURRRRRRRRRUUUUULLLU");Snapshot("smith-gate");
-          Walk(14,"UUUU");MenuKey('U');TalkWind("smith");
-          MenuKey('U');TalkWind("smith-repeat");Walk(14,"DDDDDD");
-          Walk(10,"DRRRDDDDDLLLLLLLLDDDDDLLDLLLDDD");Snapshot("kazus-upgraded");
-          Walk(255,"L");Idle(50);MenuKey('A');Assert(F(79)==5,"Cid boarding "+Status());
-          Walk(255,"UUUULLLLLLLLL");Snapshot("boulder-near");
-          Walk(255,"L");
-          bool blast=false;
-          for(int i=0;i<1800;i++){
-           if(Num("npc_active")!=0&&Num("npc_event")==17&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==239){
-            uint clock=Num("world_oam_clock");
-            if(!blast&&clock is >=14 and <=26){StoryShot("boulder-burst");blast=true;}
-           }
-           if(F(79)==0&&F(19)==0&&Num("npc_active")==0&&(Core.GetMemoryValue(7,Addr("ff3_game_state")+47)&64)==0)break;
-           JourneyFrame();
-          }
-          Assert(blast&&F(79)==0&&F(19)==0&&Num("npc_active")==0,"EF 01 return "+Status());
-          Snapshot("boulder-gone");
-          Walk(255,"UL");
-          // B716 can defer the second-to-last step for half a clock
-          // period. Wait for the walking guest to turn, then for a
-          // complete LCD frame with the settled pose on both sides.
-          string lastPage="";
-          for(int i=0;i<64;i++){
-           Idle(1);
-           uint guest=Addr("field_guest");
-           string guestPage=Mem(44,0,160);
-           if(Core.GetMemoryValue(7,guest+6)==0&&Core.GetMemoryValue(7,guest+9)==0&&
-              Core.GetMemoryValue(7,guest+4)==F(4)&&F(64)==0&&F(66)==0&&
-              guestPage==lastPage&&guestPage==Mem(7,(uint)F(46)<<8,160))break;
-           Assert(i<63,"B716 follower after boulder");lastPage=guestPage;
-          }
-          StoryShot("boulder-crossed");
-          Walk(255,"LLDDDDDDDRDRDDRDRRDRR");Snapshot("canaan");
-          WindPad("U");AltarEvent("cid-leave");Snapshot("cid-left");
-          Assert(F(24)==31&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==0,"EE 00 Cid "+Status());
-          Walk(31,"D");Walk(255,"U");Walk(255,"D");Walk(31,"U");Snapshot("cid-absent");
-          if(c.TryGetProperty("desch",out _)){
-           Snapshot("arrival");
-           void Desk(){
-            Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
-            Until(()=>Num("field_menu_phase")==14,"Canaan counter "+Status(),220);
-            Keys("");Until(()=>Num("text_transfer_busy")==0,"Reception",400);Idle(16);
-           }
-           void Browse(string label,uint kind){
-            Desk();Assert(Num("shop_type")==kind,"AF68 "+label);StoryShot("canaan-"+label+"-counter");
-            MenuKey('A');Idle(12);MenuKey('A');Idle(12);StoryShot("canaan-"+label+"-list");
-            Assert(Num("field_menu_phase")==16,"Wares "+label);
-            foreach(char x in "BBB"){MenuKey(x);Idle(12);}
-            Assert(Num("field_menu_phase")==0,"Close "+label);Snapshot("canaan-"+label+"-closed");
-           }
-           Walk(31,"UUULUULUUUUUUULLLLLLLU");Walk(36,"UU");Browse("armor",8);Walk(36,"DDDD");
-           Walk(31,"DRRURRRRRRRRRRRRDDRRU");Walk(38,"UUU");Browse("magic",10);Walk(38,"DDDDD");
-           Walk(31,"DLDDDDDRDRRU");Walk(39,"UU");Browse("weapon",7);Walk(39,"DDDD");
-           Walk(31,"DLLLDLLULLLLLLDLLLLLLLLU");Snapshot("inn");Walk(41,"UUURRRUR");MenuKey('U');Browse("item",9);
-           Walk(41,"DLLLLU");Desk();StoryShot("fee");MenuKey('A');Idle(12);MenuKey('A');
-           Until(()=>Num("npc_active")!=0,"Inn script",160);
-           AltarEvent("inn-sleep");Snapshot("rested");
-           if(F(24)==41)Walk(41,"D");Snapshot("outside");
-           Walk(31,"DRRRRRRRRUUUUUUUUURRRRUURRRRRURRUURRUUUURUUUULLLLDDDLLLLDLLLDDDDDDDDDDDLDDDDRRRRRDDDDDRRRRRRUURR");
-           Snapshot("water");MenuKey('D');TalkWind("elixir");
-           Walk(31,"LLDDLLLLLLUUUUULLLLULUUURUUUUUUUUUUURRRURRURRUURRRDRDDDDDDLDLLDDDLLLLDDLLLLLUUUULLUUULLLLLLLU");
-           Snapshot("home");Walk(33,"UUULUUULLUULL");Snapshot("wife");
-           MenuKey('U');TalkWind("before");
-           MenuKey('B');Assert(Num("field_menu_phase")==6,"Wife item");
-           int elixirSlot=Enumerable.Range(0,32).First(i=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+i))==168);
-           for(int i=0;i<elixirSlot/2;i++)MenuKey('D');
-           if((elixirSlot&1)!=0)MenuKey('R');MenuKey('A');AltarEvent("cure");Snapshot("cured");
-           Walk(33,"DL");MenuKey('U');TalkWind("cid-wall");
-
-           Walk(33,"UU");TalkWind("candle");Walk(33,"DDDLLLLLLLLLLLLLLDDDDDD");Snapshot("vault");
-           Walk(35,"DDLDLDDRR");MenuKey('D');TalkWind("vault-box");
-           Walk(35,"LLUURURUU");Snapshot("return-cellar");
-           Walk(33,"UUUUUURRRRRRRRRRRR");MenuKey('U');TalkWind("inside");
-           Walk(33,"RRRRRRRDDDDDRDDD");Snapshot("back-town");
-           Walk(31,"DRRDDDDDDDRRRRRDDDDDDDDRDDRDDDDD");Snapshot("outside-town");
-           Walk(255,"LDDDRRR");Idle(4);AltarEvent("dragon");Snapshot("mountain");
-           Walk(92,"UURRRRRRUUUUULLLLLLLLLDDLLLUUUUUURURRRRRRRRRRRRRRRUUUUULLLLLUULLLLLLLUUUUUUUUU");Snapshot("summit");
-           Walk(255,"U");Idle(4);AltarEvent("lift");Snapshot("nest");
-           Walk(94,"UUUULL");MenuKey('L');TalkWind("bush");
-           Walk(94,"R");MenuKey('L');
-           Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
-           Until(()=>Num("npc_active")!=0,"Nest talk "+Status(),120);Keys("");
-           int nestPage=0;
-           for(int i=0;Num("scene_phase")==1;i++){
-            Assert(i<3500,"Nest before F7 "+Status());
-            if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
-             Idle(3);StoryShot("nest-line-"+nestPage++);PageButton();
-            }else JourneyFrame();
-           }
-           Assert(Num("scene_formation",2)==85,"F7 Bahamut "+Status());
-           Battle(false,true);AltarEvent("escape");Snapshot("desch");
-           Assert(F(24)==255&&Num("scene_result")==2&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==3,"Desch "+Status());
-          }
-         }
+         CastleRoad();
         }
        }
       }
      }
      done=true;return;
+     void CastleRoad(){
+      Walk(255,"U");Snapshot("sasune-gate");
+      Walk(18,"UUUUUUUUURUULU");Snapshot("sasune-hall");
+      Walk(25,"UULLLLUULLL");WindPad("U");AltarEvent("castle-sleep");Snapshot("sasune-rested");
+      Walk(25,"RRRDDRRUUUURRUU");Snapshot("sasune-passage");
+      Walk(26,"ULLUUUUULLDDDDDDLLLLLDDDRRRRRRRRRRRRRRRRRRUUULLLUUUUUUU");
+      Walk(27,"DDDRR");MenuKey('U');TalkWind("castle-gil-a");
+      Walk(27,"R");MenuKey('U');TalkWind("castle-gil-b");
+      Walk(27,"LLULUU");
+      Walk(187,"DDDDDDDRRRDDDLLLLLLLLLLLLLLLLLLUUURRRRRUUUUUURRDDDDDRRUUU");
+      Walk(28,"UUUU");Walk(29,"UUUUUUU");TalkWind("ghost-king");
+      void LeaveCastle(){
+       Walk(29,"DDDDDDD");Walk(191,"DDDD");Walk(189,"DDDD");
+       Walk(188,"DDDDDDDDDD");Walk(186,"RDDDDLDDDDDDDD");
+      }
+      LeaveCastle();Snapshot("sasune-return");Walk(255,"D");MenuKey('A');
+      Assert(F(79)==5,"Board at castle "+Status());
+      if(campaignResume){
+       // The first airship cannot cross the ridge on the direct
+       // route. Go around the south end and land just north of Ur.
+       Walk(255,"RRRRRRRRRRRRRRRDDDDRRRRUUUUUUUUUUUUU");MenuKey('A');Snapshot("ur-parked");
+       Walk(255,"D");Walk(114,"UUULLLLLLRRUUUUUULLUU");Walk(3,"DD");
+       Walk(114,"DDRRRRU");
+       void Buy(string name,string keys){
+        Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+        Until(()=>Num("field_menu_phase")==14,"Counter "+name+" "+Status(),180);
+        Keys("");Until(()=>Num("text_transfer_busy")==0,"Shop draw",400);
+        Idle(5);StoryShot("buy-"+name);
+        foreach(char key in keys)MenuKey(key);
+        Assert(Num("field_menu_phase")==0,"Shop closed "+name+" "+Status());
+        Snapshot("bought-"+name);
+       }
+       Walk(4,"UU");Buy("armor","ARADABBB");Walk(4,"DDDD");
+       Walk(114,"DRRRRUU");Walk(5,"UU");Buy("swords","ARRADDABBB");Walk(5,"DDDD");
+       Walk(114,"DDDDDDDDRRRU");Walk(8,"UUUURRRU");Buy("potion","ARRAABBB");
+       Walk(8,"DLLLDDDD");Walk(114,"DLLLLLDDDD");Walk(255,"U");Snapshot("supply");
+       // B281 applies the quantity discounts. Equip the swords and
+       // armour via 9D9B, AD85/AE23/AB8F and 9C3C after trading.
+       int ReadGear(int at)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)at);
+       void PressGear(string sequence){foreach(char key in sequence)MenuKey(key);}
+       void PrepareCastleParty(){
+        void WearGear(string move,int part,int id,int at){
+         int slot=Enumerable.Range(0,32).First(j=>ReadGear(192+j)==id&&ReadGear(224+j)>0);
+         PressGear(move+"A"+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+         Assert(Num("field_menu_phase")==4&&ReadGear(at+part)==id,"Castle gear "+id+" "+Status());
+        }
+        for(int i=0;i<4;i++){
+         int actor=256+64*i,eq=actor+256,cp=ReadGear(27);
+         string who=new string('D',i);
+         Assert(ReadGear(actor)==0&&cp>=8&&(ReadGear(actor+2)&192)==0,"Castle party "+i+" "+Status());
+         PressGear("SDDA"+who+"ADDAABDDDA"+who+"ARAAB");
+         Assert(Num("field_menu_phase")==0&&ReadGear(actor)==1&&ReadGear(27)==cp-8,"Castle Fighter "+i+" "+Status());
+         PressGear("SDDA"+who+"A");
+         WearGear("",3,36,eq);
+         WearGear("D",5,36,eq);
+         WearGear("UR",0,98,eq);
+         WearGear("D",1,115,eq);
+         PressGear("BB");
+         Assert(Num("field_menu_phase")==0,"Castle inventory closed "+Status());
+        }
+        Snapshot("castle-fighters");
+       }
+       PrepareCastleParty();
+       MenuKey('A');Assert(F(79)==5,"Ur flight "+Status());
+       Walk(255,"DDDDDDDDDDDDDLLLLUUUULLLLLLLLLLLLLLL");Snapshot("castle-flight");
+       // Potions share one bag slot with those from the cave. Select the most
+       // injured eligible member between fights, never edit HP or stock.
+       recover=()=>{
+        int Hp(int i)=>ReadGear(268+64*i)+256*ReadGear(269+64*i);
+        int Max(int i)=>ReadGear(270+64*i)+256*ReadGear(271+64*i);
+        for(int n=0;n<4;n++){
+         int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
+         int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&4*Hp(i)<=3*Max(i))
+          .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
+         if(slot<0||who<0)break;
+         int before=Hp(who),count=ReadGear(224+slot);
+         Idle(12);Snapshot("medicine-"+entries.Count+"-"+n);
+         PressGear("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',who)+"ABB");
+         Assert(Num("field_menu_phase")==0&&ReadGear(224+slot)==count-1&&Hp(who)>before,"Cave Potion "+Status());
+         Snapshot("treated-"+entries.Count+"-"+n);
+        }
+       };
+      }
+      Walk(255,"UUURURRRURRRURURUUUUUL");MenuKey('A');Snapshot("sealed-park");
+      if(campaignResume&&!c.TryGetProperty("sealed",out _)){CampaignSave();return;}
+      Walk(255,"U");Snapshot("sealed-gate");
+      Walk(103,"DDDDDDDDDDDLLLLDDDDRRRRRRRRRUURRUURRUUURRRRRRRRDDDDDDDDLLLLLLDLDDDDRRRRRRRRRDD");
+      Walk(104,"DDRRRUURRRR");MenuKey('U');TalkWind("skull");
+      Assert(Core.GetMemoryValue(7,Addr("map_workspace")+19*32+25)==94,"B8A6 skull passage");
+      Walk(104,"RURR");Walk(105,"RR");TalkWind("sara");
+      Walk(105,"DDD");Snapshot("sealed-deep");
+      // EA56 picks 208..211 for Sara, 212..215 for Cid. Verify the
+      // initial line, all replies and the first wrap on a real B press.
+      void GuestAdvice(string guest,uint first){
+       for(int i=0;i<5;i++){
+        string label=guest+"-advice-"+i;
+        Audit.SetInputOverrides(0,new Audit.Buttons{B=1});
+        Until(()=>Num("npc_active")!=0,"Guest interaction "+label+" "+Status(),120);
+        AltarEvent(label);Snapshot(label+"-done");
+        Assert(Num("npc_text_id",2)==first+(uint)(i==4?1:i),"Guest reply "+label+" "+Status());
+       }
+      }
+      Walk(106,"DDDD");GuestAdvice("sara",121);
+      Walk(106,"LLDDDDDDLDDLLLLLDLLDDDDDRRRRRRRDRDDDR");MenuKey('R');TalkWind("cave-wind");
+      if(campaignResume){recover=null;return;}
+      Walk(106,"ULUULULLLLLLLUUUUURUUUUUURUUUULULLLLLLLDDDDLLLLLLLLDDDDDDDLDDDDDDDDRRRR");
+      recover=null;Snapshot("djinn-gate");WindPad("R");
+      int page=0;
+      for(int i=0;Num("scene_phase")==1;i++){
+       Assert(i<2000,"Djinn approach "+Status());
+       if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+        Idle(3);StoryShot("djinn-line-"+page++);PageButton();
+       }else JourneyFrame();
+      }
+      Assert(Num("scene_formation",2)==78,"B70F Djinn");
+      Battle(false);AltarEvent("seal");Snapshot("seal-return");
+      Assert(F(24)==29&&Num("scene_result")==64,"Sasune throne "+Status());
+      Walk(29,"UUUUUUU");TalkWind("canoe");
+      Assert((Core.GetMemoryValue(7,Addr("ff3_game_state")+46)&1)!=0,"Royal canoe");
+      LeaveCastle();Snapshot("sasune-free");
+      Walk(255,"DDDRRUUUUUURRURRRURURUUUUUL");Snapshot("sealed-bank");
+      MenuKey('A');Assert(F(79)==5,"Recover the airship "+Status());
+      Walk(255,"DDDRDDDDDDDDDDDDDDDRRRDDDDRRRR");MenuKey('A');Walk(255,"R");
+      Snapshot("kazus-free");Walk(10,"UU");WindPad("R");AltarEvent("cid-join");Snapshot("cid-guest");GuestAdvice("cid",107);Walk(10,"RRUUU");Snapshot("cid-walk");
+      if(c.TryGetProperty("canaan",out _)){
+       // Controller-only continuation. The F0 pages for Taka and
+       // F1 10 for Cid are read from the same live event interpreter.
+       Walk(10,"URRUURRRRRRRRRUUUUULLLU");Snapshot("smith-gate");
+       Walk(14,"UUUU");MenuKey('U');TalkWind("smith");
+       MenuKey('U');TalkWind("smith-repeat");Walk(14,"DDDDDD");
+       Walk(10,"DRRRDDDDDLLLLLLLLDDDDDLLDLLLDDD");Snapshot("kazus-upgraded");
+       Walk(255,"L");Idle(50);MenuKey('A');Assert(F(79)==5,"Cid boarding "+Status());
+       Walk(255,"UUUULLLLLLLLL");Snapshot("boulder-near");
+       Walk(255,"L");
+       bool blast=false;
+       for(int i=0;i<1800;i++){
+        if(Num("npc_active")!=0&&Num("npc_event")==17&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==239){
+         uint clock=Num("world_oam_clock");
+         if(!blast&&clock is >=14 and <=26){StoryShot("boulder-burst");blast=true;}
+        }
+        if(F(79)==0&&F(19)==0&&Num("npc_active")==0&&(Core.GetMemoryValue(7,Addr("ff3_game_state")+47)&64)==0)break;
+        JourneyFrame();
+       }
+       Assert(blast&&F(79)==0&&F(19)==0&&Num("npc_active")==0,"EF 01 return "+Status());
+       Snapshot("boulder-gone");
+       Walk(255,"UL");
+       // B716 can defer the second-to-last step for half a clock
+       // period. Wait for the walking guest to turn, then for a
+       // complete LCD frame with the settled pose on both sides.
+       string lastPage="";
+       for(int i=0;i<64;i++){
+        Idle(1);
+        uint guest=Addr("field_guest");
+        string guestPage=Mem(44,0,160);
+        if(Core.GetMemoryValue(7,guest+6)==0&&Core.GetMemoryValue(7,guest+9)==0&&
+           Core.GetMemoryValue(7,guest+4)==F(4)&&F(64)==0&&F(66)==0&&
+           guestPage==lastPage&&guestPage==Mem(7,(uint)F(46)<<8,160))break;
+        Assert(i<63,"B716 follower after boulder");lastPage=guestPage;
+       }
+       StoryShot("boulder-crossed");
+       Walk(255,"LLDDDDDDDRDRDDRDRRDRR");Snapshot("canaan");
+       WindPad("U");AltarEvent("cid-leave");Snapshot("cid-left");
+       Assert(F(24)==31&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==0,"EE 00 Cid "+Status());
+       Walk(31,"D");Walk(255,"U");Walk(255,"D");Walk(31,"U");Snapshot("cid-absent");
+       if(c.TryGetProperty("desch",out _)){
+        Snapshot("arrival");
+        void Desk(){
+         Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+         Until(()=>Num("field_menu_phase")==14,"Canaan counter "+Status(),220);
+         Keys("");Until(()=>Num("text_transfer_busy")==0,"Reception",400);Idle(16);
+        }
+        void Browse(string label,uint kind){
+         Desk();Assert(Num("shop_type")==kind,"AF68 "+label);StoryShot("canaan-"+label+"-counter");
+         MenuKey('A');Idle(12);MenuKey('A');Idle(12);StoryShot("canaan-"+label+"-list");
+         Assert(Num("field_menu_phase")==16,"Wares "+label);
+         foreach(char x in "BBB"){MenuKey(x);Idle(12);}
+         Assert(Num("field_menu_phase")==0,"Close "+label);Snapshot("canaan-"+label+"-closed");
+        }
+        Walk(31,"UUULUULUUUUUUULLLLLLLU");Walk(36,"UU");Browse("armor",8);Walk(36,"DDDD");
+        Walk(31,"DRRURRRRRRRRRRRRDDRRU");Walk(38,"UUU");Browse("magic",10);Walk(38,"DDDDD");
+        Walk(31,"DLDDDDDRDRRU");Walk(39,"UU");Browse("weapon",7);Walk(39,"DDDD");
+        Walk(31,"DLLLDLLULLLLLLDLLLLLLLLU");Snapshot("inn");Walk(41,"UUURRRUR");MenuKey('U');Browse("item",9);
+        Walk(41,"DLLLLU");Desk();StoryShot("fee");MenuKey('A');Idle(12);MenuKey('A');
+        Until(()=>Num("npc_active")!=0,"Inn script",160);
+        AltarEvent("inn-sleep");Snapshot("rested");
+        if(F(24)==41)Walk(41,"D");Snapshot("outside");
+        Walk(31,"DRRRRRRRRUUUUUUUUURRRRUURRRRRURRUURRUUUURUUUULLLLDDDLLLLDLLLDDDDDDDDDDDLDDDDRRRRRDDDDDRRRRRRUURR");
+        Snapshot("water");MenuKey('D');TalkWind("elixir");
+        Walk(31,"LLDDLLLLLLUUUUULLLLULUUURUUUUUUUUUUURRRURRURRUURRRDRDDDDDDLDLLDDDLLLLDDLLLLLUUUULLUUULLLLLLLU");
+        Snapshot("home");Walk(33,"UUULUUULLUULL");Snapshot("wife");
+        MenuKey('U');TalkWind("before");
+        MenuKey('B');Assert(Num("field_menu_phase")==6,"Wife item");
+        int elixirSlot=Enumerable.Range(0,32).First(i=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+i))==168);
+        for(int i=0;i<elixirSlot/2;i++)MenuKey('D');
+        if((elixirSlot&1)!=0)MenuKey('R');MenuKey('A');AltarEvent("cure");Snapshot("cured");
+        Walk(33,"DL");MenuKey('U');TalkWind("cid-wall");
+
+        Walk(33,"UU");TalkWind("candle");Walk(33,"DDDLLLLLLLLLLLLLLDDDDDD");Snapshot("vault");
+        Walk(35,"DDLDLDDRR");MenuKey('D');TalkWind("vault-box");
+        Walk(35,"LLUURURUU");Snapshot("return-cellar");
+        Walk(33,"UUUUUURRRRRRRRRRRR");MenuKey('U');TalkWind("inside");
+        Walk(33,"RRRRRRRDDDDDRDDD");Snapshot("back-town");
+        Walk(31,"DRRDDDDDDDRRRRRDDDDDDDDRDDRDDDDD");Snapshot("outside-town");
+        Walk(255,"LDDDRRR");Idle(4);AltarEvent("dragon");Snapshot("mountain");
+        Walk(92,"UURRRRRRUUUUULLLLLLLLLDDLLLUUUUUURURRRRRRRRRRRRRRRUUUUULLLLLUULLLLLLLUUUUUUUUU");Snapshot("summit");
+        Walk(255,"U");Idle(4);AltarEvent("lift");Snapshot("nest");
+        Walk(94,"UUUULL");MenuKey('L');TalkWind("bush");
+        Walk(94,"R");MenuKey('L');
+        Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+        Until(()=>Num("npc_active")!=0,"Nest talk "+Status(),120);Keys("");
+        int nestPage=0;
+        for(int i=0;Num("scene_phase")==1;i++){
+         Assert(i<3500,"Nest before F7 "+Status());
+         if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
+          Idle(3);StoryShot("nest-line-"+nestPage++);PageButton();
+         }else JourneyFrame();
+        }
+        Assert(Num("scene_formation",2)==85,"F7 Bahamut "+Status());
+        Battle(false,true);AltarEvent("escape");Snapshot("desch");
+        Assert(F(24)==255&&Num("scene_result")==2&&Core.GetMemoryValue(7,Addr("ff3_game_state")+11)==3,"Desch "+Status());
+       }
+      }
+     }
     }
     bool replacementSave=paired&&c.TryGetProperty("replace",out var replacementKey)&&replacementKey.ValueKind==JsonValueKind.Number;
     Assert(Num("world_loaded")== (replacementSave||crossing||c.TryGetProperty("jobRoute",out _)?1:Math.Min(pass,1))&&Num("story_world")==1,"Battery selection "+Status());
@@ -4913,7 +5013,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{inputOnly=Core.InputOnly,faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }

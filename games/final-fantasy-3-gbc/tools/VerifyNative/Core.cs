@@ -11,7 +11,15 @@ static class Core {
  [DllImport(D)]public static extern void Step(byte cpu,int count,int kind);
  [DllImport(D)]public static extern Timing GetTimingInfo(byte cpu);
  [DllImport(D)]public static extern byte GetMemoryValue(int type,uint address);
- [DllImport(D)]public static extern void SetMemoryValue(int type,uint address,byte value);
+ // Campaign runs must stop on any attempt to use a diagnostic write,
+ // including writes hidden inside shared battle or field helpers.
+ public static bool InputOnly {get;private set;}
+ public static void RequireInputOnly()=>InputOnly=true;
+ [DllImport(D,EntryPoint="SetMemoryValue")]static extern void WriteMemory(int type,uint address,byte value);
+ public static void SetMemoryValue(int type,uint address,byte value){
+  if(InputOnly)throw new System.InvalidOperationException("Debugger writes are disabled for the campaign");
+  WriteMemory(type,address,value);
+ }
  [DllImport(D)]public static extern void GetMemoryValues(int type,uint start,uint end,[Out]byte[] data);
  [DllImport(D)]public static extern void Stop();
  [DllImport(D)]public static extern void Release();

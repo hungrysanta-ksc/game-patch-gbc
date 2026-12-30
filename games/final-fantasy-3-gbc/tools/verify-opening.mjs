@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
+import {auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {auditDesch,passageLayout} from './desch-audit.mjs';
@@ -15,7 +16,9 @@ import {newGameSource} from './battle-restart-source.mjs';
 import {altarRoute,auditAltar,altarLayout,auditWind} from './altar-cave.mjs';
 const {local,data}=await input();
 const {bytes,symbols:all,region,file}=await campaign(data,{write:true});
-const dir=ROOT+'/build/scene-paired',runner=ROOT+(process.argv.includes('--sasune')?'/build/sasune-runner':process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'/build/town-runner':'/build/campaign-runner');
+const sealed=process.argv.includes('--sealed'),confirmSave=process.argv.includes('--reload');
+const campaignResume=process.argv.includes('--resume');
+const dir=ROOT+'/build/scene-paired',runner=ROOT+(campaignResume?(confirmSave?'/build/reload-runner':sealed?'/build/road-runner':'/build/campaign-locked'):process.argv.includes('--checkpoint')?'/build/checkpoint-runner':process.argv.includes('--sasune')?'/build/sasune-runner':process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'/build/town-runner':'/build/campaign-runner');
 const romSha256=hash(bytes),symbolEntries=Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535);
 const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
@@ -30,6 +33,7 @@ const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
+const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
 const desch=process.argv.includes('--desch');
 const canaan=desch||process.argv.includes('--canaan');
@@ -38,9 +42,39 @@ const sealIsolation=process.argv.includes('--seal-isolation'),sasune=process.arg
 const altar=wind?altarRoute(data).slice(0,12):process.argv.includes('--altar')?altarRoute(data):undefined;
 check(!springProbe||!kazus,'Separate recovery diagnostic from campaign');
 check(!sealIsolation||sasune,'Sealed Cave event diagnostic requires --sasune');
-const out=dir+(desch?(sealIsolation?'/desch-event-':'/desch-'):canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+check(!campaignSave||sasune&&!sealIsolation&&!canaan&&!opening,'--checkpoint needs --sasune on a fresh cartridge');
+check(!sealed||campaignResume,'--sealed needs --resume');
+check(!confirmSave||campaignResume&&!sealed,'--reload needs --resume without --sealed');
+check(!campaignResume||sasune&&!sealIsolation&&!opening&&!campaignSave&&!canaan,'--resume needs --sasune and a normal checkpoint');
+const prefix=dir+'/campaign-start-'+romSha256.slice(0,12)+'-0';
+const out=dir+(campaignResume?(confirmSave?'/campaign-reload-':sealed?'/campaign-road-':'/campaign-castle-'):campaignSave?'/campaign-start-':desch?(sealIsolation?'/desch-event-':'/desch-'):canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-const spec={...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+let checkpoint;
+if(campaignResume){
+ const raw=await fs.readFile(prefix+'/result.json');
+ const source=JSON.parse(raw),boot=await read(prefix+'/boot.json'),prior=await read(prefix+'/audit.json');
+ check(prior.checkpoint?.resultSha256===hash(raw)&&source.stack.untouched>32&&prior.romSha256===romSha256,
+  'Run --checkpoint and pass the first journey audit before --resume');
+ check(source.inputOnly===true&&boot.campaignSave&&boot.opening===0&&!boot.sealIsolation&&boot.romSha256===romSha256&&
+  source.home===boot.home&&source.storyShots.some(s=>s.label==='spawn')&&
+  source.storyShots.some(s=>s.label==='zeus-done'&&s.text===374),'Fresh campaign with the Kazus pickup');
+ checkpoint=await auditCampaignSave(data,file,source);
+ if(confirmSave){
+  const castle=dir+'/campaign-castle-'+romSha256.slice(0,12)+'-0';
+  const next=await read(castle+'/result.json'),boot2=await read(castle+'/boot.json');
+  check(next.inputOnly===true&&boot2.campaignResume&&!boot2.sealed&&!boot2.confirmSave&&
+   next.home===boot2.home&&next.stack.untouched>32,'Use the second campaign save');
+  await auditCampaignResume(data,file,checkpoint,next,{saveAgain:true});
+  auditCastleParty(data,next);
+  checkpoint=await auditCampaignSave(data,file,next,{previous:checkpoint});
+ }
+ if(!reuse){
+  await fs.mkdir(home+'/Saves');
+  // Mount an exact copy. The first run's real save remains immutable.
+  await fs.copyFile(checkpoint.path,home+'/Saves/'+file.split('/').at(-1).replace(/\.gbc$/,'.srm'));
+ }
+}
+const spec={...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -49,83 +83,94 @@ if(!reuse){
 }
 const q=await read(output);
 check(JSON.stringify(await read(config))===JSON.stringify(spec)&&q.home===home&&q.romSha256===romSha256&&
- q.done&&q.boots===1&&q.stack.untouched>0,'Fresh uninterrupted boot');
+ q.done&&q.boots===1&&q.stack.untouched>32&&(!(campaignSave||campaignResume)||q.inputOnly===true),'Uninterrupted boot and stack reserve');
 const log=await fs.readFile(output+'.audit.log','utf8');
 const sound=await auditJourneyAudio(data,dir,q,log);
-if(wind)check([...log.matchAll(/wind-lcd:([\d,]+)/g)].at(-1)?.[1]==='5,2','DB blank only on entry and restore');
+if(wind&&!campaignResume)check([...log.matchAll(/wind-lcd:([\d,]+)/g)].at(-1)?.[1]==='5,2','DB blank only on entry and restore');
 const scene=label=>q.storyShots.find(s=>s.label===label);
-const initial=scene('start-menu').screen,selected=scene('speed').screen;
-check(buf(initial.oam)[0]===21&&buf(selected.oam)[0]===(opening?40:21)&&
- !buf(initial.vram).subarray(0xb90,0xba0).equals(buf(selected.vram).subarray(0xb90,0xba0)),'BB04 cursor and BB90 speed');
-const start=newGameSource(data,opening?0:3,6);
-check(buf(scene('spawn').state).equals(start),'8E76 plus selected message speed');
-const lines=q.storyShots.filter(s=>s.label.startsWith('line-'));
-check([...new Set(lines.map(s=>s.text))].join()==='6,7,8','F1 dialogue order');
-check((altar||q.entries.length===1)&&q.entries[0].formation===0&&q.entries[0].terrain===8&&
- q.shots.find(s=>s.label==='return').result===64,'B70F battle and victory');
-const entry=openingRoom(data);
 const {events}=await read(dir+'/encounter-resources.json');
-const battle=events.find(e=>e.event===entry.event);
-const songs=sound.requests.filter(r=>r.op===2).map(r=>r.arg),caveSong=data[0x401a+entry.map*16];
-check((altar?songs.slice(0,6):songs).join()===[1,data[0x401a],caveSong,battle.song,7,caveSong].join(),'Menu, fall, cave, encounter, victory and return');
-if(altar){
- // Each entry must restore the song of its own map after victory.
- // Interleave the four stair songs in the order of the actual walk.
- const arrivals=q.storyShots.filter(s=>s.label.endsWith('-landing'));
- const changes=[...q.shots.filter(s=>s.label==='random'&&(!ur||s.frames<=scene('wind-exit').frames)),...arrivals].sort((a,b)=>a.frames-b.frames);
- const score=changes.flatMap(s=>{
-  const music=data[0x401a+buf(s.field)[24]*16];
-  if(s.formation===77)return [events.find(e=>e.formation===77).song,7,music];
-  return s.label==='random'?[battle.song,7,music]:[music];
- });
- check(songs.slice(3,wind?3+score.length:undefined).join()===score.join(),'Cave battle, victory, map and stair music');
+async function openingReport(){
+ const initial=scene('start-menu').screen,selected=scene('speed').screen;
+ check(buf(initial.oam)[0]===21&&buf(selected.oam)[0]===(opening?40:21)&&
+  !buf(initial.vram).subarray(0xb90,0xba0).equals(buf(selected.vram).subarray(0xb90,0xba0)),'BB04 cursor and BB90 speed');
+ const start=newGameSource(data,opening?0:3,6);
+ check(buf(scene('spawn').state).equals(start),'8E76 plus selected message speed');
+ const lines=q.storyShots.filter(s=>s.label.startsWith('line-'));
+ check([...new Set(lines.map(s=>s.text))].join()==='6,7,8','F1 dialogue order');
+ check((altar||q.entries.length===1)&&q.entries[0].formation===0&&q.entries[0].terrain===8&&
+  q.shots.find(s=>s.label==='return').result===64,'B70F battle and victory');
+ const entry=openingRoom(data);
+ const battle=events.find(e=>e.event===entry.event);
+ const songs=sound.requests.filter(r=>r.op===2).map(r=>r.arg),caveSong=data[0x401a+entry.map*16];
+ check((altar?songs.slice(0,6):songs).join()===[1,data[0x401a],caveSong,battle.song,7,caveSong].join(),'Menu, fall, cave, encounter, victory and return');
+ if(altar){
+  // Each entry must restore the song of its own map after victory.
+  // Interleave the four stair songs in the order of the actual walk.
+  const arrivals=q.storyShots.filter(s=>s.label.endsWith('-landing'));
+  const changes=[...q.shots.filter(s=>s.label==='random'&&(!ur||s.frames<=scene('wind-exit').frames)),...arrivals].sort((a,b)=>a.frames-b.frames);
+  const score=changes.flatMap(s=>{
+   const music=data[0x401a+buf(s.field)[24]*16];
+   if(s.formation===77)return [events.find(e=>e.formation===77).song,7,music];
+   return s.label==='random'?[battle.song,7,music]:[music];
+  });
+  check(songs.slice(3,wind?3+score.length:undefined).join()===score.join(),'Cave battle, victory, map and stair music');
+ }
+ const {commands}=decodeEvent(data,data.readUInt16LE(0x58610+entry.event*2));
+ const c=stateCpu(data),m=c.m;c.banks[1]=59;m.set(start,0x6000);
+ const pos=s=>[buf(s.field)[24],...Array.from(buf(s.field).subarray(0,2),v=>(v+7)&63)];
+ let map=0,x=entry.x,y=entry.y,previous=0,won=false;
+ const queue=[],path=[[map,x,y]];
+ for(const {op,operand} of commands){
+  if(op===242){c.y=operand;c.call(0xb983);}
+  if(op===248){m[0x71]=operand;c.call(0xb71c);queue.push(m[0x7f49]&127);}
+  if(op===250){
+   map=operand;x=data[0x4010+16*map]&31;y=data[0x4011+16*map]&31;
+   queue.push(19);
+  }
+  if(op===208)queue.push(data[0x76010+0x158f+1]&127);
+  if(op===247){
+   check(q.entries[0].formation===operand&&buf(q.entries[0].party).equals(m.subarray(0x6000,0x6400)),'F7 operand and active party');
+   won=true;
+  }
+  if(op===241){
+   const s=lines.find(t=>t.text===operand);
+   check(s&&pos(s).join()===[map,x,y].join()&&s.after===won,'Player at F1 '+operand);
+   check(buf(s.state)[47]===m[0x602f],'Pre-battle F2 switch');
+  }
+  const movement=op===254?previous:op;
+  if(movement>=192&&movement<196){
+   const d=data[0x761da+(movement&3)],n=op===254?operand-1:1;
+   x+=n*((d===1)-(d===2));y+=n*((d===4)-(d===8));
+  }
+  if(op===250||movement>=192&&movement<196)path.push([map,x,y]);
+  previous=op;
+ }
+ const steps=q.roundShots.map(s=>[s.map,s.x,s.y].join()).filter((v,i,a)=>!i||a[i-1]!==v);
+ check(steps.join('|')===path.map(p=>p.join()).join('|'),'Script movement through FA and F7');
+ const effects=sound.requests.filter(r=>r.op===7).map(r=>r.arg);
+ check(effects.join(',').includes(queue.join(',')),'Fall, stair and B58F sounds '+effects.slice(0,12));
+ const final=buf(scene('free').state);
+ check([32,37,47].every(i=>final[i]===m[0x6000+i]),'B983 switches');
+ check(pos(scene('free')).join()===[map,x,y].join()&&pos(scene('moved')).join()===[map,x,y-1].join(),'Released map and first step');
+ const shots=q.storyShots.filter(s=>['spawn','free','moved'].includes(s.label)||/^altar-\d+-(before|after|landing)$/.test(s.label));
+ const pixels=await auditLandings(data,region,{home,storyShots:shots},altar?altarLayout(data,q,altar):undefined);
+ const cave=ur?{...q,entries:q.entries.slice(0,q.entries.findIndex(e=>e.formation===77)+1),shots:q.shots.filter(s=>s.frames<=scene('wind-exit').frames)}:q;
+ const townPixels=ur?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+  /^ur-(gate|magic|armor|weapon|inn|bed|house|elder|return|rested|heal-done|revive-done)$/.test(s.label))}):0;
+ const kazusPixels=kazus?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+  (s.label.startsWith('kazus-')&&s.label!=='kazus-free')||['desert-locked','launch-done','flying','flown','landed','reboarded'].includes(s.label))}):0;
+ const saved=campaignSave?await auditCampaignSave(data,file,q):null;
+ return {
+  ...(saved?{checkpoint:{slot:saved.slot,position:saved.position,serial:saved.state[20],bytes:saved.state.length,resultSha256:hash(await fs.readFile(output))}}:{}),
+  ...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
+  ...(kazus?{kazus:auditKazus(data,q,sound,log),kazusPixels}:{}),
+  ...(altar?{cave:wind?auditWind(data,cave,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),
+  pixels,lines:lines.map(s=>s.label),counts:q.entries[0].counts
+ };
 }
-const {commands}=decodeEvent(data,data.readUInt16LE(0x58610+entry.event*2));
-const c=stateCpu(data),m=c.m;c.banks[1]=59;m.set(start,0x6000);
-const pos=s=>[buf(s.field)[24],...Array.from(buf(s.field).subarray(0,2),v=>(v+7)&63)];
-let map=0,x=entry.x,y=entry.y,previous=0,won=false;
-const queue=[],path=[[map,x,y]];
-for(const {op,operand} of commands){
- if(op===242){c.y=operand;c.call(0xb983);}
- if(op===248){m[0x71]=operand;c.call(0xb71c);queue.push(m[0x7f49]&127);}
- if(op===250){
-  map=operand;x=data[0x4010+16*map]&31;y=data[0x4011+16*map]&31;
-  queue.push(19);
- }
- if(op===208)queue.push(data[0x76010+0x158f+1]&127);
- if(op===247){
-  check(q.entries[0].formation===operand&&buf(q.entries[0].party).equals(m.subarray(0x6000,0x6400)),'F7 operand and active party');
-  won=true;
- }
- if(op===241){
-  const s=lines.find(t=>t.text===operand);
-  check(s&&pos(s).join()===[map,x,y].join()&&s.after===won,'Player at F1 '+operand);
-  check(buf(s.state)[47]===m[0x602f],'Pre-battle F2 switch');
- }
- const movement=op===254?previous:op;
- if(movement>=192&&movement<196){
-  const d=data[0x761da+(movement&3)],n=op===254?operand-1:1;
-  x+=n*((d===1)-(d===2));y+=n*((d===4)-(d===8));
- }
- if(op===250||movement>=192&&movement<196)path.push([map,x,y]);
- previous=op;
-}
-const steps=q.roundShots.map(s=>[s.map,s.x,s.y].join()).filter((v,i,a)=>!i||a[i-1]!==v);
-check(steps.join('|')===path.map(p=>p.join()).join('|'),'Script movement through FA and F7');
-const effects=sound.requests.filter(r=>r.op===7).map(r=>r.arg);
-check(effects.join(',').includes(queue.join(',')),'Fall, stair and B58F sounds '+effects.slice(0,12));
-const final=buf(scene('free').state);
-check([32,37,47].every(i=>final[i]===m[0x6000+i]),'B983 switches');
-check(pos(scene('free')).join()===[map,x,y].join()&&pos(scene('moved')).join()===[map,x,y-1].join(),'Released map and first step');
-const shots=q.storyShots.filter(s=>['spawn','free','moved'].includes(s.label)||/^altar-\d+-(before|after|landing)$/.test(s.label));
-const pixels=await auditLandings(data,region,{home,storyShots:shots},altar?altarLayout(data,q,altar):undefined);
-const cave=ur?{...q,entries:q.entries.slice(0,q.entries.findIndex(e=>e.formation===77)+1),shots:q.shots.filter(s=>s.frames<=scene('wind-exit').frames)}:q;
-const townPixels=ur?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
- /^ur-(gate|magic|armor|weapon|inn|bed|house|elder|return|rested|heal-done|revive-done)$/.test(s.label))}):0;
-const kazusPixels=kazus?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
- (s.label.startsWith('kazus-')&&s.label!=='kazus-free')||['desert-locked','launch-done','flying','flown','landed','reboarded'].includes(s.label))}):0;
-const sasunePixels=sasune?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
- ['sasune-gate','sasune-hall','sasune-passage','ghost-king-done','sealed-gate','sealed-deep',
+const bootReport=confirmSave?{reloaded:await auditCampaignResume(data,file,checkpoint,q)}:campaignResume?{resumed:await auditCampaignResume(data,file,checkpoint,q,{saveAgain:!sealed}),fighters:auditCastleParty(data,q)}:await openingReport();
+const sasunePixels=sasune&&!campaignSave&&!confirmSave?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
+ ['sasune-gate','sasune-hall','sasune-passage','ghost-king-done','bought-armor','bought-swords','bought-potion','sealed-gate','sealed-deep',
   'djinn-gate','seal-return','canoe-done','kazus-free','cid-guest','cid-walk'].includes(s.label))}):0;
 const canaanPixels=canaan?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['smith-gate','smith-done','smith-repeat-done','kazus-upgraded','boulder-near','boulder-gone','boulder-crossed',
@@ -135,8 +180,8 @@ const deschPixels=desch?await auditLandings(data,region,{home,storyShots:q.story
   'arrival','inn','rested','outside','water','elixir-done','home','wife','cured','cid-wall-done','candle-done',
   'vault','vault-box-done','return-cellar','inside-done','back-town','outside-town',
   'mountain','summit','nest','bush-done','desch'].includes(s.label))},passageLayout(data)):0;
-const report={...(desch?{desch:auditDesch(data,q,sound),deschPixels}:{}),...(canaan?{canaan:(await import('./canaan-audit.mjs')).auditCanaan(data,q,sound),
- blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(sasune?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),...(springProbe?{springs:auditSprings(data,q),townPixels}:ur?{ur:auditUr(data,q,sound),townPixels}:{}),
- ...(kazus?{kazus:auditKazus(data,q,sound,log),kazusPixels}:{}),...(altar?{cave:wind?auditWind(data,cave,sound,altar,events,await prologueData(data,local.text)):auditAltar(data,q,sound,altar)}:{}),romSha256,opening,frames:q.frames,stack:q.stack.untouched,pixels,lines:lines.map(s=>s.label),
- counts:q.entries[0].counts,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
+const report={...bootReport,...(desch?{desch:auditDesch(data,q,sound),deschPixels}:{}),...(canaan?{canaan:(await import('./canaan-audit.mjs')).auditCanaan(data,q,sound),
+ blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(campaignResume?{sasunePixels,...(sealed?{sealed:auditSealedCave(data,q,sound)}:{})}:sasune&&!campaignSave?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),
+ romSha256,opening,frames:q.frames,stack:q.stack.untouched,requests:sound.requests.length,
+ writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

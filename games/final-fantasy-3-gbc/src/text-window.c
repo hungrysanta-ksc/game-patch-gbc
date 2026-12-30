@@ -171,7 +171,7 @@ static uint8_t page(void){uint8_t x=0,y=1,i,j,n,k,run,font_id=255;uint16_t w,arg
 }
 uint8_t ff3_text_open(uint16_t id) BANKED {ff3_text_close();text_error=0;text_page=0;text_offset=0;read_count=0;memset(&reader,0,sizeof(reader));reader.last=65535;if(!ff3_asset_open(FF3_KOREAN_TEXT,id,&message))return fail(TEXT_ASSET);if(message.length&1)return fail(TEXT_FORMAT);return page();}
 static uint8_t lookup(uint16_t source_id,FF3Asset *out){
- FF3Asset index;uint8_t record[4];uint16_t lo=0,hi,mid,id,pointer;
+ FF3Asset index;uint8_t record[4];uint16_t lo,hi,mid,id,pointer;
  if(source_id>=1712)return fail(TEXT_SOURCE);
  if(!ff3_asset_open(FF3_TEXT_POINTERS,0,&index)||!ff3_asset_read(&index,source_id*2,record,2))return fail(TEXT_ASSET);
  pointer=record[0]|((uint16_t)record[1]<<8);if(pointer<0x0d60||pointer>=0xe000)return fail(TEXT_SOURCE);
@@ -185,7 +185,9 @@ static uint8_t lookup(uint16_t source_id,FF3Asset *out){
  }
 #endif
  if(!ff3_asset_open(FF3_TEXT_BINDINGS,0,&index))return fail(TEXT_ASSET);
- if(index.length&3)return fail(TEXT_FORMAT);hi=index.length/4;
+ /* F1 and F0 share source IDs, but the two sorted tables are
+  * independent. A miss in event_return_index is not a binding offset. */
+ if(index.length&3)return fail(TEXT_FORMAT);lo=0;hi=index.length/4;
  while(lo<hi){mid=lo+(hi-lo)/2;if(!ff3_asset_read(&index,mid*4,record,4))return fail(TEXT_ASSET);id=record[0]|((uint16_t)record[1]<<8);
   if(id==source_id){if(!ff3_asset_open(FF3_KOREAN_TEXT,record[2]|((uint16_t)record[3]<<8),out))return fail(TEXT_ASSET);if(out->length&1)return fail(TEXT_FORMAT);return 1;}
   if(id<source_id)lo=mid+1;else hi=mid;

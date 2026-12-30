@@ -119,10 +119,11 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
   /* A738 leaves two seam palettes active on the manor plane.
    * Keep one party color in OBJ across the spell. */
   if((scene_formation==8||scene_formation==289||scene_formation==359)&&effect_keep_head==1)effect_keep_head=seam_policy();
-  /* Circle: four y=24 fragments and a full B765 row already occupy
-   * ten objects. Let the stationary Mini feet share the frozen BG.
-   * The original conflict and footer checks still retain unsafe cells. */
-  if(scene_formation==295&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_BLIZZARD;
+  /* Sealed Cave and Magic Circle both have four enemy fragments at
+   * y=24. B765 needs up to six columns there. Bake stationary boots
+   * into the same signed BG as the bodies. keep() still protects the
+   * footer and any feet sharing a tile row with a different palette. */
+  if((scene_formation==10||scene_formation==295)&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_BLIZZARD;
   if(scene_formation==260&&effect_keep_head==1)effect_keep_head=FF3_FREEZE_COAST;
  }
 #endif

@@ -408,7 +408,7 @@ export function auditUr(rom,q,sound){
  const {shops}=urAssets(rom);
  check(f('ur-gate')[24]===114&&shot('ur-villager-text-0').text===518,'Ur NPC 5');
  const prev=state('ur-villager-done'),gift=state('ur-given');
- if(shot('sasune-gate')){
+ if(shot('sasune-gate')||shot('sasune-park')){
   // The first slot now holds the wind reserved for Djinn. EAEE
   // rejects B2 before dispatching a presentation script.
   const original=stateCpu(rom);
@@ -508,10 +508,10 @@ export function auditKazus(rom,q,sound,log){
 // EA56 selects a reply using the active guest and persistent event bits.
 // Use the first real page as the seed (a random battle can occur after
 // descending to 106). Keep one state across the full dialogue cycle.
-export function auditGuestAdvice(rom,q){
+export function auditGuestAdvice(rom,q,guests=[['sara',1],['cid',2]]){
  const shot=label=>q.storyShots.find(s=>s.label===label),buf=h=>Buffer.from(h,'hex');
  const replies={};
- for(const [guest,id] of [['sara',1],['cid',2]]){
+ for(const [guest,id] of guests){
   const cpu=stateCpu(rom),m=cpu.m;
   const key=i=>guest+'-advice-'+i;
   m.set(buf(shot(key(0)+'-text-0').state),0x6000);
