@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 138857,
-      "sha256": "21416ec8b1e0730907f137249536ba544dea68ef869c1627858a9c854822f1bd",
+      "bytes": 139060,
+      "sha256": "35562cdaa2bde7a3b6458a89854c262cc4c22b0f9e5ee7bd1c2b2e623115e2db",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3442,8 +3442,8 @@
     },
     {
       "path": "tools/VerifyNative/Core.cs",
-      "bytes": 1745,
-      "sha256": "4e97891bffff5979fa15447c2dee2d4d793ae0d8444ed410ea078316b7ac8562",
+      "bytes": 2221,
+      "sha256": "af941b5ce50b575a41d6d732e48a5116ac001a928c1d06200122c6a384557771",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3628,8 +3628,8 @@
     },
     {
       "path": "src/text-window.c",
-      "bytes": 11486,
-      "sha256": "77cd1d00e526750664e3dc302ac64847c0c7ea1ddbad91928cbbd6c08066ddbd",
+      "bytes": 11625,
+      "sha256": "b25b5c0fdbe893578e2d5f882165ec7550184f196d2976efec8a6f205df4649a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3706,8 +3706,8 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "bytes": 28750,
-      "sha256": "206e2ebc1cdde641706ad3dd58de67d297a2e76e7bd559aa99ded35b85b46da9",
+      "bytes": 28449,
+      "sha256": "b2079a60bf6a30d78c9515df3a19262c20fabb90f3e5ebc9db58021cb61e2b99",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 35817,
-      "sha256": "c6b8668721c04855c56172c1ffa28ea8ed7f824c67de38da6ffa5e581075bea1",
+      "bytes": 35926,
+      "sha256": "c38be6b2581dbd0f59aa16208ddfa0a4161cfd777ca0854a2448622b7cf6d00c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4606,8 +4606,8 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "bytes": 34477,
-      "sha256": "436b66d04e94a8b027fd9db160a687a0cd0e7aadf23414be682f4fb23be4f7ab",
+      "bytes": 34569,
+      "sha256": "13567e01ed21b3c5cef91012c1f779e536feb132053ef4373ac5e91d24b8c8c4",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4829,7 +4829,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 48578,
-      "sha256": "97eacac9382eda0229b21e0903bb0314ab78352b2415a074ddba882fcfb71bcf",
+      "sha256": "73b38a81def97ab88303e394dd2b420e8105407b123625066529868c1471ce78",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 320384,
-      "sha256": "97ac7ffc690486cc39f5ac8e377f56a8831752729d9ffb62ef5fb44f3d6966a5",
+      "bytes": 325634,
+      "sha256": "42fcf70327ded0090bd13658a2f668bafd2b83f5fa5dbe9c75392998356aa69d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6190,8 +6190,8 @@
     },
     {
       "path": "tests/battle-seams.test.mjs",
-      "bytes": 9580,
-      "sha256": "0a37d27cec53988e49c9f718624f6ef4a120caaaa2a6e3add75781b57046726a",
+      "bytes": 12488,
+      "sha256": "4d980fe3e9b3a47d899270700b3090bb697c054805b5f584ece44cdfe67c4016",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6394,14 +6394,14 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 11408,
-      "sha256": "6f96befdaee8d8287895a33d212ec94ce1df7bd04bb876f5ea1d76a208b7aeeb",
+      "bytes": 15003,
+      "sha256": "9d71ce7004b901062304a833426892c7840c9b0b4ee2a3197a75358d7ef3029a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/altar-cave.mjs",
-      "bytes": 11942,
-      "sha256": "96683b317737ac4d8603385c4b6fb9db7600bb8cece50908ef78e9bb41133550",
+      "bytes": 11965,
+      "sha256": "142c4c1f6bd6768b3a548dc4c4d8cbd5a0a3a1fb8b779a8b3593791dc05c1623",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6610,8 +6610,8 @@
     },
     {
       "path": "tools/ur-town.mjs",
-      "bytes": 40387,
-      "sha256": "468f152463b182c79b6f8b796dda9d1e54ef0187bb15276c1da5075658b97354",
+      "bytes": 40422,
+      "sha256": "0899d483778d2d919e78aa74a07ecb469df2ce4b3589de55ff1223bad4c51a60",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6828,6 +6828,24 @@
       "path": "docs/homecoming-credits.md",
       "bytes": 7811,
       "sha256": "00789aa11357f343be332675af1c3ba6ac246c88f5d9d8eab8e4e0e5a7bcd033",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "docs/campaign-continuity.md",
+      "bytes": 7602,
+      "sha256": "01f3adb20c456282ea408fb58ce67ef64eef8104ed9b748c2db5015de0c3e954",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/campaign-resume.mjs",
+      "bytes": 10704,
+      "sha256": "04227f7b3c9ae3d86b13c8fdd0766749f53c33973b86b83e99e53ea1756a0a18",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tests/text-binding-lookup.test.mjs",
+      "bytes": 4519,
+      "sha256": "bf8cc9e789e2414a1fbbde01eed81a1609a6026b65da3e3d823f463beec9e1d9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     }
   ]

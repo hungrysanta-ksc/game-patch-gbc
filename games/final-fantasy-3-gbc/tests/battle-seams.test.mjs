@@ -10,6 +10,8 @@ import {residentEnemy} from '../tools/battle-resident-bg.mjs';
 import {v6PartyOam} from '../tools/battle-party-oam-source.mjs';
 import {reinforcementAssets} from '../tools/reinforcement-source.mjs';
 import {magicSource} from '../tools/battle-magic-source.mjs';
+import {itemUseTables} from '../tools/battle-item-use-source.mjs';
+import {strikeSliceAnchor} from '../tools/battle-strike-assets.mjs';
 import {checkSeamAlias} from '../tools/encounter-screen-assets.mjs';
 
 test('Sealed Cave B68D preserves projected enemy colors across the whole count range and both orientations',async()=>{
@@ -40,6 +42,49 @@ function borrowCase(formation,bg,poses=Buffer.alloc(192)){
  assert.ok(countObj<=8);
  return Buffer.concat([Buffer.from([formation&255,formation>>8,countObj]),attr,bg.palette.subarray(32,64),oam,poses]);
 }
+
+test('Sealed Cave B3, first actor advanced, preserves all six targets within the B765 line budget',async()=>{
+ const {data}=await input(),cases=[];
+ const spell=itemUseTables(data).tables.itemSpells[0xb3-0x98];
+ assert.equal(spell,37);
+ for(const back of [false,true]){
+  // The campaign hit profile 466. Select it by its source formation
+  // and live counts so unrelated changes to the profile pool are safe.
+  const opts={formation:10,counts:[1,5,0,0],back,rows:[0,0,0,0],jobs:[1,1,1,1]};
+  const {p,m}=deathMachine(data,opts),bg=residentEnemy(p),poses=Buffer.alloc(192);
+  v6PartyOam(m.physicalOam.subarray(160),back).copy(poses);
+  let caster;
+  const {frames}=magicSource(data,{...opts,profile:back?2:0,spell,itemActor:0,mask:0xfc,enemy:true,
+   traceCast:f=>{if(f.pc===0xb31b)caster=f.raw;}});
+  // B31B owns only the first actor. Preserve the other three idle rows.
+  const advanced=v6PartyOam(Buffer.concat([caster.subarray(0,24),Buffer.alloc(72,240)]),back);
+  assert.equal(advanced[1]-poses[1],back?16:-16);
+  advanced.copy(poses,0,0,24);
+  const hits=frames.filter(f=>f.pc===0xb7ad),grids=new Map();
+  assert.deepEqual([...new Set(hits.map(f=>f.target))],[0,1,2,3,4,5]);
+  for(const f of hits){
+   // Count a tall OBJ if either source half has even one nonzero dot.
+   // Derive its row from the NES picture, independently of the C packer.
+   const rows=[new Set(),new Set(),new Set()],top=strikeSliceAnchor(f.x,f.y,back,p.enemyXOffset)[1]-16;
+   for(let i=0;i<36;i++){
+    const tile=f.raw[4*i+1];
+    if(!tile||!f.chr.subarray(16*tile,16*tile+16).some(Boolean))continue;
+    const dy=f.raw[4*i]-f.y+16;
+    assert.ok(dy>=0&&dy<48&&dy%8===0);
+    rows[dy>>4].add(f.raw[4*i+3]);
+   }
+   const grid=rows.flatMap((r,y)=>[top+16*y,r.size]);
+   grids.set(grid.join(),grid);
+  }
+  assert.equal(grids.size,6);
+  assert.ok(grids.has('13,4,29,5,45,4'));
+  poses.set([...grids.values()].flat(),96);
+  const view=borrowCase(10,bg,poses);
+  assert.equal(view[2],6);
+  cases.push(view);
+ }
+ if(process.env.FF3_HOST_CC)await checkBorrow(cases);
+});
 
 test('340 reserve Breakga retains every seam color across replacements, prone poses and both directions',async()=>{
  const {data}=await input(),cases=[];
@@ -79,6 +124,8 @@ async function checkBorrow(cases){
  const remap=freeze.match(/^static uint8_t remap_seams\([\s\S]*?^\}/m)[0];
  const policy=magic.match(/^static uint8_t seam_policy\([\s\S]*?^\}/m)[0];
  const single=magic.match(/^static uint8_t single_policy\([\s\S]*?^\}/m)[0];
+ const select=magic.match(/^ \{extern volatile uint16_t scene_formation;\r?\n  if\(scene_formation==340\)[\s\S]*?^ \}/m)[0];
+ const capacity=magic.match(/^static uint8_t capacity\([\s\S]*?^\}/m)[0];
  const pack=magic.slice(magic.indexOf(' retained=paired=0;'),magic.indexOf(' /* B589 ownership:'));
  assert.ok(pack.includes('retained==18'));
  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
@@ -104,7 +151,8 @@ uint8_t animation_base[160],effect_keep_head,stone_live,effect_members[320],text
  glyph[16],backup[32],attr[576],ink[576],poses[192];
 uint16_t effect_keys[112];
 volatile uint16_t scene_formation;
-unsigned peak_before,peak_after,peak_line;
+unsigned peak_before,peak_after,peak_line,zeus_peak;
+uint8_t grid_rows[6],prepared_kind,magic_prepare_stage;
 void ff3_native_service(void){}
 uint8_t store(int a,void*p,int n,int w){if(a!=1312||n!=32||w)return 0;memcpy(p,backup,n);return 1;}
 uint8_t ff3_live_stone_overlap(uint8_t x,uint8_t y){return 0;}
@@ -113,6 +161,7 @@ void ff3_text_copy(int b,int addr,const uint8_t*s,int length){memcpy(ink+addr-0x
 void orient(uint8_t*out,uint8_t flags){memcpy(out,glyph,16);}
 ${policy}
 ${single}
+${capacity}
 ${keep}
 ${remap}
 static int pack_retained(uint8_t residual){
@@ -129,11 +178,12 @@ static int one(int colors,int residual,int prone){
  memset(effect_palettes,0xAA,64);
  for(int actor=0,a=colors;actor<4;actor++,a/=3)for(int j=0;j<6;j++){
   uint8_t*q=animation_base+32+actor*24+4*j;
-  if(scene_formation==340)memcpy(q,poses+((prone>>actor)&1)*96+actor*24+j*4,4);
+  if(scene_formation==340||(scene_formation==10&&poses[0]))memcpy(q,poses+((prone>>actor)&1)*96+actor*24+j*4,4);
   else{q[0]=26+24*actor+8*(j/2);q[1]=136+8*(j%2);q[2]=1+actor*6+j;}
   q[3]=(q[3]&248)|(a%3);
  }
- effect_keep_head=scene_formation==340?single_policy():scene_formation==8?seam_policy():1;
+ effect_keep_head=1;
+ ${select}
  if(scene_formation==340){
   int tally[3]={0},chosen=effect_keep_head-FF3_FREEZE_SINGLE;
   if(chosen<0||chosen>=3)return 14;
@@ -176,6 +226,18 @@ static int one(int colors,int residual,int prone){
  // A full B68D row has six nonblank cells. Formation 8 retains
  // one actor without reducing this worst-case row budget.
  if(scene_formation==8)for(int y=0;y<144;y++)if(packed[y]>4)return 9;
+ if(scene_formation==10&&poses[0]){
+  if(n+cells!=24+residual)return 16;
+  for(int g=0;g<6;g++){
+   memcpy(grid_rows,poses+96+g*6,6);
+   prepared_kind=grid_rows[1]!=0;
+   if(!capacity()||retained+grid_rows[1]+grid_rows[3]+grid_rows[5]>40)return 17;
+   for(int r=0;r<6;r+=2)for(int y=grid_rows[r];y<grid_rows[r]+16;y++){
+    unsigned load=packed[y]+grid_rows[r+1];
+    if(load>zeus_peak)zeus_peak=load;
+   }
+  }
+ }
  if(scene_formation==340){
   if(n>peak_before)peak_before=n;
   if(retained>peak_after)peak_after=retained;
@@ -197,6 +259,7 @@ int main(void){
   i++;
  }
  if(peak_before)printf("340 retained peak before=%u after=%u per-line=%u",peak_before,peak_after,peak_line);
+ if(zeus_peak)printf("10 B3 peak per-line=%u",zeus_peak);
  return i!=${cases.length};
 }`);
   run(cc,msvc?['/nologo','/std:c11','seams.c','/Fe:'+exe]:['-std=c11','seams.c','-o',exe]);

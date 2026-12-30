@@ -104,6 +104,10 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
  while(1){if(!read(scan++,&op,1))return 0;if(op==255)break;
 #ifdef FF3_EXPLORATION
 #ifdef FF3_SCENE_LAYOUT
+  /* E1E1 services music between field frames. Here the validator
+   * reads ahead of D219 in one burst. A two-byte command can skip
+   * an aligned address, so service by opcode, including before F7. */
+  ff3_native_service();
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
   /* C911 -> 9319 selects the anti-air script or the ordinary entrance.
@@ -121,7 +125,6 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     if(!story_site)return fail(35);
    }else if(!supported(op)&&(op<192||op>199)&&op!=0xcd&&op!=0xd2&&op!=0xd3&&
             op!=0xee&&op!=0xef&&op!=0xf4&&op!=0xf5&&op!=0xf8)return fail(32);
-   ff3_native_service();
   }else if(table==0x400&&((world==4&&field.map==34&&id==205&&npc_event==87)||
           (world==3&&field.map==204&&id==175&&npc_event==172)||
             (world==3&&field.map==51&&id==147&&npc_event==164)||
@@ -134,14 +137,11 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     if(!story_site)return fail(35);
    }else if(!supported(op)&&op!=0xd0&&op!=0xd1&&op!=0xe7&&op!=0xf5&&op!=0xf6&&op!=0xf8&&
             !(npc_event==172&&((op>=192&&op<=199)||op==0xe2||op==0xe8||op==0xd4||op==0xd5)))return fail(32);
-   ff3_native_service();
   }else if(world==3&&table==0x400&&field.map==137&&id==52&&npc_event==11){
    if(!supported(op)&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
-   ff3_native_service();
   }else if(world==4&&table==0x400&&field.map==131&&id==207&&npc_event==89){
    /* F6 must succeed before D219 plays the lute scene and clears NPC 207. */
    if(!supported(op)&&op!=0xe2&&op!=0xf5&&op!=0xf6&&op!=0xf8)return fail(32);
-   ff3_native_service();
   }else if(world==3&&(
       (field.map==62&&((table==0x830&&id==10&&npc_event==184)||(table==0x400&&id==135&&npc_event==161)))||
       (field.map==164&&table==0x880&&id==60&&npc_event==90))){
@@ -149,26 +149,21 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     * switch at the barrier independently of the lute inventory. */
    if(op>199&&op!=204&&op!=205&&op!=208&&op!=209&&op!=226&&op!=231&&op!=238&&
       (op<240||op>246)&&op!=248&&op!=252&&op!=254)return fail(32);
-   ff3_native_service();
   }else if(world==3&&field.map==180&&table==0x400&&id==141&&npc_event==162){
    if(op>201&&op!=205&&op!=208&&op!=226&&(op<238||op>242)&&op!=244&&
       op!=248&&op!=249&&op!=251&&op!=252&&op!=254)return fail(32);
-   ff3_native_service();
   }else if((world==3||(!world&&field.map==180))&&ff3_castle_accept(table,id,op)){
-   ff3_native_service();
   }else if(ff3_town_site(table,id)){
    if(!ff3_town_accept(op))return fail(32);
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
    }
-   ff3_native_service();
   }else if(!world&&field.map==148&&table==0x880&&id==24&&npc_event==49){
    if(op==0xf7){
     story_site=ff3_encounter_site(world,field.map,id,npc_event,scan+1);
     if(!story_site)return fail(35);
    }else if(!supported(op)&&op!=0xc3&&op!=0xc7&&op!=0xf5&&op!=0xf8)return fail(32);
-   if(!(scan&15))ff3_native_service();
   }else if(!world&&field.map==148&&table==0x200&&id==4&&(npc_event==75||npc_event==197)){
    if(!supported(op)&&op!=0xdb&&op!=0xe2&&op!=0xc7&&op!=0xd1&&op!=0xf8&&op!=0xe8&&op!=0xd4&&op!=0xd5)return fail(32);
   }else if(!world&&field.map==148&&table==0x880&&id==46&&(npc_event==186||npc_event==187)){
@@ -179,7 +174,6 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
     story_site=ff3_encounter_site(0,destination,id,npc_event,scan+1);
     if(!story_site)return fail(35);
    }else if(!supported(op)&&(op<192||op>199)&&op!=0xd0&&op!=0xfa&&op!=0xf8)return fail(32);
-   if(!(scan&15))ff3_native_service();
   }else
 #endif
   if(table==0x880&&((world==3&&field.map==219&&id==62&&npc_event==92)||
@@ -189,9 +183,6 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
                     (world==3&&field.map>=220&&field.map<=223&&id==field.map-153&&npc_event==field.map-123)||
 #endif
                     (!world&&field.map==149&&id==43&&npc_event==71))){
-   /* 3F/E1E1 services the music between field frames. This GBC
-    * preflight walks ahead of F8, while the room song is still live. */
-   ff3_native_service();
    /* Each room uses a tile selector. Validate every advanced F7 PC
     * before the first movement, flag change or text request. */
    if(op==0xf7){
@@ -209,7 +200,6 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
           ((field.map==74||field.map==75)&&npc_event==94)||(field.map==231&&npc_event==108))){
    /* Event 5F spans 184 operations. Keep the audio producer running
     * during validation, before the first stop-music opcode is executed. */
-   ff3_native_service();
    if(!supported(op)&&!(op>=0xc0&&op<=0xc9)&&op!=0xd1&&op!=0xe2&&op!=0xef&&op!=0xf8&&op!=0xfa&&op!=0xfd)return fail(32);
 #ifdef FF3_PAIRED
   }else if(table==0x400&&world==3&&field.map>=220&&field.map<=223&&
@@ -217,7 +207,6 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
    /* A second interaction with the crystal selects event 01 instead.
     * Only the first visit summons slot 6 and sets the warrior switch. */
    if(!supported(op)&&op!=0xc6&&op!=0xd1&&op!=0xe2)return fail(32);
-   ff3_native_service();
 #endif
   }else if(table==0x830&&npc_event==178){
    if(op!=0xe7&&op!=0xf2&&op!=0xf1)return fail(32);
@@ -246,7 +235,6 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #endif
   if(story_site){
    if(!supported(op)&&!(op>=192&&op<=199)&&op!=0xd0&&op!=0xd1&&op!=0xe2&&op!=0xe7&&(op<244||op>250))return fail(32);
-   if(!(scan&15))ff3_native_service();
   }else
 #endif
   if(!supported(op))return fail(32);
