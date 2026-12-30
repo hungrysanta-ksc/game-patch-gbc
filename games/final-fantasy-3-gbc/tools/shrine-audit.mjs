@@ -395,17 +395,38 @@ function auditOwenParty(data,q,shot,state,f,sound){
   const spell=sourceFieldCast(data,state(from),3,246,4,...f(from).subarray(14,16));
   check(spell.state.equals(state(to))&&f(to).subarray(14,16).equals(Buffer.from(spell.rng)),'Toad party, MP and RNG '+to);
  }
+ // Recreate each 133 chest and the actual field menu changes before F7.
+ for(const [name,y,id] of [['sword',7,43],['thunder',11,179]]){
+  const chest=originalTreasure(data,state(name+'-before'),0,133,10,y);
+  check(chest?.item===id&&chest.state.equals(state(name+'-after'))&&
+   chest.text===shot(name+'-text-0').text,'EA3D '+name);
+ }
+ const stripped=sourceUnequip(data,state('before-gear'),2);
+ const change=sourceJobChange(data,stripped.state,2,1);
+ let equipped=sourceMenuClear(data,change.state);
+ check(change.check===112&&equipped.equals(state('warrior')),'AB8F Warrior and CP');
+ for(const [part,id] of [[3,43],[5,30],[0,98],[1,115]]){
+  const slot=equipped.subarray(192,224).indexOf(id);
+  check(slot>=0,'Missing field gear '+id);
+  const use=sourceEquip(data,equipped,2,part,slot);
+  check(use.result===1,'9C3C Warrior gear '+id);
+  equipped=use.state;
+ }
+ check(equipped.equals(state('summit')),'Equipped Warrior before Medusa');
+ const victory=state('victory');
+ check(!(victory[655]&1)&&!victory.subarray(192,224).includes(179),'A71C front row and Zeus consumption');
  const paths=[
   ['tower-sea','supply-port','supply-hall','supply-items-list'],
   ['supply-stock','supply-inn-desk'],
   ['supply-rested','supply-exit','supply-ship','offshore','ashore','valley','elder'],
   ['learn','exit','board','tower','pool','dry'],
   ['frogs','deep'],
-  ['human','voice',...Array.from({length:8},(_,i)=>'floor'+(126+i)),'summit']
+  ['human','voice',...Array.from({length:8},(_,i)=>'floor'+(126+i)),'sword-before'],
+  ['sword-after','thunder-before'],['thunder-after','before-gear']
  ];
  const walks=paths.map(path=>auditWalkingParty(data,q,path,'Owen',()=>3));
  check(walks.reduce((n,w)=>n+w.encounters,0)+1===q.entries.length,'All Owen encounters and Medusa');
- check(shot('challenge').text===703&&state('summit').equals(state('challenge')),'Medusa introduction');
+ check(shot('challenge').text===703&&state(q.bossRest?'test-rest':'summit').equals(state('challenge')),'Medusa introduction');
  check(state('released').equals(state('save-before')),'Desch departure to battery');
  return walks;
 }
@@ -459,4 +480,98 @@ export function auditOwen(data,q,log,profiles,{campaign=false,sound}={}){
  check(whirlpool('offshore')===4&&whirlpool('released')===0,'D54C visible whirlpool before and after F3');
  const walks=campaign?auditOwenParty(data,q,shot,state,f,sound):[];
  return {labels,alive,appearance:rise.length,removal:fall.length,walks};
+}
+
+function dwarfSupplies(data,q,shot,state,f){
+ check(state('resumed').equals(state('released')),'Loaded after Desch');
+ const {shops}=urAssets(data,[87,88,89]),blade=shops.find(s=>s.id===236).list[0];
+ const buy=purchaseItems(data,state('blade-list'),blade,1);
+ check(blade===40&&buy.state.equals(state('purchase')),'Dwarf weapon price and inventory');
+ const empty=sourceUnequip(data,buy.state,2,5).state;
+ const equip=sourceEquip(data,empty,2,5,empty.subarray(192,224).indexOf(blade));
+ check(equip.result===1&&equip.state.equals(state('equipped'))&&equip.state[643]===43,'Warrior second hand');
+ for(const [from,to] of [['dry','frogs'],['deep','human']]){
+  const spell=sourceFieldCast(data,state(from),3,246,4,...f(from).subarray(14,16));
+  check(spell.state.equals(state(to))&&f(to).subarray(14,16).equals(Buffer.from(spell.rng)),'Lake Toad '+to);
+ }
+ for(const [name,x,y] of [['bolt1',19,15],['bolt2',11,27],['needle',1,5]]){
+  const chest=originalTreasure(data,state(name+'-before'),0,118,x,y);
+  check(chest?.item===(name==='needle'?170:179)&&chest.state.equals(state(name+'-after'))&&
+   chest.text===shot(name+'-text-0').text,'EA3D '+name);
+ }
+ check(!state('victory').subarray(192,224).includes(179),'Lake attack items consumed');
+ const paths=[
+  ['released','ship','cavern','hall','inn','dwarf-inn-desk'],
+  ['rested','return','smith','blade-list'],['equipped','lake','dry'],
+  ['frogs','deep'],['human','east','lower','bolt1-before'],['bolt1-after','bolt2-before'],
+  ['bolt2-after','needle-before'],['needle-after','den','boss'],['horn','back-lower','back-east','back-deep','shore','back-hall','shadow','stand'],
+  ['stolen','vault','before-spring'],['after-spring','second-inn','fire-inn-desk'],
+  ['supplied','bridge','outside']
+ ];
+ // The final Up is a menu key. It advances onto the weapon counter
+ // tile before ListStock records the desk, outside Walk's command log.
+ const desk=f('blade-desk'),smith=f('smith'),k=desk.readUInt16LE(28);
+ const penultimate=q.commands.find(t=>Buffer.from(t.after,'hex').readUInt16LE(28)===k-1);
+ check(penultimate,"Weapon counter approach");
+ const last=Buffer.from(penultimate.after,'hex');
+ check(k===smith.readUInt16LE(28)+2&&last[24]===88&&desk[24]===88&&last[0]===desk[0]&&
+  last[1]===desk[1]+1&&state('blade-desk').equals(state('blade-list')),'Weapon counter step');
+ const trace={...q,commands:[...q.commands,{after:shot('blade-desk').field}]};
+ const walks=paths.map(path=>auditWalkingParty(data,trace,path,'Subterranean Lake',()=>path[0]==='horn'?4:0));
+ check(walks.reduce((n,w)=>n+w.encounters,0)+1===q.entries.length,'Lake encounters and boss');
+ for(const [from,to] of [['dwarf-inn-desk','rested'],['fire-inn-desk','supplied']])
+  check(lodge(data,state(from),225).state.equals(state(to)),'Dwarf inn '+to);
+ const spring=state('before-spring'),healed=state('after-spring');
+ for(const off of [258,322,386,450])
+  check(healed[off]===(spring[off]&63)&&healed.readUInt16LE(off+10)===(spring.readUInt16LE(off+10)||1),'E8/DF spring '+off);
+ check(state('outside').equals(state('save-before')),'Return to world before saving');
+ return walks;
+}
+
+export function auditDwarf(data,q,log,profiles,sound,mage,campaign=false){
+ const shot=label=>{
+  const s=q.storyShots.find(t=>t.label===label);
+  check(s,'Missing shot '+label);return s;
+ };
+ const state=l=>Buffer.from(shot(l).state,'hex'),f=l=>Buffer.from(shot(l).field,'hex');
+ const worldAt=(l,x,y)=>shot(l).world&&[x,y].every((v,i)=>((shot(l).origin[i]+f(l)[i]+7)&255)===v);
+ const visible=(l,id)=>!!(state(l)[128+(id>>3)]&(1<<(id&7)));
+ const labels=['released','ship','cavern','hall','inn','rested','return','lake','dry','frogs','deep','human','east','lower','den','boss','victory','horn','back-lower','back-east','back-deep','shore','back-hall','shadow','stand','stolen'];
+ const flag=(l,n)=>!!(state(l)[32+(n>>3)]&(1<<(n&7)));
+ const qty=l=>state(l).subarray(192,224).reduce((sum,id,i)=>sum+(id===154?state(l)[224+i]:0),0);
+ check(worldAt('released',63,32)&&worldAt('ship',63,35)&&f('ship')[79]===3,'Dwarf approach');
+ check(labels.slice(2).map(l=>f(l)[24]).join()==='85,86,87,87,86,90,90,90,116,116,117,118,119,119,119,119,118,117,116,90,86,86,86,86','Lake stair order');
+ check(shot('hint-text-0').text===101&&shot('challenge').text===724&&shot('pickup-text-0').text===725,'Hint, challenge and horn');
+ const charge=data[0x50010+data.readUInt16LE(0x58210+225*2)]*5;
+ const paying=[258,322,386,450].filter(i=>!(state('inn')[i]&192));
+ check(state('inn').readUIntLE(28,3)-state('rested').readUIntLE(28,3)===charge*paying.length&&
+  paying.every(i=>state('rested').readUInt16LE(i+10)===state('rested').readUInt16LE(i+12)),'Inn price and recovery');
+ const mp=306+64*mage;
+ check(state('dry')[mp]===state('frogs')[mp]+1&&state('deep')[mp]===state('human')[mp]+1,'Toad charges');
+ for(let i=0;i<4;i++)check(state('frogs')[258+i*64]&32&&!(state('human')[258+i*64]&32),'Toad status');
+ check(q.entries.filter(e=>e.formation===81).length===1&&state('victory')[11]===4&&!flag('victory',28)&&!qty('victory'),'Shadow after victory');
+ check(flag('horn',28)&&qty('horn')===1&&qty('stand')===1&&state('stand')[11]===4&&flag('stand',29),'Horn and barrier');
+ check(!flag('stand',87)&&flag('stolen',87)&&!qty('stolen')&&!state('stolen')[11],'Theft');
+ check(!visible('boss',156)&&visible('victory',156)&&!visible('horn',156)&&
+  [161,191,90].every(id=>visible('stand',id)&&!visible('stolen',id)),'F4/F5 visibility changes');
+ check([21,22,23,24].every(id=>q.storyShots.some(s=>s.text===id))&&sound.requests.some(r=>r.op===2&&r.arg===61),
+  'Barrier and theft messages and F8 song');
+ check(q.entries.some(e=>e.formation!==81),'Lake encounters');
+ const gutsco=q.entries.find(e=>e.formation===81);
+ const {reveal,fallHashes}=profiles.find(p=>p.profile===gutsco.profile);
+ const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
+ const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
+ const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20)),fall=end.flatMap(m=>m[3].split(','));
+ check(reveal.length===72&&rise.length===72&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Gutsco appearance');
+ check(fallHashes.length===72&&[72,73].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
+  fall.length===count&&fall.every((s,i)=>s===Math.min(i,71)+':'+fallHashes[Math.min(i,71)]),'Gutsco removal');
+ const pay=rewardTables(data).victory_rows.subarray(208*6,209*6);
+ const old=state('boss'),won=state('victory'),alive=[258,322,386,450].filter(i=>!(won[i]&192)).length;
+ check(won.readUIntLE(28,3)-old.readUIntLE(28,3)===pay.readUInt16LE(2)&&
+  won[27]===old[27]+(pay[4]?(pay[4]>>2)+1:0)&&!(won[147]&8)&&(old[147]&8),'Gutsco rewards and removal');
+ for(const i of [258,322,386,450])check(won.readUIntLE(i+1,3)-old.readUIntLE(i+1,3)===
+  (won[i]&192?0:Math.floor(pay.readUInt16LE()/alive)),'Gutsco EXP '+i);
+ const walks=campaign?dwarfSupplies(data,q,shot,state,f):[];
+ if(campaign)labels.push('smith','vault','before-spring','after-spring','second-inn','supplied','bridge','outside');
+ return {labels,alive,appearance:rise.length,removal:fall.length,charge,walks};
 }

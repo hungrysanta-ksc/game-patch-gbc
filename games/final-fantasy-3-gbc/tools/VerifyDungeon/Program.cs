@@ -212,7 +212,7 @@ class Program {
    string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
-   bool owenJourney=shrinePlan=="owen";
+   bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf";
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -455,7 +455,8 @@ class Program {
     bool odinFight=diving&&Num("scene_formation",2)==381;
     bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
     if(sky||ruinsFight||darkJourney)retreat=false;
-    uint cycle=Num("scene_cycles");
+    uint cycle=Num("scene_cycles");int bossStart=frames;
+    bool routeBoss=owenJourney&&Num("scene_formation",2)==80||dwarfJourney&&Num("scene_formation",2)==81;
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
     for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){
@@ -805,10 +806,8 @@ class Program {
              Num("command_serial",2)==serial&&Num("scene_cycles")==cycle,"Fire defeat at restart");
       Note("fire-defeat");done=true;return;
      }
-     // A low-level rear formation can outlast the ordinary watchdog.
-     // Only extend the host timeout, never skip GBC frames or actions.
-     bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377||
-        owenJourney&&Num("scene_formation",2)==80;
+     bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
+     if(routeBoss)Assert(frames-bossStart<=35836,"Boss ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -818,6 +817,10 @@ class Program {
      // floor. The trained party fights on, including after Sara joins.
      if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
+     // Mermen are weak to lightning. Fight the deep lake packs with
+     // Thunder rather than repeatedly taking the Run defense penalty.
+     bool lakeFight=dwarfJourney&&(Num("scene_formation",2) is 32 or 33 or 34);
+     if(lakeFight)escaping=false;
      if(owenJourney)escaping=Num("scene_formation",2)!=80&&(F(79)!=3||cycle==0);
      // Use Run when the fifth enemy slot is occupied. Some
      // mixed packs leave gaps in the preceding four slots.
@@ -890,13 +893,30 @@ class Program {
      if(owenJourney&&cycle==0&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
         JobByte(1440)<4&&(JobByte(51+64*JobByte(1440))&1)==0)
       keys=Num("encounter_type")==136?new Audit.Buttons{Left=push}:new Audit.Buttons{Right=push};
-     if(owenJourney&&!escaping&&Num("turn_phase")==1&&JobByte(1440)<2){
-      bool medusa=Num("scene_formation",2)==80;
-      int who=JobByte(1440),level=medusa&&JobByte(9+64*who)>0?2:JobByte(8+64*who)>0?1:0;
+     if(routeBoss&&Num("turn_phase")==1){
+      uint mode=Num("menu_enabled");
+      if(JobByte(1440)==2&&mode==1&&(JobByte(179)&1)!=0)keys=new Audit.Buttons{Left=push};
+      if(JobByte(1440)==3){
+       // Keep Refia attacking while Ingus covers a wounded front
+       // line with a potion or casts Zeus's Wrath from the lake chests.
+       int hp=JobByte(131)+256*JobByte(132);
+       bool aid=dwarfJourney&&hp>0&&hp<85;
+       for(int k=0;k<32;k++){
+        if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=(aid?166:179)||
+           Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))==0)continue;
+        if((mode==1&&JobByte(1515)<3)||(mode==5&&JobByte(1520)<k%4))keys=new Audit.Buttons{Down=push};
+        else if(mode==5&&JobByte(1521)<1+k/4)keys=new Audit.Buttons{Right=push};
+        else if(aid&&mode==6&&JobByte(1508)==4&&JobByte(1509)!=2)keys=new Audit.Buttons{Down=push};
+        break;
+       }
+      }
+     }
+     if((routeBoss||lakeFight||owenJourney&&!escaping)&&Num("turn_phase")==1&&JobByte(1440)<2){
+      int who=JobByte(1440),level=routeBoss&&JobByte(9+64*who)>0?2:JobByte(8+64*who)>0?1:0;
       uint mode=Num("menu_enabled");
       if(mode==1&&JobByte(7+64*who+level)>0)
        keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
-      if(!medusa&&mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+      if(!routeBoss&&mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
       if(mode==9&&JobByte(1504)-JobByte(1505)>level)keys=new Audit.Buttons{Down=push};
      }
      if(templeJourney&&Num("turn_phase")==1&&JobByte(1440)<4&&
@@ -1360,6 +1380,12 @@ class Program {
      Audit.SetInputOverrides(0,button);
      for(int i=0;i<5;i++)JourneyFrame();
      Idle(18);
+    }
+    void MaybeRest(){
+     if(!c.TryGetProperty("bossRest",out var rest)||!rest.GetBoolean())return;
+     Assert(c.TryGetProperty("preparation",out _)&&Num("scene_phase")==1,"Boss rest outside field");
+     Core.BossRest(Addr("ff3_game_state")+256);
+     StoryShot("test-rest");
     }
     void Snapshot(string label){
      // The PNG is the last completed LCD frame. A vehicle or NPC may
@@ -3053,8 +3079,8 @@ class Program {
       FinishStory();Snapshot("released");
       done=true;return;
      }
-     if(miniRoute.TryGetProperty("dwarf",out _)){
-      Snapshot("released");Walk(255,"DDD");Snapshot("ship");
+     if(dwarfJourney||miniRoute.TryGetProperty("dwarf",out _)){
+      Snapshot("released");if(dwarfJourney)recover?.Invoke();Walk(255,"DDD");Snapshot("ship");
       Walk(255,"RURURRUUUUULLLLLLLLLLLLLLLLLLLDDDLDLDLLLLLLLLUUU");Snapshot("cavern");
       Walk(85,"DDLLLLLLLLLLLDD");Snapshot("hall");
       Walk(86,"DDLLLLUUUUUULLLLLLLLLLLLLUU");Snapshot("inn");
@@ -3063,7 +3089,16 @@ class Program {
       AltarEvent("dwarf-sleep");Snapshot("rested");
       Walk(87,"D");Snapshot("return");
       // Approach from the east after the dwarf passes the narrow stair.
-      Walk(86,"DDDD");
+      if(dwarfJourney){
+       Walk(86,"DDRRRRRUU");Snapshot("smith");
+       Walk(88,"U");MenuKey('U');ListStock("blade",7);
+       Tap("A");StoryShot("purchase");Tap("BBB");
+       Tap("SDDADDADAA");
+       int slot=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==40);
+       Tap("A"+new string('D',slot/2)+(slot%2==1?"R":"")+"ABB");
+       Assert(PartyByte(645)==40,"Dwarf weapon "+Status());Snapshot("equipped");
+       Walk(88,"DDDD");Walk(86,"DDLLLLLDD");
+      }else Walk(86,"DDDD");
       bool StairsFree(){
        for(uint i=0;i<192;i+=16){
         uint npc=Addr("object_part1")+i;
@@ -3076,12 +3111,21 @@ class Program {
       Walk(86,"LLLLLLDD");Snapshot("lake");
       Walk(90,"DDDDDDLLLLLLLLLUU");MenuKey('U');AltarEvent("hint");Snapshot("dry");
       Toad("frogs");MenuKey('U');AltarEvent("dive");Snapshot("deep");
-      Toad("human");recover=()=>Tend(80);
+      Toad("human");if(!dwarfJourney)recover=()=>Tend(80);
       Walk(116,"DDDDDRDRRDDDRDDDDDDDDLDDDDRRRRRRRRRRRRRRRRRRUUUURRRR");Snapshot("east");
       Walk(117,"RRRUUURRRRRDD");Snapshot("lower");
-      Walk(118,"DDDDDDLDLLLLDDDDDDDDDDLLLLLULULULUULULULLLLLUUUUUUUUUUUURRRRDDRDD");Snapshot("den");
+      if(dwarfJourney){
+       Walk(118,"DDDDDDLDLLLLDR");Snapshot("bolt1-before");Speak("bolt1",'R');Snapshot("bolt1-after");
+       Walk(118,"LDDDDDDDDDLLLLLLDD");Snapshot("bolt2-before");Speak("bolt2",'D');Snapshot("bolt2-after");
+       Walk(118,"UURULULULUULULULLLLLUUUUUUUUUUUU");
+       Snapshot("needle-before");Speak("needle",'L');Snapshot("needle-after");
+       Walk(118,"RRRRDDRDD");
+      }else Walk(118,"DDDDDDLDLLLLDDDDDDDDDDLLLLLULULULUULULULLLLLUUUUUUUUUUUURRRRDDRDD");
+      Snapshot("den");
       Walk(119,"DDLLULLULLLLUUUUURURRRRURUUUUULLUUUUUUUUULLLLLLLLL");
-      Tend(90);Snapshot("boss");MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
+      if(dwarfJourney)recover?.Invoke();else Tend(90);
+      if(dwarfJourney)Assert(Enumerable.Range(0,4).All(i=>(PartyByte(258+64*i)&192)==0),"KO or petrified before Gutsco");
+      Snapshot("boss");if(dwarfJourney)MaybeRest();MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
       Until(()=>F(19)!=0,"Gutsco contact",200);Keys("");
       for(int i=0;Num("scene_phase")==1;i++){
        Assert(i<1800,"Gutsco approach "+Status());
@@ -3091,6 +3135,7 @@ class Program {
       Assert(Num("scene_formation",2)==81,"F7 Gutsco");
       Battle(false);AltarEvent("after-gutsco");Snapshot("victory");
       Speak("pickup",'U');Snapshot("horn");
+      if(dwarfJourney)recover?.Invoke();
       if(miniRoute.TryGetProperty("flame",out _)){
        // Heal immediately after Gutsco. Running first leaves low-HP
        // members exposed to the entire ambush before the next Cure.
@@ -3107,7 +3152,7 @@ class Program {
       int horn=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==154&&PartyByte(224+i)>0);
       Tap(new string('D',horn/2)+((horn&1)==1?"R":""));
       MenuKey('A');AltarEvent("theft");Snapshot("stolen");
-      if(miniRoute.TryGetProperty("flame",out _)){
+      if(dwarfJourney||miniRoute.TryGetProperty("flame",out _)){
        // 8E27 does not revive KO members. Use the actual spring in the
        // passage to the vault before paying for recovery in the inn.
        Walk(86,"LDDDDDRRRRRRRDRRRRRDD");Snapshot("vault");
@@ -3120,6 +3165,7 @@ class Program {
        AltarEvent("fire-sleep");Snapshot("supplied");
        Walk(87,"D");Walk(86,"DDRRRRRRRRRRRRRDDDDDDRRRRUU");Snapshot("bridge");
        Walk(85,"UURRRRRRRRRRRUU");Snapshot("outside");
+       if(dwarfJourney){CampaignSave();done=true;return;}
        Walk(255,"DD");Snapshot("fire-ship");
        Walk(255,"LLLUUUUUUUURR");Snapshot("fire-coast");
        Walk(255,"U");Snapshot("volcano");
@@ -3197,7 +3243,27 @@ class Program {
       Walk(130,"UUULLLLLLLLLLLLDDDDDDDDDRRRRRRRRRRUUUU");Snapshot("floor131");
       Walk(131,"UULLULLLUUUUUURRRDDRRUU");Snapshot("floor132");
       Walk(132,"UULLDLLLLLLLUUUUUUUULLLLDDDDDDDDDRRUU");Snapshot("floor133");
-      Walk(133,"UULLLLLLLLLLDDDDDLLLDDDDRRRRRRRRRRRUUUU");Snapshot("summit");
+      if(owenJourney){
+       Walk(133,"UULLLLLLLLLLDDDDDRRURRR");
+       Snapshot("sword-before");Speak("sword",'R');Snapshot("sword-after");
+       Walk(133,"LLLDLLLLLDDDDRRRRRRRRR");
+       Snapshot("thunder-before");Speak("thunder",'U');Snapshot("thunder-after");
+       Walk(133,"RRUUUU");Snapshot("before-gear");
+       // The Red Mage cannot equip the Salamand Sword. Use the real
+       // inventory, job cost and Warrior equipment checks at the summit.
+       Tap("SDDADDADDAABDDDADDARAAB");Snapshot("warrior");
+       Assert(PartyByte(384)==1,"Refia Warrior "+Status());
+       void WearRefia(string move,int part,int id){
+        int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
+        Tap(move+"A"+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+        Assert(PartyByte(640+part)==id,"Warrior gear "+id+" "+Status());
+       }
+       Tap("SDDADDA");
+       WearRefia("",3,43);WearRefia("D",5,30);WearRefia("UR",0,98);WearRefia("D",1,115);
+       Tap("BB");
+      }else Walk(133,"UULLLLLLLLLLDDDDDLLLDDDDRRRRRRRRRRRUUUU");
+      Snapshot("summit");
+      if(owenJourney)MaybeRest();
       if(!owenJourney)Tend(85);
       Walk(134,"U");MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
       Until(()=>F(19)!=0,"Medusa contact",200);Keys("");
@@ -3875,7 +3941,16 @@ class Program {
        recover=()=>{
         int Hp(int i)=>ReadGear(268+64*i)+256*ReadGear(269+64*i);
         int Max(int i)=>ReadGear(270+64*i)+256*ReadGear(271+64*i);
-        if(owenJourney)for(int i=0;i<4;i++){
+        if(dwarfJourney)for(int i=0;i<4;i++){
+         if((ReadGear(258+64*i)&192)!=64)continue;
+         int needle=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==170&&ReadGear(224+k)>0,-1);
+         if(needle<0)break;
+         Idle(12);Snapshot("stone-"+entries.Count+"-"+i);
+         PressGear("SA"+new string('D',needle/2)+(needle%2==1?"R":"")+"AA"+new string('D',i)+"ABB");
+         Assert((ReadGear(258+64*i)&64)==0,"Gold Needle "+Status());
+         Snapshot("clear-"+entries.Count+"-"+i);
+        }
+        if(owenJourney||dwarfJourney)for(int i=0;i<4;i++){
          if((ReadGear(258+64*i)&194)!=2)continue;
          int herb=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==175,-1);
          if(herb<0)break;
@@ -3889,11 +3964,11 @@ class Program {
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
          bool tunnel=southbound&&(F(24) is 123 or 183);
          if(templeJourney&&!owenJourney&&slot>=0)canCast=false;
-         if(owenJourney&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
+         if((owenJourney||dwarfJourney)&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
          if(tunnel&&slot>=0&&(passagePlan is "supplies" or "reserve"))canCast=false;
          bool conserve=!owenJourney&&tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful"||templeJourney&&practice&&F(24)==255&&entries.Count<12;
          int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
-          (owenJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
+          (dwarfJourney&&F(24)==119?Hp(i)<Max(i):owenJourney||dwarfJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
          if(who<0)break;
          if(canCast){
@@ -5458,7 +5533,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{inputOnly=Core.InputOnly,faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{inputOnly=Core.InputOnly&&!Core.Rested,bossRest=Core.Rested,faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }
