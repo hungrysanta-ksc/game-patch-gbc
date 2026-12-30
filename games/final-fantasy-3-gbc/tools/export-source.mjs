@@ -313,7 +313,7 @@ files.push('docs/dark-finale.md','src/battle-final-video.c','src/dark-epilogue.c
  'tools/battle-final-assets.mjs','tools/dark-epilogue.mjs','tools/final-source.mjs','tools/verify-epilogue.mjs','tools/verify-finale.mjs');
 files.push('src/staff-roll.c','src/staff-roll-data.c','src/world-chart.c','tests/homecoming.test.mjs','tests/staff-roll.test.mjs','tools/homecoming-source.mjs','tools/staff-roll.mjs','tools/verify-homecoming.mjs','tools/verify-roll.mjs','docs/homecoming-credits.md');
 
-files.push('docs/campaign-continuity.md','tools/campaign-resume.mjs','tests/text-binding-lookup.test.mjs');
+files.push('docs/campaign-continuity.md','tools/campaign-resume.mjs','tools/verify-vbam.py','tests/text-binding-lookup.test.mjs');
 
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';

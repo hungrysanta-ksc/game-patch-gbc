@@ -1,0 +1,173 @@
+"""Cold-load slot 1 and take the first field step on a local VBA-M libretro core.
+
+Pass a VerifyDungeon campaign-resume boot.json for the exact ROM and symbols.
+The only memory input is the battery copy loaded before the first frame.
+"""
+import argparse
+import ctypes as c
+import hashlib
+import json
+import tempfile
+from pathlib import Path
+
+
+class Game(c.Structure):
+    _fields_ = [('path', c.c_char_p), ('data', c.c_void_p),
+                ('size', c.c_size_t), ('meta', c.c_char_p)]
+
+
+class System(c.Structure):
+    _fields_ = [('name', c.c_char_p), ('version', c.c_char_p),
+                ('extensions', c.c_char_p), ('path', c.c_bool), ('extract', c.c_bool)]
+
+
+class Option(c.Structure):
+    _fields_ = [('key', c.c_char_p), ('value', c.c_char_p)]
+
+
+def require(ok, reason):
+    if not ok:
+        raise RuntimeError(reason)
+
+
+def smoke(core, boot, battery, folder, direction, destination):
+    rom = Path(boot['rom'])
+    image = rom.read_bytes()
+    require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
+            'Expected the resume cartridge used by this run')
+    require(len(battery) == 32768, 'Expected a complete 32 KiB battery')
+    callbacks, options = [], {}
+    pixel = 0
+    audible = 0
+    screen = None
+    button = None
+
+    log = c.CFUNCTYPE(None, c.c_int, c.c_char_p)(lambda level, fmt: None)
+
+    def environment(cmd, ptr):
+        nonlocal pixel
+        if cmd == 27:  # GET_LOG_INTERFACE
+            c.cast(ptr, c.POINTER(c.c_void_p))[0] = c.cast(log, c.c_void_p).value
+        elif cmd in (9, 31):  # system / save directory
+            c.cast(ptr, c.POINTER(c.c_char_p))[0] = folder
+        elif cmd == 10:
+            pixel = c.cast(ptr, c.POINTER(c.c_int))[0]
+            return pixel in (0, 1, 2)
+        elif cmd == 16:  # SET_VARIABLES, select the core defaults
+            table = c.cast(ptr, c.POINTER(Option))
+            i = 0
+            while table[i].key:
+                options[table[i].key] = table[i].value.partition(b'; ')[2].split(b'|')[0]
+                i += 1
+        elif cmd == 15:
+            entry = c.cast(ptr, c.POINTER(Option)).contents
+            entry.value = options.get(entry.key)
+            return entry.value is not None
+        elif cmd in (3, 17):
+            c.cast(ptr, c.POINTER(c.c_bool))[0] = cmd == 3
+        else:
+            return False
+        return True
+
+    def video(buf, width, height, pitch):
+        nonlocal screen
+        if buf and width == 160 and height == 144:
+            screen = b''.join(c.string_at(buf + row * pitch, width * (4 if pixel == 1 else 2))
+                              for row in range(height))
+
+    def sample(left, right):
+        nonlocal audible
+        if left or right:
+            audible += 1
+
+    def batch(buf, n):
+        nonlocal audible
+        if buf and n and c.string_at(buf, n * 4).strip(b'\x00'):
+            audible += 1
+        return n
+
+    def register(name, fn, *signature):
+        cb = c.CFUNCTYPE(*signature)(fn)
+        callbacks.append(cb)
+        getattr(core, 'retro_set_' + name)(cb)
+
+    u, ptr, size = c.c_uint, c.c_void_p, c.c_size_t
+    register('environment', environment, c.c_bool, u, ptr)
+    register('video_refresh', video, None, ptr, u, u, size)
+    register('audio_sample', sample, None, c.c_int16, c.c_int16)
+    register('audio_sample_batch', batch, size, ptr, size)
+    register('input_poll', lambda: None, None)
+    register('input_state', lambda p, d, i, k: int(p == 0 and d == 1 and k == button),
+             c.c_int16, u, u, u, u)
+    core.retro_get_memory_data.restype = ptr
+    core.retro_get_memory_size.restype = size
+    core.retro_load_game.restype = c.c_bool
+    core.retro_set_controller_port_device.argtypes = [u, u]
+    core.retro_load_game.argtypes = [c.POINTER(Game)]
+    core.retro_init()
+    info = System()
+    core.retro_get_system_info(c.byref(info))
+    require(info.name == b'VBA-M', 'VBA-M core required')
+    buf = c.create_string_buffer(image)
+    game = Game(bytes(rom), c.cast(buf, ptr), len(image), None)
+    require(core.retro_load_game(c.byref(game)), 'ROM rejected')
+    try:
+        core.retro_set_controller_port_device(0, 1)
+        sram = core.retro_get_memory_data(0)
+        require(sram and core.retro_get_memory_size(0) == len(battery), 'SRAM size')
+        c.memmove(sram, battery, len(battery))
+        ram = core.retro_get_memory_data(2)
+        require(ram and core.retro_get_memory_size(2) >= 8192, 'WRAM unavailable')
+
+        def read(key, n=1):
+            offset = boot['symbols'][key] - 0xc000
+            require(0 <= offset <= 8192 - n, 'Expected WRAM bank 0/1 for ' + key)
+            return c.string_at(ram + offset, n)
+
+        def run(n, key=None):
+            nonlocal button
+            button = key
+            for _ in range(n):
+                core.retro_run()
+            for key in ('ff3_error', 'memory_fault', 'platform_error', 'scene_fault', 'native_underruns'):
+                require(not any(read(key, 2 if key == 'native_underruns' else 1)), key)
+
+        run(150)
+        run(6, 5)  # Down
+        run(40)
+        run(6, 8)  # A
+        run(330)
+        before = read('field', 80)
+        initial, clock = screen, read('native_clock', 2)
+        require(initial and before[24] == 255 and before[26] == 165 and
+                read('ff3_game_state', 1024) == battery[:1024], 'Slot 1 did not resume')
+        previous = audible
+        run(10, direction)
+        run(100)
+        after = read('field', 80)
+        require(read('native_clock', 2) != clock and screen != initial and
+                int.from_bytes(after[28:30], 'little') == int.from_bytes(before[28:30], 'little') + 1
+                and after[24] == destination and after[26] == 165 and not after[5]
+                and not after[16] and not after[39], 'First step or destination failed')
+        require(audible > previous, 'No audio during field movement')
+        require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
+        return dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
+                    save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=1, audio=True)
+    finally:
+        core.retro_unload_game()
+        core.retro_deinit()
+
+
+if __name__ == '__main__':
+    keys = dict(up=4, down=5, left=6, right=7)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('core', type=Path)
+    parser.add_argument('boot', type=Path)
+    parser.add_argument('--direction', choices=keys, default='up')
+    parser.add_argument('--map', type=int, default=103)
+    args = parser.parse_args()
+    config = json.loads(args.boot.read_text(encoding='utf-8'))
+    save = Path(config['home'], 'Saves', Path(config['rom']).with_suffix('.srm').name)
+    with tempfile.TemporaryDirectory() as tmp:
+        print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
+                               tmp.encode(), keys[args.direction], args.map)))
