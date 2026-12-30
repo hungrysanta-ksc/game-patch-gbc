@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
-import {auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
+import {auditCampaignBattles,auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {auditDesch,passageLayout} from './desch-audit.mjs';
@@ -16,9 +16,18 @@ import {newGameSource} from './battle-restart-source.mjs';
 import {altarRoute,auditAltar,altarLayout,auditWind} from './altar-cave.mjs';
 const {local,data}=await input();
 const {bytes,symbols:all,region,file}=await campaign(data,{write:true});
+const djinn=process.argv.includes('--djinn');
+const training=process.argv.includes('--train')?5:0;
 const sealed=process.argv.includes('--sealed'),confirmSave=process.argv.includes('--reload');
 const campaignResume=process.argv.includes('--resume');
-const dir=ROOT+'/build/scene-paired',runner=ROOT+(campaignResume?(confirmSave?'/build/reload-runner':sealed?'/build/road-runner':'/build/campaign-locked'):process.argv.includes('--checkpoint')?'/build/checkpoint-runner':process.argv.includes('--sasune')?'/build/sasune-runner':process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'/build/town-runner':'/build/campaign-runner');
+// Each route gets a distinct executable and capture directory so a
+// second save or an isolated event cannot stand in for a full journey.
+const route=djinn?(training?'expedition':'sealed-return'):training?'train':
+ confirmSave?'reload':sealed?'road':'castle';
+const dir=ROOT+'/build/scene-paired';
+const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+'-runner'):
+ process.argv.includes('--checkpoint')?'checkpoint-runner':process.argv.includes('--sasune')?'sasune-runner':
+ process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'town-runner':'campaign-runner');
 const romSha256=hash(bytes),symbolEntries=Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535);
 const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
@@ -43,11 +52,16 @@ const altar=wind?altarRoute(data).slice(0,12):process.argv.includes('--altar')?a
 check(!springProbe||!kazus,'Separate recovery diagnostic from campaign');
 check(!sealIsolation||sasune,'Sealed Cave event diagnostic requires --sasune');
 check(!campaignSave||sasune&&!sealIsolation&&!canaan&&!opening,'--checkpoint needs --sasune on a fresh cartridge');
+check(!(training||djinn)||campaignResume&&!sealed&&!confirmSave,'--train and --djinn require --resume without --sealed or --reload');
 check(!sealed||campaignResume,'--sealed needs --resume');
 check(!confirmSave||campaignResume&&!sealed,'--reload needs --resume without --sealed');
 check(!campaignResume||sasune&&!sealIsolation&&!opening&&!campaignSave&&!canaan,'--resume needs --sasune and a normal checkpoint');
+const migrated=process.argv.indexOf('--battery-from');
+const legacy=migrated<0?null:process.argv[migrated+1];
+check(migrated<0||campaignResume&&(training||djinn)&&/^[a-f0-9]{12}$/.test(legacy)&&
+ !romSha256.startsWith(legacy),'--battery-from requires a previous campaign build ID and a training or Djinn route');
 const prefix=dir+'/campaign-start-'+romSha256.slice(0,12)+'-0';
-const out=dir+(campaignResume?(confirmSave?'/campaign-reload-':sealed?'/campaign-road-':'/campaign-castle-'):campaignSave?'/campaign-start-':desch?(sealIsolation?'/desch-event-':'/desch-'):canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
+const out=dir+(campaignResume?'/campaign-'+route+'-':campaignSave?'/campaign-start-':desch?(sealIsolation?'/desch-event-':'/desch-'):canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
 let checkpoint;
 if(campaignResume){
@@ -59,6 +73,35 @@ if(campaignResume){
   source.home===boot.home&&source.storyShots.some(s=>s.label==='spawn')&&
   source.storyShots.some(s=>s.label==='zeus-done'&&s.text===374),'Fresh campaign with the Kazus pickup');
  checkpoint=await auditCampaignSave(data,file,source);
+ // Keep the current-build save as the authoritative gameplay state.
+ // An explicitly selected older cartridge must independently prove that
+ // it wrote the identical slot. Mount its whole battery, including all
+ // untouched SRAM. Never synthesize, zero, or merge individual slots.
+ if(legacy){
+  const base=dir+'/campaign-start-'+legacy+'-0/';
+  const saved=await fs.readFile(base+'result.json'),origin=JSON.parse(saved);
+  const prior=await read(base+'audit.json'),previous=await read(base+'boot.json');
+  check(origin.inputOnly===true&&previous.campaignSave&&!previous.opening&&!previous.sealIsolation&&
+   previous.home===origin.home&&previous.romSha256===origin.romSha256&&previous.romSha256.startsWith(legacy)&&
+   prior.romSha256===previous.romSha256&&prior.checkpoint?.resultSha256===hash(saved)&&
+   origin.stack.untouched>32,'Verify the earlier input-only campaign');
+  const source=await auditCampaignSave(data,dir+'/ff3-campaign-'+legacy+'.gbc',origin);
+  check(source.state.equals(checkpoint.state)&&source.position.join()===checkpoint.position.join()&&
+   source.slot===checkpoint.slot,'Entire valid slot and location across builds');
+  checkpoint={...checkpoint,battery:source.battery,path:source.path};
+ }
+ if(djinn&&!training){
+  const path=dir+'/campaign-train-'+romSha256.slice(0,12)+'-0';
+  const raw=await fs.readFile(path+'/result.json'),trained=JSON.parse(raw);
+  const config=await read(path+'/boot.json'),proof=await read(path+'/audit.json');
+  check(proof.romSha256===romSha256&&proof.resultSha256===hash(raw)&&
+   trained.inputOnly===true&&config.training===5&&config.campaignResume&&!config.djinn&&
+   trained.home===config.home&&trained.stack.untouched>32,'Load the party trained at Ur');
+  await auditCampaignResume(data,file,checkpoint,trained,{saveAgain:true});
+  auditCastleParty(data,trained,config.training);
+  auditCampaignBattles(data,trained,config.training,false);
+  checkpoint=await auditCampaignSave(data,file,trained,{previous:checkpoint});
+ }
  if(confirmSave){
   const castle=dir+'/campaign-castle-'+romSha256.slice(0,12)+'-0';
   const next=await read(castle+'/result.json'),boot2=await read(castle+'/boot.json');
@@ -74,7 +117,7 @@ if(campaignResume){
   await fs.copyFile(checkpoint.path,home+'/Saves/'+file.split('/').at(-1).replace(/\.gbc$/,'.srm'));
  }
 }
-const spec={...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -168,10 +211,21 @@ async function openingReport(){
   pixels,lines:lines.map(s=>s.label),counts:q.entries[0].counts
  };
 }
-const bootReport=confirmSave?{reloaded:await auditCampaignResume(data,file,checkpoint,q)}:campaignResume?{resumed:await auditCampaignResume(data,file,checkpoint,q,{saveAgain:!sealed}),fighters:auditCastleParty(data,q)}:await openingReport();
+const bootReport=campaignResume?{}:await openingReport();
+if(campaignResume){
+ const resume=await auditCampaignResume(data,file,checkpoint,q,{saveAgain:!sealed&&!djinn&&!confirmSave});
+ if(confirmSave)bootReport.reloaded=resume;
+ else{
+  bootReport.resumed=resume;
+  if(training||!djinn)bootReport.fighters=auditCastleParty(data,q,training);
+  if(legacy)bootReport.batteryFrom={build:legacy,sha256:hash(checkpoint.battery)};
+  if(training||djinn)bootReport.campaign=auditCampaignBattles(data,q,training,djinn);
+  if(training)bootReport.resultSha256=hash(await fs.readFile(output));
+ }
+}
 const sasunePixels=sasune&&!campaignSave&&!confirmSave?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['sasune-gate','sasune-hall','sasune-passage','ghost-king-done','bought-armor','bought-swords','bought-potion','sealed-gate','sealed-deep',
-  'djinn-gate','seal-return','canoe-done','kazus-free','cid-guest','cid-walk'].includes(s.label))}):0;
+  ...(djinn?['book-before','cure-learned','sara-done']:[]),'djinn-gate','seal-return','canoe-done','kazus-free','cid-guest','cid-walk'].includes(s.label))}):0;
 const canaanPixels=canaan?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['smith-gate','smith-done','smith-repeat-done','kazus-upgraded','boulder-near','boulder-gone','boulder-crossed',
  'canaan','cid-left','cid-absent'].includes(s.label))}):0;
@@ -181,7 +235,7 @@ const deschPixels=desch?await auditLandings(data,region,{home,storyShots:q.story
   'vault','vault-box-done','return-cellar','inside-done','back-town','outside-town',
   'mountain','summit','nest','bush-done','desch'].includes(s.label))},passageLayout(data)):0;
 const report={...bootReport,...(desch?{desch:auditDesch(data,q,sound),deschPixels}:{}),...(canaan?{canaan:(await import('./canaan-audit.mjs')).auditCanaan(data,q,sound),
- blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(campaignResume?{sasunePixels,...(sealed?{sealed:auditSealedCave(data,q,sound)}:{})}:sasune&&!campaignSave?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),
+ blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(campaignResume?{sasunePixels,...(djinn?{sasune:auditSasune(data,q,sound,events)}:sealed?{sealed:auditSealedCave(data,q,sound)}:{})}:sasune&&!campaignSave?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),
  romSha256,opening,frames:q.frames,stack:q.stack.untouched,requests:sound.requests.length,
  writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

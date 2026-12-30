@@ -97,6 +97,9 @@ static uint8_t seam_policy(void){
  * three vertical ones below. Only transparent 8x16 halves move. */
 #define FF3_FREEZE_COAST 9
 static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile,*dst,residual=0,lower=0;int16_t y,end;
+#ifdef FF3_PAIRED
+ extern volatile uint16_t scene_formation;
+#endif
  for(i=0;i<8;i++){ok=0;while(!ok){while(STAT_REG&3);CRITICAL{if(!(STAT_REG&3)){OCPS_REG=24+i;old_palette[i]=OCPD_REG;ok=1;}}}}
  effect_keep_head=1;
 #ifdef FF3_BLIZZARD
@@ -175,12 +178,22 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
    orient(tile,q[3]);
    read_vram(0,0x8000+(uint16_t)below[2]*16,glyph,16);
    orient(tile+16,below[3]);
-  }else if((effect_keep_head==FF3_FREEZE_BLIZZARD&&i>=40-residual&&q[0]==16+24)||
+  }else if(
+#ifdef FF3_PAIRED
+      (effect_keep_head==FF3_FREEZE_BLIZZARD&&scene_formation==10?
+       (q[0]==16+10||(i>=40-residual&&i<42-residual&&q[0]==16+24)):
+       (effect_keep_head==FF3_FREEZE_BLIZZARD&&i>=40-residual&&q[0]==16+24))||
+#else
+      (effect_keep_head==FF3_FREEZE_BLIZZARD&&i>=40-residual&&q[0]==16+24)||
+#endif
       (lower>2&&((i<40-residual&&q[0]==16+74)||(i>=40-residual&&q[0]==16+88)))||
       ((effect_keep_head==2||effect_keep_head>=4)&&i<40-residual&&(q[0]==16+10||q[0]==16+10+16||
         (effect_keep_head>=4&&effect_keep_head<FF3_FREEZE_PRONE&&residual==6&&q[0]==16+50)))||
       (effect_keep_head>=4&&i>=40-residual&&i<39&&q[0]==16+40&&
        (effect_keep_head!=FF3_FREEZE_COAST||i<36))){
+   /* B765 can occupy all six columns. End the two heads at y=17,
+    * and put only two y=24 fragment blanks above their ink.
+    * Four fragments then coincide only at y=24..31. */
    /* On the four-enemy manor plane the second boots would add
     * two blank halves to three y=56 fragments, two retained heads
     * and four B7AD objects. End the boots at 57 instead of 65. */

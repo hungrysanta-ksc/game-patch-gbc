@@ -235,6 +235,17 @@ static void cache_glyph(uint16_t key){uint8_t bit=1<<(key&7);uint8_t *p=text_sta
 }
 static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
 #ifdef FF3_SCENE_LAYOUT
+#ifdef FF3_PAIRED
+ extern volatile uint16_t scene_formation;
+ /* Formation 10 already has four residuals across y=24..31.
+  * Split the first color boundary at the next head instead of
+  * the first boots. The head spans y=34..49 beside two residuals.
+  * Leave the stone checks below in force for the boots. */
+ if(effect_keep_head==FF3_FREEZE_BLIZZARD&&i>=12&&i<16&&scene_formation==10&&
+    o[0]==(i<14?16+26:16+34)){
+  if(i>=14)return o[2]!=0;
+ }else
+#endif
  /* AD2B must not merge differently colored feet and the next
   * actor's head in the same 8px background row. Retain the feet
   * as objects. Inspect the next row before stable compaction. */

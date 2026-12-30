@@ -337,20 +337,32 @@ export async function auditLandings(data,r,q,projectLayout){
    // the LCD can show an intermediate DMA with no sampled RAM page.
    // Only bridge a full, consecutive 3-frame hardware trace from a
    // verified stationary camera. Require all 480 bytes, in order.
-   if(!s.world&&!party[11]&&physical.length===3&&physical.at(-1)===page.oam&&
+   if(!s.world&&physical.length===3&&physical.at(-1)===page.oam&&
       !submitted.some(p=>p.oam===physical[1])){
     const start=submitted.findLast(p=>p.field&&((page.clock-p.clock)&255)===physical.length);
     if(start){
      const f=unpack(start.field),bridge=[];
      let a=unpack(start.part1),b=unpack(start.part2);
-     if(f[73]===start.clock&&f[24]===field[24]&&f.subarray(0,5).equals(field.subarray(0,5))){
+     // With a follower, only bridge a constant-speed sub-tile step
+     // bracketed by matching guest records. DB58 must reproduce all
+     // three physical pages including the intermediate walking frame.
+     const guest=party[11]&&start.guest&&page.guest?unpack(start.guest):null;
+     const direction=guest?.[4],axis=direction&3?2:3;
+     const speed=guest?.[6],delta=direction&5?speed:-speed;
+     if(f[73]===start.clock&&f[24]===field[24]&&f.subarray(0,5).equals(field.subarray(0,5))&&
+        (!party[11]||guest&&[1,2].includes(speed)&&[1,2,4,8].includes(direction)&&!f[5]&&!field[5])){
       for(const oam of physical){
+       if(guest){
+        if(guest[axis]+delta<0||guest[axis]+delta>=16)break;
+        guest[axis]+=delta;
+       }
+       const pose=guest?{guest:guest.toString('hex')}:{};
        f[73]++;
        ({part1:a,part2:b}=npcOriginal(data,7,f,a,b));
-       if(!fieldOam(data,{groups,world},f,a,b,{...s,oamClock:f[73]}).oam.equals(unpack(oam)))break;
-       bridge.push({oam,oamClock:f[73],field:f.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')});
+       if(!fieldOam(data,{groups,world},f,a,b,{...s,...pose,oamClock:f[73]}).oam.equals(unpack(oam)))break;
+       bridge.push({...pose,oam,oamClock:f[73],field:f.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')});
       }
-      if(bridge.length===physical.length)visible.push(bridge[1]);
+      if(bridge.length===physical.length&&(!guest||guest.equals(unpack(page.guest))))visible.push(bridge[1]);
      }
     }
    }

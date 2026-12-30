@@ -58,7 +58,7 @@ class Program {
  bool darkJourney=c.TryGetProperty("tozus",out var south)&&south.TryGetProperty("dark",out _);
  // Aerial encounters on the surface and the long, unescapable
  // 316..321 sequence need a whole-route budget independent of a turn.
- int frameLimit=!journeyMode?24000:darkJourney?1600000:towerRoute?800000:180000;
+ int frameLimit=!journeyMode?24000:darkJourney?1600000:c.TryGetProperty("djinn",out _)?450000:towerRoute?800000:180000;
  bool story=c.TryGetProperty("story",out var storyArg)&&storyArg.GetBoolean();
  bool castle=story&&eventId.GetByte()==142;
  var storyShots=new List<object>();
@@ -209,6 +209,8 @@ class Program {
    // input and allow any naturally selected fights to interrupt the trip.
    bool opening=c.TryGetProperty("opening",out var startChoice);
    bool campaignResume=c.TryGetProperty("campaignResume",out _);
+   bool djinn=c.TryGetProperty("djinn",out _);
+   bool training=c.TryGetProperty("training",out var trainingGoal);
    bool hein=journey.GetString()=="hein";
    bool paired=c.TryGetProperty("paired",out var pairFlag)&&pairFlag.GetBoolean();
    // Same cartridge and button logic on fresh boots, resumes and
@@ -495,6 +497,7 @@ class Program {
     // A loose A pulse after a victory notice can land the Nautilus.
     // Acknowledge the exact message and release before world input.
     bool growthCheck=sky||guardian||jobProbe&&c.TryGetProperty("jobGrowth",out _);
+    bool capturedRewards=false;
     if(growthCheck)journeyBoss=true; // observe each victory frame, including script 4
     if(jobProbe)JobRound(jobPlan);
     // A controlled cross-species reuse trial. Leave initiative, hit
@@ -545,6 +548,21 @@ class Program {
      Core.SetMemoryValue(39,caller+36,255);
      Core.SetMemoryValue(39,target+55,0);Core.SetMemoryValue(39,caller+55,0);
      awaitCall=false;
+    }
+    // Repeated packs on the lowest floor. On the direct route, spend
+    // one of two winds if the leader has no lightning left. On reload
+    // preserve both winds for Djinn. Only the game can resolve Run.
+    bool spareWind=false;
+    if(djinn&&F(24)==106&&Num("scene_formation",2)!=78){
+     int Stock(int id){
+      uint bag=Addr("ff3_game_state")+192;
+      for(uint k=0;k<32;k++)if(Core.GetMemoryValue(7,bag+k)==id)return Core.GetMemoryValue(7,bag+32+k);
+      return 0;
+     }
+     if(Stock(179)==0){
+      spareWind=training&&Stock(178)>1&&Num("scene_formation",2) is 10 or 11;
+      retreat=!spareWind;
+     }
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
      if(lastTower&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
@@ -714,6 +732,9 @@ class Program {
       towerSerial=Num("command_serial",2);
       Note("tower-spell-"+cycle+"-"+towerSerial);
      }
+     if((training||djinn)&&!capturedRewards&&Num("scene_phase")==3&&Num("command_phase")==3&&JobByte(816)==64){
+      VictoryShot("campaign-"+cycle);capturedRewards=true;
+     }
      if((boss||growthCheck)&&Num("scene_phase")==3){
       uint turn=Num("turn_phase");
       if(turn==2&&lastTurn!=2&&(Core.GetMemoryValue(39,0x5000+818)&128)==0)journeyTurns.Add(Mem(39,0x5000+1446,4));
@@ -773,11 +794,9 @@ class Program {
      // a menu row only. A8BC/A954 still own the roll and the outcome.
      bool runProbe=c.TryGetProperty("run",out var flee)&&flee.GetBoolean();
      bool escaping=runProbe&&hein&&!boss&&Num("scene_formation",2)==35;
-     // Preserve Antarctic Wind and the party's HP for the seal. Choose
-     // Run on the ordinary cave formations. A8BC still decides escape.
-     // After Sara joins, attempt Run on the lower floor. Each
-     // selection is still subject to the live A8BC escape roll.
-     if(campaignResume&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
+     // The earlier cave-only comparison attempts Run on the lower
+     // floor. The trained party fights on, including after Sara joins.
+     if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
      // Both Thieves attempt Escape. Keep the mage and fighter
      // attacking even if one or both Thieves are incapacitated.
@@ -894,18 +913,22 @@ class Program {
      // In the sealed cavern, use the regular two-hand exchange. Choose
      // a free left hand and the first spare knife from the live bag.
      // Kazus has a single Zeus's Wrath. Use it on the large undead
-     // pack, keeping both Antarctic Winds for Djinn. The battle menu
+     // pack before considering any of the winds. The menu
      // alone decides eligibility, target mask and actual consumption.
-     bool lightning=campaignResume&&Num("scene_formation",2)==10&&JobByte(1440)==0;
+     bool lightning=campaignResume&&(Num("scene_formation",2)==10||djinn&&Num("scene_formation",2)==11)&&JobByte(1440)==0;
      if(c.TryGetProperty("sasune",out _)&&(lightning||Num("scene_formation",2)==78)&&Num("scene_phase")==3){
       int actor=JobByte(1440),mode=(int)Num("menu_enabled");
       if(actor<4&&(mode==1||mode==5)){
        byte Bag(int n)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+n));
        int FindItem(int id)=>Enumerable.Range(0,32).FirstOrDefault(k=>Bag(k)==id&&Bag(k+32)>0,-1);
-       int slot=!lightning&&Bag(512+5-192+64*actor)==0?FindItem(30):-1;
+       int slot=!djinn&&!lightning&&Bag(512+5-192+64*actor)==0?FindItem(30):-1;
        bool equip=slot>=0;
        if(!lightning&&slot<0)slot=FindItem(178);
        if(slot<0)slot=FindItem(179);
+       if(lightning&&slot<0&&spareWind){
+        int wind=FindItem(178);
+        if(wind>=0&&Bag(wind+32)>1)slot=wind;
+       }
        if(slot>=0){
         if(mode==1&&JobByte(1515)<3)keys=new Audit.Buttons{Down=push};
         if(mode==5){
@@ -3214,7 +3237,8 @@ class Program {
       Press(new Audit.Buttons{A=1});
       Until(()=>Num("scene_phase")==1&&Num("world_loaded")==1&&F(26)==165,"Campaign slot load "+Status(),800);
       Idle(24);Snapshot("resumed");
-      if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
+      if(djinn&&!training)SealedRoad();
+      else if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
       done=true;return;
      }
      StoryShot("start-menu");
@@ -3393,6 +3417,12 @@ class Program {
       }
      }
      done=true;return;
+     int ReadGear(int at)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)at);
+     void PressGear(string sequence){foreach(char key in sequence)MenuKey(key);}
+     void LeaveCastle(){
+      Walk(29,"DDDDDDD");Walk(191,"DDDD");Walk(189,"DDDD");
+      Walk(188,"DDDDDDDDDD");Walk(186,"RDDDDLDDDDDDDD");
+     }
      void CastleRoad(){
       Walk(255,"U");Snapshot("sasune-gate");
       Walk(18,"UUUUUUUUURUULU");Snapshot("sasune-hall");
@@ -3404,10 +3434,6 @@ class Program {
       Walk(27,"LLULUU");
       Walk(187,"DDDDDDDRRRDDDLLLLLLLLLLLLLLLLLLUUURRRRRUUUUUURRDDDDDRRUUU");
       Walk(28,"UUUU");Walk(29,"UUUUUUU");TalkWind("ghost-king");
-      void LeaveCastle(){
-       Walk(29,"DDDDDDD");Walk(191,"DDDD");Walk(189,"DDDD");
-       Walk(188,"DDDDDDDDDD");Walk(186,"RDDDDLDDDDDDDD");
-      }
       LeaveCastle();Snapshot("sasune-return");Walk(255,"D");MenuKey('A');
       Assert(F(79)==5,"Board at castle "+Status());
       if(campaignResume){
@@ -3431,8 +3457,6 @@ class Program {
        Walk(8,"DLLLDDDD");Walk(114,"DLLLLLDDDD");Walk(255,"U");Snapshot("supply");
        // B281 applies the quantity discounts. Equip the swords and
        // armour via 9D9B, AD85/AE23/AB8F and 9C3C after trading.
-       int ReadGear(int at)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)at);
-       void PressGear(string sequence){foreach(char key in sequence)MenuKey(key);}
        void PrepareCastleParty(){
         void WearGear(string move,int part,int id,int at){
          int slot=Enumerable.Range(0,32).First(j=>ReadGear(192+j)==id&&ReadGear(224+j)>0);
@@ -3443,11 +3467,12 @@ class Program {
          int actor=256+64*i,eq=actor+256,cp=ReadGear(27);
          string who=new string('D',i);
          Assert(ReadGear(actor)==0&&cp>=8&&(ReadGear(actor+2)&192)==0,"Castle party "+i+" "+Status());
-         PressGear("SDDA"+who+"ADDAABDDDA"+who+"ARAAB");
-         Assert(Num("field_menu_phase")==0&&ReadGear(actor)==1&&ReadGear(27)==cp-8,"Castle Fighter "+i+" "+Status());
+         bool mage=training&&i==3;
+         PressGear("SDDA"+who+"ADDAABDDDA"+who+(mage?"ARDDAAB":"ARAAB"));
+         Assert(Num("field_menu_phase")==0&&ReadGear(actor)==(mage?5:1)&&ReadGear(27)==cp-8,"Castle Fighter "+i+" "+Status());
          PressGear("SDDA"+who+"A");
-         WearGear("",3,36,eq);
-         WearGear("D",5,36,eq);
+         WearGear("",3,mage?30:36,eq);
+         WearGear("D",5,mage?88:36,eq);
          WearGear("UR",0,98,eq);
          WearGear("D",1,115,eq);
          PressGear("BB");
@@ -3456,30 +3481,87 @@ class Program {
         Snapshot("castle-fighters");
        }
        PrepareCastleParty();
+       if(training){
+        // Fight on the two grass cells directly north of Ur. Stop
+        // on earned levels, never on an RNG byte or a frame count.
+        void Rest(){
+         Walk(255,"D");Walk(114,"UUURRRRRU");Walk(8,"UUUURRRU");
+         Walk(8,"DLLLUULLLLUUUUUURRRRRR");Snapshot("rest-before-"+entries.Count);
+         WindPad("U");AltarEvent("night-"+entries.Count);Snapshot("rested-"+entries.Count);
+         Assert(ReadGear(496)>0,"Ur restored magic "+Status());
+         Walk(8,"LLLLLLDDDDDDRRRRDDDDDD");Walk(114,"DLLLLLDDDD");Walk(255,"U");
+        }
+        for(int n=0;Enumerable.Range(0,4).Any(i=>ReadGear(257+64*i)+1<trainingGoal.GetInt32());n++){
+         Assert(n<1200,"Ur training budget "+Status());
+         int prior=entries.Count;
+         Walk(255,"LR");
+         if(entries.Count!=prior){
+          // A victory confirmation over the parked ship can board it.
+          // Land on the same square before walking south into Ur.
+          if(F(79)==5)MenuKey('A');
+          Assert(F(79)==0,"Enter Ur on foot "+Status());
+          Snapshot("growth-"+entries.Count);
+          if(Enumerable.Range(0,4).Any(i=>(ReadGear(258+64*i)&128)!=0)){
+           Walk(255,"D");Walk(114,"UUULLLLLLLU");Walk(6,"UUUURRRURURURRRRU");
+           Snapshot("spring-before-"+entries.Count);
+           TalkWind("revival-"+entries.Count);
+           Walk(6,"DLLLLDLDDDLLLLLLLLUUULULLLLU");TalkWind("recovery-"+entries.Count);
+           Walk(6,"DRRRRDDDDRRRRRDDD");
+           Walk(114,"DRRRRRRRDDDD");Walk(255,"U");
+          }
+          Rest();
+          Assert(Enumerable.Range(0,4).All(i=>(ReadGear(258+64*i)&192)==0),"Training casualties "+Status());
+         }
+        }
+       }
        MenuKey('A');Assert(F(79)==5,"Ur flight "+Status());
        Walk(255,"DDDDDDDDDDDDDLLLLUUUULLLLLLLLLLLLLLL");Snapshot("castle-flight");
-       // Potions share one bag slot with those from the cave. Select the most
-       // injured eligible member between fights, never edit HP or stock.
+      }
+      Walk(255,"UUURURRRURRRURURUUUUUL");MenuKey('A');Snapshot("sealed-park");
+      if(campaignResume&&!djinn&&!c.TryGetProperty("sealed",out _)){CampaignSave();return;}
+      SealedRoad();
+     }
+     void SealedRoad(){
+      string stop="";
+      if(campaignResume){
+       // Use Cure first if the Red Mage can act. Use a Potion for
+       // any remaining wounds, leaving the dead out of the target list.
        recover=()=>{
         int Hp(int i)=>ReadGear(268+64*i)+256*ReadGear(269+64*i);
         int Max(int i)=>ReadGear(270+64*i)+256*ReadGear(271+64*i);
         for(int n=0;n<4;n++){
          int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
-         int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&4*Hp(i)<=3*Max(i))
+         bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
+         int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&(djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
-         if(slot<0||who<0)break;
+         if(who<0)break;
+         if(canCast){
+          int hp=Hp(who),mp=ReadGear(496);
+          Idle(12);Snapshot("cure-before-"+stop+entries.Count+"-"+n);
+          PressGear("SDADDDAAA"+new string('R',who)+"ABB");
+          Assert(Num("field_menu_phase")==0&&ReadGear(496)==mp-1&&Hp(who)>hp,"Cave Cure "+Status());
+          Snapshot("cure-after-"+stop+entries.Count+"-"+n);
+          continue;
+         }
+         if(slot<0)break;
          int before=Hp(who),count=ReadGear(224+slot);
-         Idle(12);Snapshot("medicine-"+entries.Count+"-"+n);
+         Idle(12);Snapshot("medicine-"+stop+entries.Count+"-"+n);
          PressGear("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',who)+"ABB");
          Assert(Num("field_menu_phase")==0&&ReadGear(224+slot)==count-1&&Hp(who)>before,"Cave Potion "+Status());
-         Snapshot("treated-"+entries.Count+"-"+n);
+         Snapshot("treated-"+stop+entries.Count+"-"+n);
         }
        };
       }
-      Walk(255,"UUURURRRURRRURURUUUUUL");MenuKey('A');Snapshot("sealed-park");
-      if(campaignResume&&!c.TryGetProperty("sealed",out _)){CampaignSave();return;}
       Walk(255,"U");Snapshot("sealed-gate");
-      Walk(103,"DDDDDDDDDDDLLLLDDDDRRRRRRRRRUURRUURRUUURRRRRRRRDDDDDDDDLLLLLLDLDDDDRRRRRRRRRDD");
+      if(djinn){
+       Walk(103,"DDDDDDDDDDDLLLLDDDDRRRRRRRRRUURRUURRUUURRRRUUUUUR");
+       MenuKey('U');Snapshot("book-before");TalkWind("cure-book");
+       int slot=Enumerable.Range(0,32).First(i=>ReadGear(192+i)==252&&ReadGear(224+i)>0);
+       PressGear("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AADDDABB");
+       Assert(Num("field_menu_phase")==0&&(ReadGear(711)&8)!=0,"Cure scroll "+Status());
+       Snapshot("cure-learned");
+       Walk(103,"LDDDDDRRRRDDDDDDDDLLLLLLDLDDDDRRRRRRRRRDD");
+      }else Walk(103,"DDDDDDDDDDDLLLLDDDDRRRRRRRRRUURRUURRUUURRRRRRRRDDDDDDDDLLLLLLDLDDDDRRRRRRRRRDD");
       Walk(104,"DDRRRUURRRR");MenuKey('U');TalkWind("skull");
       Assert(Core.GetMemoryValue(7,Addr("map_workspace")+19*32+25)==94,"B8A6 skull passage");
       Walk(104,"RURR");Walk(105,"RR");TalkWind("sara");
@@ -3497,9 +3579,10 @@ class Program {
       }
       Walk(106,"DDDD");GuestAdvice("sara",121);
       Walk(106,"LLDDDDDDLDDLLLLLDLLDDDDDRRRRRRRDRDDDR");MenuKey('R');TalkWind("cave-wind");
-      if(campaignResume){recover=null;return;}
+      if(campaignResume&&!djinn){recover=null;return;}
+      if(djinn){stop="wind-";recover?.Invoke();stop="";}
       Walk(106,"ULUULULLLLLLLUUUUURUUUUUURUUUULULLLLLLLDDDDLLLLLLLLDDDDDDDLDDDDDDDDRRRR");
-      recover=null;Snapshot("djinn-gate");WindPad("R");
+      if(!djinn)recover=null;Snapshot("djinn-gate");WindPad("R");
       int page=0;
       for(int i=0;Num("scene_phase")==1;i++){
        Assert(i<2000,"Djinn approach "+Status());

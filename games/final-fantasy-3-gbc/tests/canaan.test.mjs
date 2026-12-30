@@ -1,5 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {decodeEvent} from '../tools/registry-core.mjs';
 import {input} from '../tools/source.mjs';
 import {sourceInitialState,stateCpu} from '../tools/state-source.mjs';
 import {worldRegion} from '../tools/world-source.mjs';
@@ -88,4 +93,54 @@ test('Djinn victory keeps an unused lightning item exactly when its cast did not
  assert.throws(()=>auditDjinnItems(data,initial,used,kept,all),/balance/);
  assert.throws(()=>auditDjinnItems(data,initial,kept,kept,all),/balance/);
  assert.throws(()=>auditDjinnItems(data,initial,kept,kept,[wind]),/cast count/);
+});
+
+test('A resumed Djinn battle accounts for earlier B3 use and an unspent B2 after victory',async()=>{
+ const {auditDjinnItems}=await import('../tools/ur-town.mjs');
+ const before=Buffer.alloc(1024),after=Buffer.alloc(1024);
+ // Deliberately move the surviving stack on field return.
+ before[196]=178;before[228]=2;after[194]=178;after[226]=1;
+ const cue={op:7,arg:28},run={campaign:true};
+ assert.deepEqual(auditDjinnItems(data,before,after,after,[cue],run),[1,0]);
+ assert.throws(()=>auditDjinnItems(data,before,after,after,[cue]),/cast count/);
+ assert.throws(()=>auditDjinnItems(data,before,after,after,[cue,{op:7,arg:67}],run),/cast count/);
+ assert.throws(()=>auditDjinnItems(data,before,after,before,[cue],run),/balance/);
+ assert.throws(()=>auditDjinnItems(data,before,before,after,[cue],run),/balance/);
+});
+
+test('Town preflight accepts every original Sara, Djinn, canoe and Cid command',async()=>{
+ const sequences=[120,50,192,51].map(id=>[id,decodeEvent(data,data.readUInt16LE(0x58610+2*id)).commands]);
+ const seal=sequences[1][1],battle=seal.findIndex(c=>c.op===0xf7);
+ assert.equal(seal[battle].operand,78);
+ assert.equal(seal.slice(battle+1).filter(c=>c.op===0xf4).length,23);
+ assert.equal(seal.slice(battle+1).filter(c=>c.op===0xf5).length,13);
+ const cc=process.env.FF3_HOST_CC;
+ if(!cc)return;
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-seal-'));
+ try{
+  const src=await fs.readFile(new URL('../src/town.c',import.meta.url),'utf8');
+  const start=src.indexOf('uint8_t ff3_town_accept('),end=src.indexOf('\n}',start);
+  assert.ok(start>0&&end>start);
+  const exe=process.platform==='win32'?'seal.exe':'seal';
+  await fs.writeFile(path.join(dir,'seal.c'),`#include <stdint.h>
+#include <stdio.h>
+#define BANKED
+static uint8_t npc_world,npc_event;
+${src.slice(start,end+2)}
+int main(void){
+ int e,op;
+ while((e=getchar())!=EOF){
+  op=getchar();if(op==EOF)return 2;
+  npc_event=(uint8_t)e;putchar(ff3_town_accept((uint8_t)op)?'1':'0');
+ }
+ return 0;
+}`);
+  const args=/^cl(\.exe)?$/i.test(path.basename(cc))?['/nologo','/Fe:'+exe,'seal.c']:['seal.c','-o',exe];
+  const build=spawnSync(cc,args,{cwd:dir,encoding:'utf8'});
+  assert.equal(build.status,0,String(build.error||build.stdout+build.stderr));
+  const rows=sequences.flatMap(([e,list])=>list.map(({op})=>[e,op]));
+  const result=spawnSync(path.resolve(dir,exe),[],{cwd:dir,input:Buffer.from([...rows.flat(),51,0xf4])});
+  assert.equal(result.status,0);
+  assert.equal(result.stdout.toString(),'1'.repeat(rows.length)+'0');
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
