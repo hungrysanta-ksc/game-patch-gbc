@@ -209,6 +209,8 @@ class Program {
    // input and allow any naturally selected fights to interrupt the trip.
    bool opening=c.TryGetProperty("opening",out var startChoice);
    bool southbound=false;
+   string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
+   bool stockUp=passagePlan is "supplies" or "stock";
    bool campaignResume=c.TryGetProperty("campaignResume",out _);
    string tactic=c.TryGetProperty("tactic",out var planC)?planC.GetString()??"":"";
    bool djinn=c.TryGetProperty("djinn",out _);
@@ -833,6 +835,13 @@ class Program {
      if(replace>=0&&(stage==0||stage==2)&&Num("menu_enabled")==2&&
         Core.GetMemoryValue(39,0x5000+1504)!=replacedBit)
       keys=replace==0?new Audit.Buttons{Up=push}:new Audit.Buttons{Down=push};
+     if(southbound&&(F(24) is 123 or 183)&&Num("turn_phase")==1&&JobByte(1440)<4){
+      int caster=JobByte(1440);
+      uint mode=Num("menu_enabled");
+      if(mode==1&&JobByte(7+64*caster)>0)keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+      if(mode==9&&JobByte(1504)>JobByte(1505))keys=new Audit.Buttons{Down=push};
+      if(mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+     }
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
@@ -1229,8 +1238,8 @@ class Program {
       // Wait for walking villagers to clear the aisle, keeping the direction held.
       // Returning from a long job menu can leave a roaming guard in the
       // castle aisle. Wait on the pad and let B17C move the actual NPC.
-      if(t>=(campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
-         (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&c.TryGetProperty("tozus",out _)?1200:id==10&&c.TryGetProperty("canaan",out _)?500:
+      if(t>=(southbound&&id is 185 or 44 or 46 or 47 or 50 or 51?3600:campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
+         (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&(southbound||c.TryGetProperty("tozus",out _))?1200:id==10&&c.TryGetProperty("canaan",out _)?500:
          campaignResume&&c.TryGetProperty("desch",out _)&&(id is 31 or 36 or 38 or 39 or 41)?1200:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
@@ -3196,17 +3205,63 @@ class Program {
      Assert(Num("field_menu_message")==119,"Map 43 form protection");
      StoryShot("restricted");Tap("ABB");Snapshot("protected");
      Walk(43,"LLLLLLLLLLLLDDLLDDDDDD");Snapshot("village");
-     if(southbound){done=true;return;}
+     if(southbound&&!miniRoute.TryGetProperty("vikings",out _)){done=true;return;}
      if(miniRoute.TryGetProperty("vikings",out _)){
-      Walk(43,"DLDD");Snapshot("inn");
+      if(southbound){
+       // The inn never revives a fallen member. Return to 185 while
+       // still in Mini, then let 9274/9319 reopen the same gate.
+       Walk(43,"UUUUUURRUURRRRRRRRRRRRRR");Snapshot("arc-exit");
+       Walk(255,"UUUUUUUUUUULLUUUUL");Snapshot("arc-grove");
+       // B17C can walk DD into the one-tile dead end in front of CE.
+       // Wait off the lane until both its current and target cell clear.
+       Walk(185,"UULUU");
+       uint walker=Addr("object_part1")+4*16;
+       bool LaneClear(){
+        int x=Core.GetMemoryValue(7,walker+2),next=Core.GetMemoryValue(7,walker+4);
+        return x>=7&&next>=7||x<=3&&next<=3;
+       }
+       Keys("");Until(LaneClear,"Revival spring lane",7200);
+       Walk(185,"RUUU");Spring("arc-revive",'U');
+       Walk(185,"DDDLLL");Spring("arc-restore",'L');
+       Walk(185,"RRRDDDD");Snapshot("arc-clearing");
+       Walk(255,"RDDDDRRDDDDDDDDDDD");Snapshot("arc-reentry");
+       Walk(43,"LLLLLLLLLLLLLLDDLLDDDDDD");Snapshot("arc-village");
+       // Spend earned capacity before resting. Mini keeps the casters'
+       // spell power but leaves the fighters vulnerable during Run.
+       for(int i=0;i<3;i++){
+        string who=new string('D',i);
+        Tap("SDDA"+who+"ADDAABDDDA"+who+"ARDDAAB");
+        Assert(PartyByte(256+i*64)==5,"Red Mage "+i+" "+Status());
+        Snapshot("passage-mage-"+i);
+       }
+      }
+      Walk(43,"DLDD");Snapshot(southbound?"tozus-lodge":"inn");
       Walk(46,"UUURRRRU");MenuKey('U');ListStock("remedies",9);
-      Tap("DDA");StoryShot("purchase");Tap("BBB");
+      Tap("DDA");StoryShot("purchase");
+      if(southbound){
+       if(stockUp){
+        // Sell the spare Blind scroll and take the discounted ten-pack.
+        Assert(PartyByte(192)==244&&PartyByte(224)==1,"Spare scroll");
+        Tap("BBRAAAA");StoryShot("passage-sale");Tap("BBLARRAA");
+       }else Tap("UUAAAA");
+       StoryShot("passage-potions");
+      }
+      Tap("BBB");
       Walk(46,"DLLLLU");MenuKey('U');Counter("tozus-inn",2);
       Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Rest",160);
       AltarEvent("tozus-sleep");Snapshot("tozus-rested");
       Walk(46,"D");Snapshot("inn-exit");
       Walk(43,"RRDRRRD");Snapshot("magic-store");
-      Walk(47,"UUU");MenuKey('U');ListStock("spells",10);Tap("BBB");Walk(47,"DDDDD");
+      Walk(47,"UUU");MenuKey('U');ListStock("spells",10);
+      if(southbound){Tap("DAAAA");StoryShot("passage-books");}
+      Tap("BBB");
+      if(southbound)for(int i=0;i<4;i++){
+       int slot=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==250&&PartyByte(224+k)>0);
+       Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',i)+"ABB");
+       Assert((PartyByte(519+i*64)&2)!=0,"Blizzard "+i+" "+Status());
+       Snapshot("passage-ice-"+i);
+      }
+      Walk(47,"DDDDD");
       Walk(43,"DLLLLDDLLLLUL");Snapshot("bread-store");
       Walk(50,"UUU");MenuKey('U');ListStock("bread",9);Tap("BBB");
       // Let both customers step aside before entering the single-file
@@ -3223,7 +3278,7 @@ class Program {
       int remedy=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==175&&PartyByte(224+i)>0);
       Tap(new string('D',remedy/2)+((remedy&1)==1?"R":""));
       MenuKey('A');AltarEvent("antidote");Snapshot("healed");
-      Walk(44,"DD"+new string('R',14)+"DDD");Snapshot("vault");
+      Walk(44,"DD"+new string('R',14)+"DDD");Snapshot(southbound?"clinic-vault":"vault");
       Walk(45,"DDL");Speak("west-treasure",'D');Walk(45,"RR");Speak("east-treasure",'D');Walk(45,"L");
       Snapshot("treasures");Walk(45,"D");Snapshot("tunnel");
       Walk(123,"DDDDDLDLLDDLLLLLULLULULLLLLLDLDLLLLLLLUUUUU");Snapshot("tunnel-west");
@@ -3553,7 +3608,9 @@ class Program {
         for(int n=0;n<4;n++){
          int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
-         bool conserve=tactic!=""&&entries.Count==1;
+         bool tunnel=southbound&&(F(24) is 123 or 183);
+         if(tunnel&&slot>=0&&(passagePlan is "supplies" or "reserve"))canCast=false;
+         bool conserve=tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful";
          int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
           (conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
@@ -3561,7 +3618,7 @@ class Program {
          if(canCast){
           int hp=Hp(who),mp=ReadGear(496);
           Idle(12);Snapshot("cure-before-"+stop+entries.Count+"-"+n);
-          PressGear("SDADDDAAA"+new string('R',who)+"ABB");
+          PressGear("SDADDDAA"+((ReadGear(711)&7)!=0?"R":"")+"A"+new string('R',who)+"ABB");
           Assert(Num("field_menu_phase")==0&&ReadGear(496)==mp-1&&Hp(who)>hp,"Cave Cure "+Status());
           Snapshot("cure-after-"+stop+entries.Count+"-"+n);
           continue;

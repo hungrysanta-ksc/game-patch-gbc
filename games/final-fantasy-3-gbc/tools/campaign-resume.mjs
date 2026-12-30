@@ -389,6 +389,7 @@ export function auditCampaignRolls(data,q){
   {approach:0,climb:0,events:[]}:null;
  const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85));
  const south=q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
+ const passage=south&&q.storyShots.some(s=>s.label==='arc-exit')?{123:0,183:0}:null;
  let outside=false,grove=false;
  let ur=false,grass=0,cave=0,steps=0,foot=0,canoe=0,flight=0,changes=0;
  let previous=0,cleared=!start&&!!back,home=false,x,y;
@@ -409,6 +410,14 @@ export function auditCampaignRolls(data,q){
     beyond=true;
     x=smith.origin[0]+a[0]+7;y=smith.origin[1]+a[1]+7;
     check(x===93&&y===59,'Kazus world exit');
+   }else if(passage&&grove&&south.gates.length>=3){
+    const stop={
+     3:[43,'arc-exit',95,96],4:[185,'arc-clearing',92,81],5:[183,'valley',86,92]
+    }[south.gates.length];
+    check(stop&&stop[0]===previous,'Unexpected return south of the mountain');
+    const landing=scene(q,stop[1]);
+    x=landing.origin[0]+a[0]+7;y=landing.origin[1]+a[1]+7;
+    check(x===stop[2]&&y===stop[3],stop[1]+' world position');
    }else if(south&&(previous===94||previous===185)){
     const landing=scene(q,previous===94?'desch-start':'clearing');
     check(previous===(grove?185:94),'Desch landing then copse exit');
@@ -430,7 +439,8 @@ export function auditCampaignRolls(data,q){
    }
    previous=0;
   }
-  if(world?!ur&&!home&&!beyond:!(mountain&&map===92)&&(map<103||map>106)){
+  const tunnel=passage&&(map===123||map===183);
+  if(world?!ur&&!home&&!beyond:!tunnel&&!(mountain&&map===92)&&(map<103||map>106)){
    check(b[10]!==32,'Unexpected encounter outside the route');continue;
   }
   const vehicle=world?a[79]:0;
@@ -459,7 +469,7 @@ export function auditCampaignRolls(data,q){
    const gate=grove?b[9]:col[2*tile+1];
    check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
    if(grove){
-    check(gate===(south.gates.length?5:29)&&w.gates[gate]===(gate===5?43:185),'Grove or Tozus gate '+where);
+    check(w.gates[gate]==={29:185,5:43,11:51}[gate],'South destination '+where);
    }else if(home){
     check(w.gates[gate]===10&&!kazus,'Return to Kazus');
     kazus=true;
@@ -471,13 +481,15 @@ export function auditCampaignRolls(data,q){
   if(beyond&&world){
    if(grove&&(flags&128)){
     const gate=col[2*tile+1],n=south.gates.length;
-    check(!vehicle&&gate===(n?132:29)&&x===(n?95:92)&&y===(n?96:81),'South gate '+where);
-    if(!n)check(b[10]===128&&b[9]===gate,'Copse entry');
+    const expected=[[29,92,81],[132,95,96],[132,95,96],[29,92,81],[132,95,96],[11,82,85]][n];
+    check(expected&&!vehicle&&gate===expected[0]&&x===expected[1]&&y===expected[2],'South gate '+where);
+    if(gate!==132)check(b[10]===128&&b[9]===gate,'Direct world entry '+where);
     else{
      // 9274 publishes the common condition before 9319 selects event
      // 20. The denied step retains 84h. FB 05 replaces it on success.
      const cpu=stateCpu(data),at=0x50010+data.readUInt16LE(0x58890+(gate-128)*2);
-     cpu.m.set(unpack(scene(q,n===1?'learned':'mini-return').state),0x6000);
+     const before={1:'learned',2:'mini-return',4:'arc-clearing'}[n];
+     cpu.m.set(unpack(scene(q,before).state),0x6000);
      cpu.m.set(data.subarray(at,at+64),0x7b00);
      cpu.call(0x9274);cpu.call(0x9319);
      const event=cpu.m[0x6c];
@@ -505,6 +517,7 @@ export function auditCampaignRolls(data,q){
   }
   m[0x78]=m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
   if(map===92)mountain.climb++;
+  else if(tunnel)passage[map]++;
   else if(!world)cave++;
   else if(grove)south.rolls++;
   else if(outside)mountain.approach++;
@@ -531,6 +544,10 @@ export function auditCampaignRolls(data,q){
  if(back)check(foot&&canoe&&changes===2&&flight&&kazus,'Canoe, airship and Kazus');
  if(west)check(west.flight&&west.contacts===2&&west.walkRolls&&west.entries===2,'Flight, blast and Canaan revisit');
  if(mountain)check(mountain.events.join()==='18,19'&&mountain.climb>0,'Enter mountain and nest in order');
- if(south)check(south.gates.join()==='29,132,5'&&south.rolls>0,'Copse, locked and open Tozus');
+ if(south)check(south.gates.join()===(passage?'29,132,5,29,5,11':'29,132,5')&&south.rolls>0,'South gate sequence');
+ if(passage){
+  check(passage[123]&&passage[183],'Both tunnel encounter tables');
+  south.passage=passage;
+ }
  return {...(south?{south}:{}),...(mountain?{mountain}:{}),...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
 }

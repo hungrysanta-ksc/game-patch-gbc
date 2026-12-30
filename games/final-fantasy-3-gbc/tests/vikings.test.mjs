@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {stateCpu} from '../tools/state-source.mjs';
 import {urAssets,tozusFacilities} from '../tools/ur-town.mjs';
+import {clinic,lodge,purchaseItems,sellBook} from '../tools/vikings-audit.mjs';
+import {springParty} from '../tools/tozus-audit.mjs';
 import {worldDoors} from '../tools/story-field-source.mjs';
 import {centerPage} from '../tools/encounter-screen-assets.mjs';
 
@@ -54,4 +56,58 @@ test('Strike centers retain all bytes and profile indices across 512',()=>{
  const [idx,rows]=[...centerPage(bytes).matchAll(/\{([\d,]+)\}/g)].map(m=>Buffer.from(m[1].split(',').map(Number)));
  assert.equal(rows.length,107*32);
  assert.deepEqual(Buffer.concat(Array.from(idx,k=>rows.subarray(k*32,k*32+32))),bytes);
+});
+
+test('88h Arc needs the copse, not just event 175, and remains in Mini',()=>{
+ const s=Buffer.alloc(1024);s.writeUIntLE(1549,28,3);
+ for(let i=0;i<4;i++){
+  s[258+i*64]=8;
+  s.writeUInt16LE(95,270+i*64);
+  s.writeUInt16LE(i===1?0:95,268+i*64);
+ }
+ s[322]|=128;
+ const first=lodge(r,s);
+ assert.equal(first.fee,60);
+ assert.equal(first.state[322],0x88);
+ assert.equal(first.state.readUInt16LE(332),0);
+ const alive=springParty(r,s,148);
+ assert.equal(alive[322],8);
+ assert.equal(alive.readUInt16LE(332),1);
+ const restored=springParty(r,alive,149);
+ assert.equal(restored.readUInt16LE(332),95);
+ const second=lodge(r,restored);
+ assert.equal(second.fee,80);
+ assert.equal(second.state[322],8);
+ assert.equal(s[322],0x88);
+});
+
+test('E7 consumes one antidote and F2 prevents a second treatment',()=>{
+ for(const n of [1,2,99]){
+  const p=Buffer.alloc(1024);p[197]=175;p[229]=n;
+  const first=clinic(r,p),next=clinic(r,first.state);
+  const want=Buffer.from(p);
+  want[229]--;if(n===1)want[197]=0;
+  want[34]|=64;
+  assert.deepEqual(first.state,want);
+  assert.deepEqual(first.lines,[137,138]);
+  assert.deepEqual(first.walls,[214,215,214,215]);
+  assert.deepEqual([next.dialogue,next.use],[126,14]);
+  assert.deepEqual(next.state,want);
+  assert.deepEqual(next.walls,[]);
+ }
+});
+
+test('B248 sale frees the slot and only a B281 bundle receives the ten-unit discount',()=>{
+ const s=Buffer.alloc(1024);s.writeUIntLE(1469,28,3);s[192]=244;s[224]=1;
+ const sale=sellBook(r,s);
+ assert.equal(sale.credit,350);
+ const pack=purchaseItems(r,sale.state,166,10);
+ assert.equal(pack.bill,1202);
+ assert.equal(pack.state.readUIntLE(28,3),617);
+ assert.equal(pack.state[192],166);
+ assert.equal(pack.state[224],10);
+ assert.equal(purchaseItems(r,s,166,4).bill,600);
+ assert.equal(s[192],244);
+ assert.throws(()=>sellBook(r,sale.state),/Blind/);
+ assert.throws(()=>purchaseItems(r,pack.state,166,10),/funds/);
 });

@@ -5,6 +5,7 @@ import {input,ROOT,hash,check} from './source.mjs';
 import {auditCidParty,auditMountainParty,auditCampaignBattles,auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
+import {auditVikings} from './vikings-audit.mjs';
 import {auditGrove} from './tozus-audit.mjs';
 import {auditFlights} from './dragon-flight.mjs';
 import {auditDesch,auditDeschCampaign,passageLayout} from './desch-audit.mjs';
@@ -31,7 +32,13 @@ check(!tactic||campaignResume&&process.argv.includes('--canaan'),'Cave strategy 
 const desch=process.argv.includes('--desch');
 const grove=process.argv.includes('--tozus');
 check(!grove||campaignResume&&desch&&tactic==='guarded','--tozus continues the guarded Desch journey');
-const route=grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const vikings=process.argv.includes('--vikings');
+check(!vikings||grove,'--vikings continues --tozus');
+const passageArg=process.argv.find(a=>a.startsWith('--passage='));
+check(!passageArg||vikings,'--passage needs --vikings');
+const passage=passageArg?.slice(10)??'stock';
+check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passage spell plan');
+const route=vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+'-runner'):
@@ -132,7 +139,7 @@ if(campaignResume){
   await fs.copyFile(checkpoint.path,home+'/Saves/'+file.split('/').at(-1).replace(/\.gbc$/,'.srm'));
  }
 }
-const spec={...(grove?{grove:{mage:3,student:3}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -266,5 +273,9 @@ if(grove){
  const labels=['desch-start','grove','revive-done','restore-done','cleanse-done','clearing','closed',
   'mini','mini-return','tozus','advice','protected','village'];
  report.grovePixels=await auditLandings(data,region,{home,storyShots:labels.map(scene)},passageLayout(data));
+}
+if(vikings){
+ report.vikings=auditVikings(data,q,true,sound,passage);
+ report.vikingPixels=await auditLandings(data,region,{home,storyShots:report.vikings.labels.map(scene)},passageLayout(data));
 }
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 139833,
-      "sha256": "69d51b972dc80c123d84877845f7b3dbcec329fd2c8b105ef5e6ccd68f260b3c",
+      "bytes": 140154,
+      "sha256": "cf89957cf06a41317c0a13650c4310dfc32fc8b6d9a6e45d118ae04dac2f4588",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 35973,
-      "sha256": "9003a3995c53ea98f4a5c7e67242cb611c786cc00cbfd791c1b0e1c0652e34cd",
+      "bytes": 35999,
+      "sha256": "dcde27c944a2b3f97a15eef716042ffdd343585453c72708bedb9c0a8a9a6445",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 330999,
-      "sha256": "78e51b6700cbaf6dfb6a519cb3236e77205a5f07e96d9cea3d5efd213cd85f25",
+      "bytes": 334185,
+      "sha256": "f8aa74582ef6c6726235da21e2adc6c427360733fc002cabbd07f8652de49c30",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6394,8 +6394,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 20282,
-      "sha256": "32cc615712c0e31c6e50d38fb42d71cb741080a4a0641600ed80c0bb9afdf37b",
+      "bytes": 20961,
+      "sha256": "9e11faa90c00d744367ece8f5857240367273a5b3a702c6e8973e842ec699f9b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6459,15 +6459,21 @@
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
+      "path": "tools/vikings-audit.mjs",
+      "bytes": 11569,
+      "sha256": "5edbe298a6b0813559ef602f9c045bb8faaa217ed10a180b40cd67c5aae6d7f3",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
       "path": "tools/tozus-audit.mjs",
-      "bytes": 7838,
-      "sha256": "3b89396c976c5ed30eaf5df8c56957de7ca15279ca9acaf60314fe695cf50036",
+      "bytes": 7922,
+      "sha256": "039a578b003e8b0e00187f00cf3871fe51fafd84e34085aef9eeecffee22c4b7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-tozus.mjs",
-      "bytes": 8550,
-      "sha256": "d16a2a01c698356e17027ec1c9ef8f53e44ace1b1d9e22ef7cbbc7f8a43d2312",
+      "bytes": 7467,
+      "sha256": "3dd69ef190dbfb61f2520326b2e0bacfb24f56730c3b5dea0c3914f08e9d6c2b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6478,8 +6484,8 @@
     },
     {
       "path": "tests/vikings.test.mjs",
-      "bytes": 2136,
-      "sha256": "b4e6f325c9149afc6046a6baee44ba95e76313b9465fc1a023ff7f9448d7f310",
+      "bytes": 4170,
+      "sha256": "eaa7a8fc7106c0b7decfa5562d1f1ca9db35d3e47ae81cce3af0ea799fd62ee6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6838,14 +6844,14 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 33835,
-      "sha256": "843682e9a8e52546ff6e7c6365248256edfc5c7b7f2eccf6f5ec7393771d4488",
+      "bytes": 40501,
+      "sha256": "194d23ba4fe719cda942184c06bc6dcf54815d2d9e387d4d80e4c895fb68c146",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/campaign-resume.mjs",
-      "bytes": 29056,
-      "sha256": "0be2e4a475765963e680dba8f36ba3a6746b3efa96b6785b0c906fbce222baa6",
+      "bytes": 29924,
+      "sha256": "d9feaea1d269f2015d06744d4565b790aa4bac49c6a00802e716b62b22577737",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
