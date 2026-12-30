@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {treasureCatalog} from '../tools/treasure-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
+import {partyEntryOracle} from '../tools/battle-party-oam-source.mjs';
+import {originalFormation} from '../tools/battle-placement-source.mjs';
+import {residentEnemy,storyPlacement} from '../tools/battle-resident-bg.mjs';
 import {miniWandPage} from '../tools/live-command-assets.mjs';
 import {magicSource} from '../tools/battle-magic-source.mjs';
 import {offset} from '../tools/render-budget-source.mjs';
@@ -105,35 +108,55 @@ test('Rat entry stops at F7 and the Fang occupies another slot before the Eye is
  }
 });
 
-test('B0E6 Mini wand preserves all 44 frames and mirrored ink at the formation 48 limit',()=>{
+test('B0E6 double wand composite preserves all 44 frames and mirrored ink at the formation 48 limit',()=>{
  const page=miniWandPage(r),frames=[];
  magicSource(r,{profile:0,spell:1,mask:128,itemActor:0,rows:[0,0,0,0],
   traceCast:f=>{if(f.pc===0xb0e6)frames.push(f);}});
  assert.equal(frames.length,44);
  for(const [i,{raw,chr}] of frames.entries()){
-  const id=r[offset(0x33,0xb1d7)+(i>>2)],slot=id===73?8:9;
-  const tile=2*(id-72)+((i>>1)&1);
-  for(const mirror of [0,1])for(let y=0;y<8;y++)for(let x=0;x<8;x++){
-   function pixel(j){
-    const a=raw[4*j+2],at=(raw[4*j+1]-73)*16+(a&128?7-y:y);
-    const b=(a&64?x:7-x)^(mirror?7:0);
-    return (chr[at]>>b&1)+2*(chr[at+8]>>b&1);
+  const id=r[offset(0x33,0xb1d7)+(i>>2)];
+  for(const top of [0,1]){
+   const slot=(id===73?8:9)-2*top;
+   const tile=4*(id-72)+2*top+((i>>1)&1);
+   for(const mirror of [0,1])for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    function pixel(j){
+     const a=raw[4*j+2],at=(raw[4*j+1]-73)*16+(a&128?7-y:y);
+     const b=(a&64?x:7-x)^(mirror?7:0);
+     return (chr[at]>>b&1)+2*(chr[at+8]>>b&1);
+    }
+    const k=16*tile+2*y,b=mirror?x:7-x;
+    assert.equal((page[k]>>b&1)+2*(page[k+1]>>b&1),pixel(slot)||pixel(18-4*top));
    }
-   const k=16*tile+2*y,b=mirror?x:7-x;
-   assert.equal((page[k]>>b&1)+2*(page[k+1]>>b&1),pixel(slot)||pixel(18));
   }
-  // Profile 398 has four fragments on OAM lines 40..47 and a Mini
-  // actor at Y=42. Use the live formation's six enemy fragment rows.
-  function peak(merged){
-   const lines=new Uint8Array(160);
-   const add=y=>{for(let k=0;k<8;k++)lines[y+k]++;};
-   for(const y of [40,40,40,40,56,96,42])add(y);
-   if(!merged)for(const y of [26,26,34,34,42])add(y);
-   for(let j=6;j<26;j++)if(!merged||j!==18)add(raw[4*j]-17);
-   return Math.max(...lines);
-  }
-  assert.deepEqual([peak(false),peak(true)],[12,10]);
+  assert.deepEqual([0,1,2,3,4,5].map(j=>raw[j*4+1]),[67,68,69,70,71,72]);
  }
+ assert.deepEqual([...r.subarray(offset(0x33,0xb1d7),offset(0x33,0xb1d7)+11)],
+  [72,73,72,73,74,75,76,77,78,78,78]);
+ // Retain the physical slot gaps from A02A and all six cells of pose 8.
+ let cases=0,peak=0;
+ for(const formation of [47,48]){
+  const {ranges}=originalFormation(r,formation,{counts:formation===47?[3,0,0,0]:[1,0,2,0]});
+  const casesFor=ranges.reduce((a,{min,max})=>a.flatMap(v=>
+   Array.from({length:max-min+1},(_,i)=>[...v,min+i])),[[]]);
+  for(const counts of casesFor){
+   const {slots}=originalFormation(r,formation,{counts});
+   assert.ok(slots.slice(6).every(t=>t.monster===null));
+   for(const back of [false,true]){
+    const p=partyEntryOracle(r,{formation,counts,back,terrain:0});
+    const {dx,dy,bottom}=storyPlacement(formation,counts,back);
+    const {objects}=residentEnemy({...p,enemyXOffset:dx,enemyYOffsets:[dy,bottom]});
+    for(let actor=0;actor<4;actor++)for(const {raw} of frames){
+     const lines=new Uint8Array(160);
+     function add(y){for(let k=0;k<8;k++)lines[y+k]++;}
+     for(const o of objects)add(o.y+16);
+     for(let m=0;m<4;m++)if(m!==actor)for(let j=0;j<6;j++)add(26+m*24+(j>>1)*8);
+     for(let j=0;j<26;j++)if(j!==14&&j!==18)add(raw[4*j]-17+actor*24);
+     peak=Math.max(peak,...lines);cases++;
+    }
+   }
+  }
+ }
+ assert.deepEqual([cases,peak],[3520,10]);
 });
 
 test('9E98 and 87BE carry the inner temple Mini restriction to the command menu',()=>{
