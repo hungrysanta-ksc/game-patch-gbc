@@ -235,7 +235,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "eaa3197cfb5c4d02b63fe4efb54588f12723a6dda6beb0642fb7879564eaf52d",
+      "sha256": "6e57847e10914b552f2ada5abd0cc77cbcc8a503e2d0551592be7735bb8b5f23",
       "sites": [
         {
           "line": 27,
@@ -508,7 +508,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "13567e01ed21b3c5cef91012c1f779e536feb132053ef4373ac5e91d24b8c8c4",
+      "sha256": "98d682ea6c1b8c7a8130b26f2fa53fa38019e7566663a2b034a441b2f3c10feb",
       "sites": [
         {
           "line": 40,
@@ -527,7 +527,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 151,
+          "line": 154,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -1589,7 +1589,7 @@
     },
     {
       "path": "src/town.c",
-      "sha256": "2d9785411a0873a18718884b4c63f3cd16c39fa2345dbb1c6ef645e5328d5b5b",
+      "sha256": "e60604d9a3750e8129974677439d6948619e736378b74584daa399925b59cc5d",
       "sites": []
     },
     {

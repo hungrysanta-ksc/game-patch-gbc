@@ -380,7 +380,9 @@ uint8_t ff3_town_accept(uint8_t op) BANKED {
  case 238:return npc_event==150||npc_event==136||npc_event==177||npc_event==135||npc_event==124|| npc_event==120||npc_event==50||npc_event==51||npc_event==52;
  case 243:return npc_event==135||npc_event==127;
  case 245:return npc_event==150||npc_event==151||npc_event==140||npc_event==141||npc_event==72||npc_event==207|| npc_event==136||npc_event==137||npc_event==177||npc_event==134||npc_event==111||npc_event==128||npc_event==129||npc_event==176||npc_event==124||npc_event==122|| npc_event==50||npc_event==120||npc_event==51;
- case 244:return npc_event==58||npc_event==207|| npc_event==136||npc_event==111||npc_event==128||npc_event==176||npc_event==122;
+ /* 2D/A674 restores the villagers with interleaved F4/F5 commands
+  * after the ring. The preflight scans that continuation before F7. */
+ case 244:return npc_event==50||npc_event==58||npc_event==207|| npc_event==136||npc_event==111||npc_event==128||npc_event==176||npc_event==122;
  case 247:return npc_event==141||npc_event==136||npc_event==134||npc_event==128||npc_event==50||npc_event==124;
  case 250:return npc_event==58||npc_event==72|| npc_event==67||npc_event==69||npc_event==63||npc_event==50||npc_event==124;
  case 192:case 193:case 194:case 195:case 196:case 197:case 198:case 199:case 204:case 205:

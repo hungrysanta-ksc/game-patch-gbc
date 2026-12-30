@@ -43,45 +43,65 @@ function borrowCase(formation,bg,poses=Buffer.alloc(192)){
  return Buffer.concat([Buffer.from([formation&255,formation>>8,countObj]),attr,bg.palette.subarray(32,64),oam,poses]);
 }
 
-test('Sealed Cave B3, first actor advanced, preserves all six targets within the B765 line budget',async()=>{
- const {data}=await input(),cases=[];
- const spell=itemUseTables(data).tables.itemSpells[0xb3-0x98];
- assert.equal(spell,37);
- for(const back of [false,true]){
-  // The campaign hit profile 466. Select it by its source formation
-  // and live counts so unrelated changes to the profile pool are safe.
-  const opts={formation:10,counts:[1,5,0,0],back,rows:[0,0,0,0],jobs:[1,1,1,1]};
-  const {p,m}=deathMachine(data,opts),bg=residentEnemy(p),poses=Buffer.alloc(192);
-  v6PartyOam(m.physicalOam.subarray(160),back).copy(poses);
-  let caster;
-  const {frames}=magicSource(data,{...opts,profile:back?2:0,spell,itemActor:0,mask:0xfc,enemy:true,
-   traceCast:f=>{if(f.pc===0xb31b)caster=f.raw;}});
-  // B31B owns only the first actor. Preserve the other three idle rows.
-  const advanced=v6PartyOam(Buffer.concat([caster.subarray(0,24),Buffer.alloc(72,240)]),back);
-  assert.equal(advanced[1]-poses[1],back?16:-16);
-  advanced.copy(poses,0,0,24);
-  const hits=frames.filter(f=>f.pc===0xb7ad),grids=new Map();
-  assert.deepEqual([...new Set(hits.map(f=>f.target))],[0,1,2,3,4,5]);
-  for(const f of hits){
-   // Count a tall OBJ if either source half has even one nonzero dot.
-   // Derive its row from the NES picture, independently of the C packer.
-   const rows=[new Set(),new Set(),new Set()],top=strikeSliceAnchor(f.x,f.y,back,p.enemyXOffset)[1]-16;
-   for(let i=0;i<36;i++){
-    const tile=f.raw[4*i+1];
-    if(!tile||!f.chr.subarray(16*tile,16*tile+16).some(Boolean))continue;
-    const dy=f.raw[4*i]-f.y+16;
-    assert.ok(dy>=0&&dy<48&&dy%8===0);
-    rows[dy>>4].add(f.raw[4*i+3]);
-   }
-   const grid=rows.flatMap((r,y)=>[top+16*y,r.size]);
-   grids.set(grid.join(),grid);
+// Derive the nonblank 8x16 rows from B765, independently of the C
+// pair packer. B7AD targets use different anchors on the two sides.
+function caveGrids(frames,back,offset){
+ const hits=frames.filter(f=>f.pc===0xb7ad),grids=new Map();
+ for(const f of hits){
+  const rows=[new Set(),new Set(),new Set()];
+  const y=f.y-(f.enemy?16:(f.props&32?24:12));
+  const top=f.enemy?strikeSliceAnchor(f.x,f.y,back,offset)[1]-16:
+   Math.max(0,Math.min(96,y-33-4*f.target));
+  for(let i=0;i<36;i++){
+   const tile=f.raw[4*i+1];
+   if(!tile||!f.chr.subarray(16*tile,16*tile+16).some(Boolean))continue;
+   const dy=f.raw[4*i]-y;
+   assert.ok(dy>=0&&dy<48&&dy%8===0);
+   rows[dy>>4].add(f.raw[4*i+3]);
   }
-  assert.equal(grids.size,6);
-  assert.ok(grids.has('13,4,29,5,45,4'));
-  poses.set([...grids.values()].flat(),96);
-  const view=borrowCase(10,bg,poses);
-  assert.equal(view[2],6);
-  cases.push(view);
+  const grid=rows.flatMap((r,j)=>[top+16*j,r.size]);
+  grids.set(grid.join(),grid);
+ }
+ return {grids,targets:[...new Set(hits.map(f=>f.target))]};
+}
+
+test('Sealed Cave 10 preserves B3, B2 and returning enemy spell 43 within the B765 line budget',async()=>{
+ const {data}=await input(),cases=[];
+ const {itemSpells}=itemUseTables(data).tables;
+ assert.equal(itemSpells[0xb3-0x98],37);
+ assert.equal(itemSpells[0xb2-0x98],36);
+ for(const back of [false,true]){
+  // Select the two campaign profiles by source formation and party.
+  for(const item of [0xb3,0xb2,null]){
+   const opts={formation:10,counts:[1,5,0,0],back,rows:[0,0,0,0],jobs:[1,1,1,item===0xb3?1:5]};
+   const {p,m}=deathMachine(data,opts),bg=residentEnemy(p),poses=Buffer.alloc(192);
+   v6PartyOam(m.physicalOam.subarray(160),back).copy(poses);
+   let caster;
+   const cast=magicSource(data,{...opts,profile:back?2:0,...(item?
+    {spell:itemSpells[item-0x98],itemActor:0,mask:0xfc,enemy:true,
+     traceCast:f=>{if(f.pc===0xb31b)caster=f.raw;}}:
+    {spell:43,mask:0xf0})});
+   const {grids,targets}=caveGrids(cast.frames,back,p.enemyXOffset);
+   if(item){
+    // B31B advances the first actor only. Preserve the three idle rows.
+    const advanced=v6PartyOam(Buffer.concat([caster.subarray(0,24),Buffer.alloc(72,240)]),back);
+    assert.equal(advanced[1]-poses[1],back?16:-16);
+    advanced.copy(poses,0,0,24);
+    assert.deepEqual(targets,[0,1,2,3,4,5]);
+    assert.equal(grids.size,6);
+    assert.ok(grids.has(item===0xb3?'13,4,29,5,45,4':'13,6,29,6,45,6'));
+   }else{
+    // Enemy 81 used 2B on the second actor. Exercise every party row.
+    assert.deepEqual(targets,[0,1,2,3]);
+    assert.deepEqual(cast.sounds,[255,201,201,201,201]);
+    assert.equal(grids.size,4);
+    assert.ok(grids.has('23,6,39,3,55,4'));
+   }
+   poses.set([...grids.values()].flat(),96);
+   const view=borrowCase(10,bg,poses);
+   assert.equal(view[2],6);
+   cases.push(view);
+  }
  }
  if(process.env.FF3_HOST_CC)await checkBorrow(cases);
 });
@@ -151,7 +171,7 @@ uint8_t animation_base[160],effect_keep_head,stone_live,effect_members[320],text
  glyph[16],backup[32],attr[576],ink[576],poses[192];
 uint16_t effect_keys[112];
 volatile uint16_t scene_formation;
-unsigned peak_before,peak_after,peak_line,zeus_peak;
+unsigned peak_before,peak_after,peak_line,cave_peak;
 uint8_t grid_rows[6],prepared_kind,magic_prepare_stage;
 void ff3_native_service(void){}
 uint8_t store(int a,void*p,int n,int w){if(a!=1312||n!=32||w)return 0;memcpy(p,backup,n);return 1;}
@@ -234,7 +254,7 @@ static int one(int colors,int residual,int prone){
    if(!capacity()||retained+grid_rows[1]+grid_rows[3]+grid_rows[5]>40)return 17;
    for(int r=0;r<6;r+=2)for(int y=grid_rows[r];y<grid_rows[r]+16;y++){
     unsigned load=packed[y]+grid_rows[r+1];
-    if(load>zeus_peak)zeus_peak=load;
+    if(load>cave_peak)cave_peak=load;
    }
   }
  }
@@ -259,7 +279,7 @@ int main(void){
   i++;
  }
  if(peak_before)printf("340 retained peak before=%u after=%u per-line=%u",peak_before,peak_after,peak_line);
- if(zeus_peak)printf("10 B3 peak per-line=%u",zeus_peak);
+ if(cave_peak)printf("10 peak per-line=%u",cave_peak);
  return i!=${cases.length};
 }`);
   run(cc,msvc?['/nologo','/std:c11','seams.c','/Fe:'+exe]:['-std=c11','seams.c','-o',exe]);

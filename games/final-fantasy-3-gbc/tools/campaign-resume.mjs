@@ -6,7 +6,12 @@ import {itemUseTables} from './battle-item-use-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {check,hash} from './source.mjs';
 import {auditGuestAdvice,sasuneEventState,urAssets} from './ur-town.mjs';
-import {sourceMedicine,sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
+import {makeMapAssets} from './map-assets.mjs';
+import {originalTreasure} from './treasure-source.mjs';
+import {victoryReference} from './battle-victory-source.mjs';
+import {jobLeaveReference} from './battle-job-leave-source.mjs';
+import {encounterEntryOriginal} from './encounter-entry-source.mjs';
+import {sourceFieldScroll,sourceFieldCast,sourceMedicine,sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
 import {stateCpu,sourceSeal,sourceValid} from './state-source.mjs';
 import {restartSource,resumeSource} from './battle-restart-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
@@ -130,7 +135,7 @@ function auditMedicine(data,q){
 
 // Replay the controller itinerary with the NES consumers. The result
 // is an oracle only. It never supplies a party to the cartridge.
-export function auditCastleParty(data,q){
+export function auditCastleParty(data,q,training=false){
  const rested=scene(q,'sasune-rested'),atUr=scene(q,'ur-parked');
  check(unpack(scene(q,'sasune-gate').field)[24]===18&&unpack(scene(q,'sasune-hall').field)[24]===25&&
   rested.text===227&&scene(q,'castle-gil-a-done').text===257&&scene(q,'castle-gil-b-done').text===257&&
@@ -143,8 +148,9 @@ export function auditCastleParty(data,q){
  const capacity=state[27];
  for(let i=0;i<4;i++){
   const removed=sourceUnequip(data,state,i).state;
-  state=sourceMenuClear(data,sourceJobChange(data,removed,i,1).state);
-  for(const [part,id] of [[3,36],[5,36],[0,98],[1,115]]){
+  const mage=training&&i===3;
+  state=sourceMenuClear(data,sourceJobChange(data,removed,i,mage?5:1).state);
+  for(const [part,id] of [[3,mage?30:36],[5,mage?88:36],[0,98],[1,115]]){
    const slot=state.subarray(192,224).indexOf(id);
    check(slot>=0,'Carried equipment '+id);
    state=sourceEquip(data,state,i,part,slot).state;
@@ -187,4 +193,200 @@ export function auditSealedCave(data,q,sound){
   'Six-enemy formation, second Antarctic Wind and Sara');
  return {encounters,advice,spell,cue,wind:qty(end,178),lightning:qty(end,179),
   hp:[0,1,2,3].map(i=>end.readUInt16LE(268+64*i))};
+}
+
+// BB49 awards only survivors. Feed it the unmodified live records,
+// command counters and random position at the first victory command.
+// 811C then commits job progress, equipment and the reversed battle row.
+function auditRewards(data,q){
+ const victories=q.shots.filter(s=>s.label==='return'&&s.result===64);
+ const reports=[];
+ for(const end of victories){
+  const i=end.cycles-1,entry=q.entries[i],start=q.shots.find(s=>s.label==='random'&&s.cycles===i);
+  const snap=q.victories.find(s=>s.label==='campaign-'+i);
+  check(start&&snap&&entry.party===start.party&&entry.formation===end.formation&&start.frames<snap.frames&&snap.frames<end.frames,
+   'Live reward boundary before returning '+i);
+  const records=unpack(snap.records),counts=unpack(snap.counts),before=unpack(snap.state),initial=unpack(start.party);
+  const source=encounterEntryOriginal(data,entry.formation,entry.seed,initial);
+  check(records[816]===64&&unpack(entry.counts).equals(counts)&&counts.equals(Buffer.from(source.counts))&&
+   Buffer.from(source.ids).equals(unpack(entry.monsters).subarray(8)),'A02A formation and counts '+i);
+  const rng=Buffer.concat([source.table,unpack(snap.rng).subarray(1)]);
+  const reward=victoryReference(data,{state:before,records,ids:Buffer.from(source.ids),counts,uses:unpack(snap.uses),rng});
+  const leave=jobLeaveReference(data,{state:reward.state,records,battle:entry.formation});
+  const actual=unpack(end.party);
+  check(leave.updated===4&&leave.state.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
+   [...actual].flatMap((x,j)=>x===leave.state[j]?[]:[j]));
+  reports.push({formation:entry.formation,counts:entry.counts,levels:levels(actual),
+   experience:[0,1,2,3].map(k=>actual.readUIntLE(259+64*k,3)),gil:actual.readUIntLE(28,3)});
+ }
+ check(reports.length===q.victories.filter(s=>s.label.startsWith('campaign-')).length,'Every victory returns exactly once');
+ return reports;
+}
+const levels=s=>[0,1,2,3].map(i=>s[257+i*64]+1);
+
+function auditPractice(data,q,goal){
+ const state=label=>unpack(scene(q,label).state);
+ const naps=q.storyShots.filter(s=>s.label.startsWith('rest-before-'));
+ const growth=q.storyShots.filter(s=>s.label.startsWith('growth-'));
+ const revivals=q.storyShots.filter(s=>s.label.startsWith('spring-before-'));
+ check(growth.length>0&&naps.length===growth.length,'Training days at Ur');
+ // Ur's doorway on the world map is outside E55B. Only the
+ // interior steps enter A0B1 and apply poison at speed zero.
+ let poison=0,revived=0;
+ for(let i=0;i<growth.length;i++){
+  const n=i+1,a=scene(q,'growth-'+n),c=stateCpu(data);
+  const lost=[0,1,2,3].filter(j=>unpack(a.state)[258+64*j]&128);
+  const b=scene(q,(lost.length?'spring-before-':'rest-before-')+n);
+  const end=q.shots.find(s=>s.label==='return'&&s.cycles===n);
+  const prepared=state(i?'rested-'+i:'castle-fighters');
+  check(end?.result===64&&end.party===a.state&&prepared.equals(unpack(q.entries[i].party))&&
+   unpack(a.field)[24]===255&&a.frames<b.frames,'Unbroken training party '+n);
+  const first=unpack(a.field).readUInt16LE(28),last=unpack(b.field).readUInt16LE(28);
+  const steps=q.commands.filter(step=>{
+   const k=unpack(step.after).readUInt16LE(28);
+   return k>first&&k<=last;
+  });
+  check(steps.length===last-first&&steps.length>0,'Walk back to Ur '+n);
+  c.banks=[58,59,62,63];c.m.set(unpack(a.state),0x6000);
+  for(const step of steps){
+   const f=unpack(step.after);
+   if(f[24]===255)continue;
+   c.m[0x34]=f[5];c.call(0xa0b1);
+  }
+  check(unpack(b.state).equals(c.m.subarray(0x6000,0x6400)),'A0B1 poison on the way to bed '+n);
+  for(let j=268;j<512;j+=64)poison+=unpack(a.state).readUInt16LE(j)-unpack(b.state).readUInt16LE(j);
+  revived+=lost.length;
+ }
+ for(const shot of revivals){
+  const n=shot.label.slice('spring-before-'.length),c=stateCpu(data);
+  c.banks=[58,59,62,63];c.m.set(unpack(shot.state),0x6000);
+  c.m[0x71]=63;c.call(0xb7b0);c.call(0xb5fc);
+  check(scene(q,'revival-'+n+'-done').text===750&&state('revival-'+n+'-done').equals(c.m.subarray(0x6000,0x6400)),
+   'E8/DF at the revival spring');
+  c.call(0xb881);c.call(0xb862);
+  check(scene(q,'recovery-'+n+'-done').text===751&&state('recovery-'+n+'-done').equals(c.m.subarray(0x6000,0x6400)),
+   'D4/D5 at the healing spring');
+ }
+ for(const shot of naps){
+  const n=shot.label.slice('rest-before-'.length),c=stateCpu(data);
+  c.banks=[58,59,62,63];c.m.set(unpack(shot.state),0x6000);
+  c.call(0xb881);c.call(0xb862);c.m[0x71]=232;c.call(0xb7b0);
+  check(scene(q,'night-'+n+'-text-0').text===227&&state('rested-'+n).equals(c.m.subarray(0x6000,0x6400)),
+   'D4/D5/E8 at the inn '+n);
+ }
+ const start=levels(state('castle-fighters')),end=state('sealed-park');
+ check(levels(end).every((v,i)=>v>=goal&&v>start[i]&&end[258+i*64]<64&&
+  end.readUInt16LE(268+64*i)===end.readUInt16LE(270+64*i))&&end[496]&&end[496]===end[497],'Trained party and replenished MP');
+ return {start,levels:levels(end),mp:end[496],nights:naps.length,revivals:revivals.length,revived,poison};
+}
+
+function auditCure(data,q){
+ const before=scene(q,'book-before'),book=scene(q,'cure-book-done'),learned=scene(q,'cure-learned');
+ const field=unpack(before.field),stock=unpack(book.state),slot=stock.subarray(192,224).indexOf(252);
+ check(field[24]===103&&((field[0]+7)&63)===21&&((field[1]+7)&63)===11&&
+  before.frames<book.frames&&book.frames<learned.frames,'Book position and order');
+ const chest=originalTreasure(data,unpack(before.state),0,103,21,10);
+ check(chest?.item===252&&chest.text===book.text&&chest.state.equals(stock)&&slot>=0,'EA3D Cure chest');
+ const study=sourceFieldScroll(data,stock,3,slot);
+ check(study.result===1&&study.state.equals(unpack(learned.state))&&(study.state[711]&8),'A170 Red Mage learns Cure');
+ const casts=q.storyShots.filter(s=>s.label.startsWith('cure-before-')).map(s=>{
+  const next=scene(q,s.label.replace('before','after')),m=unpack(s.state),after=unpack(next.state);
+  const raised=[0,1,2,3].filter(k=>after.readUInt16LE(268+64*k)>m.readUInt16LE(268+64*k));
+  check(raised.length===1&&m[448]===5&&after[496]===m[496]-1,'One actual Cure target and MP');
+  const target=raised[0],cast=sourceFieldCast(data,m,3,252,target,...unpack(s.field).subarray(14,16));
+  check(cast.result===1&&cast.state.equals(after)&&Buffer.from(cast.rng).equals(unpack(next.field).subarray(14,16)),
+   '99EB and 9957 Cure, HP, MP and RNG '+s.label);
+  return {target,before:m.readUInt16LE(268+64*target),after:after.readUInt16LE(268+64*target),mp:after[496]};
+ });
+ check(casts.length>0,'Use the learned spell in the field');
+ return casts;
+}
+
+export function auditCampaignBattles(data,q,training,djinn){
+ const rewards=auditRewards(data,q);
+ const results=q.shots.filter(s=>s.label==='return');
+ check(results.length===q.entries.length&&results.every((end,i)=>end.cycles===i+1&&
+  [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
+ if(djinn)check(rewards.some(r=>r.formation===78),'Djinn awards');
+ return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
+  ...(training?{practice:auditPractice(data,q,training)}:{}),
+  ...(djinn?{cure:auditCure(data,q),potions:auditMedicine(data,q)}:{})};
+}
+
+// Replay ordinary steps at Ur, in the cave and back to Kazus.
+// The world stream re-centres its grid while walking. Track the global
+// coordinates from each landing, not from the local tile indices.
+export function auditCampaignRolls(data,q){
+ const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
+ const start=q.storyShots.find(s=>s.label==='castle-fighters');
+ const back=q.storyShots.find(s=>s.label==='sasune-free');
+ const w=(start||back)&&worldRegion(data,unpack((start||back).state));
+ const encounters=[],entries=q.entries.filter(e=>e.formation!==78);
+ let ur=false,grass=0,cave=0,steps=0,foot=0,canoe=0,flight=0,changes=0;
+ let previous=0,cleared=!start&&!!back,home=false,x,y;
+ c.banks=[46,61,62,63];
+ for(const step of q.commands){
+  const a=unpack(step.before),b=unpack(step.after),map=a[24],world=map===255;
+  if(!world){
+   previous=map;ur=map===114;home=false;
+   if(map===106)cleared=true;
+  }
+  if(world&&a[79])ur=false;
+  if(world&&previous){
+   home=cleared&&previous===186;
+   if(ur||home){
+    const site=home?back:start;
+    x=site.origin[0]+a[0]+7;y=site.origin[1]+a[1]+7;
+   }
+   previous=0;
+  }
+  if(world?!ur&&!home:map<103||map>106){
+   check(b[10]!==32,'Unexpected encounter outside the route');continue;
+  }
+  const vehicle=world?a[79]:0;
+  steps++;
+  if(world){
+   m[0x27]=x-7;m[0x28]=y-7;
+   x+=b[4]===1?1:b[4]===2?-1:0;
+   y+=b[4]===4?1:b[4]===8?-1:0;
+  }else{x=(b[0]+7)&63;y=(b[1]+7)&63;}
+  const tile=world?w.cells[y*256+x]:g.layout[g.selection[map][0]][y*32+x];
+  const col=world?w.collision:g.collision[g.properties[map][0]>>5],flags=col[2*tile];
+  const where=[steps,map,x,y].join('/');
+  check(a[23]===0&&a[25]===(world?w.travel[vehicle][5]:data[0x73e10+map])&&
+   ((b.readUInt16LE(28)-a.readUInt16LE(28))&65535)===1,'Campaign rate and step '+where);
+  // Boarding and leaving the canoe consume a move, not a BC68 roll.
+  const change=world&&(flags&w.travel[vehicle][0]);
+  if(change){
+   check(home&&(vehicle===0||vehicle===2)&&b[79]===(vehicle^2)&&
+    !(flags&w.travel[b[79]][0])&&(unpack(back.state)[46]&1),'Canoe transition '+where);
+   changes++;
+  }
+  if(vehicle===5)flight++;
+  if(change||vehicle===5||(flags&192)!==64){
+   check(a[14]===b[14]&&a[15]===b[15]&&a[76]===b[76]&&b[10]!==32,'No encounter roll '+where);continue;
+  }
+  m[0x78]=m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
+  if(!world)cave++;
+  else if(ur)grass++;
+  else if(vehicle===2)canoe++;
+  else foot++;
+  m[0xf5]=a[14];m[0xf6]=a[15];m[0xf7]=a[76];m[0x6a]=a[77];
+  c.call(world?0xbc68:0xbdb9);
+  const trigger=world?(m[0xf7]===a[76]?0:32):m[0xab];
+  check(trigger===b[10]&&m[0xf5]===b[14]&&m[0xf6]===b[15]&&
+   m[0xf7]===b[76]&&m[0x6a]===b[77],'BC68/BDB9 '+where);
+  if(trigger===32){
+   const e=entries[encounters.length];
+   check(e,'Missing battle '+where);
+   const source=encounterEntryOriginal(data,m[0x6a],e.seed,unpack(e.party));
+   check(e.formation===m[0x6a]&&e.terrain===(world?col[2*tile+1]:data[0x73c10+map])&&
+    e.type===source.type&&unpack(e.counts).equals(Buffer.from(source.counts))&&
+    unpack(e.monsters).subarray(8).equals(Buffer.from(source.ids)),'BD4D/A02A '+where);
+   encounters.push([map,e.formation]);
+  }
+ }
+ check(encounters.length===entries.length,'All regular formations');
+ if(back)check(foot&&canoe&&changes===2&&flight&&w.gates[w.collision[2*w.cells[y*256+x]+1]]===10,'Canoe, airship and Kazus');
+ return {steps,grass,cave,foot,canoe,changes,flight,encounters};
 }

@@ -563,15 +563,18 @@ export function sasuneEventState(rom,event,initial){
 // Check actual casts against the original item -> spell -> SFX tables,
 // and check the bag at both victory and event resumption. Djinn's own
 // attacks in this encounter do not use either item sound.
-export function auditDjinnItems(rom,before,victory,resumed,calls){
- const stock=(s,id)=>s.subarray(192,224).reduce((n,item,i)=>n+(item===id?s[224+i]:0),0);
+const djinnStock=(s,id)=>s.subarray(192,224).reduce((n,item,i)=>n+(item===id?s[224+i]:0),0);
+export function auditDjinnItems(rom,before,victory,resumed,calls,{campaign=false}={}){
  const {itemSpells}=itemUseTables(rom).tables,{sounds}=animationAssets(rom).tables;
  const casts=[];
  for(const id of [178,179]){
-  const cue=sounds[itemSpells[id-0x98]]&127,qty=stock(before,id);
+  const cue=sounds[itemSpells[id-0x98]]&127,qty=djinnStock(before,id);
   const used=calls.filter(r=>r.op===7&&r.arg===cue).length;
-  check(qty===(id===178?2:1)&&used<=qty&&(id!==178||used===2),'Djinn cast count '+id);
-  check(stock(victory,id)===qty-used&&stock(resumed,id)===qty-used,'Djinn item balance '+id);
+  // The isolated route brings both winds and one lightning. In a
+  // campaign B3 may already have been used in a regular battle, and
+  // a stronger party can win before the second B2 reservation acts.
+  check(used<=qty&&(campaign||qty===(id===178?2:1)&&(id!==178||used===2)),'Djinn cast count '+id);
+  check(djinnStock(victory,id)===qty-used&&djinnStock(resumed,id)===qty-used,'Djinn item balance '+id);
   casts.push(used);
  }
  return casts;
@@ -591,20 +594,48 @@ export function auditSasune(rom,q,sound,events){
  const replay=(event,first,last)=>{
   check(state(last).equals(sasuneEventState(rom,event,state(first))),'Persistent event effects '+event+' '+last);
  };
- check(field('sasune-gate')[24]===18&&field('sasune-hall')[24]===25&&shot('sasune-rested').text===227,'Gate and castle bed');
- check(shot('castle-gil-a-done').text===257&&shot('castle-gil-b-done').text===257,'Castle gil, not spell items');
- check(shot('ghost-king-done').text===575&&field('sealed-gate')[24]===103&&field('skull-done')[24]===104,'King and B8A6');
+ const campaign=q.inputOnly===true&&!!shot('resumed');
+ if(campaign&&!shot('sasune-gate')){
+  // The checkpoint immediately outside the cave already visited Sasune.
+  const s=state('resumed');
+  check(s[20]===2&&s[8]===0&&s[9]===77&&s[10]===30&&field('resumed')[24]===255,'Second save outside the Sealed Cave');
+ }else{
+  check(field('sasune-gate')[24]===18&&field('sasune-hall')[24]===25&&shot('sasune-rested').text===227,'Gate and castle bed');
+  check(shot('castle-gil-a-done').text===257&&shot('castle-gil-b-done').text===257,'Castle gil, not spell items');
+  check(shot('ghost-king-done').text===575,'Ghost king');
+ }
+ check(field('sealed-gate')[24]===103&&field('skull-done')[24]===104,'Sealed Cave and B8A6');
  check(lines('sara-text-').join()==='581,582,2'&&state('sara-done')[11]===1,'Sara scene');
  replay(120,'sara-text-0','sara-done');
  const before=state('djinn-gate'),after=state('seal-return');
- check(shot('cave-wind-done').text===345&&before.subarray(192,224).includes(178),'Sealed Cave chest');
+ check(shot('cave-wind-done').text===345&&djinnStock(state('cave-wind-done'),178)>0&&
+  (campaign||before.subarray(192,224).includes(178)),'Sealed Cave chest');
  let itemCasts;
- if(shot('zeus-done')){
-  check(shot('zeus-done').text===374,'Hidden lightning');
+ if(campaign){
+  const picked=state('cave-wind-done'),entry=state('sealed-gate');
+  // The chest adds one B2. Confirm earlier casts against inventory
+  // and audio separately from the F7 battle. Do not count reservations.
+  const {itemSpells}=itemUseTables(rom).tables,{sounds}=animationAssets(rom).tables;
+  const calls=sound.requests.slice(shot('sealed-gate').serial,shot('djinn-battle').serial);
+  check(field('cave-wind-done')[24]===106&&djinnStock(entry,178)===1&&
+   djinnStock(picked,178)===2&&djinnStock(entry,179)===1,'Sealed Cave starting stock and chest');
+  for(const id of [178,179]){
+   const cue=sounds[itemSpells[id-152]]&127;
+   const uses=calls.filter(r=>r.op===7&&r.arg===cue).length;
+   check(uses<=1&&djinnStock(before,id)===(id===178?2:1)-uses,'Item balance and cue before Djinn '+id);
+  }
+ }
+ if(shot('zeus-done')||campaign){
+  if(shot('zeus-done'))check(shot('zeus-done').text===374,'Hidden lightning');
   const win=q.shots.find(s=>s.label==='return'&&s.formation===78&&s.result===64);
   check(win?.party,'Djinn victory bag');
-  itemCasts=auditDjinnItems(rom,before,Buffer.from(win.party,'hex'),state('seal-text-0'),
-   sound.requests.slice(shot('djinn-battle').serial,shot('seal-text-0').serial));
+  const victory=Buffer.from(win.party,'hex'),continued=state('seal-text-0');
+  // 2D/A674 enters F7 4E after two spoken lines. C7 and FC 10
+  // between victory and F1 0C only change facing and wait.
+  check(shot('djinn-battle').frames<win.frames&&win.frames<shot('seal-text-0').frames&&
+   victory.equals(continued),'F7 victory party reaches the first seal line intact');
+  itemCasts=auditDjinnItems(rom,campaign?state('djinn-battle'):before,victory,continued,
+   sound.requests.slice(shot('djinn-battle').serial,shot('seal-text-0').serial),{campaign});
  }
  check(select(before,25)===50&&select(after,25)===0&&select(after,26)===51&&select(state('cid-guest'),26)===0,'Single-use boss and guest');
  const bosses=q.entries.filter(e=>e.formation===78),wins=q.shots.filter(s=>s.label==='return'&&s.formation===78&&s.result===64);
@@ -615,8 +646,16 @@ export function auditSasune(rom,q,sound,events){
  check(!(after[46]&1)&&shot('canoe-done').text===576&&(state('canoe-done')[46]&1),'King gives canoe');
  replay(192,'canoe-text-0','canoe-done');
  check(q.commands.some(step=>Buffer.from(step.after,'hex')[79]===2)&&field('kazus-free')[24]===10,'Canoe crossing and Kazus');
- check(shot('cid-guest').text===15&&state('cid-guest')[11]===2,'Cid joins');
+ check(shot('cid-guest').text===15&&state('cid-guest')[11]===2&&!(after[34]&8)&&(state('cid-guest')[34]&8),'Cid joins');
  replay(51,'cid-join-text-0','cid-guest');
+ check(state('cid-guest').equals(state('cid-advice-0-text-0')),'Cid advice starts with the joined party');
+ // E55E still calls A0B1 on the five RRUUU steps after advice.
+ // A party arriving from real encounters can still be poisoned.
+ const steps=(field('cid-walk').readUInt16LE(28)-field('cid-advice-4-done').readUInt16LE(28))&65535;
+ check(steps===5,'Cid follower route');
+ c.banks=[58,59,62,63];m.set(state('cid-advice-4-done'),0x6000);m[0x34]=0;
+ for(let i=0;i<steps;i++)c.call(0xa0b1);
+ check(state('cid-walk').equals(m.subarray(0x6000,0x6400)),'A0B1 after Cid advice');
  const follower=shot('cid-walk');
  check(follower&&state('cid-walk')[11]===2&&select(state('cid-walk'),26)===0&&
   field('cid-walk')[24]===10&&follower.guest!==shot('cid-guest').guest,'Walk across the consumed Kazus trigger with Cid');
