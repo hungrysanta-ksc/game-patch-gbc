@@ -4,6 +4,15 @@ import {originalTreasure} from './treasure-source.mjs';
 import {stateCpu,segment} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
 
+// F7 is followed by ordinary world encounters on the way to Tozus.
+// Match the call to its input frame, not the final fight in the log.
+function nestEncounter(q){
+ const frame=q.storyShots.find(s=>s.label==='bahamut')?.frames;
+ const i=q.entries.findIndex(e=>e.frames===frame);
+ check(i>=0,'Nest battle entry');
+ return {encounter:q.entries[i],end:q.shots.find(s=>s.label==='return'&&s.cycles===i+1)};
+}
+
 export function auditDesch(rom,q,sound){
  const shot=label=>{
   const s=q.storyShots.find(t=>t.label===label);
@@ -41,7 +50,7 @@ export function auditDesch(rom,q,sound){
  const event=decodeEvent(rom,rom.readUInt16LE(0x58610+2*124)).commands;
  const arg=op=>event.find(t=>t.op===op).operand;
  const formation=arg(247),item=arg(246),guest=arg(238),after=bytes('desch');
- check(q.entries.at(-1).formation===formation&&shot('bahamut').frames>shot('nest').frames&&
+ check(nestEncounter(q).encounter.formation===formation&&shot('bahamut').frames>shot('nest').frames&&
   count('nest',item)+1===count('bahamut',item),'F6 before F7');
  check(lines('nest-line-').join()==='600,601,602'&&lines('escape-text-').join()===
   event.filter(t=>t.op===241).map(t=>t.operand).join(),'Nest and escape dialogue');
@@ -145,9 +154,9 @@ export function auditDeschCampaign(rom,q,fee,sound,log){
   check(party(m.subarray(0x6000,0x6400)).equals(party(state(b))),'Party and bag through '+b);
  }
  const nest=decodeEvent(rom,rom.readUInt16LE(0x58610+2*124)).commands;
- const f7=nest.findIndex(t=>t.op===247),encounter=q.entries.at(-1),end=q.shots.filter(s=>s.label==='return').at(-1);
+ const f7=nest.findIndex(t=>t.op===247),{encounter,end}=nestEncounter(q);
  check(f7>0&&encounter.formation===nest[f7].operand&&encounter.party===get('bahamut').state&&
-  end?.formation===encounter.formation&&end.cycles===q.entries.length&&end.result===2&&
+  end?.formation===encounter.formation&&end.result===2&&
   encounter.frames<end.frames&&end.frames<get('escape-text-0').frames,'F7 escape resumes event 124');
  load('bush-done');
  for(const {op,operand} of nest.slice(0,f7)){

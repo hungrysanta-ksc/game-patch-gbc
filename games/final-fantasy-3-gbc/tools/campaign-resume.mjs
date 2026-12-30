@@ -321,15 +321,16 @@ export function auditCidParty(data,q){
  const labels=['cid-walk','smith-gate','smith-text-0','smith-done','smith-repeat-done',
   'kazus-upgraded','boulder-near','boulder-burst','boulder-gone','boulder-crossed',
   'canaan','cid-left','cid-absent'];
- return auditWalkingParty(data,q,labels,'Cid',scene(q,'cid-left').frames);
+ const departure=scene(q,'cid-left').frames;
+ return auditWalkingParty(data,q,labels,'Cid',frame=>frame<departure?2:0);
 }
 
 export function auditMountainParty(data,q){
  // Stop before event 122 moves the party under script control.
- return auditWalkingParty(data,q,['outside-town','mountain','summit','nest'],'Mountain',0);
+ return auditWalkingParty(data,q,['outside-town','mountain','summit','nest'],'Mountain',()=>0);
 }
 
-function auditWalkingParty(data,q,labels,route,departure){
+export function auditWalkingParty(data,q,labels,route,guest){
  const path=labels.map(label=>scene(q,label));
  const begin=path[0].frames,end=path.at(-1).frames;
  check(path.every((s,i)=>!i||s.frames>path[i-1].frames),route+' journey order');
@@ -351,7 +352,7 @@ function auditWalkingParty(data,q,labels,route,departure){
   const a=points[i-1],b=points[i],from=count(a),to=count(b);
   const before=unpack(a.state??a.party),after=unpack(b.state??b.party);
   check(before.length===1024&&after.length===1024&&from<=to,route+' save records');
-  check(after[11]===(b.frames<departure?2:0),route+' guest continuity '+b.label);
+  check(after[11]===guest(b.frames),route+' guest continuity '+b.label);
   // BB49/811C and the field item/spell audits own these mutations.
   if(a.label==='random'){
    check(b.label==='return'&&from===to&&b.cycles===a.cycles+1,route+' route encounter return');
@@ -387,7 +388,8 @@ export function auditCampaignRolls(data,q){
  const mountain=q.storyShots.some(s=>s.label==='desch')?
   {approach:0,climb:0,events:[]}:null;
  const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85));
- let outside=false;
+ const south=q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
+ let outside=false,grove=false;
  let ur=false,grass=0,cave=0,steps=0,foot=0,canoe=0,flight=0,changes=0;
  let previous=0,cleared=!start&&!!back,home=false,x,y;
  c.banks=[46,61,62,63];
@@ -407,6 +409,12 @@ export function auditCampaignRolls(data,q){
     beyond=true;
     x=smith.origin[0]+a[0]+7;y=smith.origin[1]+a[1]+7;
     check(x===93&&y===59,'Kazus world exit');
+   }else if(south&&(previous===94||previous===185)){
+    const landing=scene(q,previous===94?'desch-start':'clearing');
+    check(previous===(grove?185:94),'Desch landing then copse exit');
+    grove=true;
+    x=landing.origin[0]+a[0]+7;y=landing.origin[1]+a[1]+7;
+    check(x===(previous===94?90:92)&&y===81,'South shore position');
    }else if(mountain&&beyond&&west.entries===2){
     const landing=scene(q,previous===31?'outside-town':'summit');
     check(previous===(outside?92:31),'World return from Canaan or Dragon Peak');
@@ -446,9 +454,13 @@ export function auditCampaignRolls(data,q){
   }
   if(vehicle===5)flight++;
   if(world&&b[10]===128){
-   const gate=col[2*tile+1];
+   // FB may replace an event selector with a destination gate.
+   // Validate that rewrite against 9319 below.
+   const gate=grove?b[9]:col[2*tile+1];
    check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
-   if(home){
+   if(grove){
+    check(gate===(south.gates.length?5:29)&&w.gates[gate]===(gate===5?43:185),'Grove or Tozus gate '+where);
+   }else if(home){
     check(w.gates[gate]===10&&!kazus,'Return to Kazus');
     kazus=true;
    }else if(beyond){
@@ -457,7 +469,22 @@ export function auditCampaignRolls(data,q){
    }
   }
   if(beyond&&world){
-   if(outside&&(flags&128)){
+   if(grove&&(flags&128)){
+    const gate=col[2*tile+1],n=south.gates.length;
+    check(!vehicle&&gate===(n?132:29)&&x===(n?95:92)&&y===(n?96:81),'South gate '+where);
+    if(!n)check(b[10]===128&&b[9]===gate,'Copse entry');
+    else{
+     // 9274 publishes the common condition before 9319 selects event
+     // 20. The denied step retains 84h. FB 05 replaces it on success.
+     const cpu=stateCpu(data),at=0x50010+data.readUInt16LE(0x58890+(gate-128)*2);
+     cpu.m.set(unpack(scene(q,n===1?'learned':'mini-return').state),0x6000);
+     cpu.m.set(data.subarray(at,at+64),0x7b00);
+     cpu.call(0x9274);cpu.call(0x9319);
+     const event=cpu.m[0x6c];
+     check(event===(n===1?0:20)&&b[10]===(event?128:0)&&b[9]===(event?5:gate),'9319 Tozus '+where);
+    }
+    south.gates.push(b[9]);
+   }else if(outside&&(flags&128)){
     const id=col[2*tile+1]-128;
     check(id===2+mountain.events.length&&x===88&&y===(id===2?69:66)&&!vehicle,'C911 Dragon gate '+where);
     const site=scene(q,id===2?'outside-town':'summit'),at=0x50010+data.readUInt16LE(0x58890+id*2);
@@ -479,6 +506,7 @@ export function auditCampaignRolls(data,q){
   m[0x78]=m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
   if(map===92)mountain.climb++;
   else if(!world)cave++;
+  else if(grove)south.rolls++;
   else if(outside)mountain.approach++;
   else if(ur)grass++;
   else if(vehicle===2)canoe++;
@@ -503,5 +531,6 @@ export function auditCampaignRolls(data,q){
  if(back)check(foot&&canoe&&changes===2&&flight&&kazus,'Canoe, airship and Kazus');
  if(west)check(west.flight&&west.contacts===2&&west.walkRolls&&west.entries===2,'Flight, blast and Canaan revisit');
  if(mountain)check(mountain.events.join()==='18,19'&&mountain.climb>0,'Enter mountain and nest in order');
- return {...(mountain?{mountain}:{}),...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
+ if(south)check(south.gates.join()==='29,132,5'&&south.rolls>0,'Copse, locked and open Tozus');
+ return {...(south?{south}:{}),...(mountain?{mountain}:{}),...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
 }

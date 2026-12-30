@@ -8,6 +8,7 @@ import {campaign} from './world-source.mjs';
 import {sourceSeal} from './state-source.mjs';
 import {fieldJobAssets,sourceFieldCast,sourceFieldScroll} from './field-jobs-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
+import {miniEntry} from './tozus-audit.mjs';
 import {passageLayout} from './desch-audit.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyResidentViews} from './verify-profile-pool.mjs';
@@ -84,13 +85,8 @@ const battles=q.storyShots.filter(t=>t.label.startsWith('mini-encounter-'));
 check(battles.length&&battles.length===q.entries.length&&mask('mini-return')===15,'Natural encounter and return');
 for(const [i,t] of battles.entries()){
  const b=Buffer.from(t.flight.records,'hex'),p=state(t.label);
- check(!q.entries[i].boss&&mask(t.label)===15&&b.length===256,'Mini encounter');
- for(const j of members){
-  const k=j*64;
-  // Temporary conditions may also be set by equipment at battle entry.
-  check((b[k+1]&8)&&b.readUInt16LE(k+3)===p.readUInt16LE(k+268)&&
-   b.subarray(k+22,k+37).equals(p.subarray(k+288,k+303)),'Mini must preserve the equipment record '+j);
- }
+ check(!q.entries[i].boss&&b.length===256,'Mini encounter');
+ miniEntry(p,b);
 }
 check(f('tozus')[24]===43&&(state('tozus')[46]&128)&&mask('tozus')===15,'FB 05');
 check(!(state('tozus')[42]&64)&&(state('advice')[42]&64),'F2 86');
