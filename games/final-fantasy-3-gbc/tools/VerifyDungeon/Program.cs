@@ -211,8 +211,10 @@ class Program {
    bool southbound=false,templeJourney=false,fromValley=c.TryGetProperty("valleyResume",out _);
    string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
-   bool coastal=shrinePlan=="temple";
-   bool practice=shrinePlan is "coast" or "drill" or "study";
+   bool coastal=shrinePlan is "temple" or "launch";
+   bool volley=shrinePlan=="volley";
+   int volleyFights=0;
+   bool practice=volley||shrinePlan is "coast" or "drill" or "study";
     bool stockUp=passagePlan is "supplies" or "stock";
    bool campaignResume=c.TryGetProperty("campaignResume",out _);
    string tactic=c.TryGetProperty("tactic",out var planC)?planC.GetString()??"":"";
@@ -423,6 +425,8 @@ class Program {
     Assert(Num("menu_enabled")==3,"Complete ordered party input");
    }
    void Battle(bool boss,bool retreat=false){
+    bool selectedAll=false,castAll=false,damageAll=false;
+    int handWait=0,castWait=0,damageWait=0;
     bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&(summitRoute.TryGetProperty("xande",out _)||summitRoute.TryGetProperty("finale",out _));
     bool finale=lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
     bool guardian=lastTower&&summitRoute.TryGetProperty("guardians",out _)&&Num("scene_formation",2) is >=372 and <=375;
@@ -812,7 +816,33 @@ class Program {
      // Use Run when the fifth enemy slot is occupied. Some
      // mixed packs leave gaps in the preceding four slots.
      bool shore=templeJourney&&practice&&F(24)==255;
-     if(shore)escaping=JobByte(812)!=255;
+     if(shore)escaping=!volley&&JobByte(812)!=255;
+     if(volley&&shore){
+      if(!selectedAll&&Num("turn_phase")==1&&Num("menu_enabled")==6&&JobByte(1508)==1){
+       // Let both 9A93 hand pages reach the LCD before pressing A.
+       if(++handWait==1)StoryShot("all-target-"+cycle,new{menu=Mem(39,0x5000+1504,12)});
+       if(handWait>=28&&handWait<=40)StoryShot("hand-"+cycle+"-"+handWait,new{oam=Mem(44,0,160)});
+       selectedAll=handWait>=42;
+      }
+      if(selectedAll&&Num("command_phase")==1&&JobByte(1009)<4&&Num("animation_video_frames",2)>=3){
+       uint owner=Num("animation_video_owner");
+       // Observe hardware OAM. The owner can be set before any pixels
+       // are committed, and animation_video_frames spans several requests.
+       if(castWait<5&&Core.GetMemoryValue(44,42) is >=73 and <=88&&
+          Core.GetMemoryValue(44,43) is 3 or 35&&Core.GetMemoryValue(44,38) is >=57 and <=88&&
+          ++castWait==5)StoryShot("charge-"+cycle,new{oam=Mem(44,0,160)});
+       if(owner==28&&castAll&&damageWait<3&&Core.GetMemoryValue(44,2)>=223&&
+          Core.GetMemoryValue(44,3)==3&&++damageWait==3)
+        StoryShot("digits-"+cycle,new{oam=Mem(44,0,160),animation=Bytes("animation_state",101)});
+       if(!castAll&&owner==29){
+        castAll=true;StoryShot("all-cast-"+cycle,new{animation=Bytes("animation_state",101)});
+       }
+       if(castAll&&!damageAll&&owner==28){
+        volleyFights|=Num("scene_formation",2) switch {47=>1,48=>2,_=>0};
+        damageAll=true;StoryShot("all-damage-"+cycle,new{animation=Bytes("animation_state",101)});
+       }
+      }
+     }
      // Both Thieves attempt Escape. Keep the mage and fighter
      // attacking even if one or both Thieves are incapacitated.
      if(towerParty&&F(24) is 37 or 38 or 157 or 158 or 159 or 207&&JobByte(1440) is 0 or 3)escaping=true;
@@ -850,7 +880,7 @@ class Program {
       if(mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
      }
      if(templeJourney&&Num("turn_phase")==1&&JobByte(1440)<4&&
-        (Num("scene_formation",2)==79||shore&&!escaping&&Num("scene_formation",2)!=48)){
+        (Num("scene_formation",2)==79||shore&&!escaping&&(volley||Num("scene_formation",2)!=48))){
       int actor=JobByte(1440),mode=(int)Num("menu_enabled");
       bool rat=Num("scene_formation",2)==79;
       int tier=rat&&actor<2&&JobByte(9+64*actor)>0?2:(actor==0||rat&&actor==1)&&JobByte(8+64*actor)>0?1:0;
@@ -1176,6 +1206,7 @@ class Program {
      if(finale&&terminal&&Num("defeat_phase")!=3)keys=new Audit.Buttons(); // 0190 waits for A, then opens the restart menu.
      if(!cloud&&!finale&&(diving||darkJourney)&&Num("command_phase")==3&&Num("scene_phase")==3)
       Assert(JobByte(816)!=128,"Party defeated "+Status());
+     if(handWait>0&&!selectedAll)keys=new Audit.Buttons();
      Audit.SetInputOverrides(0,keys);JourneyFrame();
     }
     Keys("");JourneyFrame();Note("return");
@@ -1851,6 +1882,26 @@ class Program {
       Tap("SDA"+new string('D',member)+"AAD"+new string('R',col));
       Assert(Num("field_menu_phase")==10&&Num("field_menu_pick")==3+col,"Mini cursor");
       Tap("A");
+     }
+     void SailWest(){
+      Snapshot("sea-start");
+      Walk(255,"U"+new string('L',18)+new string('D',7));Snapshot("landed");
+      Walk(255,"D");Snapshot("tokkul");
+      Walk(55,"UUDDD");Snapshot("tokkul-exit");
+      Walk(255,"LLLDLLLLLLLLLLLLLLLDLDLDDDDDDDDLDLLLDLLLLLLLLLLLLLLLLLULLLLL");Snapshot("ancient");
+      Walk(60,"UUUUUUUUUURUUUULLLDLLDLLUUUU");Snapshot("sanctuary");
+      Walk(64,"UUUUU");Snapshot("at-spring");Speak("resurrection",'U');Snapshot("revived");Walk(64,"DDDDD");
+      Walk(60,"DDDDRRURRURRRDDDDLDDRRURU");Snapshot("ancient-shop");
+      Walk(66,"UUURRRRU");ListStock("ancient-items",9);Tap("BBB");
+      Walk(66,"DLLLLU");Counter("ancient-inn",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Ancient rest",160);
+      AltarEvent("ancient-sleep");Snapshot("rested");
+      Walk(66,"D");Snapshot("ancient-return");
+      Walk(60,"DLDLLDDDDDDDDD");Snapshot("village-exit");
+      Walk(255,"RRRRRDRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRUUURRUUUUUUUUUUUR");Snapshot("shore");
+      Walk(255,"U");Snapshot("aboard");
+      // Sail out and back along the channel to exercise a genuine BC68 roll.
+      Walk(255,"RR"+new string('U',30)+"DDDDDD"+new string('U',21));Snapshot("offshore");
      }
      void Transform(string label,bool all){
       ChooseMini(mage);Assert(Num("field_menu_phase")==11,"Mini target");
@@ -3117,24 +3168,7 @@ class Program {
       done=true;return;
      }
      if(miniRoute.TryGetProperty("enterprise",out _)){
-      Snapshot("sea-start");
-      Walk(255,"U"+new string('L',18)+new string('D',7));Snapshot("landed");
-      Walk(255,"D");Snapshot("tokkul");
-      Walk(55,"UUDDD");Snapshot("tokkul-exit");
-      Walk(255,"LLLDLLLLLLLLLLLLLLLDLDLDDDDDDDDLDLLLDLLLLLLLLLLLLLLLLLULLLLL");Snapshot("ancient");
-      Walk(60,"UUUUUUUUUURUUUULLLDLLDLLUUUU");Snapshot("sanctuary");
-      Walk(64,"UUUU");Speak("resurrection",'U');Snapshot("revived");Walk(64,"DDDDD");
-      Walk(60,"DDDDRRURRURRRDDDDLDDRRURU");Snapshot("ancient-shop");
-      Walk(66,"UUURRRR");MenuKey('U');ListStock("ancient-items",9);Tap("BBB");
-      Walk(66,"DLLLL");MenuKey('U');Counter("ancient-inn",2);
-      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Ancient rest",160);
-      AltarEvent("ancient-sleep");Snapshot("rested");
-      Walk(66,"D");Snapshot("ancient-return");
-      Walk(60,"DLDLLDDDDDDDDD");Snapshot("village-exit");
-      Walk(255,"RRRRRDRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRUUURRUUUUUUUUUUUR");Snapshot("shore");
-      Walk(255,"U");Snapshot("aboard");
-      // Sail out and back along the channel to exercise a genuine BC68 roll.
-      Walk(255,"RR"+new string('U',30)+"DDDDDD"+new string('U',21));Snapshot("offshore");
+      SailWest();
       Walk(255,"UUU");Snapshot("owen");
       Walk(124,"DLLDLLLLLLLLLLLLLLLDDDDDRRRRRRRDDRRRR");Snapshot("pool");
       MenuKey('R');AltarEvent("dive");Snapshot("hint");
@@ -3235,7 +3269,7 @@ class Program {
          int n=entries.Count;
          File.AppendAllText(Text("output")+".progress",$"coast {n} {PartyByte(257)} {PartyByte(321)} {PartyByte(259)+PartyByte(260)*256} {PartyByte(323)+PartyByte(324)*256} {PartyByte(27)} {PartyByte(258)}/{PartyByte(322)}/{PartyByte(386)}/{PartyByte(450)}\n");
          bool loss=Enumerable.Range(0,4).Any(i=>(PartyByte(258+64*i)&128)!=0);
-         bool ready=!loss&&PartyByte(27)>=32&&(shrinePlan=="drill"?n>=16:more?PartyByte(257)>=8&&PartyByte(321)>=8:n>=32&&PartyByte(257)>=7&&PartyByte(321)>=7);
+         bool ready=!loss&&PartyByte(27)>=32&&(volley?volleyFights==3:shrinePlan=="drill"?n>=16:more?PartyByte(257)>=8&&PartyByte(321)>=8:n>=32&&PartyByte(257)>=7&&PartyByte(321)>=7);
          if(!ready&&!loss&&n%(shrinePlan=="study"?3:4)!=0)continue;
          Snapshot("ashore-"+n);
          if(ready){CampaignSave();done=true;return;}
@@ -3310,6 +3344,7 @@ class Program {
       Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("port");
       Walk(255,"LLL");Snapshot("enterprise");
       Walk(255,"LUUUUU");Snapshot("open-sea");
+      if(shrinePlan=="launch")CampaignSave();
       done=true;
      }
      void CoastalParty(){
@@ -3348,8 +3383,13 @@ class Program {
       Walk(255,"LLUUUUUULUULLLLLLL");
       FinishTemple();
      }
-     if(shrinePlan is "drill" or "study"){templeJourney=true;TrainCoast(true);return;}
+     if(volley||shrinePlan is "drill" or "study"){templeJourney=true;TrainCoast(true);return;}
      if(coastal){CoastalParty();return;}
+     if(shrinePlan=="enterprise"){
+      Assert(F(24)==255&&F(79)==3,"Resume aboard Enterprise");
+      Transform("crew-normal",true);
+      SailWest();CampaignSave();done=true;return;
+     }
      void FromValley(){
       Walk(255,"UUUUUULLLLU");Snapshot("hideout");
       Walk(51,"DDRRRRRRRRRDDDDDDDRRRRRRRRRRRRUUUUUUUUU");Snapshot("vikings");

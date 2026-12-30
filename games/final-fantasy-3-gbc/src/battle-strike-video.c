@@ -38,10 +38,8 @@ uint8_t ff3_summon_wand(uint8_t frame) BANKED;
 #include "battle-workspace.h"
 #ifdef FF3_PAIRED
 #include "battle-ordinary-video.h"
-extern const uint8_t strike_mini_wand[];
-/* Pose 14 uses party CHR only. B0E6 can borrow the otherwise unused
- * job casting page (57..72), leaving 73..88 and raw OAM intact. */
-#define MINI_WAND (party_motion.status[actor]&5 && !(party_motion.status[actor]&8) && !animation_state.item && !animation_state.summon && !pre_school[animation_state.spell])
+extern uint8_t ff3_charge_plan(uint8_t caster,uint8_t join) BANKED;
+extern void ff3_charge_pairs(uint8_t*out,uint8_t tick,uint8_t wand,uint8_t back) BANKED;
 #endif
 extern volatile uint8_t quake_next;
 /* Phase 15 reuses the item cast frame counter. */
@@ -171,6 +169,9 @@ static uint8_t component(uint8_t angle,uint8_t distance){
  * Static actors and monster fragments use the numeral HBlank scheduler. */
 extern uint8_t __at(0xd7d0) animation_linework[144];
 static uint8_t pre_begin(uint8_t white){
+#ifdef FF3_PAIRED
+ if(!ff3_charge_plan(actor,!white&&!animation_state.summon&&!(party_motion.status[actor]&8)))return 0;
+#else
  uint8_t i,j,n=0,*fixed=battle_workspace.map+160;
  /* The largest B0D8 page takes 26 slots. Pin the next six in
   * source order, leaving only the tail for HBlank replacement. */
@@ -188,6 +189,7 @@ static uint8_t pre_begin(uint8_t white){
   if(y<16||y>152||!fixed[i*4+2])return 0;
   for(j=0;j<8;j++)if(++animation_lines[y-16+j]>10)return 0;
  }
+#endif
  party_state.pose[actor]=(party_motion.status[actor]&5)?14:8;
  ff3_effect_read(0,0x8490,battle_workspace.map+320,256);
  if(!animation_state.summon){memcpy(text_staging,pre_tiles+(uint16_t)white*256,256);ff3_text_copy(0,0x8490,text_staging,256);}
@@ -318,12 +320,7 @@ static uint8_t precast(void){
   n=pre_shot(out,back,frame-limit-1,n);if(!n)return 0;
  }
 #ifdef FF3_PAIRED
- if(frame<44&&MINI_WAND){
-  uint8_t wand=pre_wands[frame>>2],slot=wand==73?8:9;
-  out[4*slot+2]=57+2*(wand-72)+((frame>>1)&1);
-  out[4*slot+3]=back?35:3;
-  out[72]=0; /* bubble 8 now shares the wand's priority and tile */
- }
+ if(frame<44&&battle_workspace.map[152])ff3_charge_pairs(out,frame,pre_wands[frame>>2],back);
 #endif
  memcpy(out+104,battle_workspace.map+160,24);
  memcpy(animation_linework,animation_lines,144);
@@ -336,6 +333,12 @@ static uint8_t precast(void){
   if(!out[i*4])continue;
   for(j=0;j<8;j++)if(++animation_linework[out[i*4]-16+j]>10)return 0;
  }
+#ifdef FF3_PAIRED
+ if(battle_workspace.map[152]){
+  memcpy(out+56,battle_workspace.map+144,4);
+  memcpy(out+72,battle_workspace.map+148,4);
+ }
+#endif
  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
  frame++;return 1;
@@ -454,10 +457,6 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    if(animation_state.summon&&!animation_state.summon_kind&&(animation_state.summon_id==3||animation_state.summon_id==5||animation_state.summon_id==7)){phase=20;frame=0;goto pending;}
 #endif
    phase=0;party_work=0;return 1;}
-#ifdef FF3_PAIRED
-  if(MINI_WAND)ff3_text_rom_copy(0,0x8390,54,strike_mini_wand,256);
-  else
-#endif
   ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);
   phase=11;
  }

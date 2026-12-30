@@ -20,6 +20,50 @@ extern Ff3PartyOam party_state;
 extern uint8_t __at(0xd600) animation_source[160];
 extern uint8_t __at(0xd6a0) animation_base[160];
 extern uint8_t __at(0xd740) animation_lines[144];
+#include "battle-dense-oam.h"
+extern const uint8_t strike_mini_wand[];
+/* B0E6 draws two pairs at identical coordinates. Keep the front pixel
+ * of each pair and use their released OAM entries for static fragments.
+ * The pins and join flag occupy the gap before the fixed list. */
+uint8_t ff3_charge_plan(uint8_t caster,uint8_t join) BANKED{
+ uint8_t *pin=battle_workspace.map+144;
+ uint8_t i,j,n=0,*fixed=battle_workspace.map+160;
+ /* The largest B0D8 page takes 26 slots. Pin the next six in
+  * source order, leaving only the tail for HBlank replacement. */
+ memset(pin,0,8);pin[8]=join;
+ memset(fixed,0,24);
+ for(i=0;i<40;i++)if(animation_base[i*4]&&(i<8+caster*6||i>=14+caster*6)){
+  /* Stone has already moved to the map at 9369. Its six transparent
+   * party placeholders are not drawable rows in the HBlank tail. */
+  if(i>=8&&i<32&&!animation_base[4*i+2]&&!(animation_base[4*i+3]&8))continue;
+  if(join&&i>=32&&pin<battle_workspace.map+152){
+   memcpy(pin,animation_base+4*i,4);pin+=4;continue;
+  }
+  if(n==32)return 0;
+  memcpy(fixed+4*n++,animation_base+4*i,4);
+ }
+ if(!ff3_dense_begin(fixed+24,n>6?n-6:0))return 0;
+ for(i=0;i<6&&i<n;i++){
+  uint8_t y=fixed[i*4];
+  if(y<16||y>152||!fixed[i*4+2])return 0;
+  for(j=0;j<8;j++)if(++animation_lines[y-16+j]>10)return 0;
+ }
+ for(pin=battle_workspace.map+144;pin<battle_workspace.map+152&&*pin;pin+=4){
+  if(*pin<16||*pin>152)return 0;
+  for(j=0;j<8;j++)if(++animation_lines[*pin-16+j]>10)return 0;
+ }
+ return 1;
+}
+/* Alternate two four-tile buffers below pose 8's tiles 67..72.
+ * Never replace the group still visible on the preceding page. */
+void ff3_charge_pairs(uint8_t*out,uint8_t tick,uint8_t wand,uint8_t back) BANKED{
+ uint8_t slot=wand==73?8:9,tile=57+4*(wand&1)+((tick>>1)&1);
+ if(!(tick&3)&&(tick<8||(tick>=16&&tick<=32)))
+  ff3_text_rom_copy(0,0x8390+64*(wand&1),54,strike_mini_wand+64*(wand-72),64);
+ out[4*slot+2]=tile;out[4*slot-6]=tile+2;
+ out[4*slot+3]=out[4*slot-5]=back?35:3;
+ out[56]=out[72]=0;
+}
 extern uint8_t __at(0xd7d0) animation_linework[144];
 extern uint8_t __at(0xdc00) party_oam0[160];
 extern uint8_t __at(0xdd00) party_oam1[160];

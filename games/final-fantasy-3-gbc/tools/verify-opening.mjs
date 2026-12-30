@@ -5,7 +5,7 @@ import {input,ROOT,hash,check} from './source.mjs';
 import {auditCidParty,auditMountainParty,auditCampaignBattles,auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
-import {auditShrine,auditCoast} from './shrine-audit.mjs';
+import {auditShrine,auditCoast,auditEnterprise} from './shrine-audit.mjs';
 import {auditVikings} from './vikings-audit.mjs';
 import {auditGrove} from './tozus-audit.mjs';
 import {auditFlights} from './dragon-flight.mjs';
@@ -41,10 +41,14 @@ const passage=passageArg?.slice(10)??'stock';
 check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passage spell plan');
 const expedition=process.argv.includes('--nepto');
 check(!expedition||vikings&&passage==='stock','--nepto needs the stock --vikings party');
-const phases=['coast','drill','study','temple'];
+const trainingLegs=['coast','drill','study'];
+const phases=[...trainingLegs,'launch','temple','volley','enterprise'];
+const fleetAt=process.argv.indexOf('--fleet-from'),fleet=fleetAt<0?null:process.argv[fleetAt+1];
 const plan=process.argv.find(a=>a.startsWith('--shrine='))?.slice(9);
 check(plan===undefined||expedition&&phases.includes(plan),'Choose the Nepto journey');
 const shrine=plan??'coast';
+const voyage=shrine==='enterprise',volley=shrine==='volley';
+check(fleetAt<0||(voyage||volley)&&/^[a-f0-9]{12}$/.test(fleet),'Choose previous fleet build');
 const valleySave=process.argv.includes('--valley-save'),via=process.argv.indexOf('--valley-from');
 const valleyResume=via>=0?process.argv[via+1]:null;
 check(!valleySave||vikings&&!expedition&&passage==='stock','Valley save follows the stock tunnel');
@@ -168,16 +172,37 @@ if(campaignResume){
   transfer={boot,run,previous:checkpoint};
   checkpoint=await auditCampaignSave(data,dir+'/ff3-campaign-'+valleyResume+'.gbc',run,
    {previous:{...checkpoint,romSha256:run.romSha256}});
-  checkpoint={...checkpoint,romSha256};
-  for(const phase of phases.slice(0,phases.indexOf(shrine))){
-   const coast=dir+'/campaign-valley-'+phase+'-'+romSha256.slice(0,12)+'-0';
+  const source=fleet?dir+'/ff3-campaign-'+fleet+'.gbc':file;
+  const sourceHash=fleet?hash(await fs.readFile(source)):romSha256;
+  check(!fleet||sourceHash.startsWith(fleet),'Prior campaign build');
+  checkpoint={...checkpoint,romSha256:sourceHash};
+  // The spell regression branches off after coast. The voyage picks
+  // up the same campaign after the temple and the captain's release.
+  const legs=volley?['coast']:voyage?[...trainingLegs,'launch']:
+   trainingLegs.includes(shrine)?trainingLegs.slice(0,trainingLegs.indexOf(shrine)):trainingLegs;
+  for(const phase of legs){
+   const coast=dir+'/campaign-valley-'+phase+'-'+sourceHash.slice(0,12)+'-0';
    const leg=await read(coast+'/result.json'),config=await read(coast+'/boot.json');
-   check(leg.inputOnly&&leg.stack.untouched>32&&config.valleyResume===valleyResume&&
+   check(leg.inputOnly&&leg.romSha256===sourceHash&&leg.stack.untouched>32&&config.valleyResume===valleyResume&&
     config.grove.shrine===phase&&config.home===leg.home,'Coastal campaign provenance');
-   await auditCampaignResume(data,file,checkpoint,leg,{saveAgain:true});
+   await auditCampaignResume(data,source,checkpoint,leg,{saveAgain:true});
    transfer[phase]=hash(await fs.readFile(coast+'/result.json'));
-   checkpoint=await auditCampaignSave(data,file,leg,{previous:checkpoint});
+   if(phase==='launch'){
+    const sourceLog=await fs.readFile(coast+'/result.json.audit.log','utf8');
+    const evidence=await auditJourneyAudio(data,dir,leg,sourceLog);
+    const passage=auditShrine(data,leg,evidence,sourceLog,
+     (await read(dir+'/encounter-resources.json')).profiles);
+    const before=leg.storyShots.find(t=>t.label==='save-before');
+    check(before.state===leg.storyShots.find(t=>t.label==='open-sea').state,'Save directly after boarding');
+    transfer.launchReport={frames:leg.frames,stack:leg.stack.untouched,formation:auditCampaignBattles(data,leg,false,false).results,
+     hp:passage.hp,writes:evidence.bus[6],spread:evidence.timerSpreadMs};
+   }else if(fleet){
+    const proof=await read(coast+'/audit.json');
+    check(proof.romSha256===sourceHash&&proof.resultSha256===transfer[phase],'Prior coastal audit '+phase);
+   }
+   checkpoint=await auditCampaignSave(data,source,leg,{previous:checkpoint});
   }
+  checkpoint={...checkpoint,romSha256};
  }
  if(!reuse){
   await fs.mkdir(home+'/Saves');
@@ -205,10 +230,10 @@ const sound=await auditJourneyAudio(data,dir,q,log);
 if(valleyResume){
  const firstLeg=shrine==='coast';
  const prior=firstLeg?(await valleyTransfer(transfer.boot,transfer.run,valleyResume,transfer.previous)).report:
-  {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,battery:hash(checkpoint.battery)};
+  {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,launchResult:transfer.launch,launch:transfer.launchReport,battery:hash(checkpoint.battery)};
  const resumed=await auditCampaignResume(data,file,checkpoint,q,{saveAgain:shrine!=='temple'});
  const campaign=auditCampaignBattles(data,q,false,false);
- const trip=shrine!=='temple'?auditCoast(data,q,sound,shrine):auditShrine(data,q,sound,log,(await read(dir+'/encounter-resources.json')).profiles);
+ const trip=voyage?auditEnterprise(data,q):(volley||trainingLegs.includes(shrine))?auditCoast(data,q,sound,shrine):auditShrine(data,q,sound,log,(await read(dir+'/encounter-resources.json')).profiles);
  const labels=firstLeg?['hideout','vikings',...trip.labels]:trip.labels,storyShots=q.storyShots.filter(t=>labels.includes(t.label));
  check(storyShots.length===labels.length,'All valley route captures');
  const shrinePixels=await auditLandings(data,region,{home,storyShots},passageLayout(data));

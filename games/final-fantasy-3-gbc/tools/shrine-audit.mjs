@@ -4,6 +4,7 @@ import {decodeEvent} from './registry-core.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {originalTreasure} from './treasure-source.mjs';
 import {sourceFieldScroll,sourceMenuClear,sourceFieldCast,sourceEquip,sourceUnequip,sourceJobChange} from './field-jobs-source.mjs';
+import {originalSelectionView} from './battle-select-view-source.mjs';
 import {auditWalkingParty} from './campaign-resume.mjs';
 import {miniEntry,springParty} from './tozus-audit.mjs';
 import {lodge,purchaseItems} from './vikings-audit.mjs';
@@ -220,7 +221,8 @@ export function auditCoast(r,q,sound,phase){
  const last=state('save-before');
  const goal=phase==='study'?8:7;
  check(last[257]>=goal&&last[321]>=goal&&last[27]>=32&&hp(last).every(Boolean),'Live party ready for both jobs');
- return {labels:[...labels,'save-before'],facilities,nights,revivals,
+ const volleys=phase==='volley'?auditVolleys(r,q):undefined;
+ return {volleys,labels:[...labels,'save-before'],facilities,nights,revivals,
   levels:routes.at(-1).levels,hp:hp(last),gil:gil(last),cp:last[27]};
 }
 
@@ -284,4 +286,75 @@ export function ratPages(profiles,rat,log){
  check(fallHashes.length===48&&[48,49].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
   fall.length===count&&fall.every((s,i)=>s===Math.min(i,47)+':'+fallHashes[Math.min(i,47)]),'Giant Rat removal');
  return {rise:rise.length,fall:fall.length};
+}
+export function auditEnterprise(r,q){
+ const labels=[];
+ const {shot,state,field}=samples(q);
+ changedSize(r,q,'crew-normal',false);
+ for(const [label,x,y,vehicle] of [['sea-start',79,75,3],['landed',61,81,0],
+  ['tokkul-exit',61,82,0],['village-exit',15,94,0],['shore',61,81,0],['aboard',61,80,3],['offshore',63,35,3]]){
+  const t=shot(label),f=field(label);
+  check(t.world&&f[79]===vehicle&&[x,y].every((v,i)=>((t.origin[i]+f[i]+7)&255)===v),'Enterprise position '+label);
+ }
+ for(const l of ['landed','tokkul','ancient','shore']){
+  check(state(l).subarray(0,4).join()==='1,61,80,0','Mooring '+l);
+ }
+ for(const [l,map] of [['tokkul',55],['ancient',60],['sanctuary',64],['ancient-shop',66],['ancient-return',60]])
+  check(field(l)[24]===map,'Town entrance '+l);
+ check(state('resumed').equals(state('crew-normal-target'))&&state('crew-normal').equals(state('sea-start'))&&
+  state('offshore').equals(state('save-before')),'Voyage begins and ends with the loaded party');
+ check(springParty(r,state('at-spring'),148).equals(state('revived'))&&
+  shot('resurrection-text-0').text===750,'Ancient spring');
+ const bed=lodge(r,state('ancient-inn-desk'),226);
+ check(bed.fee===120&&bed.state.equals(state('rested')),'Ancient lodging');
+ const paths=[
+  ['sea-start','landed','tokkul','tokkul-exit','ancient','sanctuary','at-spring'],
+  ['revived','ancient-shop','ancient-items-desk','ancient-inn-desk'],
+  ['rested','ancient-return','village-exit','shore','aboard','offshore']
+ ];
+ labels.push(...paths.flat().filter(l=>!l.endsWith('-desk')));
+ const sea=q.entries.filter((e,i)=>field('mini-encounter-'+i)[79]===3);
+ check(sea.length>0,'Natural sailing encounter');
+ const walks=paths.map(path=>auditWalkingParty(r,q,path,'Enterprise',()=>3));
+ check(walks.reduce((n,w)=>n+w.encounters,0)===q.entries.length,'All voyage battles');
+ checkFights(q,false);
+ const last=state('offshore');
+ return {labels,sea:sea.map(e=>e.formation),fee:bed.fee,hp:hp(last),gil:gil(last),levels:walks.at(-1).levels};
+}
+
+function auditVolleys(r,q){
+ const {shot}=samples(q);
+ return [47,48].map(formation=>{
+  const i=q.entries.findIndex(e=>e.formation===formation);
+  check(i>=0,'Missing coastal formation '+formation);
+  const e=q.entries[i],target=shot('all-target-'+i),cast=shot('all-cast-'+i),damage=shot('all-damage-'+i);
+  const mask=unpack(e.monsters).subarray(0,8).reduce((v,t,k)=>t===255?v:v|(128>>k),0);
+  const a=unpack(cast.flight.animation),d=unpack(damage.flight.animation);
+  const end=q.shots.find(s=>s.cycles===i+1&&s.label==='return');
+  check(mask&&!(mask&3)&&target.frames<cast.frames&&cast.frames<damage.frames&&damage.frames<end.frames&&
+   unpack(target.flight.menu)[0]===mask&&a[11]===mask&&a[95]===mask&&d[11]===mask&&
+   a[3]===d[3]&&a[10]===d[10]&&end.result===64,'All-target selection, cast, damage, victory '+formation);
+  // 9A93 pages through the physical slot nibbles. Inspect all four
+  // quadrants on the LCD, including empty phases of the second page.
+  const view=originalSelectionView(r,{formation,counts:[...unpack(e.counts)],back:e.type===136});
+  const expected=new Set(),shown=new Set();
+  for(let j=0;j<8;j++)if(mask&(128>>j)){
+   for(const p of view.cursors[j])expected.add([p.y+16,p.x+8,p.tile,p.attr].join());
+  }
+  for(const sample of q.storyShots.filter(s=>s.label.startsWith('hand-'+i+'-'))){
+   const oam=unpack(sample.flight.oam);
+   for(let k=0;k<160;k+=4)if(oam[k]&&oam[k+2]>=89&&oam[k+2]<=92&&(oam[k+3]&15)===3)
+    shown.add(oam.subarray(k,k+4).join());
+  }
+  check(expected.size&&shown.size===expected.size&&[...shown].every(obj=>expected.has(obj)),
+   'Original hand positions and tiles '+formation);
+  const values=[];
+  for(let j=0;j<8;j++)if(mask&(128>>j))values.push(d.readUInt16LE(48+2*j));
+  const picture=shot('digits-'+i),payload=unpack(picture.flight.animation);
+  const oam=unpack(picture.flight.oam),digits=[];
+  for(let k=0;k<160;k+=4)if(oam[k]&&oam[k+3]===3&&oam[k+2]>=223)digits.push(oam[k+2]-223);
+  check(payload[3]===a[3]&&payload[11]===mask&&payload.subarray(48,64).equals(d.subarray(48,64))&&
+   digits.every(v=>v<=9)&&digits.join('')===values.join(''),'Every damage digit on the first cast '+formation);
+  return {formation,profile:e.profile,mask,handCells:shown.size,spell:a[3],values};
+ });
 }

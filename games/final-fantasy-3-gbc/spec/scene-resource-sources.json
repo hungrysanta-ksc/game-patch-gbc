@@ -457,7 +457,7 @@
     },
     {
       "path": "src/battle-live-menu.h",
-      "sha256": "b41c9c8a90593835b417382da419596179477e0b5ac154c88d10b61cf368b036",
+      "sha256": "e0bbf763a7fde612b43a7dfdba4bb41b30bad5b5917bcd6a7ea2bed5d166be58",
       "sites": []
     },
     {
@@ -554,7 +554,7 @@
     },
     {
       "path": "src/battle-ordinary-video.c",
-      "sha256": "37cfca3a74366e2b83a410d0c5d14016bb29fa2266a22e8494530d675acb9943",
+      "sha256": "594672909c50e20612cd0ae6bd226ff7747d076ea2e6b4a37cafe15114afeb50",
       "sites": [
         {
           "line": 20,
@@ -569,15 +569,15 @@
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 23,
+          "line": 67,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         },
         {
-          "line": 24,
+          "line": 68,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 25,
+          "line": 69,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         }
       ]
@@ -668,30 +668,30 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "3454365352768a6a8e33bd0c18a8cf3ea9bf2064932190081a7c281d79a79f01",
+      "sha256": "d0716529526b23eac93bb466213909ebc1a7f3d2af084ff4e3dea6ab7980dbc8",
       "sites": [
         {
-          "line": 76,
+          "line": 74,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 77,
+          "line": 75,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 78,
+          "line": 76,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 79,
+          "line": 77,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 80,
+          "line": 78,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 172,
+          "line": 170,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]

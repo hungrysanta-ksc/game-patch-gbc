@@ -336,9 +336,9 @@ export function auditCampaignBattles(data,q,training,djinn){
  const results=q.shots.filter(s=>s.label==='return');
  check(results.length===q.entries.length&&results.every((end,i)=>end.cycles===i+1&&
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
- if(!djinn&&q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return')){
+ if(!djinn&&q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore')){
   if(q.storyShots.some(s=>s.label==='temple'))check(rewards.some(r=>r.formation===79),'Rat victory');
-  else check(rewards.length&&results.every((s,i)=>s.result===64||
+  else if(!q.storyShots.some(s=>s.label==='offshore'))check(rewards.length&&results.every((s,i)=>s.result===64||
    unpack(q.entries[i].monsters)[4]!==255),'Coast victories or escape with fifth enemy slot occupied');
   return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
    cure:auditFieldCasts(data,q),potions:auditMedicine(data,q)};
@@ -416,16 +416,18 @@ export function auditCampaignRolls(data,q){
  const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
  const start=q.storyShots.find(s=>s.label==='castle-fighters');
  const back=q.storyShots.find(s=>s.label==='sasune-free');
+ const voyage=q.storyShots.some(s=>s.label==='offshore');
  const coastal=q.storyShots.some(s=>s.label==='training-return');
  const drill=q.storyShots.some(s=>s.label==='ashore-0');
  const training=drill||q.storyShots.some(s=>s.label==='train-grass');
  const rests=q.storyShots.filter(s=>s.label.startsWith('sail-'));
- const valley=!back&&!start&&(coastal||training)?scene(q,'resumed'):null;
+ const valley=!back&&!start&&(coastal||training||voyage)?scene(q,'resumed'):null;
  // A second visit to the north gate (12) enters 161. Its south
  // staircase and the inn lead back to 52, without a world warp.
  const sequence=valley?[
   ...(training?[...(drill?[]:[[11,82,85,'north']]),...rests.map(s=>[12,83,80,s.label])]:[]),
-  ...(coastal?[[12,83,80,'north'],[8,73,72,'coast'],[12,83,80,'port'],[134,79,76]]:[])
+  ...(coastal?[[12,83,80,'north'],[8,73,72,'coast'],[12,83,80,'port'],[134,79,76]]:[]),
+  ...(voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
  ]:[];
  const land=start||back||valley;
  const w=land&&worldRegion(data,unpack(land.state));
@@ -434,7 +436,7 @@ export function auditCampaignRolls(data,q){
  let beyond=false,kazus=false;
  const mountain=q.storyShots.some(s=>s.label==='desch')?
   {approach:0,climb:0,events:[]}:null;
- const shrine=coastal?{97:0,99:0,100:0,board:0,sea:0}:null;
+ const shrine=coastal||voyage?{97:0,99:0,100:0,board:0,sea:0}:null;
  const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85)&&(!shrine||e.formation!==79));
  const south=valley||q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
  const passage=south&&q.storyShots.some(s=>s.label==='arc-exit')?{123:0,183:0}:null;
@@ -444,7 +446,8 @@ export function auditCampaignRolls(data,q){
  if(valley){
   const f=unpack(valley.field);
   x=valley.origin[0]+f[0]+7;y=valley.origin[1]+f[1]+7;
-  check(x===(coastal||drill?81:86)&&y===(coastal||drill?80:92)&&f[24]===255&&!f[79],'Resume on foot');
+  if(voyage)check(x===79&&y===75&&f[24]===255&&f[79]===3,'Resume Enterprise');
+  else check(x===(coastal||drill?81:86)&&y===(coastal||drill?80:92)&&f[24]===255&&!f[79],'Resume on foot');
   beyond=grove=true;
  }
  c.banks=[46,61,62,63];
@@ -465,10 +468,10 @@ export function auditCampaignRolls(data,q){
     x=smith.origin[0]+a[0]+7;y=smith.origin[1]+a[1]+7;
     check(x===93&&y===59,'Kazus world exit');
    }else if(valley){
-    const label=sequence[south.gates.length-1][3],landing=scene(q,label);
-    check(previous===(label==='coast'?184:52),'Return from '+label);
-    x=landing.origin[0]+a[0]+7;y=landing.origin[1]+a[1]+7;
-    check(label==='coast'?x===73&&y===72:x===83&&y===80,label+' landing');
+    const [,gx,gy,label,exit]=sequence[south.gates.length-1],landing=scene(q,label);
+    check(previous===(exit??(label==='coast'?184:52)),'Return from '+label);
+    x=(landing.origin[0]+a[0]+7)&255;y=(landing.origin[1]+a[1]+7)&255;
+    check(exit?x===gx&&y===gy:label==='coast'?x===73&&y===72:x===83&&y===80,label+' landing');
    }else if(passage&&grove&&south.gates.length>=3){
     const stop={
      3:[43,'arc-exit',95,96],4:[185,'arc-clearing',92,81],5:[183,'valley',86,92],
@@ -519,9 +522,14 @@ export function auditCampaignRolls(data,q){
   // Boarding and leaving the canoe consume a move, not a BC68 roll.
   const change=world&&(flags&w.travel[vehicle][0]);
   if(change&&grove&&shrine){
-   const ship=unpack(scene(q,'port').state);
-   check(!vehicle&&b[79]===3&&ship[0]===1&&ship[1]===x&&ship[2]===y&&!(flags&w.travel[3][0]),'Enterprise boarding '+where);
-   shrine.board++;
+   if(vehicle===3){
+    check(voyage&&b[79]===0&&!(flags&w.travel[0][0])&&x===61&&y===81,'Disembark '+where);
+    shrine.land=(shrine.land??0)+1;
+   }else{
+    const ship=unpack(scene(q,voyage?'shore':'port').state);
+    check(!vehicle&&b[79]===3&&ship[0]===1&&ship[1]===x&&ship[2]===y&&!(flags&w.travel[3][0]),'Enterprise boarding '+where);
+    shrine.board++;
+   }
   }else if(change){
    check(home&&(vehicle===0||vehicle===2)&&b[79]===(vehicle^2)&&
     !(flags&w.travel[b[79]][0])&&(unpack(back.state)[46]&1),'Canoe transition '+where);
@@ -534,7 +542,7 @@ export function auditCampaignRolls(data,q){
    const gate=grove?b[9]:col[2*tile+1];
    check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
    if(grove){
-    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161}[gate],'South destination '+where);
+    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161,21:55,23:60}[gate],'South destination '+where);
    }else if(home){
     check(w.gates[gate]===10&&!kazus,'Return to Kazus');
     kazus=true;
@@ -623,7 +631,8 @@ export function auditCampaignRolls(data,q){
   south.passage=passage;
  }
  if(shrine){
-   check(shrine.board===1&&shrine.sea===5&&shrine[97]&&shrine[99]&&shrine[100],'Shrine encounters and sailing');
+   if(voyage)check(shrine.board===1&&shrine.land===1&&shrine.sea>0,'Enterprise voyage');
+   else check(shrine.board===1&&shrine.sea===5&&shrine[97]&&shrine[99]&&shrine[100],'Shrine encounters and sailing');
    south.shrine=shrine;
  }
  return {...(south?{south}:{}),...(mountain?{mountain}:{}),...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
