@@ -2,10 +2,11 @@ import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {input,ROOT,hash,check} from './source.mjs';
-import {auditCidParty,auditCampaignBattles,auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
+import {auditCidParty,auditMountainParty,auditCampaignBattles,auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
-import {auditDesch,passageLayout} from './desch-audit.mjs';
+import {auditFlights} from './dragon-flight.mjs';
+import {auditDesch,auditDeschCampaign,passageLayout} from './desch-audit.mjs';
 import {auditLandings} from './division-route.mjs';
 import {stateCpu} from './state-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
@@ -26,7 +27,8 @@ const strategies=['reserve','guarded'].filter(name=>process.argv.includes('--'+n
 check(strategies.length<=1,'Choose one cave strategy');
 const tactic=strategies[0];
 check(!tactic||campaignResume&&process.argv.includes('--canaan'),'Cave strategy requires --resume --canaan');
-const route=process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const desch=process.argv.includes('--desch');
+const route=desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+'-runner'):
@@ -44,11 +46,10 @@ if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/Ver
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit='local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
-const desch=process.argv.includes('--desch');
 const canaan=desch||process.argv.includes('--canaan');
 check(!canaan||process.argv.includes('--sasune'),'Canaan continues --sasune');
 const sealIsolation=process.argv.includes('--seal-isolation'),sasune=process.argv.includes('--sasune'),springProbe=process.argv.includes('--spring-probe'),kazus=sasune||process.argv.includes('--kazus'),ur=springProbe||kazus||process.argv.includes('--ur'),wind=ur||process.argv.includes('--wind');
@@ -59,7 +60,7 @@ check(!campaignSave||sasune&&!sealIsolation&&!canaan&&!opening,'--checkpoint nee
 check(!(training||djinn)||campaignResume&&!sealed&&!confirmSave,'--train and --djinn require --resume without --sealed or --reload');
 check(!sealed||campaignResume,'--sealed needs --resume');
 check(!confirmSave||campaignResume&&!sealed,'--reload needs --resume without --sealed');
-check(!campaignResume||sasune&&!sealIsolation&&!opening&&!campaignSave&&(!canaan||djinn&&!training&&!desch),'--resume needs --sasune and a normal checkpoint');
+check(!campaignResume||sasune&&!sealIsolation&&!opening&&!campaignSave&&(!canaan||djinn&&!training&&(!desch||tactic==='guarded')),'--resume needs --sasune and a normal checkpoint');
 const migrated=process.argv.indexOf('--battery-from');
 const legacy=migrated<0?null:process.argv[migrated+1];
 check(migrated<0||campaignResume&&(training||djinn)&&/^[a-f0-9]{12}$/.test(legacy)&&
@@ -252,4 +253,9 @@ const report={...bootReport,...(desch?{desch:auditDesch(data,q,sound),deschPixel
  blast:(await import('./boulder.mjs')).auditBoulder(data,log),canaanPixels}:{}),...(campaignResume?{sasunePixels,...(djinn?{sasune:auditSasune(data,q,sound,events)}:sealed?{sealed:auditSealedCave(data,q,sound)}:{})}:sasune&&!campaignSave?{sealIsolation,sasune:auditSasune(data,q,sound,events),sasunePixels}:{}),
  romSha256,opening,frames:q.frames,stack:q.stack.untouched,requests:sound.requests.length,
  writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
+if(desch&&campaignResume){
+ report.mountainParty=auditMountainParty(data,q);
+ report.journey=auditDeschCampaign(data,q,report.desch.fee,sound,log);
+ report.flights=auditFlights(data,log);
+}
 console.log(JSON.stringify(report));await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));

@@ -54,15 +54,19 @@ static void step_damage(void){
  uint8_t lava=!story_world&&(field.next&8)&&!field.property;
  if(lava){
   /* No PPU monochrome bit on CGB. Keep the room palette untouched.
-   * Stage its grayscale counterpart once per step in the idle text area. */
+   * E55B is interleaved with field renders. line_peak clears bytes
+   * 0..167 on each one, so keep both palettes in the 64-byte ship
+   * tile slot. The ship uploader only runs on the world map. */
+  #define FLOOR_PALETTE (text_staging+176)
   if((field.subx|field.suby)==1||(field.subx|field.suby)==15){
    for(i=0;i<16;i++){
     uint16_t c=map_workspace.palette[i];
-    ((uint16_t*)text_staging)[i]=c;
-    ((uint16_t*)text_staging)[16+i]=(((c&31)+((c>>5)&31)*2+(c>>10))>>2)*1057u;
+    ((uint16_t*)FLOOR_PALETTE)[i]=c;
+    ((uint16_t*)FLOOR_PALETTE)[16+i]=(((c&31)+((c>>5)&31)*2+(c>>10))>>2)*1057u;
    }
   }
-  ff3_text_palette_range(1,0,4,text_staging+(field.speed&&(field.frame&1)?32:0));
+  ff3_text_palette_range(1,0,4,FLOOR_PALETTE+(field.speed&&(field.frame&1)?32:0));
+  #undef FLOOR_PALETTE
  }
  if(field.speed)return;
  for(i=0,p=ff3_game_state+256;i<4;i++,p+=64){
