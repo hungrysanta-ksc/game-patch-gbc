@@ -7,6 +7,7 @@ import {input,ROOT,hash,check} from './source.mjs';
 import {campaign} from './world-source.mjs';
 import {sourceSeal} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
+import {ratPages} from './shrine-audit.mjs';
 import {passageLayout} from './desch-audit.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyResidentViews} from './verify-profile-pool.mjs';
@@ -74,14 +75,7 @@ if(facilities){
 }else{
  const rat=q.entries.find(t=>t.formation===79);
  check(rat&&q.entries.some(t=>t.formation>=16&&t.formation<=21),'Temple battles');
- const {reveal,fallHashes}= (await read(dir+'/encounter-resources.json')).profiles.find(p=>p.profile===rat.profile);
- const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
- const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
- const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20));
- const fall=end.flatMap(m=>m[3].split(','));
- check(reveal.length===48&&rise.length===48&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Giant Rat appearance');
- check(fallHashes.length===48&&[48,49].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
-  fall.length===count&&fall.every((s,i)=>s===Math.min(i,47)+':'+fallHashes[Math.min(i,47)]),'Giant Rat removal');
+ ratPages((await read(dir+'/encounter-resources.json')).profiles,rat,log);
  for(const [name,id]of [['temple',96],['cave',97],['east',99],['nest',100],['back-east',99],['back-cave',97],['back-statue',184]]){
   check(f(name)[24]===id&&mask(name)===15,'Mini route '+name);labels.push(name);
  }

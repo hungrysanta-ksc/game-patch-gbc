@@ -391,7 +391,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "8f4339998322f1b07b199f31ed7ea0621e3b0e7dc6358ca362d4446ea53f109f",
+      "sha256": "45ad4ad0e579d01d91bb60fcf61b95f4b77b0cf4516144614cc12d10d3459629",
       "sites": [
         {
           "line": 99,
@@ -668,30 +668,30 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "b497c83c627dcce75eda0c3caac8e49f32cccd87923db9978e971cf03e5ff6f8",
+      "sha256": "3454365352768a6a8e33bd0c18a8cf3ea9bf2064932190081a7c281d79a79f01",
       "sites": [
         {
-          "line": 72,
+          "line": 76,
           "text": "extern uint8_t __at(0xd600) animation_source[160];"
         },
         {
-          "line": 73,
+          "line": 77,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 74,
+          "line": 78,
           "text": "extern uint8_t __at(0xd740) animation_lines[144];"
         },
         {
-          "line": 75,
+          "line": 79,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 76,
+          "line": 80,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 168,
+          "line": 172,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]
