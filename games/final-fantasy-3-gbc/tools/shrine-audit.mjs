@@ -1,0 +1,287 @@
+import {check} from './source.mjs';
+import {stateCpu} from './state-source.mjs';
+import {decodeEvent} from './registry-core.mjs';
+import {makeMapAssets} from './map-assets.mjs';
+import {originalTreasure} from './treasure-source.mjs';
+import {sourceFieldScroll,sourceMenuClear,sourceFieldCast,sourceEquip,sourceUnequip,sourceJobChange} from './field-jobs-source.mjs';
+import {auditWalkingParty} from './campaign-resume.mjs';
+import {miniEntry,springParty} from './tozus-audit.mjs';
+import {lodge,purchaseItems} from './vikings-audit.mjs';
+import {urAssets} from './ur-town.mjs';
+
+const unpack=s=>Buffer.from(s,'hex');
+const gil=p=>p.readUIntLE(28,3);
+const hp=p=>[0,1,2,3].map(i=>p.readUInt16LE(268+64*i));
+const ops=(r,id)=>decodeEvent(r,r.readUInt16LE(0x58610+id*2)).commands;
+
+export function selector(r,p,table,id){
+ const c=stateCpu(r),m=c.m;
+ m.set(p,0x6000);
+ const at=0x50010+r.readUInt16LE(table+2*id);
+ m.set(r.subarray(at,at+64),0x7b00);
+ if(table===0x58890)c.call(0x9274);
+ c.call(table===0x58810?0x92ee:table===0x58210?0x92f3:0x9319);
+ return m[0x6c];
+}
+
+// Only the persistent operations in these scripts are applied to the
+// reference copy. F7, dialogue, sound and movement are checked separately.
+export function eventState(r,p,id){
+ const c=stateCpu(r),m=c.m;
+ c.banks=[58,59,62,63];m.set(p,0x6000);
+ const calls={0xf2:0xb6e0,0xf4:0xb6ea,0xf5:0xb6ef,0xf6:0xb6f4,0xe7:0xb673};
+ for(const {op,operand} of ops(r,id)){
+  if(op===0xf7)break;
+  if(calls[op]){m[0x71]=operand;c.call(calls[op]);}
+ }
+ return Buffer.from(m.subarray(0x6000,0x6400));
+}
+
+function samples(q){
+ const first=q.storyShots.findIndex(t=>t.label==='vikings');
+ const shots=q.storyShots.slice(first<0?0:first);
+ function shot(label){
+  const matches=shots.filter(s=>s.label===label);
+  check(matches.length===1,'Unique shrine sample '+label);
+  return matches[0];
+ }
+ return {shot,shots,state:l=>unpack(shot(l).state),field:l=>unpack(shot(l).field)};
+}
+
+export function harbor(r,q,sound){
+ const {shot,state,field}=samples(q);
+ const before=state('viking-spring'),raised=state('viking-revived');
+ check(before[322]===136&&hp(before)[1]===0&&selector(r,before,0x58210,206)===148&&
+  before.equals(state('arc-again-text-0'))&&shot('arc-again-text-0').text===750&&
+  springParty(r,before,148).equals(raised)&&raised[322]===8&&hp(raised)[1]===1,'CE revives Arc in Mini');
+ const fx=(a,b)=>sound.requests.slice(shot(a).serial,shot(b).serial).filter(t=>t.op===7).map(t=>t.arg);
+ check(fx('viking-spring','viking-revived').join()==='80,81'&&
+  fx('viking-west','viking-fired').slice(-3).join()==='76,88,88','Spring and 147 cannon sounds');
+ const {groups:g}=makeMapAssets(r,{verify:false});
+ let party=state('viking-fired');
+ const loot=[];
+ for(const key of ['bolt','flame','ice']){
+  const label=key+'-book-text-0',f=field(label);
+  const open=originalTreasure(r,party,0,52,(f[0]+7)&63,(f[1]+6)&63,g);
+  check(open&&open.state.equals(state(label))&&open.text===shot(label).text,'EA3D '+key);
+  party=open.state;loot.push(open.item);
+ }
+ check(loot.join()==='237,235,236'&&party.equals(state('viking-books')),'All three spell chests');
+ const {shops}=urAssets(r,[54]);
+ for(const [k,id] of [['items',227],['magic',234]]){
+  const prefix='viking-'+k;
+  check(shops.some(t=>t.id===id)&&shot(prefix+'-desk').screen.oam.startsWith('4708e80f4710e90f4f08ea0f4f10eb0f')&&
+   shot(prefix+'-list').screen.oam.startsWith('5f08e80f5f10e90f6708ea0f6710eb0f')&&
+   state(prefix+'-desk').equals(state(prefix+'-list')),'Viking merchant '+id);
+ }
+ party=state('viking-items-list');
+ const start=gil(party);
+ for(const id of [236,9,36]){
+  const c=stateCpu(r),m=c.m,slot=party.subarray(192,224).indexOf(id);
+  check(slot>=0&&party[224+slot]===(id===36?10:1),'Sale quantity '+id);
+  c.banks=[60,61,62,63];m.set(party,0x6000);m[0x64]=+(id===36);m[0x8e]=slot;c.call(0xb248);
+  party[192+slot]=party[224+slot]=0;
+  party.writeUIntLE(gil(party)+m[97]+256*m[98]+65536*m[99],28,3);
+  check(party.equals(state('viking-sold-'+id)),'B248 '+id);
+ }
+ const potion=purchaseItems(r,party,shops.find(s=>s.id===227).list[0],10);
+ check(potion.state.equals(state('viking-stock'))&&potion.state.equals(state('viking-magic-list')),'B281 Viking potions');
+ const book=purchaseItems(r,potion.state,shops.find(s=>s.id===234).list[3],1);
+ check(book.state.equals(state('viking-scrolls')),'B281 Thunder');
+ let taught=book.state;
+ {
+  const i=0,slot=taught.subarray(192,224).indexOf(242);
+  check(slot>=0,'Thunder in stock');
+  const study=sourceFieldScroll(r,taught,i,slot);
+  check(study.result===1&&study.state.equals(state('viking-study-'+i)),'A170 Thunder '+i);
+  taught=study.state;
+ }
+ const bed=lodge(r,state('viking-inn-desk'),224),full=state('viking-rested');
+ check(taught.equals(state('viking-inn-desk'))&&bed.fee===40&&bed.state.equals(full)&&
+  shot('viking-sleep-text-0').text===227&&hp(full).every((v,i)=>v===full.readUInt16LE(270+64*i)),'224 / 8E27 inn');
+ const calls=sound.requests.slice(shot('viking-inn-desk').serial,shot('viking-rested').serial);
+ check(calls.filter(t=>t.op!==7).map(t=>t.op+'-'+t.arg).join()==='5-127,2-0,4-126','Sleep and resume');
+ return {raised:hp(raised),rested:hp(full),loot,start,credit:gil(party)-start,potions:potion.bill,books:book.bill,fee:bed.fee,remaining:gil(full)};
+}
+
+export function shrineEvents(r,q){
+ const {shot,shots,state,field}=samples(q);
+ const key=(l,table,id)=>selector(r,state(l),table,id);
+ const at=(l,x,y)=>shot(l).world&&[x,y].every((v,i)=>((shot(l).origin[i]+field(l)[i]+7)&255)===v);
+ check(at('north',83,80)&&at('coast',73,72)&&at('port',83,80),'Shrine landings');
+ check(key('statue',0x58890,37)===63&&shot('enter-text-0').text===26&&state('statue').equals(state('cave')),
+  '9274, 9319 and FA 97');
+ const rats=q.entries.filter(e=>e.formation===79);
+ check(rats.length===1,'Unique F7 rat');
+ const rat=rats[0],i=q.entries.indexOf(rat),end=q.shots.find(s=>s.label==='return'&&s.cycles===i+1);
+ check(key('rat',0x58210,105)===128&&shot('rat-line-0').text===651&&shot('rat').frames<rat.frames&&
+  eventState(r,state('rat'),128).equals(unpack(rat.party))&&end.result===64&&end.party===shot('victory').state&&
+  end.frames<shot('victory').frames,'F5 105, F7 79, victory and F4 106');
+ check(key('victory',0x58210,106)===129&&shot('eye-text-0').text===652&&
+  eventState(r,state('victory'),129).equals(state('jewel')),'Separate pickup at object 106');
+ check(key('back-statue',0x58890,37)===203&&shot('prompt-text-0').text===173&&
+  state('back-statue').equals(state('offer'))&&key('offer',0x58810,3)===176,'Return prompt and Eye recipient');
+ const texts=[...new Set(shots.filter(t=>t.label.startsWith('restore-eye-text-')).map(t=>t.text))];
+ check(texts.join()==='133,134,135'&&eventState(r,state('offer'),176).equals(state('fang'))&&
+  key('fang',0x58890,37)===0,'Water Fang, Eye removal and switch 24');
+ check(key('north',0x58210,99)===1&&key('return',0x58210,99)===2&&shot('captain-text-0').text===637&&
+  key('north',0x58890,6)===22&&key('port',0x58890,6)===0,'Captain and sea gate');
+ const ship=state('port');
+ check(ship[0]===1&&at('enterprise',ship[1],ship[2])&&field('enterprise')[79]===3&&
+  at('open-sea',79,75)&&field('open-sea')[79]===3,'Board the saved Enterprise and cross 86h');
+ return rat;
+}
+function visit(q,visits,begin){
+ const {shot,state,field}=samples(q);
+ let frame=shot(begin).frames;
+ for(const [label,map] of Object.entries(visits)){
+  const p=state(label);
+  check(shot(label).frames>frame&&field(label)[24]===map&&p[11]===3&&
+   [258,322,386,450].every(k=>p[k]&8),'Mini, guest and order '+label);
+  frame=shot(label).frames;
+ }
+ return Object.keys(visits);
+}
+function changedSize(r,q,label,small){
+ const {state,field}=samples(q);
+ const prev=state(label+'-target'),next=state(label);
+ const change=sourceFieldCast(r,prev,3,247,4,...field(label+'-target').subarray(14,16));
+ check(change.result&&change.state.equals(next)&&next.equals(state(label+'-cast'))&&
+  [258,322,386,450].every(i=>(next[i]&8)===(small?8:0)),label+' full party at 99EB');
+}
+function checkFights(q,small){
+ const fights=q.storyShots.filter(s=>s.label.startsWith('mini-encounter-'));
+ check(fights.length===q.entries.length&&fights.length>0,'Every encounter has a live party');
+ for(const [i,t] of fights.entries()){
+  const e=q.entries[i];
+  check(e.frames===t.frames&&e.party===t.state,'Live formation and party');
+  check((t.flight.rules&16)===(e.terrain&32)>>1,'B88D Mini restriction');
+  if(small)miniEntry(unpack(t.state),unpack(t.flight.records));
+  else check([258,322,386,450].every(k=>!(unpack(t.state)[k]&8)),'Training without Mini');
+ }
+}
+export function auditCoast(r,q,sound,phase){
+ const {shot,shots,state}=samples(q);
+ const drill=shots.some(s=>s.label==='ashore-0');
+ let facilities,labels=[],legs=[];
+ if(!drill){
+  facilities=harbor(r,q,sound);
+  labels=visit(q,{'viking-hall':52,'viking-spring':53,'viking-revived':53,'viking-west':52,'viking-fired':52,
+   'viking-books':52,'viking-south':160,'viking-lodge':163,'viking-study-0':163,
+   'viking-rested':163,'viking-out':160,'viking-harbor':52,north:255},'vikings');
+  let gear=state('viking-rested');
+  for(let actor=0;actor<3;actor++){
+   const label='viking-gear-'+actor;
+   const actual=state(label);
+   for(const part of [3,5,0,1]){
+    const id=actual[512+64*actor+part];
+    check(id,'Missing equipment '+part);
+    const slot=gear.subarray(192,224).indexOf(id);
+    check(slot>=0,'Available equipment '+id);
+    const z=sourceEquip(r,gear,actor,part,slot);
+    check(z.result===1,'9C3C equip '+id);
+    gear=z.state;
+   }
+   check(gear.equals(actual),'Equipped party '+actor);
+  }
+  check(gear.equals(state('viking-out')),'Equipped party leaves the inn');
+  changedSize(r,q,'train-normal',false);
+  legs=[
+   ['resumed','hideout','vikings'],
+   ['vikings','viking-hall','viking-spring','arc-again-text-0'],
+   ['viking-revived','viking-west','viking-fired'],
+   ['viking-books','viking-south','viking-lodge','viking-items-list'],
+   ['viking-study-0','viking-inn-desk'],
+   ['viking-out','viking-harbor','north','train-normal-target']
+  ];
+  labels.push('train-normal','train-grass');
+ }
+ let path=drill?['resumed']:['train-normal','train-grass'];
+ const nights=[],revivals=[];
+ for(const s of shots.filter(s=>s.label.startsWith('sea-rested-'))){
+  const n=s.label.slice(11),desk='sea-inn-'+n+'-desk';
+  const bed=lodge(r,state(desk),224);
+  check(bed.state.equals(state(s.label))&&shot('sleep-'+n+'-text-0').text===227,'Coastal inn '+n);
+  nights.push(bed.fee);
+  const trail=[...path,'ashore-'+n,'rest-south-'+n];
+  if(shots.some(t=>t.label==='fallen-'+n)){
+   const before=state('fallen-'+n),after=state('raised-'+n);
+   check(shot('spring-'+n+'-text-0').text===750&&hp(before).includes(0)&&
+    springParty(r,before,148).equals(after)&&hp(after).every(Boolean),'Coastal revival '+n);
+   revivals.push(n);
+   legs.push([...trail,'fallen-'+n],['raised-'+n,desk]);
+  }else legs.push([...trail,desk]);
+  path=[s.label,'sail-'+n];
+ }
+ legs.push([...path,'ashore-'+q.entries.length,'save-before']);
+ const routes=legs.map(l=>auditWalkingParty(r,q,l,'Vikings',()=>3));
+ check(routes.reduce((n,l)=>n+l.encounters,0)===q.entries.length,'All training fights');
+ checkFights(q,false);
+ const last=state('save-before');
+ const goal=phase==='study'?8:7;
+ check(last[257]>=goal&&last[321]>=goal&&last[27]>=32&&hp(last).every(Boolean),'Live party ready for both jobs');
+ return {labels:[...labels,'save-before'],facilities,nights,revivals,
+  levels:routes.at(-1).levels,hp:hp(last),gil:gil(last),cp:last[27]};
+}
+
+export function auditShrine(r,q,sound,log,profiles){
+ const {state,shot}=samples(q),rat=shrineEvents(r,q);
+ let party=state('resumed');
+ for(const [i,book] of [235,237].entries()){
+  const stripped=sourceUnequip(r,party,i).state;
+  const change=sourceJobChange(r,stripped,i,4);
+  const changed=sourceMenuClear(r,change.state);
+  check(change.check===112&&changed.equals(state('black-'+i)),'AB8F Black Mage '+i);
+  const slot=changed.subarray(192,224).indexOf(book);
+  check(slot>=0,'Retained book '+book);
+  const spell=sourceFieldScroll(r,changed,i,slot);
+  check(spell.result===1&&spell.state.equals(state('learn-'+i)),'Learn '+book);
+  party=spell.state;
+  for(const [part,id] of (i===0?[98,115,142]:[98,115]).entries()){
+   const at=party.subarray(192,224).indexOf(id);
+   check(at>=0,'Available armor '+id);
+   party=sourceEquip(r,party,i,part,at).state;
+  }
+  check(party.equals(state('robe-'+i)),'Armor '+i);
+ }
+ const {shops}=urAssets(r,[54]);
+ const scroll=purchaseItems(r,state('arc-thunder-list'),shops.find(s=>s.id===234).list[3],1);
+ const bag=scroll.state.subarray(192,224).indexOf(242);
+ check(bag>=0&&state('arc-thunder-desk').equals(state('arc-thunder-list'))&&
+  scroll.state.equals(state('arc-purchase'))&&sourceFieldScroll(r,scroll.state,1,bag).state.equals(state('arc-study')),
+  'Buy and learn Thunder before sleeping');
+ const bed=lodge(r,state('final-inn-desk'),224);
+ check(bed.state.equals(state('final-rested'))&&shot('final-sleep-text-0').text===227,'Final recovery');
+ changedSize(r,q,'train-mini',true);
+ const labels=visit(q,{temple:96,statue:96,cave:97,east:99,nest:100,rat:100,victory:100,jewel:100,
+  'back-east':99,'back-cave':97,'back-statue':184,offer:184,fang:184,coast:255,return:161,granted:161,port:255,
+  enterprise:255,'open-sea':255},'train-mini');
+ const legs=[
+  ['robe-1','training-return','training-south','arc-thunder-desk'],['arc-study','final-inn-desk'],
+  ['final-rested','north','train-mini-target'],['train-mini','temple','statue'],
+  ['cave','east','nest','rat'],['jewel','back-east','back-cave','back-statue'],
+  ['fang','coast','return','granted','port','enterprise','open-sea']
+ ].map(path=>auditWalkingParty(r,q,path,'Shrine',()=>3));
+ check(q.entries.length===legs.reduce((n,l)=>n+l.encounters,1),'Every fight and the rat');
+ checkFights(q,true);
+ const start=state('rat'),end=state('victory');
+ const stock=p=>p.subarray(192,224).reduce((n,id,k)=>n+(id===177?p[224+k]:0),0);
+ check([308,372].every(i=>start[i]===2&&!end[i])&&stock(start)===2&&!stock(end)&&hp(end).every(Boolean),
+  'Two level-three charges per Black Mage, two battle items and four survivors');
+ const {rise,fall}=ratPages(profiles,rat,log);
+ const last=state('open-sea');
+ return {victoryHp:hp(end),labels:['training-return','final-rested','north','train-mini',...labels],rise,fall,levels:legs.at(-1).levels,hp:hp(last),gil:gil(last),
+  fights:q.entries.map(e=>e.formation)};
+}
+
+export function ratPages(profiles,rat,log){
+ const {reveal,fallHashes}= profiles.find(p=>p.profile===rat.profile);
+ const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
+ const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
+ const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20));
+ const fall=end.flatMap(m=>m[3].split(','));
+ check(reveal.length===48&&rise.length===48&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Giant Rat appearance');
+ check(fallHashes.length===48&&[48,49].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
+  fall.length===count&&fall.every((s,i)=>s===Math.min(i,47)+':'+fallHashes[Math.min(i,47)]),'Giant Rat removal');
+ return {rise:rise.length,fall:fall.length};
+}

@@ -233,7 +233,7 @@ s=await link();check(JSON.stringify(checkSceneLayout(s))===JSON.stringify(layout
 check(s._strike_patterns===0x354000,'Bank 53 weapon DMA alignment');
 // These symbols follow a variable-length directory in the paired cartridge.
 // Test the actual linked addresses, including the two reinforcement views.
-if(paired)for(const name of ['_strike_jobs','_strike_restore','_strike_guard_tiles']){
+if(paired)for(const name of ['_strike_mini_wand','_strike_jobs','_strike_restore','_strike_guard_tiles']){
  const at=s[name];
  check((at>>>16)===54&&!(at&15),'Bank 54 ROM DMA alignment '+name);
 }

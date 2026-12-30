@@ -208,9 +208,12 @@ class Program {
    // No debugger writes, including at boot. Walk each map with joypad
    // input and allow any naturally selected fights to interrupt the trip.
    bool opening=c.TryGetProperty("opening",out var startChoice);
-   bool southbound=false;
+   bool southbound=false,templeJourney=false,fromValley=c.TryGetProperty("valleyResume",out _);
    string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
-   bool stockUp=passagePlan is "supplies" or "stock";
+   string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
+   bool coastal=shrinePlan=="temple";
+   bool practice=shrinePlan is "coast" or "drill" or "study";
+    bool stockUp=passagePlan is "supplies" or "stock";
    bool campaignResume=c.TryGetProperty("campaignResume",out _);
    string tactic=c.TryGetProperty("tactic",out var planC)?planC.GetString()??"":"";
    bool djinn=c.TryGetProperty("djinn",out _);
@@ -318,8 +321,8 @@ class Program {
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"}){
       if(Num(key)==0)continue;
-      if(Num("magic_error")!=0)
-       Console.Error.WriteLine($"MAGIC magic={Bytes("magic_tall",60)} stage={Num("magic_prepare_stage")} mode={Num("effect_keep_head")} retained={Num("effect_retained")} anim={Bytes("animation_state",109)} base={Bytes("animation_base",160)} packed={Bytes("battle_workspace",144)} rows={Mem(7,Addr("battle_workspace")+304,8)} paired={Mem(7,Addr("battle_workspace")+576,72)} oam0={Mem(7,0xdc00,160)} oam1={Mem(7,0xdd00,160)}");
+      if(Num("magic_error")!=0||Num("strike_error")==6)
+       Console.Error.WriteLine($"MAGIC oam={Bytes("animation_source",160)} lines={Bytes("animation_lines",144)} magic={Bytes("magic_tall",60)} stage={Num("magic_prepare_stage")} mode={Num("effect_keep_head")} retained={Num("effect_retained")} anim={Bytes("animation_state",109)} base={Bytes("animation_base",160)} packed={Bytes("battle_workspace",144)} rows={Mem(7,Addr("battle_workspace")+304,8)} paired={Mem(7,Addr("battle_workspace")+576,72)} oam0={Mem(7,0xdc00,160)} oam1={Mem(7,0xdd00,160)}");
       Assert(false,$"{key}={Num(key)} freeze={Num("effect_freeze_error")} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
      }
     }
@@ -493,7 +496,7 @@ class Program {
     // battle. Capture both the live bank-5 record and all 14 VRAM tiles.
     var leaderEntry=c.TryGetProperty("northJobs",out var probeLeader)&&probeLeader.GetBoolean()
      ?new{record=Mem(39,0x5040,64),tiles=Mem(43,0xf0,224)}:null;
-    if(southbound)StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,768)});
+    if(southbound)StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,768),rules=JobByte(819)});
     else if(c.TryGetProperty("tozus",out _))StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,256)});
     entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
@@ -806,6 +809,10 @@ class Program {
      // floor. The trained party fights on, including after Sara joins.
      if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
+     // Use Run when the fifth enemy slot is occupied. Some
+     // mixed packs leave gaps in the preceding four slots.
+     bool shore=templeJourney&&practice&&F(24)==255;
+     if(shore)escaping=JobByte(812)!=255;
      // Both Thieves attempt Escape. Keep the mage and fighter
      // attacking even if one or both Thieves are incapacitated.
      if(towerParty&&F(24) is 37 or 38 or 157 or 158 or 159 or 207&&JobByte(1440) is 0 or 3)escaping=true;
@@ -842,10 +849,30 @@ class Program {
       if(mode==9&&JobByte(1504)>JobByte(1505))keys=new Audit.Buttons{Down=push};
       if(mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
      }
+     if(templeJourney&&Num("turn_phase")==1&&JobByte(1440)<4&&
+        (Num("scene_formation",2)==79||shore&&!escaping&&Num("scene_formation",2)!=48)){
+      int actor=JobByte(1440),mode=(int)Num("menu_enabled");
+      bool rat=Num("scene_formation",2)==79;
+      int tier=rat&&actor<2&&JobByte(9+64*actor)>0?2:(actor==0||rat&&actor==1)&&JobByte(8+64*actor)>0?1:0;
+      // Books, gear and drops can move the remaining battle items.
+      int wind=0;
+      if(rat&&actor>=2){
+       uint bag=Addr("ff3_game_state")+192;
+       while(wind<32&&(Core.GetMemoryValue(7,bag+(uint)wind)!=177||Core.GetMemoryValue(7,bag+32+(uint)wind)==0))wind++;
+      }else wind=32;
+      if(wind<32){
+       if((mode==1&&JobByte(1515)<3)||(mode==5&&JobByte(1520)<wind%4))keys=new Audit.Buttons{Down=push};
+       else if(mode==5&&JobByte(1521)<1+wind/4)keys=new Audit.Buttons{Right=push};
+      }else if(JobByte(7+64*actor+tier)>0){
+       if(mode==1)keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+       if(mode==9&&JobByte(1504)-JobByte(1505)>tier)keys=new Audit.Buttons{Down=push};
+       if(!rat&&mode==6&&JobByte(1508)!=1)keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+      }else if(rat&&mode==1)keys=new Audit.Buttons{A=push};
+     }
      // The original cave save has Blizzard / Blizzara in column two.
      // Keep two third-tier casts for the crystal room. Only input keys
      // are sent. No writes to the party, command queue or random state.
-     if(c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80)||(trial.TryGetProperty("dwarf",out _)&&Num("scene_formation",2) is 81 or 82))&&Num("turn_phase")==1){
+     if(!templeJourney&&c.TryGetProperty("tozus",out var trial)&&((trial.TryGetProperty("nepto",out _)&&Num("scene_formation",2) is 21 or 79)||(trial.TryGetProperty("owen",out _)&&Num("scene_formation",2)==80)||(trial.TryGetProperty("dwarf",out _)&&Num("scene_formation",2) is 81 or 82))&&Num("turn_phase")==1){
       int member=JobByte(1440);
       uint mode=Num("menu_enabled");
       if(member is 1 or 3){
@@ -1238,7 +1265,21 @@ class Program {
       // Wait for walking villagers to clear the aisle, keeping the direction held.
       // Returning from a long job menu can leave a roaming guard in the
       // castle aisle. Wait on the pad and let B17C move the actual NPC.
-      if(t>=(southbound&&id is 185 or 44 or 46 or 47 or 50 or 51?3600:campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
+      // A patrol can get trapped between the north gate and the
+      // leader. Step out of its way before trying the gate again.
+      if(templeJourney&&id==52&&t==360&&direction=='U'&&F(0)==22&&F(1)==60&&F(5)==0&&F(19)==0){
+       Keys("");for(int j=0;j<8;j++)JourneyFrame();Walk(id,"D");
+       for(int j=0;j<72;j++)JourneyFrame();Walk(id,"U");
+       steps=F(28)|(F(29)<<8);before=Bytes("field",size);Keys("U");
+      }
+      // A Viking can stand at (1,26) while the leader waits at
+      // (2,26). Step away and let the patrol pass before retrying.
+      if(templeJourney&&id==52&&t==360&&direction=='L'&&F(0)==59&&F(1)==19&&F(5)==0&&F(19)==0){
+       Keys("");for(int j=0;j<8;j++)JourneyFrame();Walk(52,"R");
+       for(int j=0;j<90;j++)JourneyFrame();Walk(52,"L");
+       steps=F(28)|(F(29)<<8);before=Bytes("field",size);Keys("L");
+      }
+      if(t>=(templeJourney&&(id is 52 or 160 or 161 or 163)?4800:southbound&&id is 185 or 44 or 46 or 47 or 50 or 51?3600:campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
          (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&(southbound||c.TryGetProperty("tozus",out _))?1200:id==10&&c.TryGetProperty("canaan",out _)?500:
          campaignResume&&c.TryGetProperty("desch",out _)&&(id is 31 or 36 or 38 or 39 or 41)?1200:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
@@ -1782,6 +1823,12 @@ class Program {
      Walk(F(24),seals.GetProperty("tower").GetString()!);Gate(true,false);
      Walk(F(24),"U");Snapshot("up");
      Idle(25);done=true;return;
+    }
+    void CampaignSave(string prefix=""){
+     Snapshot(prefix+"save-before");Menu(1);MenuKey('A');
+     Assert(Num("world_save")==2,"Campaign slot write "+Status());Snapshot(prefix+"saved");
+     MenuKey('B');Assert(Num("world_save")==0,"Campaign save closed");
+     Snapshot(prefix+"save-closed");
     }
     if(c.TryGetProperty("tozus",out var southRoute)){SouthRoad(southRoute);return;}
     void SouthRoad(JsonElement miniRoute){
@@ -3093,7 +3140,56 @@ class Program {
       MenuKey('R');AltarEvent("dive");Snapshot("hint");
       done=true;return;
      }
-     if(miniRoute.TryGetProperty("nepto",out _)){
+     void Shrine(){
+      if(miniRoute.TryGetProperty("expedition",out _)){
+       templeJourney=true;
+       // South side. Revive at CE before paying the inn for four.
+       Walk(51,"UUUUUUUUU");Snapshot("viking-hall");
+       Walk(52,fromValley?"UUULLLLLLLLLDDDDDDLLDLDDLLD":"UUULLLLLLLLLDDDDDDLLDLDDLDL");Snapshot("viking-spring");
+       Walk(53,"DDDDDDRRRRRRRRDDDRRRRR");Speak("arc-again",'R');Snapshot("viking-revived");
+       Walk(53,"LLLLLUUULLLULLLLLUUUUU");Snapshot("viking-west");
+       Walk(52,fromValley?"URRUURURRUUUUUURRRRRRRRRRRRRRRRRRRRUUUUU":"RURUURURRUUUUUURRRRRRRRRRRRRRRRRRRRUUUUU");Speak("viking-cannon",'L');Snapshot("viking-fired");
+       Walk(52,"DDDDDLLLLLLLDDDDDRRRDDDDDDDDDLLLLL");
+       Speak("bolt-book",'U');Walk(52,"L");Speak("flame-book",'U');Walk(52,"L");Speak("ice-book",'U');
+       Snapshot("viking-books");
+       Walk(52,"RRRRRRRUUUUUUUUULLLUUUUULLLLDDD");Snapshot("viking-south");
+       Walk(160,"DDRRRU");Snapshot("viking-lodge");
+       Walk(163,"UUURRRUR");MenuKey('U');ListStock("viking-items",9);
+       // Keep two level-three books. Sell 236 and 9 individually,
+       // then sell the stack of 36 from the quantity menu.
+       Tap("BBRAA");
+       int cursor=0;
+       foreach(int id in new[]{236,9}){
+        int slot=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==id);
+        Tap(new string(slot<cursor?'U':'D',Math.Abs(slot-cursor))+"AA");
+        cursor=slot;StoryShot("viking-sold-"+id);
+       }
+       Tap("BRADDDDDDDAA");StoryShot("viking-sold-36");
+       Tap("BBLARRAA");StoryShot("viking-stock");Tap("BBB");
+       Walk(163,"D");MenuKey('R');ListStock("viking-magic",10);
+       Tap("DDDA");StoryShot("viking-scrolls");Tap("BBB");
+       {
+        int slot=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==242);
+        Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AAABB");
+        Snapshot("viking-study-0");
+       }
+       Walk(163,"LLLUL");MenuKey('U');Counter("viking-inn",2);
+       Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Rest",160);
+       AltarEvent("viking-sleep");Snapshot("viking-rested");
+        for(int i=0;i<3;i++){
+         void Wear(string move,int part,int id){
+          int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
+          Tap(move+"A"+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+          Assert(PartyByte(512+64*i+part)==id,"Viking gear "+id+" "+Status());
+         }
+         Tap("SDDA"+new string('D',i)+"A");
+         Wear("",3,30);Wear("D",5,30);Wear("UR",0,98);
+         Wear("D",1,115);
+         Tap("BB");Snapshot("viking-gear-"+i);
+        }
+       Walk(163,"D");Snapshot("viking-out");
+       Walk(160,"DLLLUU");Snapshot("viking-harbor");
+      }else{
       Snapshot("valley");
       Walk(255,"UUUUUULLLLU");Snapshot("hideout");
       Walk(51,"DDRRRRRRRRRDDDDDDDRRRRRRRRRRRRUUUUUUUUURUUUUUUURRU");Snapshot("lodge");
@@ -3111,6 +3207,7 @@ class Program {
        Walk(52,"URRUURURRUUUUUURRRRRRRRRRRRRRRRRRRRUUUUU");Speak("cannon",'L');Snapshot("fired");
        done=true;return;
       }
+      }
       Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("north");
       if(miniRoute.TryGetProperty("sea",out _)){
        Walk(255,"LLL");Snapshot("enterprise");
@@ -3119,7 +3216,53 @@ class Program {
        Until(()=>Num("menu_enabled")==1,"Sea encounter command",3000);
        StoryShot("intercepted");done=true;return;
       }
-      Walk(255,"LLUUUUUULUULLLLLLL");Snapshot("temple");
+      if(practice){
+       Transform("train-normal",true);
+       Walk(255,"LL");Snapshot("train-grass");
+       TrainCoast(false);return;
+      }
+      if(miniRoute.TryGetProperty("expedition",out _))throw new Exception("Unexpected coast");
+      Walk(255,"LLUUUUUULUULLLLLLL");
+      FinishTemple();
+     }
+     void TrainCoast(bool more){
+       for(int k=0;;k++){
+        Assert(k<3500&&entries.Count<80,"Coastal training encounters");
+        int previous=entries.Count;
+        bool initial=more&&k==0;
+        if(!initial)Walk(255,"RL");
+        if(initial||entries.Count!=previous){
+         int n=entries.Count;
+         File.AppendAllText(Text("output")+".progress",$"coast {n} {PartyByte(257)} {PartyByte(321)} {PartyByte(259)+PartyByte(260)*256} {PartyByte(323)+PartyByte(324)*256} {PartyByte(27)} {PartyByte(258)}/{PartyByte(322)}/{PartyByte(386)}/{PartyByte(450)}\n");
+         bool loss=Enumerable.Range(0,4).Any(i=>(PartyByte(258+64*i)&128)!=0);
+         bool ready=!loss&&PartyByte(27)>=32&&(shrinePlan=="drill"?n>=16:more?PartyByte(257)>=8&&PartyByte(321)>=8:n>=32&&PartyByte(257)>=7&&PartyByte(321)>=7);
+         if(!ready&&!loss&&n%(shrinePlan=="study"?3:4)!=0)continue;
+         Snapshot("ashore-"+n);
+         if(ready){CampaignSave();done=true;return;}
+         if(n>0&&n%8==0)CampaignSave("rest-"+n+"-");
+         Walk(255,"RR");
+         Walk(161,"DDDDDDLDDDDLDLDDDDDLLLLLLLLLLLDDD");Snapshot("rest-south-"+n);
+         if(loss){
+          Walk(160,"DU");Walk(52,"UUULLLLLLLLLDDDDDDLLDLDDLLD");
+          Walk(53,"DDDDDDRRRRRRRRDDDRRRRR");Snapshot("fallen-"+n);
+          Speak("spring-"+n,'R');Snapshot("raised-"+n);
+          Walk(53,"LLLLLUUULLLULLLLLUUUUU");
+          Walk(52,"URRUURURRUUUUUURRRRRRRRRRRRRRRRRRRRUUUUU");
+          Walk(52,"DDDDDLLLLLLLDDDDDRRRDDDDDDDDDLLLLL");
+          Walk(52,"RRRRRUUUUUUUUULLLUUUUULLLLDDD");
+         }
+         Walk(160,"DDRRRU");Walk(163,"UUUU");
+         MenuKey('U');Counter("sea-inn-"+n,2);
+         Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Sea inn",160);
+         AltarEvent("sleep-"+n);Snapshot("sea-rested-"+n);
+         Walk(163,"D");Walk(160,"DLLLUU");
+         Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("sail-"+n);
+         Walk(255,"LL");
+        }
+       }
+     }
+     void FinishTemple(){
+      Snapshot("temple");
       Walk(96,"UUUUU");Snapshot("statue");MenuKey('U');AltarEvent("enter");Snapshot("cave");
       Walk(97,"UUURRRRRRRRUUULLLLUURRRRUUUUUULLLLLLLLLLUUULLUUUURR");Snapshot("east");
       Walk(99,"DDRRUUUURRRRR");Snapshot("nest");
@@ -3161,11 +3304,60 @@ class Program {
        JourneyFrame();
       }
       AltarEvent("captain");Snapshot("granted");
-      Walk(161,"LUUUUUUUUUUURURUUUURUUUUUU");Snapshot("port");
+      // A patrol can hold the one-tile northern exit indefinitely.
+      // Loop through the south stairs and use the hall's north exit.
+      Walk(161,"LUUUUUULLLLLLLLLLLDDD");Walk(160,"DU");
+      Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("port");
       Walk(255,"LLL");Snapshot("enterprise");
       Walk(255,"LUUUUU");Snapshot("open-sea");
-      done=true;return;
+      done=true;
      }
+     void CoastalParty(){
+      templeJourney=true;
+      for(int i=0;i<2;i++){
+       string who=new string('D',i);
+       Tap("SDDA"+who+"ADDAABDDDA"+who+"ADDAAB");
+       Assert(PartyByte(256+64*i)==4,"Black Mage "+i+" "+Status());
+       Snapshot("black-"+i);
+       int id=i==0?235:237;
+       int slot=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==id);
+       Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+who+"ABB");
+       Snapshot("learn-"+i);
+       Tap("SDDA"+who+"AR");
+       foreach(int gear in i==0?new[]{98,115,142}:new[]{98,115}){
+        int j=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==gear);
+        Tap((gear==98?"":"D")+"A"+new string('D',j/2)+(j%2==1?"R":"")+"A");
+       }
+       Tap("BB");Snapshot("robe-"+i);
+      }
+      Walk(255,"RR");Snapshot("training-return");
+      Walk(161,"DDDDDDLDDDDLDLDDDDDLLLLLLLLLLLDDD");Snapshot("training-south");
+      Walk(160,"DDRRRU");Walk(163,"UUURRRR");
+      MenuKey('R');ListStock("arc-thunder",10);
+      Tap("DDDA");StoryShot("arc-purchase");Tap("BBB");
+      int thunder=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==242);
+      Tap("SA"+new string('D',thunder/2)+(thunder%2==1?"R":"")+"AADABB");
+      Snapshot("arc-study");
+      Walk(163,"LLLUL");
+      MenuKey('U');Counter("final-inn",2);
+      Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Final rest",160);
+      AltarEvent("final-sleep");Snapshot("final-rested");
+      Walk(163,"D");Walk(160,"DLLLUU");
+      Walk(52,"UUURRRRRRRRRRRUUUUURURUUUURUUUUUU");Snapshot("north");
+      Transform("train-mini",true);
+      Walk(255,"LLUUUUUULUULLLLLLL");
+      FinishTemple();
+     }
+     if(shrinePlan is "drill" or "study"){templeJourney=true;TrainCoast(true);return;}
+     if(coastal){CoastalParty();return;}
+     void FromValley(){
+      Walk(255,"UUUUUULLLLU");Snapshot("hideout");
+      Walk(51,"DDRRRRRRRRRDDDDDDDRRRRRRRRRRRRUUUUUUUUU");Snapshot("vikings");
+      if(miniRoute.TryGetProperty("expedition",out _))Shrine();
+      done=true;
+     }
+     if(fromValley){FromValley();return;}
+     if(miniRoute.TryGetProperty("nepto",out _)){Shrine();return;}
      Snapshot("desch-start");Walk(255,"RR");Snapshot("grove");
      if(southbound){
       // E8 3F + DF first. D4/D5 skip dead members.
@@ -3283,9 +3475,8 @@ class Program {
       Snapshot("treasures");Walk(45,"D");Snapshot("tunnel");
       Walk(123,"DDDDDLDLLDDLLLLLULLULULLLLLLDLDLLLLLLLUUUUU");Snapshot("tunnel-west");
       Walk(183,"UULLLLLLDLLLLLLLLLLLLLLDLLLLLLLUUUUUU");Snapshot("valley");
-      Walk(255,"UUUUUULLLLU");Snapshot("hideout");
-      Walk(51,"DDRRRRRRRRRDDDDDDDRRRRRRRRRRRRUUUUUUUUU");Snapshot("vikings");
-      done=true;return;
+      if(c.TryGetProperty("valleySave",out _)){CampaignSave();done=true;return;}
+      FromValley();return;
      }
      Walk(43,"UUUUUURRUURRRRRRRRRRRRRR");Snapshot("outside");
      Transform("restored",true);
@@ -3299,12 +3490,6 @@ class Program {
       Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
       Until(()=>F(19)!=0,"Crystal interaction "+Status(),120);
       AltarEvent(name);Snapshot(name+"-done");
-     }
-     void CampaignSave(){
-      Snapshot("save-before");Menu(1);MenuKey('A');
-      Assert(Num("world_save")==2,"Campaign slot write "+Status());Snapshot("saved");
-      MenuKey('B');Assert(Num("world_save")==0,"Campaign save closed");
-      Snapshot("save-closed");
      }
      if(campaignResume){
       // Select slot 1 on the real title screen. Leave its speed alone.
@@ -3609,8 +3794,9 @@ class Program {
          int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
          bool tunnel=southbound&&(F(24) is 123 or 183);
+         if(templeJourney&&slot>=0)canCast=false;
          if(tunnel&&slot>=0&&(passagePlan is "supplies" or "reserve"))canCast=false;
-         bool conserve=tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful";
+         bool conserve=tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful"||templeJourney&&practice&&F(24)==255&&entries.Count<12;
          int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
           (conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
@@ -3632,6 +3818,7 @@ class Program {
         }
        };
       }
+      if(fromValley)return;
       Walk(255,"U");Snapshot("sealed-gate");
       if(djinn){
        Walk(103,"DDDDDDDDDDDLLLLDDDDRRRRRRRRRUURRUURRUUURRRRUUUUUR");

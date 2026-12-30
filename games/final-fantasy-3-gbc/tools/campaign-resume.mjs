@@ -16,6 +16,8 @@ import {stateCpu,sourceSeal,sourceValid} from './state-source.mjs';
 import {restartSource,resumeSource} from './battle-restart-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {pairedPages,worldRegion} from './world-source.mjs';
+import {ratRoom} from './encounter-catalog.mjs';
+import {decodeEvent} from './registry-core.mjs';
 import {auditLandings} from './division-route.mjs';
 
 const unpack=s=>Buffer.from(s,'hex');
@@ -39,28 +41,39 @@ async function cartridge(rom,q){
  return {path,battery,romSha256:q.romSha256};
 }
 
-export async function auditCampaignSave(data,rom,q,{
+export async function auditCampaignSave(data,rom,q,options){
+ return auditSaveHistory(data,q,await cartridge(rom,q),options);
+}
+export function auditSaveHistory(data,q,image,{
  before='save-before',saved='saved',closed='save-closed',slot=1,previous
 }={}){
- const image=await cartridge(rom,q);
- const a=scene(q,before),b=scene(q,saved),c=scene(q,closed);
- const position=fieldPosition(a),prior=unpack(a.state),at=1024*(slot-1);
- check(slot>=1&&slot<=3&&prior.length===1024&&a.frames<b.frames&&b.frames<c.frames&&
-  [b,c].every(s=>fieldPosition(s).join()===position.join()),'Stationary campaign save and close');
- // 3D/A897 starts the first save at 1. A94C commits the count only
- // after writing the slot. AE5C receives camera coordinates, not tiles
- // under the leader seven cells to the right and below.
- if(previous){
-  check(previous.romSha256===image.romSha256&&previous.slot===slot&&
-   prior[20]===previous.state[20],'Continued save counter');
-  check(image.battery.subarray(at+4096,at+5120).equals(previous.state)&&
-   image.battery.every((v,i)=>v===previous.battery[i]||
-    (i>=at&&i<at+1024)||(i>=at+4096&&i<at+5120)),'Backup generation and untouched adjacent slots');
- }else check(!prior[20],'First campaign save');
- prior[20]=prior[20]>=99?1:prior[20]+1;
- const state=sourceSeal(data,prior,position);
- check(sourceValid(data,state,slot)&&[b,c].every(s=>unpack(s.state).equals(state))&&
-  image.battery.subarray(at,at+1024).equals(state),'AE5C / AE97 active, acknowledged and on-disk save');
+ const at=1024*(slot-1);
+ const prefixes=q.storyShots.map(s=>s.label.match(/^(rest-\d+-)save-before$/)?.[1]).filter(Boolean);
+ // Only the two newest generations survive in SRAM. Replay every
+ // intermediate save against its three captures before checking both.
+ let position,state,last=-1;
+ for(const key of [...prefixes,'']){
+  const a=scene(q,key+before),b=scene(q,key+saved),c=scene(q,key+closed);
+  const prior=unpack(a.state);
+  position=fieldPosition(a);
+  check(slot>=1&&slot<=3&&prior.length===1024&&last<a.frames&&a.frames<b.frames&&b.frames<c.frames&&
+   [b,c].every(s=>fieldPosition(s).join()===position.join()),'Stationary campaign save and close');
+  if(previous){
+   check(previous.romSha256===image.romSha256&&previous.slot===slot&&
+    prior[20]===previous.state[20],'Continued save counter');
+   if(!key)check(image.battery.subarray(at+4096,at+5120).equals(previous.state)&&
+    image.battery.every((v,i)=>v===previous.battery[i]||
+     (i>=at&&i<at+1024)||(i>=at+4096&&i<at+5120)),'Backup generation and untouched adjacent slots');
+  }else check(!key&&!prior[20],'First campaign save');
+  // 3D/A897, A94C and AE5C use camera coordinates and wrap at 99.
+  prior[20]=prior[20]>=99?1:prior[20]+1;
+  state=sourceSeal(data,prior,position);
+  check(sourceValid(data,state,slot)&&[b,c].every(s=>unpack(s.state).equals(state)),
+   'AE5C / AE97 active, acknowledged save '+key);
+  last=c.frames;
+  if(key)previous={...previous,state};
+ }
+ check(image.battery.subarray(at,at+1024).equals(state),'Active on-disk save');
  return {...image,state,slot,position};
 }
 
@@ -215,8 +228,19 @@ function auditRewards(data,q){
   const reward=victoryReference(data,{state:before,records,ids:Buffer.from(source.ids),counts,uses:unpack(snap.uses),rng});
   const leave=jobLeaveReference(data,{state:reward.state,records,battle:entry.formation});
   const actual=unpack(end.party);
-  check(leave.updated===4&&leave.state.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
-   [...actual].flatMap((x,j)=>x===leave.state[j]?[]:[j]));
+  let expected=leave.state;
+  // The rat event resumes before the first returned field sample.
+  if(entry.formation===79){
+   const room=ratRoom(data),script=decodeEvent(data,data.readUInt16LE(0x58610+128*2)).commands;
+   const next=script[room.index+1];
+   check(next.offset===room.resumeOffset&&next.op===0xf4&&next.operand===106,'Rat F7 continuation');
+   const core=stateCpu(data);
+   core.banks=[58,59,62,63];core.m.set(leave.state,0x6000);core.m[0x71]=next.operand;
+   core.call(0xb6ea);
+   expected=Buffer.from(core.m.subarray(0x6000,0x6400));
+  }
+  check(leave.updated===4&&expected.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
+   [...actual].flatMap((x,j)=>x===expected[j]?[]:[j]));
   reports.push({formation:entry.formation,counts:entry.counts,levels:levels(actual),
    experience:[0,1,2,3].map(k=>actual.readUIntLE(259+64*k,3)),gil:actual.readUIntLE(28,3)});
  }
@@ -290,7 +314,13 @@ function auditCure(data,q){
  check(chest?.item===252&&chest.text===book.text&&chest.state.equals(stock)&&slot>=0,'EA3D Cure chest');
  const study=sourceFieldScroll(data,stock,3,slot);
  check(study.result===1&&study.state.equals(unpack(learned.state))&&(study.state[711]&8),'A170 Red Mage learns Cure');
- const casts=q.storyShots.filter(s=>s.label.startsWith('cure-before-')).map(s=>{
+ const casts=auditFieldCasts(data,q);
+ check(casts.length>0,'Use the learned spell in the field');
+ return casts;
+}
+
+function auditFieldCasts(data,q){
+ return q.storyShots.filter(s=>s.label.startsWith('cure-before-')).map(s=>{
   const next=scene(q,s.label.replace('before','after')),m=unpack(s.state),after=unpack(next.state);
   const raised=[0,1,2,3].filter(k=>after.readUInt16LE(268+64*k)>m.readUInt16LE(268+64*k));
   check(raised.length===1&&m[448]===5&&after[496]===m[496]-1,'One actual Cure target and MP');
@@ -299,8 +329,6 @@ function auditCure(data,q){
    '99EB and 9957 Cure, HP, MP and RNG '+s.label);
   return {target,before:m.readUInt16LE(268+64*target),after:after.readUInt16LE(268+64*target),mp:after[496]};
  });
- check(casts.length>0,'Use the learned spell in the field');
- return casts;
 }
 
 export function auditCampaignBattles(data,q,training,djinn){
@@ -308,6 +336,13 @@ export function auditCampaignBattles(data,q,training,djinn){
  const results=q.shots.filter(s=>s.label==='return');
  check(results.length===q.entries.length&&results.every((end,i)=>end.cycles===i+1&&
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
+ if(!djinn&&q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return')){
+  if(q.storyShots.some(s=>s.label==='temple'))check(rewards.some(r=>r.formation===79),'Rat victory');
+  else check(rewards.length&&results.every((s,i)=>s.result===64||
+   unpack(q.entries[i].monsters)[4]!==255),'Coast victories or escape with fifth enemy slot occupied');
+  return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
+   cure:auditFieldCasts(data,q),potions:auditMedicine(data,q)};
+ }
  if(djinn)check(rewards.some(r=>r.formation===78),'Djinn awards');
  return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
   ...(training?{practice:auditPractice(data,q,training)}:{}),
@@ -381,18 +416,37 @@ export function auditCampaignRolls(data,q){
  const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
  const start=q.storyShots.find(s=>s.label==='castle-fighters');
  const back=q.storyShots.find(s=>s.label==='sasune-free');
- const w=(start||back)&&worldRegion(data,unpack((start||back).state));
+ const coastal=q.storyShots.some(s=>s.label==='training-return');
+ const drill=q.storyShots.some(s=>s.label==='ashore-0');
+ const training=drill||q.storyShots.some(s=>s.label==='train-grass');
+ const rests=q.storyShots.filter(s=>s.label.startsWith('sail-'));
+ const valley=!back&&!start&&(coastal||training)?scene(q,'resumed'):null;
+ // A second visit to the north gate (12) enters 161. Its south
+ // staircase and the inn lead back to 52, without a world warp.
+ const sequence=valley?[
+  ...(training?[...(drill?[]:[[11,82,85,'north']]),...rests.map(s=>[12,83,80,s.label])]:[]),
+  ...(coastal?[[12,83,80,'north'],[8,73,72,'coast'],[12,83,80,'port'],[134,79,76]]:[])
+ ]:[];
+ const land=start||back||valley;
+ const w=land&&worldRegion(data,unpack(land.state));
  const smith=q.storyShots.find(s=>s.label==='kazus-upgraded');
  const west=smith?{walkRolls:0,flight:0,contacts:0,entries:0}:null;
  let beyond=false,kazus=false;
  const mountain=q.storyShots.some(s=>s.label==='desch')?
   {approach:0,climb:0,events:[]}:null;
- const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85));
- const south=q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
+ const shrine=coastal?{97:0,99:0,100:0,board:0,sea:0}:null;
+ const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85)&&(!shrine||e.formation!==79));
+ const south=valley||q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
  const passage=south&&q.storyShots.some(s=>s.label==='arc-exit')?{123:0,183:0}:null;
  let outside=false,grove=false;
  let ur=false,grass=0,cave=0,steps=0,foot=0,canoe=0,flight=0,changes=0;
  let previous=0,cleared=!start&&!!back,home=false,x,y;
+ if(valley){
+  const f=unpack(valley.field);
+  x=valley.origin[0]+f[0]+7;y=valley.origin[1]+f[1]+7;
+  check(x===(coastal||drill?81:86)&&y===(coastal||drill?80:92)&&f[24]===255&&!f[79],'Resume on foot');
+  beyond=grove=true;
+ }
  c.banks=[46,61,62,63];
  for(const step of q.commands){
   const a=unpack(step.before),b=unpack(step.after),map=a[24],world=map===255;
@@ -410,9 +464,15 @@ export function auditCampaignRolls(data,q){
     beyond=true;
     x=smith.origin[0]+a[0]+7;y=smith.origin[1]+a[1]+7;
     check(x===93&&y===59,'Kazus world exit');
+   }else if(valley){
+    const label=sequence[south.gates.length-1][3],landing=scene(q,label);
+    check(previous===(label==='coast'?184:52),'Return from '+label);
+    x=landing.origin[0]+a[0]+7;y=landing.origin[1]+a[1]+7;
+    check(label==='coast'?x===73&&y===72:x===83&&y===80,label+' landing');
    }else if(passage&&grove&&south.gates.length>=3){
     const stop={
-     3:[43,'arc-exit',95,96],4:[185,'arc-clearing',92,81],5:[183,'valley',86,92]
+     3:[43,'arc-exit',95,96],4:[185,'arc-clearing',92,81],5:[183,'valley',86,92],
+     6:[52,'north',83,80],7:[184,'coast',73,72],8:[161,'port',83,80]
     }[south.gates.length];
     check(stop&&stop[0]===previous,'Unexpected return south of the mountain');
     const landing=scene(q,stop[1]);
@@ -440,7 +500,8 @@ export function auditCampaignRolls(data,q){
    previous=0;
   }
   const tunnel=passage&&(map===123||map===183);
-  if(world?!ur&&!home&&!beyond:!tunnel&&!(mountain&&map===92)&&(map<103||map>106)){
+  const temple=shrine&&[97,99,100].includes(map);
+  if(world?!ur&&!home&&!beyond:!temple&&!tunnel&&!(mountain&&map===92)&&(map<103||map>106)){
    check(b[10]!==32,'Unexpected encounter outside the route');continue;
   }
   const vehicle=world?a[79]:0;
@@ -457,7 +518,11 @@ export function auditCampaignRolls(data,q){
    ((b.readUInt16LE(28)-a.readUInt16LE(28))&65535)===1,'Campaign rate and step '+where);
   // Boarding and leaving the canoe consume a move, not a BC68 roll.
   const change=world&&(flags&w.travel[vehicle][0]);
-  if(change){
+  if(change&&grove&&shrine){
+   const ship=unpack(scene(q,'port').state);
+   check(!vehicle&&b[79]===3&&ship[0]===1&&ship[1]===x&&ship[2]===y&&!(flags&w.travel[3][0]),'Enterprise boarding '+where);
+   shrine.board++;
+  }else if(change){
    check(home&&(vehicle===0||vehicle===2)&&b[79]===(vehicle^2)&&
     !(flags&w.travel[b[79]][0])&&(unpack(back.state)[46]&1),'Canoe transition '+where);
    changes++;
@@ -469,7 +534,7 @@ export function auditCampaignRolls(data,q){
    const gate=grove?b[9]:col[2*tile+1];
    check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
    if(grove){
-    check(w.gates[gate]==={29:185,5:43,11:51}[gate],'South destination '+where);
+    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161}[gate],'South destination '+where);
    }else if(home){
     check(w.gates[gate]===10&&!kazus,'Return to Kazus');
     kazus=true;
@@ -481,9 +546,15 @@ export function auditCampaignRolls(data,q){
   if(beyond&&world){
    if(grove&&(flags&128)){
     const gate=col[2*tile+1],n=south.gates.length;
-    const expected=[[29,92,81],[132,95,96],[132,95,96],[29,92,81],[132,95,96],[11,82,85]][n];
-    check(expected&&!vehicle&&gate===expected[0]&&x===expected[1]&&y===expected[2],'South gate '+where);
-    if(gate!==132)check(b[10]===128&&b[9]===gate,'Direct world entry '+where);
+    const expected=valley?sequence[n]:[[29,92,81],[132,95,96],[132,95,96],[29,92,81],[132,95,96],[11,82,85],[8,73,72],[12,83,80],[134,79,76]][n];
+    check(expected&&vehicle===(gate===134?3:0)&&gate===expected[0]&&x===expected[1]&&y===expected[2],'South gate '+where);
+    if(gate===134){
+     const cpu=stateCpu(data),at=0x50010+data.readUInt16LE(0x58890+6*2);
+     cpu.m.set(unpack(scene(q,'port').state),0x6000);
+     cpu.m.set(data.subarray(at,at+64),0x7b00);
+     cpu.call(0x9274);cpu.call(0x9319);
+     check(!cpu.m[0x6c]&&b[9]===134&&!b[10],'C911 Nepto clear');
+    }else if(gate!==132)check(b[10]===128&&b[9]===gate,'Direct world entry '+where);
     else{
      // 9274 publishes the common condition before 9319 selects event
      // 20. The denied step retains 84h. FB 05 replaces it on success.
@@ -517,8 +588,10 @@ export function auditCampaignRolls(data,q){
   }
   m[0x78]=m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
   if(map===92)mountain.climb++;
+  else if(temple)shrine[map]++;
   else if(tunnel)passage[map]++;
   else if(!world)cave++;
+  else if(grove&&vehicle===3)shrine.sea++;
   else if(grove)south.rolls++;
   else if(outside)mountain.approach++;
   else if(ur)grass++;
@@ -544,10 +617,14 @@ export function auditCampaignRolls(data,q){
  if(back)check(foot&&canoe&&changes===2&&flight&&kazus,'Canoe, airship and Kazus');
  if(west)check(west.flight&&west.contacts===2&&west.walkRolls&&west.entries===2,'Flight, blast and Canaan revisit');
  if(mountain)check(mountain.events.join()==='18,19'&&mountain.climb>0,'Enter mountain and nest in order');
- if(south)check(south.gates.join()===(passage?'29,132,5,29,5,11':'29,132,5')&&south.rolls>0,'South gate sequence');
+ if(south)check(south.gates.join()===(valley?sequence.map(v=>v[0]).join():shrine?'29,132,5,29,5,11,8,12,134':passage?(q.storyShots.some(t=>t.label==='save-before')?'29,132,5,29,5':'29,132,5,29,5,11'):'29,132,5')&&south.rolls>0,'South gate sequence');
  if(passage){
   check(passage[123]&&passage[183],'Both tunnel encounter tables');
   south.passage=passage;
+ }
+ if(shrine){
+   check(shrine.board===1&&shrine.sea===5&&shrine[97]&&shrine[99]&&shrine[100],'Shrine encounters and sailing');
+   south.shrine=shrine;
  }
  return {...(south?{south}:{}),...(mountain?{mountain}:{}),...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
 }

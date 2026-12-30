@@ -5,6 +5,7 @@ import {input,ROOT,hash,check} from './source.mjs';
 import {auditCidParty,auditMountainParty,auditCampaignBattles,auditCampaignSave,auditCampaignResume,auditCastleParty,auditSealedCave} from './campaign-resume.mjs';
 import {campaign} from './world-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
+import {auditShrine,auditCoast} from './shrine-audit.mjs';
 import {auditVikings} from './vikings-audit.mjs';
 import {auditGrove} from './tozus-audit.mjs';
 import {auditFlights} from './dragon-flight.mjs';
@@ -38,7 +39,18 @@ const passageArg=process.argv.find(a=>a.startsWith('--passage='));
 check(!passageArg||vikings,'--passage needs --vikings');
 const passage=passageArg?.slice(10)??'stock';
 check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passage spell plan');
-const route=vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const expedition=process.argv.includes('--nepto');
+check(!expedition||vikings&&passage==='stock','--nepto needs the stock --vikings party');
+const phases=['coast','drill','study','temple'];
+const plan=process.argv.find(a=>a.startsWith('--shrine='))?.slice(9);
+check(plan===undefined||expedition&&phases.includes(plan),'Choose the Nepto journey');
+const shrine=plan??'coast';
+const valleySave=process.argv.includes('--valley-save'),via=process.argv.indexOf('--valley-from');
+const valleyResume=via>=0?process.argv[via+1]:null;
+check(!valleySave||vikings&&!expedition&&passage==='stock','Valley save follows the stock tunnel');
+check(via<0||expedition&&/^[a-f0-9]{12}$/.test(valleyResume),'Valley resume needs --nepto and the prior build ID');
+check(!expedition||valleyResume,'--nepto requires --valley-from');
+const route=valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+'-runner'):
@@ -49,14 +61,14 @@ const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
- try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--sasune')||process.argv.includes('--kazus')||process.argv.includes('--spring-probe')||process.argv.includes('--altar')||process.argv.includes('--ur')||process.argv.includes('--wind'))?1800000:300000});console.log(x.stdout);}
+ try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--sasune')||process.argv.includes('--kazus')||process.argv.includes('--spring-probe')||process.argv.includes('--altar')||process.argv.includes('--ur')||process.argv.includes('--wind'))?expedition?5400000:1800000:300000});console.log(x.stdout);}
  catch(e){console.error(e.stdout,e.stderr);throw e;}
 };
 if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit=(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(expedition?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
@@ -83,7 +95,24 @@ const sourceFile=trainedAt<0?file:dir+'/ff3-campaign-'+sourceId+'.gbc';
 const prefix=dir+'/campaign-start-'+sourceId+'-0';
 const out=dir+(campaignResume?'/campaign-'+route+'-':campaignSave?'/campaign-start-':desch?(sealIsolation?'/desch-event-':'/desch-'):canaan?(sealIsolation?'/canaan-event-':'/canaan-'):sealIsolation?'/seal-event-':sasune?'/sasune-cid-':springProbe?'/ur-springs-':kazus?'/kazus-flight-':ur?'/ur-':wind?'/wind-':altar?'/altar-':'/campaign-')+romSha256.slice(0,12)+'-'+opening,output=out+'/result.json',config=out+'/boot.json';
 const home=reuse?(await read(config)).home:await fs.mkdtemp(ROOT+'/.local/mesen-campaign-');
-let checkpoint;
+// The third save is made with the controller in a separate copy of the
+// old cartridge. Both the live record and its on-disk backup must agree.
+async function valleyTransfer(boot,run,id,previous){
+ const cart=dir+'/ff3-campaign-'+id+'.gbc';
+ check(boot.valleySave&&boot.campaignResume&&boot.grove.vikings&&boot.grove.passage==='stock'&&
+  !boot.sealIsolation&&run.inputOnly&&run.done&&run.boots===1&&run.stack.untouched>32&&
+  boot.home===run.home&&boot.romSha256===run.romSha256&&run.romSha256.startsWith(id),'Valley save provenance');
+ const valley=run.storyShots.find(s=>s.label==='valley'),at=run.storyShots.find(s=>s.label==='save-before');
+ check(valley.world&&at.state===valley.state&&at.field.slice(0,4)===valley.field.slice(0,4),'Save directly at tunnel exit');
+ const proof=await auditCampaignResume(data,cart,{...previous,romSha256:run.romSha256},run,{saveAgain:true});
+ const image=await auditCampaignSave(data,cart,run,{previous:{...previous,romSha256:run.romSha256}});
+ check(image.position.join()==='0,0,79,85'&&image.state[322]===136&&image.state.readUInt16LE(332)===0,'Valley and fallen Arc');
+ const battles=auditCampaignBattles(data,run,false,true);
+ const audio=await auditJourneyAudio(data,dir,run,await fs.readFile(dir+'/campaign-valley-save-'+id+'-0/result.json.audit.log','utf8'));
+ return {image,report:{proof,rom:run.romSha256,battery:hash(image.battery),frames:run.frames,
+  stack:run.stack.untouched,battles:battles.results,requests:audio.requests.length,writes:audio.bus[6],spread:audio.timerSpreadMs}};
+}
+let checkpoint,transfer;
 if(campaignResume){
  const raw=await fs.readFile(prefix+'/result.json');
  const source=JSON.parse(raw),boot=await read(prefix+'/boot.json'),prior=await read(prefix+'/audit.json');
@@ -133,13 +162,30 @@ if(campaignResume){
   auditCastleParty(data,next);
   checkpoint=await auditCampaignSave(data,file,next,{previous:checkpoint});
  }
+ if(valleyResume){
+  const prior=dir+'/campaign-valley-save-'+valleyResume+'-0';
+  const boot=await read(prior+'/boot.json'),run=await read(prior+'/result.json');
+  transfer={boot,run,previous:checkpoint};
+  checkpoint=await auditCampaignSave(data,dir+'/ff3-campaign-'+valleyResume+'.gbc',run,
+   {previous:{...checkpoint,romSha256:run.romSha256}});
+  checkpoint={...checkpoint,romSha256};
+  for(const phase of phases.slice(0,phases.indexOf(shrine))){
+   const coast=dir+'/campaign-valley-'+phase+'-'+romSha256.slice(0,12)+'-0';
+   const leg=await read(coast+'/result.json'),config=await read(coast+'/boot.json');
+   check(leg.inputOnly&&leg.stack.untouched>32&&config.valleyResume===valleyResume&&
+    config.grove.shrine===phase&&config.home===leg.home,'Coastal campaign provenance');
+   await auditCampaignResume(data,file,checkpoint,leg,{saveAgain:true});
+   transfer[phase]=hash(await fs.readFile(coast+'/result.json'));
+   checkpoint=await auditCampaignSave(data,file,leg,{previous:checkpoint});
+  }
+ }
  if(!reuse){
   await fs.mkdir(home+'/Saves');
   // Mount an exact copy. The first run's real save remains immutable.
   await fs.copyFile(checkpoint.path,home+'/Saves/'+file.split('/').at(-1).replace(/\.gbc$/,'.srm'));
  }
 }
-const spec={...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -150,7 +196,27 @@ const q=await read(output);
 check(JSON.stringify(await read(config))===JSON.stringify(spec)&&q.home===home&&q.romSha256===romSha256&&
  q.done&&q.boots===1&&q.stack.untouched>32&&(!(campaignSave||campaignResume)||q.inputOnly===true),'Uninterrupted boot and stack reserve');
 const log=await fs.readFile(output+'.audit.log','utf8');
+if(valleySave){
+ const {report}=await valleyTransfer(spec,q,romSha256.slice(0,12),checkpoint);
+ await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));
+ console.log(JSON.stringify(report));process.exit(0);
+}
 const sound=await auditJourneyAudio(data,dir,q,log);
+if(valleyResume){
+ const firstLeg=shrine==='coast';
+ const prior=firstLeg?(await valleyTransfer(transfer.boot,transfer.run,valleyResume,transfer.previous)).report:
+  {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,battery:hash(checkpoint.battery)};
+ const resumed=await auditCampaignResume(data,file,checkpoint,q,{saveAgain:shrine!=='temple'});
+ const campaign=auditCampaignBattles(data,q,false,false);
+ const trip=shrine!=='temple'?auditCoast(data,q,sound,shrine):auditShrine(data,q,sound,log,(await read(dir+'/encounter-resources.json')).profiles);
+ const labels=firstLeg?['hideout','vikings',...trip.labels]:trip.labels,storyShots=q.storyShots.filter(t=>labels.includes(t.label));
+ check(storyShots.length===labels.length,'All valley route captures');
+ const shrinePixels=await auditLandings(data,region,{home,storyShots},passageLayout(data));
+ const report={romSha256,resultSha256:hash(await fs.readFile(output)),prior,resumed,campaign,shrine:trip,shrinePixels,frames:q.frames,stack:q.stack.untouched,
+  requests:sound.requests.length,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
+ await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));
+ console.log(JSON.stringify(report));process.exit(0);
+}
 if(wind&&!campaignResume)check([...log.matchAll(/wind-lcd:([\d,]+)/g)].at(-1)?.[1]==='5,2','DB blank only on entry and restore');
 const scene=label=>q.storyShots.find(s=>s.label===label);
 const {events}=await read(dir+'/encounter-resources.json');
@@ -254,6 +320,7 @@ const sasunePixels=sasune&&!campaignSave&&!confirmSave?await auditLandings(data,
 const canaanPixels=canaan?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['smith-gate','smith-done','smith-repeat-done','kazus-upgraded','boulder-near','boulder-gone','boulder-crossed',
  'canaan','cid-left','cid-absent'].includes(s.label))}):0;
+// Both Dragon Peak and Nepto use a capture named nest. Keep each leg local.
 const deschPixels=desch?await auditLandings(data,region,{home,storyShots:q.storyShots.filter(s=>
  ['canaan-armor-closed','canaan-magic-closed','canaan-weapon-closed','canaan-item-closed',
   'arrival','inn','rested','outside','water','elixir-done','home','wife','cured','cid-wall-done','candle-done',

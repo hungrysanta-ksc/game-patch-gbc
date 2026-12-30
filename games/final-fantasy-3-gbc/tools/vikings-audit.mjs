@@ -17,8 +17,8 @@ const script=(rom,id)=>decodeEvent(rom,rom.readUInt16LE(0x58610+id*2)).commands;
 
 // 8E27 counts eligible guests before charging. The inn's 175 script
 // restores HP/MP and clears some conditions, but never invokes DF.
-export function lodge(rom,before){
- const c=stateCpu(rom),m=c.m,at=record(rom,0x58210,225);
+export function lodge(rom,before,keeper=225){
+ const c=stateCpu(rom),m=c.m,at=record(rom,0x58210,keeper);
  m.set(before,0x6000);m.set(rom.subarray(at,at+64),0x7b00);
  c.call(0x8e27);
  const fee=m[97]+256*m[98]+65536*m[99];

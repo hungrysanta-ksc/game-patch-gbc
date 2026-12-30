@@ -148,6 +148,11 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommand
  memcpy(battle_result->types,status_tail.types,8);for(i=0;i<8;i++)battle_result->remaining+=battle_result->types[i]!=255;
  for(i=0;i<4;i++)if(battle_result->records[i][1]&1)battle_result->near|=128>>i;
  battle_result->first=encounter_first;battle_result->flags=a->flags;battle_result->message=255;
+#ifdef FF3_WORLD
+ /* 2E/9E98 takes bit 5 from the live background before 34/87EC
+  * rotates it into B88D's Mini lock. A400's actor rows are shared. */
+ battle_result->flags|=(scene_background&32)>>1;
+#endif
  memcpy(enemy_plan->ids,message_monsters+8,4);
  for(i=0;i<4;i++)if(enemy_plan->ids[i]==0xb4||enemy_plan->ids[i]==0xd2)break;
  uses_rng=i<4;

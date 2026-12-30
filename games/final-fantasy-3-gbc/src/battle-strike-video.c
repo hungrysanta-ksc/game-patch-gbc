@@ -38,6 +38,10 @@ uint8_t ff3_summon_wand(uint8_t frame) BANKED;
 #include "battle-workspace.h"
 #ifdef FF3_PAIRED
 #include "battle-ordinary-video.h"
+extern const uint8_t strike_mini_wand[];
+/* Pose 14 uses party CHR only. B0E6 can borrow the otherwise unused
+ * job casting page (57..72), leaving 73..88 and raw OAM intact. */
+#define MINI_WAND (party_motion.status[actor]&5 && !(party_motion.status[actor]&8) && !animation_state.item && !animation_state.summon && !pre_school[animation_state.spell])
 #endif
 extern volatile uint8_t quake_next;
 /* Phase 15 reuses the item cast frame counter. */
@@ -313,10 +317,23 @@ static uint8_t precast(void){
   if(!*active)active[1]--;
   n=pre_shot(out,back,frame-limit-1,n);if(!n)return 0;
  }
+#ifdef FF3_PAIRED
+ if(frame<44&&MINI_WAND){
+  uint8_t wand=pre_wands[frame>>2],slot=wand==73?8:9;
+  out[4*slot+2]=57+2*(wand-72)+((frame>>1)&1);
+  out[4*slot+3]=back?35:3;
+  out[72]=0; /* bubble 8 now shares the wand's priority and tile */
+ }
+#endif
  memcpy(out+104,battle_workspace.map+160,24);
  memcpy(animation_linework,animation_lines,144);
  for(i=0;i<n;i++){
   if(!(i&3))ff3_native_service();
+  /* Pose 14 keeps six logical entries for B129/B295. As in pre_begin,
+   * a blank party tile must not consume a hardware scanline slot.
+   * Do this after projection so stars and missiles retain their origin. */
+  if(i<6&&!out[i*4+2]&&!(out[i*4+3]&8)){out[i*4]=0;continue;}
+  if(!out[i*4])continue;
   for(j=0;j<8;j++)if(++animation_linework[out[i*4]-16+j]>10)return 0;
  }
  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
@@ -437,7 +454,12 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    if(animation_state.summon&&!animation_state.summon_kind&&(animation_state.summon_id==3||animation_state.summon_id==5||animation_state.summon_id==7)){phase=20;frame=0;goto pending;}
 #endif
    phase=0;party_work=0;return 1;}
-  ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);phase=11;
+#ifdef FF3_PAIRED
+  if(MINI_WAND)ff3_text_rom_copy(0,0x8390,54,strike_mini_wand,256);
+  else
+#endif
+  ff3_text_rom_copy(0,0x8390,54,strike_jobs+(uint16_t)status_tail.jobs[actor]*256,256);
+  phase=11;
  }
  if(phase==11){
 #ifdef FF3_SCENE_LAYOUT

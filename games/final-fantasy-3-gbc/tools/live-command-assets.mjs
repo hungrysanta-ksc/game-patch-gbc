@@ -73,6 +73,39 @@ function starEnd(rom,wide=false){
  }
  return tiles;
 }
+// 33/B0E6 places the right lower wand quadrant exactly on bubble 8.
+// Resolve their common palette in OAM priority order. The other objects,
+// raw coordinates and the original 44 waits stay independent.
+export function miniWandPage(rom){
+ const frames=[],page=Buffer.alloc(256),known=new Set();
+ magicSource(rom,{profile:0,spell:1,mask:128,itemActor:1,rows:[0,0,0,0],
+  traceCast:t=>{if(t.pc===0xb0e6)frames.push(t);}});
+ check(frames.length===44,'Black school waits');
+ for(const [i,{raw,chr}] of frames.entries()){
+  const wand=rom[offset(0x33,0xb1d7)+(i>>2)];
+  const slot=wand===73?8:9,at=2*(wand-72)+((i>>1)&1),tile=Buffer.alloc(16);
+  check(at>=0&&at<14&&raw[slot*4]===raw[72]&&raw[slot*4+3]===raw[75],'Wand and bubble origins');
+  for(const j of [18,slot]){
+   const id=raw[j*4+1]-73,a=raw[j*4+2];
+   check(id>=0&&id<16&&(a&63)===3,'Same school palette');
+   for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const k=id*16+(a&128?7-y:y),bit=a&64?1<<x:128>>x,dst=128>>x;
+    if(!((chr[k]|chr[k+8])&bit))continue;
+    for(let p=0;p<2;p++)tile[2*y+p]=(tile[2*y+p]&~dst)|(chr[k+8*p]&bit?dst:0);
+   }
+  }
+  check(!known.has(at)||page.subarray(16*at,16*at+16).equals(tile),'Repeated wand phase');
+  known.add(at);tile.copy(page,16*at);
+ }
+ check(known.size===14,'Seven wands and both bubble phases');
+ return page;
+}
+export async function appendWandPage(rom,gen){
+ const path=gen+'/strike54.c',s=await fs.readFile(path,'utf8');
+ check(s.includes('const uint8_t strike_restore[]')&&!s.includes('strike_mini_wand'),'Generate strike54 before appending the Mini wand');
+ const page='const uint8_t strike_mini_wand[]={'+[...miniWandPage(rom)]+'};\n';
+ await fs.writeFile(path,s.replace('const uint8_t strike_restore[]',page+'const uint8_t strike_restore[]'));
+}
 // B09B borrows one 16-tile school page. A7A5 indexes the original
 // direction table by layout, attacker and target, before any mirroring.
 export function precastAssets(rom){
@@ -239,6 +272,7 @@ export function enemyDictionary(){
  return {pack,emit};
 }
 export async function liveCommandAssets(rom,gen,profiles,paired=false){
+ if(paired)await appendWandPage(rom,gen);
  await fs.writeFile(gen+'/precast-assets.h',precastAssets(rom));
  const state=sourceInitialState(rom),groups=new Map(),descriptors=[],proof=[],owners=new Map(),dictionary=enemyDictionary();
  for(const p of profiles){const [formation,...rest]=p.key,counts=rest.slice(0,4),back=!!rest[4];
