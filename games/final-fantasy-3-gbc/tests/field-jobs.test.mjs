@@ -232,6 +232,25 @@ int main(void){
    const idx=v===0?255:v,dir=v&1?128:0;
    compare(s,[3,a,idx,dir],sourceMedicine(data,s,a,17,idx,dir));
   }
+  // A level-six Red Mage can cast Cure in Mini. The town blocks
+  // another transformation, not the entire magic grid.
+  for(const flags of [0,data[0x73c10+43]]){
+   const s=seed(3,5,5);
+   for(let k=0;k<4;k++){
+    s[258+64*k]=8;
+    s.writeUInt16LE(12,268+64*k);s.writeUInt16LE(96,270+64*k);
+   }
+   s[496]=7;s[498]=1;s[711]=8;s[712]=32;
+   compare(s,[6,3,252,flags],{state:s,result:1});
+   compare(s,[6,3,247,flags],{state:s,result:flags?119:1});
+   for(const target of [1,4]){
+    const healed=sourceFieldCast(data,s,3,252,target,s[0],s[1]);
+    assert.equal(healed.state[496],6);
+    assert.ok(healed.state.readUInt16LE(332)>12);
+    assert.equal(healed.state[450],8);
+    compare(s,[4,3,252,target],healed);
+   }
+  }
   const fieldIds=[204,210,211,216,218,224,225,238,239,240,246,247,252,253,254];
   for(const id of fieldIds.filter(i=>![216,239,254].includes(i))){
    for(let v=0;v<128;v++)for(let target=0;target<([204,211].includes(id)?4:5);target++){

@@ -208,6 +208,7 @@ class Program {
    // No debugger writes, including at boot. Walk each map with joypad
    // input and allow any naturally selected fights to interrupt the trip.
    bool opening=c.TryGetProperty("opening",out var startChoice);
+   bool southbound=false;
    bool campaignResume=c.TryGetProperty("campaignResume",out _);
    string tactic=c.TryGetProperty("tactic",out var planC)?planC.GetString()??"":"";
    bool djinn=c.TryGetProperty("djinn",out _);
@@ -490,7 +491,8 @@ class Program {
     // battle. Capture both the live bank-5 record and all 14 VRAM tiles.
     var leaderEntry=c.TryGetProperty("northJobs",out var probeLeader)&&probeLeader.GetBoolean()
      ?new{record=Mem(39,0x5040,64),tiles=Mem(43,0xf0,224)}:null;
-    if(c.TryGetProperty("tozus",out _))StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,256)});
+    if(southbound)StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,768)});
+    else if(c.TryGetProperty("tozus",out _))StoryShot("mini-encounter-"+cycle,new{records=Mem(39,0x5000,256)});
     entries.Add(new{boss,frames,leaderEntry,monsters=Bytes("message_monsters",12),formation=Num("scene_formation",2),seed=Num("scene_rng_seed"),terrain=Num("scene_background"),counts=Bytes("encounter_counts",4),profile=Num("scene_profile",profileBytes),type=Num("encounter_type"),party=Bytes("ff3_game_state",1024)});
     if(boss){Assert(Num("scene_formation",2)==(hein?83:365),"F7 boss");journeyBoss=true;}
     bool garudaFight=Num("scene_formation",2)==361&&c.TryGetProperty("tozus",out var bird)&&bird.TryGetProperty("garuda",out _);
@@ -1243,7 +1245,7 @@ class Program {
      Keys("");
      var after=Bytes("field",size);
      commands.Add(new{before,after,speed,partyBefore,partyAfter=traceLava?Bytes("ff3_game_state",512):null});
-     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(!campaignResume&&c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _))||c.TryGetProperty("tozus",out _));if(done)return;recover?.Invoke();}
+     if(F(10)==32||Num("scene_phase")!=1){Battle(false,(!campaignResume&&c.TryGetProperty("sasune",out _)&&id is >=103 and <=106)||(id==92&&c.TryGetProperty("desch",out _))||southbound||c.TryGetProperty("tozus",out _));if(done)return;recover?.Invoke();}
      else if(F(10)!=0||Num("story_transition")!=0){
       for(int t=0;Num("story_revision")==revision;t++){if(t>=600)throw new Exception("Stair "+Status());JourneyFrame();}
      }
@@ -1263,7 +1265,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=c.TryGetProperty("tozus",out _);
+     bool miniShot=southbound||c.TryGetProperty("tozus",out _);
      if(miniShot)Idle(36);
      if(miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128){
       Idle(3);before=new{first=Mem(7,(uint)F(46)<<8,160),second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48),sewer=true};
@@ -1772,8 +1774,9 @@ class Program {
      Walk(F(24),"U");Snapshot("up");
      Idle(25);done=true;return;
     }
-    if(c.TryGetProperty("tozus",out var miniRoute)){
-     // A local Desch checkpoint. Only buttons from here, including each
+    if(c.TryGetProperty("tozus",out var southRoute)){SouthRoad(southRoute);return;}
+    void SouthRoad(JsonElement miniRoute){
+     // Continue from the live party or a local checkpoint. Only buttons from here, including each
      // movement that advances BC68 and every attempt to flee.
      void Tap(string keys){foreach(char ch in keys){MenuKey(ch);Idle(9);}}
      void Spring(string label,char direction){
@@ -3155,9 +3158,16 @@ class Program {
       done=true;return;
      }
      Snapshot("desch-start");Walk(255,"RR");Snapshot("grove");
-     Walk(185,"UULUULL");Spring("restore",'L');
-     Walk(185,"RRRUUU");Spring("revive",'U');
-     Walk(185,"DDDRRR");Spring("cleanse",'R');
+     if(southbound){
+      // E8 3F + DF first. D4/D5 skip dead members.
+      Walk(185,"UULUURUUU");Spring("revive",'U');
+      Walk(185,"DDDLLL");Spring("restore",'L');
+      Walk(185,"RRRRRR");Spring("cleanse",'R');
+     }else{
+      Walk(185,"UULUULL");Spring("restore",'L');
+      Walk(185,"RRRUUU");Spring("revive",'U');
+      Walk(185,"DDDRRR");Spring("cleanse",'R');
+     }
      Walk(185,"LLLDDDD");Snapshot("clearing");
      int student=miniRoute.GetProperty("student").GetInt32();
      if(student>=0){
@@ -3169,19 +3179,24 @@ class Program {
        StoryShot("denied");Tap("BBB");
       }
      }
-     Transform("one",false);
+     // The campaign Red Mage has two charges. Keep one to test the
+     // town restriction and use the other on all four together.
+     if(!southbound)Transform("one",false);
      Walk(255,"RDDDDRRDDDDDDDDDDD");Snapshot("closed");
-     Assert(F(24)==255,"A single Mini must not open Tozus");
-     Walk(255,"U");Transform("normal",false);Transform("mini",true);
+     Assert(F(24)==255,"Tozus requires all four members in Mini");
+     Walk(255,"U");
+     if(!southbound)Transform("normal",false);
+     Transform("mini",true);
      int beforeMini=entries.Count;
-     for(int i=0;entries.Count==beforeMini&&i<512;i++)Walk(255,"RL");
-     Assert(entries.Count>beforeMini,"Natural encounter in Mini");
+     for(int i=0;entries.Count==beforeMini&&!done&&i<512;i++)Walk(255,"RL");
+     Assert(!done&&entries.Count>beforeMini,"Natural encounter in Mini "+Status());
      Snapshot("mini-return");
      Walk(255,"D");Snapshot("tozus");Walk(43,"LL");Snapshot("advice");
      ChooseMini(mage);
      Assert(Num("field_menu_message")==119,"Map 43 form protection");
      StoryShot("restricted");Tap("ABB");Snapshot("protected");
      Walk(43,"LLLLLLLLLLLLDDLLDDDDDD");Snapshot("village");
+     if(southbound){done=true;return;}
      if(miniRoute.TryGetProperty("vikings",out _)){
       Walk(43,"DLDD");Snapshot("inn");
       Walk(46,"UUURRRRU");MenuKey('U');ListStock("remedies",9);
@@ -3244,6 +3259,7 @@ class Program {
       Idle(24);Snapshot("resumed");
       if(djinn&&!training)SealedRoad();
       else if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
+      if(c.TryGetProperty("grove",out var grove)){southbound=true;SouthRoad(grove);}
       done=true;return;
      }
      StoryShot("start-menu");

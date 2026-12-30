@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {stateCpu} from '../tools/state-source.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
+import {miniEntry,springParty} from '../tools/tozus-audit.mjs';
 import {miniSteps} from '../tools/story-field-source.mjs';
 import {sourceFieldCast,fieldJobAssets} from '../tools/field-jobs-source.mjs';
 import {fightSeed,sourceFight} from '../tools/battle-fight-source.mjs';
@@ -64,4 +65,34 @@ test('B1D9 / B90D: Mini does not weaken a caster, but bypasses the recipient def
  assert.deepEqual(numbers('normal'),[396,198]);
  assert.deepEqual(numbers('mini-caster'),numbers('normal'));
  assert.deepEqual(numbers('mini-party'),[860,430]);
+});
+
+test('Copse E8/DF revives before D4/D5. E8 E8 preserves Mini',()=>{
+ const p=Buffer.alloc(1024);
+ p[450]=128;p[258]=12;
+ p.writeUInt16LE(96,462);p[497]=7;p[499]=2;
+ const revived=springParty(r,p,148);
+ assert.equal(revived[450],0);
+ assert.equal(revived.readUInt16LE(460),1);
+ const rested=springParty(r,revived,149);
+ assert.equal(rested.readUInt16LE(460),96);
+ assert.equal(rested[496],7);assert.equal(rested[498],2);
+ const cleansed=springParty(r,rested,173);
+ assert.equal(cleansed[258],8);
+ assert.equal(p[450],128);
+});
+
+test('All four compact sprites still require the original HP and equipped stats',()=>{
+ const p=Buffer.alloc(1024),b=Buffer.alloc(768);
+ for(let i=0;i<4;i++){
+  const k=64*i;
+  p[k+258]=b[k+1]=8;
+  p.writeUInt16LE(325+i,k+268);b.writeUInt16LE(325+i,k+3);
+  p[k+291]=b[k+25]=13;
+ }
+ miniEntry(p,b);
+ for(const offset of [1,67,153,227]){
+  const bad=Buffer.from(b);bad[offset]^=8;
+  assert.throws(()=>miniEntry(p,bad),/Mini entry/);
+ }
 });
