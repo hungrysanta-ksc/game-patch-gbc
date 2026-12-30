@@ -40,11 +40,39 @@ local stars,desert={},{}
 -- Record actual FF46 transfers through E0, EF 01, EF 04 and E1. The LCD
 -- debugger can miss a publication between two consecutive frame stops.
 local blast,prior={},nil
+local flights,leader,waterfall={},{},{}
+if dragonAudit then
+ -- E55B, 31: sample actual BG data writes for the four damaging
+ -- steps, including the original-colour publication at speed zero.
+ local stripe={}
+ emu.addMemoryCallback(function(_,v)
+  if read(sym.scene_phase)~=1 or read(sym.field+24)~=31 or read(sym.field+23)~=0
+     or (read(sym.field+8)&8)==0 or read(sym.field+9)~=0 then return end
+  stripe[#stripe+1]=string.format('%02x',v)
+  if #stripe==32 then
+   waterfall[#waterfall+1]=read(sym.field+5)..':'..read(sym.field+73)..':'..table.concat(stripe)
+   stripe={}
+  end
+ end,emu.callbackType.write,0xff69,0xff69,emu.cpuType.gameboy)
+end
 -- 3B/A8A9: observe actual DMA, including repeated pages during a slow tick.
 -- C9 hides the leader first. The first ten entries belong to the sand.
 if worldAudit and sym.npc_event then
  emu.addMemoryCallback(function(_,page)
   if read(sym.scene_phase)~=1 or read(sym.field+24)~=255 then return end
+  if dragonAudit and read(sym.npc_active)~=0 and read(sym.npc_execution+1)==239 then
+   local id=read(sym.npc_event)
+   if id==18 or id==19 then
+    local h=0
+    for i=0,159 do h=(h*33+read(page*256+i))&0xffffffff end
+    if not leader[id] then
+     local bytes={}
+     for i=0,15 do bytes[i+1]=string.format('%02x',read(page*256+i)) end
+     leader[id]=table.concat(bytes)
+    end
+    flights[#flights+1]=id..':'..page..':'..read(sym.field+64)..':'..h
+   end
+  end
   if (read(sym.npc_event)==17 or read(sym.npc_event)==37) and read(sym.npc_active)~=0 then
    local function contents(base)
     local row={}
@@ -264,6 +292,11 @@ emu.addEventCallback(function()
     for i=1,#secondRise,20 do emu.log('second-rise:'..table.concat(secondRise,',',i,math.min(i+19,#secondRise))) end
     local header='second-fall:'..secondPrefix..':'..#secondFall..':'
     for i=1,#secondFall,20 do emu.log(header..table.concat(secondFall,',',i,math.min(i+19,#secondFall))) end
+   end
+   for i=1,#waterfall,8 do emu.log('waterfall:'..i..':'..table.concat(waterfall,',',i,math.min(i+7,#waterfall))) end
+   if #flights>0 then
+    for id=18,19 do if leader[id] then emu.log('dragon-leader:'..id..':'..leader[id]) end end
+    for i=1,#flights,24 do emu.log('dragon-dma:'..#flights..':'..i..':'..table.concat(flights,',',i,math.min(i+23,#flights))) end
    end
    if prior then emu.log('boulder-prior:'..prior) end
    for i=1,#blast,4 do emu.log('boulder-dma:'..i..':'..table.concat(blast,',',i,math.min(i+3,#blast))) end
