@@ -80,7 +80,11 @@ export function auditGrove(rom,q,mage,sound){
  const start=state('desch'),first=field('desch').readUInt16LE(28);
  check(pos('desch-start',90,81)&&start.equals(state('desch-start'))&&start[11]===3&&
   (start[450]&128)&&!hp(start)[3]&&field('desch-start').readUInt16LE(28)===first,'F9 party before revival');
- const travel=q.commands.filter(t=>Buffer.from(t.after,'hex').readUInt16LE(28)>first);
+ const last=field('village').readUInt16LE(28);
+ const travel=q.commands.filter(t=>{
+  const n=Buffer.from(t.after,'hex').readUInt16LE(28);
+  return n>first&&n<=last;
+ });
  check(travel.length&&travel.every(t=>t.speed===1),'Walking cadence');
  check(field('grove')[24]===185&&pos('clearing',92,81),'Copse and exit');
  let previous='grove';

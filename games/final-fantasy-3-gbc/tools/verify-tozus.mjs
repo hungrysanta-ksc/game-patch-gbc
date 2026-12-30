@@ -8,6 +8,7 @@ import {campaign} from './world-source.mjs';
 import {sourceSeal} from './state-source.mjs';
 import {fieldJobAssets,sourceFieldCast,sourceFieldScroll} from './field-jobs-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
+import {auditVikings} from './vikings-audit.mjs';
 import {miniEntry} from './tozus-audit.mjs';
 import {passageLayout} from './desch-audit.mjs';
 import {readRegion} from './cartridge-budget.mjs';
@@ -95,28 +96,7 @@ check(state('advice').equals(state('restricted'))&&mask('protected')===15&&(viki
 const labels=['desch-start','grove','restore-done','revive-done','cleanse-done','clearing','one','closed','normal',
  'mini','mini-return','tozus','advice','protected','village'];
 if(!vikings)labels.push('outside','restored');
-else{
- const at={inn:46,'tozus-rested':46,'inn-exit':43,'magic-store':47,'bread-store':50,
-  clinic:44,ill:44,healed:44,vault:45,treasures:45,tunnel:123,'tunnel-west':183,valley:255,hideout:51,vikings:51};
- for(const [label,map] of Object.entries(at)){
-  labels.push(label);check(f(label)[24]===map&&mask(label)===15,'Mini route '+label);
- }
- const gold=l=>state(l).readUIntLE(28,3),qty=(l,item)=>{
-  const b=state(l),slot=b.subarray(192,224).indexOf(item);
-  return slot<0?0:b[224+slot];
- };
- check(qty('purchase',175)===qty('inn',175)+1&&gold('inn')-gold('purchase')===data.readUInt16LE(0x21e10+350),'Tozus antidote sale');
- const living=members.filter(i=>!(state('purchase')[258+64*i]&192));
- check(gold('purchase')-gold('tozus-rested')===20*living.length,'8E27 Tozus inn');
- check(shot('doctor-text-0').text===613&&!(state('ill')[34]&64)&&(state('healed')[34]&64)&&
-  qty('healed',175)===qty('ill',175)-1,'Clinic item 23 / event 182');
- for(const id of [40,41]){
-  const item=data[0x3c10+id],bit=1<<(id&7);
-  check((state('vault')[69]&bit)&&!(state('treasures')[69]&bit)&&
-   qty('treasures',item)===qty('vault',item)+1,'Shared chest '+id);
- }
- check(worldAt('valley',86,92),'West exit');
-}
+else labels.push(...auditVikings(data,q,false,sound).labels);
 const pixels=await auditLandings(data,region,{home:q.home,storyShots:labels.map(shot)},passageLayout(data));
 const residentViews=vikings?verifyResidentViews(await readRegion(ROOT,'paired')):undefined;
 console.log({residentViews,frames:q.frames,stack:q.stack.untouched,formations:q.entries.map(e=>e.formation),steps:q.commands.length,
