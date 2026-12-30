@@ -1,5 +1,6 @@
-// Audit the battery produced by an input-only campaign. No slot injection,
-// image repacking or debugger writes. Read .srm only after Core.Stop().
+import {sourceEquipmentStats} from './battle-equipment-source.mjs';
+// Audit from the declared boot checkpoint (original or labeled test copy).
+// No live writes. Read the resulting .srm only after Core.Stop().
 import fs from 'node:fs/promises';
 import {basename,join} from 'node:path';
 import {itemUseTables} from './battle-item-use-source.mjs';
@@ -134,13 +135,14 @@ function auditSupplies(data,q){
 }
 
 function auditMedicine(data,q){
- for(const shot of q.storyShots.filter(s=>s.label.startsWith('herb-'))){
-  const before=unpack(shot.state),after=scene(q,shot.label.replace('herb-','clean-'));
-  const actor=Number(shot.label.split('-').at(-1)),slot=before.subarray(192,224).indexOf(175);
-  check(slot>=0&&(before[258+actor*64]&2),'Poisoned recipient '+shot.label);
+ for(const shot of q.storyShots.filter(s=>/^(stone|herb)-/.test(s.label))){
+  const stone=shot.label.startsWith('stone-');
+  const before=unpack(shot.state),after=scene(q,shot.label.replace('stone-','clear-').replace('herb-','clean-'));
+  const actor=Number(shot.label.split('-').at(-1)),slot=before.subarray(192,224).indexOf(stone?170:175);
+  check(slot>=0&&(before[258+actor*64]&(stone?64:2)),'Ailment recipient '+shot.label);
   const use=sourceMedicine(data,before,actor,slot,...unpack(shot.field).subarray(14,16));
   check(use.result===1&&use.state.equals(unpack(after.state))&&unpack(after.field).subarray(14,16).equals(Buffer.from(use.rng)),
-   'A033 antidote and inventory '+shot.label);
+   'A033 status medicine and inventory '+shot.label);
  }
  const treatments=q.storyShots.filter(s=>s.label.startsWith('medicine-'));
  for(const shot of treatments){
@@ -249,7 +251,11 @@ function auditRewards(data,q){
   }
   check(leave.updated===4&&expected.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
    [...actual].flatMap((x,j)=>x===expected[j]?[]:[j]));
-  reports.push({formation:entry.formation,counts:entry.counts,levels:levels(actual),
+  // 80A3/8271 counts selected command slots before turn order, even if an action is later cancelled.
+  const uses=unpack(snap.uses);
+  check(uses.length===16,'Four command slots per party member');
+  const selectedSlots=[0,1,2,3].map(k=>[...uses.subarray(k*4,k*4+4)]);
+  reports.push({formation:entry.formation,counts:entry.counts,selectedSlots,levels:levels(actual),
    experience:[0,1,2,3].map(k=>actual.readUIntLE(259+64*k,3)),gil:actual.readUIntLE(28,3)});
  }
  check(reports.length===q.victories.filter(s=>s.label.startsWith('campaign-')).length,'Every victory returns exactly once');
@@ -344,8 +350,9 @@ export function auditCampaignBattles(data,q,training,djinn){
  const results=q.shots.filter(s=>s.label==='return');
  check(results.length===q.entries.length&&results.every((end,i)=>end.cycles===i+1&&
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
- if(!djinn&&q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore')){
+ if(!djinn&&q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore'||s.label==='lake')){
   if(q.storyShots.some(s=>s.label==='temple'))check(rewards.some(r=>r.formation===79),'Rat victory');
+  else if(q.storyShots.some(s=>s.label==='lake'))check(rewards.some(r=>r.formation===81),'Gutsco victory');
   else if(!q.storyShots.some(s=>s.label==='offshore'))check(rewards.length&&results.every((s,i)=>s.result===64||
    unpack(q.entries[i].monsters)[4]!==255),'Coast victories or escape with fifth enemy slot occupied');
   return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
@@ -379,7 +386,7 @@ export function auditWalkingParty(data,q,labels,route,guest){
  check(path.every((s,i)=>!i||s.frames>path[i-1].frames),route+' journey order');
  const between=s=>s.frames>begin&&s.frames<end;
  const battles=q.shots.filter(s=>between(s)&&['random','return'].includes(s.label));
- const recovery=q.storyShots.filter(s=>between(s)&&/^(herb-|clean-|medicine-|treated-|cure-before-|cure-after-)/.test(s.label));
+ const recovery=q.storyShots.filter(s=>between(s)&&/^(stone-|clear-|herb-|clean-|medicine-|treated-|cure-before-|cure-after-)/.test(s.label));
  const points=[...path,...battles,...recovery].sort((a,b)=>a.frames-b.frames);
  const count=s=>unpack(s.field).readUInt16LE(28);
  const moves=new Map();
@@ -401,8 +408,8 @@ export function auditWalkingParty(data,q,labels,route,guest){
    check(b.label==='return'&&from===to&&b.cycles===a.cycles+1,route+' route encounter return');
    encounters++;continue;
   }
-  if(a.label.startsWith('herb-')||a.label.startsWith('medicine-')||a.label.startsWith('cure-before-')){
-   check(from===to&&b.label===a.label.replace('herb-','clean-').replace('medicine-','treated-').replace('before-','after-'),route+' recovery order');
+  if(a.label.startsWith('stone-')||a.label.startsWith('herb-')||a.label.startsWith('medicine-')||a.label.startsWith('cure-before-')){
+   check(from===to&&b.label===a.label.replace('stone-','clear-').replace('herb-','clean-').replace('medicine-','treated-').replace('before-','after-'),route+' recovery order');
    continue;
   }
   c.m.set(before,0x6000);
@@ -410,8 +417,16 @@ export function auditWalkingParty(data,q,labels,route,guest){
    const f=moves.get(k);check(f,'Missing '+route+' step '+k);
    if(f[24]!==255){c.m[0x34]=f[5];c.call(0xa0b1);}
   }
+  // A random battle snapshot is taken after AA16 rebuilds the derived
+  // values. In particular the first battle after growth can change them.
+  if(b.label==='random')for(let j=0;j<256;j+=64){
+   const member=c.m.subarray(0x6100+j,0x6140+j),gear=c.m.subarray(0x6200+j,0x6240+j);
+   const current=sourceEquipmentStats(data,Buffer.concat([member,gear,Buffer.alloc(64)]));
+   member.set(current.subarray(0,64));
+   gear.set(current.subarray(64,128));
+  }
   check(after.subarray(27,31).equals(before.subarray(27,31))&&after.subarray(192).equals(c.m.subarray(0x60c0,0x6400)),
-   route+' party, inventory, capacity and gil '+b.label);
+   route+' party, inventory, capacity and gil '+a.label+' to '+b.label+' at '+to+' offsets '+[...after].flatMap((x,j)=>j>=192&&x!==c.m[0x6000+j]?[j]:[]));
  }
  const final=unpack(path.at(-1).state);
  return {steps:count(path.at(-1))-count(path[0]),encounters,levels:levels(final),gil:final.readUIntLE(28,3)};
@@ -425,7 +440,8 @@ export function auditCampaignRolls(data,q){
  const start=q.storyShots.find(s=>s.label==='castle-fighters');
  const back=q.storyShots.find(s=>s.label==='sasune-free');
  const owen=q.storyShots.some(s=>s.label==='tower-sea');
- const voyage=q.storyShots.some(s=>s.label==='offshore');
+ const dwarf=q.storyShots.some(s=>s.label==='lake');
+ const voyage=dwarf||q.storyShots.some(s=>s.label==='offshore');
  const coastal=q.storyShots.some(s=>s.label==='training-return');
  const drill=q.storyShots.some(s=>s.label==='ashore-0');
  const training=drill||q.storyShots.some(s=>s.label==='train-grass');
@@ -436,7 +452,7 @@ export function auditCampaignRolls(data,q){
  const sequence=valley?[
   ...(training?[...(drill?[]:[[11,82,85,'north']]),...rests.map(s=>[12,83,80,s.label])]:[]),
   ...(coastal?[[12,83,80,'north'],[8,73,72,'coast'],[12,83,80,'port'],[134,79,76]]:[]),
-  ...(owen?[[134,79,76],[12,83,80,'supply-exit'],[134,79,76],[25,31,48,'exit',67],[9,63,32]]:voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
+  ...(dwarf?[[13,38,30,'outside',85]]:owen?[[134,79,76],[12,83,80,'supply-exit'],[134,79,76],[25,31,48,'exit',67],[9,63,32]]:voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
  ]:[];
  const land=start||back||valley;
  const w=land&&worldRegion(data,unpack(land.state));
@@ -446,7 +462,7 @@ export function auditCampaignRolls(data,q){
  const mountain=q.storyShots.some(s=>s.label==='desch')?
   {approach:0,climb:0,events:[]}:null;
  const shrine=coastal||voyage?{97:0,99:0,100:0,board:0,sea:0}:null;
- const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85)&&(!shrine||e.formation!==79)&&(!owen||e.formation!==80));
+ const encounters=[],entries=q.entries.filter(e=>e.formation!==78&&(!mountain||e.formation!==85)&&(!shrine||e.formation!==79)&&(!owen||e.formation!==80)&&(!dwarf||e.formation!==81));
  const south=valley||q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
  const passage=south&&q.storyShots.some(s=>s.label==='arc-exit')?{123:0,183:0}:null;
  let outside=false,grove=false;
@@ -455,7 +471,8 @@ export function auditCampaignRolls(data,q){
  if(valley){
   const f=unpack(valley.field);
   x=valley.origin[0]+f[0]+7;y=valley.origin[1]+f[1]+7;
-  if(voyage)check((owen?x===63&&y===35:x===79&&y===75)&&f[24]===255&&f[79]===3,'Resume Enterprise');
+  if(dwarf)check(x===63&&y===32&&f[24]===255&&!f[79],'Resume after Owen');
+  else if(voyage)check((owen?x===63&&y===35:x===79&&y===75)&&f[24]===255&&f[79]===3,'Resume Enterprise');
   else check(x===(coastal||drill?81:86)&&y===(coastal||drill?80:92)&&f[24]===255&&!f[79],'Resume on foot');
   beyond=grove=true;
  }
@@ -512,7 +529,7 @@ export function auditCampaignRolls(data,q){
    previous=0;
   }
   const tunnel=passage&&(map===123||map===183);
-  const tower=owen&&map>=124&&map<=134;
+  const tower=owen&&map>=124&&map<=134||dwarf&&map>=116&&map<=119;
   const temple=shrine&&[97,99,100].includes(map);
   if(world?!ur&&!home&&!beyond:!tower&&!temple&&!tunnel&&!(mountain&&map===92)&&(map<103||map>106)){
    check(b[10]!==32,'Unexpected encounter outside the route');continue;
@@ -533,11 +550,11 @@ export function auditCampaignRolls(data,q){
   const change=world&&(flags&w.travel[vehicle][0]);
   if(change&&grove&&shrine){
    if(vehicle===3){
-    const [lx,ly]=owen?[[81,80],[55,35],[63,34]][shrine.land??0]:[61,81];
+    const [lx,ly]=dwarf?[38,31]:owen?[[81,80],[55,35],[63,34]][shrine.land??0]:[61,81];
     check(voyage&&b[79]===0&&!(flags&w.travel[0][0])&&x===lx&&y===ly,'Disembark '+where);
     shrine.land=(shrine.land??0)+1;
    }else{
-    const ship=unpack(scene(q,owen?['supply-exit','exit'][shrine.board]:voyage?'shore':'port').state);
+    const ship=unpack(scene(q,dwarf?'released':owen?['supply-exit','exit'][shrine.board]:voyage?'shore':'port').state);
     check(!vehicle&&b[79]===3&&ship[0]===1&&ship[1]===x&&ship[2]===y&&!(flags&w.travel[3][0]),'Enterprise boarding '+where);
     shrine.board++;
    }
@@ -553,7 +570,7 @@ export function auditCampaignRolls(data,q){
    const gate=grove?b[9]:col[2*tile+1];
    check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
    if(grove){
-    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161,21:55,23:60,25:67,9:124}[gate],'South destination '+where);
+    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161,21:55,23:60,25:67,9:124,13:85}[gate],'South destination '+where);
    }else if(home){
     check(w.gates[gate]===10&&!kazus,'Return to Kazus');
     kazus=true;
@@ -643,7 +660,8 @@ export function auditCampaignRolls(data,q){
   south.passage=passage;
  }
  if(shrine){
-   if(owen)check(shrine.board===2&&shrine.land===3&&shrine.sea>0,'Gulgan voyage');
+   if(dwarf)check(shrine.board===1&&shrine.land===1&&shrine.sea>0,'Dwarf landing');
+   else if(owen)check(shrine.board===2&&shrine.land===3&&shrine.sea>0,'Gulgan voyage');
    else if(voyage)check(shrine.board===1&&shrine.land===1&&shrine.sea>0,'Enterprise voyage');
    else check(shrine.board===1&&shrine.sea===5&&shrine[97]&&shrine[99]&&shrine[100],'Shrine encounters and sailing');
    south.shrine=shrine;

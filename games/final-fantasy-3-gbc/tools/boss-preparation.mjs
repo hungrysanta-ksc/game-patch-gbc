@@ -1,0 +1,63 @@
+import {rewardTables} from './battle-victory-source.mjs';
+import {sourceSeal,sourceValid} from './state-source.mjs';
+import {check,hash} from './source.mjs';
+
+// Offline test-only setup. Never write the user's slot or a live emulator.
+// Apply the BE5E tables to the current job. Replace only the variable HP
+// bonus with the midpoint of its range, without advancing the battle RNG.
+export function prepareBossTest(data,previous,level){
+ check(Number.isInteger(level)&&level>=1&&level<=99,'Boss test level');
+ const {slot,position}=previous;
+ check(slot===1&&previous.battery.length===32768&&previous.state.length===1024&&
+  previous.battery.subarray(0,1024).equals(previous.state)&&sourceValid(data,previous.state,slot),'Valid test source');
+ const {victory_levels:xp,victory_growth:growth}=rewardTables(data);
+ const next=Buffer.from(previous.state),members=[];
+ for(let i=0;i<4;i++){
+  const c=next.subarray(256+64*i,320+64*i);
+  check(c[0]<22&&c[1]<99&&!(c[2]&192),'Restore KO or stone normally before preparing boss test');
+  const from=c[1]+1,hp=c.readUInt16LE(12);
+  while(c[1]+1<level){
+   const l=c[1]++,v=c[20],at=196*c[0]+2*l,mask=growth[at];
+   c.writeUIntLE(xp.readUIntLE(3*l,3),3,3);
+   c.writeUInt16LE(Math.min(9999,c.readUInt16LE(14)+v+(v>>2)+2*c[1]),14);
+   for(let j=0;j<5;j++)if(mask&(128>>j)){
+    for(const base of [18,23])c[base+j]=Math.min(99,c[base+j]+(mask&7));
+   }
+   for(let j=0;j<8;j++)if(growth[at+1]&(1<<j))c[49+2*j]=Math.min(99,c[49+2*j]+1);
+  }
+  c.writeUInt16LE(c.readUInt16LE(14),12);
+  for(let j=48;j<64;j+=2)c[j]=c[j+1];
+  members.push({from,to:c[1]+1,hp,restored:c.readUInt16LE(12)});
+ }
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,slot),'Prepared boss slot checksum');
+ const preparation={level,members,original:hash(previous.battery),prepared:hash(battery)};
+ return {slot,position,state,battery,romSha256:previous.romSha256,preparation};
+}
+
+// Validate the complete 1 KiB before/after image at the paused frame.
+// No cure of death, stone, frog or Mini, and no changes to battle timing.
+export function auditBossRest(q,label){
+ const get=name=>{
+  const matches=q.storyShots.filter(s=>s.label===name);
+  check(matches.length===1,'One rest boundary '+name);
+  return matches[0];
+ };
+ const a=get(label),b=get('test-rest'),pages=q.storyShots.filter(s=>s.label==='challenge');
+ check(q.inputOnly===false&&q.bossRest===true&&a.frames===b.frames&&a.field===b.field&&
+  pages.length>0&&pages.every(page=>b.frames<page.frames&&b.state===page.state),'Rest only once before the boss');
+ const expected=Buffer.from(a.state,'hex'),changes=[];
+ check(expected.length===1024,'Rest image');
+ for(let i=0;i<4;i++){
+  const p=expected.subarray(256+64*i,320+64*i);
+  check(!(p[2]&192),'Cannot use test rest to cure KO/stone');
+  changes.push({statusCleared:p[2]&22,hp:p.readUInt16LE(14)-p.readUInt16LE(12),
+   mp:Array.from({length:8},(_,j)=>p[49+j*2]-p[48+j*2])});
+  p[2]&=~0x16;
+  p.writeUInt16LE(p.readUInt16LE(14),12);
+  for(let j=48;j<64;j+=2)p[j]=p[j+1];
+ }
+ check(expected.equals(Buffer.from(b.state,'hex')),'Unexpected test rest mutation');
+ return {frame:a.frames,changes};
+}
