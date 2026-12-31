@@ -514,7 +514,8 @@ export function auditCampaignRolls(data,q){
  const dwarf=q.storyShots.some(s=>s.label==='lake');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
- const voyage=castle||fire||dwarf||q.storyShots.some(s=>s.label==='offshore');
+ const argus=q.storyShots.some(s=>s.label==='argus');
+ const voyage=argus||castle||fire||dwarf||q.storyShots.some(s=>s.label==='offshore');
  const coastal=q.storyShots.some(s=>s.label==='training-return');
  const drill=q.storyShots.some(s=>s.label==='ashore-0');
  const training=drill||q.storyShots.some(s=>s.label==='train-grass');
@@ -525,7 +526,7 @@ export function auditCampaignRolls(data,q){
  const sequence=valley?[
   ...(training?[...(drill?[]:[[11,82,85,'north']]),...rests.map(s=>[12,83,80,s.label])]:[]),
   ...(coastal?[[12,83,80,'north'],[8,73,72,'coast'],[12,83,80,'port'],[134,79,76]]:[]),
-  ...(castle?[[13,38,30,'embark',85],[21,61,82]]:fire?[[13,38,30,'embark',85],[16,37,23]]:dwarf?[[13,38,30,'outside',85]]:owen?[[134,79,76],[12,83,80,'supply-exit'],[134,79,76],[25,31,48,'exit',67],[9,63,32]]:voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
+  ...(argus?[[10,53,53,'coast',78],[20,86,66,'port',31]]:castle?[[13,38,30,'embark',85],[21,61,82]]:fire?[[13,38,30,'embark',85],[16,37,23]]:dwarf?[[13,38,30,'outside',85]]:owen?[[134,79,76],[12,83,80,'supply-exit'],[134,79,76],[25,31,48,'exit',67],[9,63,32]]:voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
  ]:[];
  const land=start||back||valley;
  const w=land&&worldRegion(data,unpack(land.state));
@@ -545,7 +546,8 @@ export function auditCampaignRolls(data,q){
  if(valley){
   const f=unpack(valley.field);
   x=valley.origin[0]+f[0]+7;y=valley.origin[1]+f[1]+7;
-  if(castle)check(x===37&&y===23&&f[24]===255&&!f[79],'Resume after the Fire Crystal');
+  if(argus)check(x===41&&y===66&&f[24]===255&&!f[79],'Resume after Hein');
+  else if(castle)check(x===37&&y===23&&f[24]===255&&!f[79],'Resume after the Fire Crystal');
   else if(fire)check(x===38&&y===30&&f[24]===255&&!f[79],'Resume after the horn theft');
   else if(dwarf)check(x===63&&y===32&&f[24]===255&&!f[79],'Resume after Owen');
   else if(voyage)check((owen?x===63&&y===35:x===79&&y===75)&&f[24]===255&&f[79]===3,'Resume Enterprise');
@@ -633,11 +635,11 @@ export function auditCampaignRolls(data,q){
   const change=world&&(flags&w.travel[vehicle][0]);
   if(change&&grove&&shrine){
    if(vehicle===3){
-    const [lx,ly]=castle?[[38,31],[61,81]][shrine.land??0]:fire?[37,24]:dwarf?[38,31]:owen?[[81,80],[55,35],[63,34]][shrine.land??0]:[61,81];
+    const [lx,ly]=argus?[[59,53],[84,66]][shrine.land??0]:castle?[[38,31],[61,81]][shrine.land??0]:fire?[37,24]:dwarf?[38,31]:owen?[[81,80],[55,35],[63,34]][shrine.land??0]:[61,81];
     check(voyage&&b[79]===0&&!(flags&w.travel[0][0])&&x===lx&&y===ly,'Disembark '+where);
     shrine.land=(shrine.land??0)+1;
    }else{
-    const ship=unpack(scene(q,castle?['fire-exit','embark'][shrine.board]:fire?'embark':dwarf?'released':owen?['supply-exit','exit'][shrine.board]:voyage?'shore':'port').state);
+    const ship=unpack(scene(q,argus?['released','coast','port'][shrine.board]:castle?['fire-exit','embark'][shrine.board]:fire?'embark':dwarf?'released':owen?['supply-exit','exit'][shrine.board]:voyage?'shore':'port').state);
     check(!vehicle&&b[79]===3&&ship[0]===1&&ship[1]===x&&ship[2]===y&&!(flags&w.travel[3][0]),'Enterprise boarding '+where);
     shrine.board++;
    }
@@ -647,13 +649,21 @@ export function auditCampaignRolls(data,q){
    changes++;
   }
   if(vehicle===5)flight++;
+  if(argus&&vehicle===4){
+   // C2B7 lifts the ship without taking a step. C6B9 skips pedestrian
+   // gates in flight. C556 arms the boundary only at metatile 100.
+   const edge=tile===100;
+   check(!change&&b[79]===4&&b[10]===(edge?192:0)&&!a[25]&&
+    (!edge||step===q.commands.at(-1)&&x===128&&y===66),'Enterprise flight '+where);
+   flight++;
+  }
   if(world&&b[10]===128){
    // FB may replace an event selector with a destination gate.
    // Validate that rewrite against 9319 below.
    const gate=grove?b[9]:col[2*tile+1];
    check((flags&128)&&gate<64&&!vehicle,'World gate '+where);
    if(grove){
-    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161,21:55,23:60,25:67,9:124,13:85,16:107}[gate],'South destination '+where);
+    check(w.gates[gate]==={29:185,5:43,11:51,8:96,12:161,21:55,23:60,25:67,9:124,13:85,16:107,10:78,20:31}[gate],'South destination '+where);
    }else if(home){
     check(w.gates[gate]===10&&!kazus,'Return to Kazus');
     kazus=true;
@@ -663,7 +673,7 @@ export function auditCampaignRolls(data,q){
    }
   }
   if(beyond&&world){
-   if(grove&&(flags&128)){
+   if(grove&&vehicle<4&&(flags&128)){
     const gate=col[2*tile+1],n=south.gates.length;
     const expected=valley?sequence[n]:[[29,92,81],[132,95,96],[132,95,96],[29,92,81],[132,95,96],[11,82,85],[8,73,72],[12,83,80],[134,79,76]][n];
     check(expected&&vehicle===(gate===134?3:0)&&gate===expected[0]&&x===expected[1]&&y===expected[2],'South gate '+where);
@@ -702,7 +712,7 @@ export function auditCampaignRolls(data,q){
     west.contacts++;
    }
   }
-  if(change||vehicle===5||(flags&192)!==64){
+  if(change||vehicle===5||argus&&vehicle===4||(flags&192)!==64){
    check(a[14]===b[14]&&a[15]===b[15]&&a[76]===b[76]&&b[10]!==32,'No encounter roll '+where);continue;
   }
   m[0x78]=m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
@@ -743,7 +753,10 @@ export function auditCampaignRolls(data,q){
   south.passage=passage;
  }
  if(shrine){
-   if(castle){
+   if(argus){
+    check(shrine.board===3&&shrine.land===2&&shrine.sea>0&&flight>0&&unpack(q.commands.at(-1).after)[10]===192,
+     'Three boardings, two landings and outbound flight');
+   }else if(castle){
     check(shrine.board===2&&shrine.land===2&&shrine.sea>0&&[135,136,137,141,138,140,142,143,139].every(i=>shrine[i]>0),
      'Two voyages, prison and all castle roll tables');
     south.passages=heinPassages(data,g,q);

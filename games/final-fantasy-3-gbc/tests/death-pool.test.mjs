@@ -156,7 +156,7 @@ test('Undersea cells straddle the first shared bank and the third mixed page',()
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,909,i)),cells);
 });
 
-test('Late death entries stay within audio and enemy prototype page tails',()=>{
+test('Late death entries use both summit selector tails and leave the field script bank free',()=>{
  const pool=new DeathPool(),part={owner:1,sy:Buffer.alloc(8),bits:Buffer.alloc(8,255)};
  // Pack 20-byte views so every tail is reached, including the last
  // boss and audio tails. The final full page in 9 is reserved for masks.
@@ -168,9 +168,13 @@ test('Late death entries stay within audio and enemy prototype page tails',()=>{
   assert.ok(page&&page.bytes<=limit);
   if(bank!==9)assert.ok(page.bytes+20>limit);
  }
- while(!pool.pages.has(52))add();
+ while(!pool.pages.has(250))add();
  assert.equal(pool.pages.get(232).bytes,16380);
- while(pool.pages.get(52).bytes+20<=8192)add();
+ while(!pool.pages.has(251))add();
+ assert.equal(pool.pages.get(250).bytes,4080);
+ while(pool.pages.get(251).bytes+20<=4096)add();
+ assert.equal(pool.pages.get(251).bytes,4080);
+ assert.ok(!pool.pages.has(52));
  assert.throws(add,/Death cell index bank capacity/);
  assert.equal(maskBanks.filter(b=>b===5).length*256*10,2560);
 });
@@ -238,13 +242,14 @@ int main(void){
  for(int i=0;i<91;i++)death_masks[i]=storage;
  for(int n=0;n<23296;n++){
   int key=n+(n>=12288?4096:0),row=n&2047,at=(n&255)*10;
+  a.bank=n%3==0?183:n%3==1?250:251;
   entries[6]=key;entries[7]=key>>8;
   storage[at]=row;storage[at+1]=row>>8;
   for(int j=0;j<8;j++){storage[at+2+j]=j+n;death_rows[row*8+j]=j+(n>>8);}
   for(int dead=0;dead<2;dead++){
    calls=0;resident_dead=dead?8:0;memset(cell,0xaa,sizeof cell);read_cell(&a,1);
    assert(cell[0]==19&&cell[1]==10&&cell[6]==8&&cell[23]==0&&cell[40]==0xaa);
-   assert(calls==3-dead&&banks[0]==183&&banks[1]==death_mask_banks[n>>8]);
+   assert(calls==3-dead&&banks[0]==a.bank&&banks[1]==death_mask_banks[n>>8]);
    if(!dead)assert(banks[2]==163&&!memcmp(cell+7,death_rows+row*8,8));
    assert(!memcmp(cell+15,storage+at+2,8));
   }

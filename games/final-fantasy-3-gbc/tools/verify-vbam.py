@@ -30,7 +30,7 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
-def smoke(core, boot, battery, folder, direction, destination, forest=False):
+def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -124,6 +124,10 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False):
             require(0 <= offset <= 8192 - n, 'Expected WRAM bank 0/1 for ' + key)
             return c.string_at(ram + offset, n)
 
+        def location(field):
+            return tuple((read('story_world_' + axis)[0] + field[i] + 7) & 255
+                         for i, axis in enumerate('xy'))
+
         def run(n, key=None):
             nonlocal button
             button = key
@@ -146,10 +150,6 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False):
         if forest:
             # C911 / 9319 selects 24 after Hein. Track completed tiles,
             # including the two changes of direction within the script.
-            def location(field):
-                return tuple((read('story_world_' + axis)[0] + field[i] + 7) & 255
-                             for i, axis in enumerate('xy'))
-
             require(direction == 5 and destination == 255 and location(before) == (41, 66)
                     and battery[35] & 2, 'Expected the post-Hein forest save and Down')
             path, spin = [], []
@@ -181,18 +181,61 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False):
                     not read('npc_active')[0] and not read('npc_error')[0] and
                     current[4] == 4 and not current[19] and not current[38],
                     'Forest event did not release controls cleanly')
+        elif flood:
+            # AE5C stores the camera corner. C859 restores the flying
+            # Enterprise and the surface travel row without another lift.
+            x, y = ((t + 7) & 255 for t in battery[9:11])
+            require(direction == 5 and destination == 255 and battery[32] & 16
+                    and battery[8] == before[23] == 2 and battery[15] == before[79] == 4
+                    and location(before) == (x, y), 'Expected flooded world in flight and Down')
+            row = (read('world_first_bank')[0] + 4) * 16384 + 0x2f40 + 7 * before[79]
+            require(row + 7 <= len(image) and image[row + 4] == read('world_sound')[0]
+                    and image[row + 5] == before[25] == 0, 'Flooded travel row not restored')
+            # Flying is faster than walking. Release on the first accepted
+            # step before polling can start a second one.
+            for _ in range(10):
+                run(1, direction)
+                if read('field', 6)[5]:
+                    break
+            run(100)
         else:
             run(10, direction)
             run(100)
         after = read('field', 80)
+        if flood:
+            require(after[23] == 2 and after[79] == 4 and location(after) == (x, (y + 1) & 255)
+                    and after[4] == 4 and not after[10] and not after[19] and not after[38],
+                    'Expected one southward flight step')
         require(read('native_clock', 2) != clock and screen != initial and
                 int.from_bytes(after[28:30], 'little') == int.from_bytes(before[28:30], 'little') + steps
                 and after[24] == destination and after[26] == 165 and not after[5]
                 and not after[16] and not after[39], 'First step or destination failed')
         require(audible > previous, 'No audio during field movement')
         require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
-        return dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
-                    save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
+        result = dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
+                      save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
+        if flood:
+            result.update(world=after[23], vehicle=after[79], start=(x, y), end=location(after))
+            # C966 uses the camera saved in bytes 12/13, not the one
+            # restored by AE97 in 9/10. The inward step belongs to
+            # neither map. A fresh flight east takes the outward gate.
+            require((x, y) == (32, 222), 'Use the campaign save immediately after crossing')
+            coast = tuple((v + 7) & 255 for v in battery[12:14])
+            require(coast == (127, 66), 'Lost pre-crossing camera')
+            for key, world, target in [(5, 0, coast), (7, 2, (x, y))]:
+                previous, clock = audible, read('native_clock', 2)
+                run(4, key)
+                run(160)
+                crossed = read('field', 80)
+                require(crossed[23] == world and crossed[79] == 4 and location(crossed) == target
+                        and crossed[24] == 255 and crossed[26] == 165 and not crossed[5]
+                        and not crossed[10] and not crossed[19] and not crossed[38] and not crossed[39]
+                        and not read('story_transition')[0], 'Failed airship return to world ' + str(world))
+                require(audible > previous and read('native_clock', 2) != clock,
+                        'No audio across the world boundary')
+            require(c.string_at(sram, len(battery)) == battery, 'World crossing wrote to SRAM')
+            result.update(returned=coast, outbound=location(crossed))
+        return result
     finally:
         core.retro_unload_game()
         core.retro_deinit()
@@ -205,10 +248,12 @@ if __name__ == '__main__':
     parser.add_argument('boot', type=Path)
     parser.add_argument('--direction', choices=keys, default='up')
     parser.add_argument('--map', type=int, default=103)
-    parser.add_argument('--hein-forest', action='store_true', help='Check step trigger 07 after Hein')
+    route = parser.add_mutually_exclusive_group()
+    route.add_argument('--hein-forest', action='store_true', help='Check step trigger 07 after Hein')
+    route.add_argument('--flood-airship', action='store_true', help='Check flooded world flight with --direction down --map 255')
     args = parser.parse_args()
     config = json.loads(args.boot.read_text(encoding='utf-8'))
     save = Path(config['home'], 'Saves', Path(config['rom']).with_suffix('.srm').name)
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
-                               tmp.encode(), keys[args.direction], args.map, args.hein_forest)))
+                               tmp.encode(), keys[args.direction], args.map, args.hein_forest, args.flood_airship)))

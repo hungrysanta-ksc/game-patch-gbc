@@ -213,6 +213,7 @@ class Program {
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
+   bool argusJourney=shrinePlan=="argus";
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -3036,12 +3037,13 @@ class Program {
       }
       done=true;return;
      }
-     if(miniRoute.TryGetProperty("argus",out _)){
+     if(argusJourney||miniRoute.TryGetProperty("argus",out _)){
+      bool heal=!argusJourney&&miniRoute.GetProperty("heal").GetBoolean();
       Snapshot("released");
       // The inherited leader can leave Hein on 13 HP, below one
       // ordinary hit. Use a carried Potion before boarding, keeping
       // the remaining stock for Aria. Leave --no-cure unchanged.
-      if(miniRoute.GetProperty("heal").GetBoolean()&&PartyByte(268)+256*PartyByte(269)<30){
+      if(heal&&PartyByte(268)+256*PartyByte(269)<30){
        int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==166&&PartyByte(224+j)>1);
        uint count=PartyByte(224+slot);
        Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AAABB");
@@ -3057,7 +3059,7 @@ class Program {
       Walk(81,"UURRDRRR");Snapshot("king");
       Speak("wheel",'R');Snapshot("gift");
       Speak("reminder",'R');Snapshot("repeat");
-      if(miniRoute.GetProperty("heal").GetBoolean())Tend(70);
+      if(heal)Tend(70);
       Walk(81,"ULLLLLDD");Walk(82,"DDDD");Walk(83,new string('D',10));Walk(78,"DDDD");
       Snapshot("coast");Walk(255,"DRURRRRRR");Snapshot("board");
       Walk(255,new string('D',13)+new string('R',26));Snapshot("canaan");
@@ -3079,6 +3081,7 @@ class Program {
       recordingBoundary=true;
       Walk(255,"R");Snapshot("flood");
       recordingBoundary=false;
+      if(argusJourney)CampaignSave();
       done=true;return;
      }
      if(heinJourney||miniRoute.TryGetProperty("castle",out _)){
@@ -3735,8 +3738,10 @@ class Program {
       Press(new Audit.Buttons{A=1});
       Until(()=>Num("scene_phase")==1&&Num("world_loaded")==1&&F(26)==165,"Campaign slot load "+Status(),800);
       Idle(24);Snapshot("resumed");
-      if(djinn&&!training)SealedRoad();
-      else if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
+      if(!argusJourney){
+       if(djinn&&!training)SealedRoad();
+       else if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
+      }
       if(c.TryGetProperty("grove",out var grove)){southbound=true;SouthRoad(grove);}
       done=true;return;
      }

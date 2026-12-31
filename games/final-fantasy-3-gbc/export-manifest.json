@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 142174,
-      "sha256": "74e1347a48a998732fdfab5f7e215db53707b7797252cfd22399ba48f2f64be6",
+      "bytes": 142464,
+      "sha256": "20d93de02611199ee75e1796136e018020c8f951d1276779dd35fe90bb4cf41d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 36129,
-      "sha256": "59bd96c47f8226ad5f402f354686b178fcecda30eb4b16839131b6fc3937a67e",
+      "bytes": 36153,
+      "sha256": "21035b9c1d76c370681d4b7012f660b9ebd77560aaee6fa414b3a46a0b739394",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 359237,
-      "sha256": "4d4aade02624da48352ecd49470d0543166faaabb411226c8339d108d8c2e8af",
+      "bytes": 359365,
+      "sha256": "75a77278c56d71555cf7c13dde4fb2ea84fbf20dddde217c98d55bf67659324b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5500,8 +5500,8 @@
     },
     {
       "path": "tools/cartridge-budget.mjs",
-      "bytes": 31695,
-      "sha256": "00b9212c109e5292f4c568b5743bcdd49814db9102fe742dccdded1de6fe0a5a",
+      "bytes": 32351,
+      "sha256": "25a63407a80ebd4e69d8ae8e3c1c94e369efe34c1975b6de5d8fae814eb9e723",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5956,8 +5956,8 @@
     },
     {
       "path": "tools/death-pool.mjs",
-      "bytes": 7638,
-      "sha256": "77d832c2f03eaacae9c37d18b4efc95574d6c1a28b35606cf133b59f08bf3d64",
+      "bytes": 7839,
+      "sha256": "093ec40e1950319704a5f59030867184d805b70e334f77e3889fa41262664269",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5980,8 +5980,8 @@
     },
     {
       "path": "tests/death-pool.test.mjs",
-      "bytes": 13253,
-      "sha256": "796f9f28f02c916b42e363970225e2594cb7ca4ae910dbb6147ebb81f2ee57f4",
+      "bytes": 13475,
+      "sha256": "7fa96328f818caec8e22b3add013d64d976f67d9f3dbf17c2a3698580c3e3bb4",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6394,8 +6394,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 34488,
-      "sha256": "84697545b5bcc70d91215bb90c3446a294403ccb4725222b704108584270a587",
+      "bytes": 36727,
+      "sha256": "c7e848c92020bf51140dbe4b0439c319809b548fbe8c421ecb22495cfa1c3102",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6555,15 +6555,21 @@
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
+      "path": "tools/argus-audit.mjs",
+      "bytes": 8891,
+      "sha256": "90f4b5d0fa336f27865c309d53fba557a69eb67540a2c1550ca9f5b076f734f4",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
       "path": "tools/verify-argus.mjs",
-      "bytes": 9260,
-      "sha256": "05329a878b61c6b27c4c2b77cb0215f2b094179de1e71c731913caa0c947612e",
+      "bytes": 4060,
+      "sha256": "11bd9b3e81755acb1616232fdbff26dbf1e0eee2cceaf372d28ef41bd99782ac",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tests/argus.test.mjs",
-      "bytes": 2477,
-      "sha256": "448536fa047b3770a8a34d43c7af0005c7068af2cb28b889a308ab3332d0b98b",
+      "bytes": 2962,
+      "sha256": "aa46aa2dbec0b08981698099668b8cfe0e91ac1b9353714ad784071036cb092b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6874,20 +6880,20 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 82832,
-      "sha256": "785659da0be92d6de727536eefe57d4abfd26e79fc77534a28fc7cf90136c8bb",
+      "bytes": 88332,
+      "sha256": "4399713fdefba0223dd2712ae491f49b58d237dee89752052bb6770821dcce88",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/campaign-resume.mjs",
-      "bytes": 42512,
-      "sha256": "0a884de7303491bf2f0c6cbbd79c5567e7948624af582810d4204d2d6555d8da",
+      "bytes": 43378,
+      "sha256": "2f60f52d18d451765b17788a07090c8bf449b2f412ca87c5dc88e566185f1f1e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-vbam.py",
-      "bytes": 9403,
-      "sha256": "9c18b5ce9d4b746452b9e35af5576f0ffd04fef9127d32ce102bf725ef7d0dfd",
+      "bytes": 12426,
+      "sha256": "50b6ae18d015ee5bbbe92bd4d5e120ac191f07c201c69a256e7f3e1da8f2b2da",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
