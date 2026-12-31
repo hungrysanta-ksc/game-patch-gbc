@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {argusSelection} from '../tools/argus-audit.mjs';
 import {input} from '../tools/source.mjs';
 import {stateCpu} from '../tools/state-source.mjs';
 import {storyHeader,worldDoors} from '../tools/story-field-source.mjs';
@@ -9,32 +10,34 @@ import {scriptState} from '../tools/story-field-audit.mjs';
 const {data}=await input();
 const commands=id=>decodeEvent(data,data.readUInt16LE(0x58610+2*id)).commands;
 test('9319 king, Cid and EB16 item selector depend on separate switches',()=>{
- const c=stateCpu(data);
- function select(id,table=0x58210){
-  const p=0x50010+data.readUInt16LE(table+id*2);
-  const offer=table===0x58810;
-  if(offer)assert.equal(data[p],192);
-  c.m.set(data.subarray(p+Number(offer),p+64),0x7b00);
-  c.call(0x9319);
-  return c.m[0x6c];
- }
  for(let flags=0;flags<4;flags++){
-  c.m[0x6023]=flags&1?128:0;
-  c.m[0x6020]=flags&2?16:0;
-  assert.equal(select(183),!(flags&1)?143:flags&2?3:2);
-  assert.equal(select(192),flags&2?1:2);
-  assert.equal(select(156-0x98,0x58810),flags&2?14:180);
+  const state=Buffer.alloc(1024);
+  state[35]=flags&1?128:0;
+  state[32]=flags&2?16:0;
+  assert.equal(argusSelection(data,state,183),!(flags&1)?143:flags&2?3:2);
+  assert.equal(argusSelection(data,state,192),flags&2?1:2);
+  assert.equal(argusSelection(data,state,156,true),flags&2?14:180);
  }
- const run=(id,state)=>scriptState(data,{fieldWorld:0},state,commands(id));
- const king=run(143,Buffer.alloc(1024));
- assert.equal(king[192],156);
- assert.equal(king[224],1);
- assert.equal(king[35],128);
- const cid=run(180,king);
- assert.equal(cid[192],0);
- assert.equal(cid[224],0);
- assert.equal(cid[32],16);
- assert.equal(cid[35],128);
+});
+test('Argus F6/E7 apply to the actual inventory slot before text, F2 waits until both fanfares end',()=>{
+ const king=commands(143),cid=commands(180),apply=(state,ops)=>scriptState(data,{fieldWorld:0},state,ops);
+ assert.deepEqual(king.slice(0,2).map(c=>c.op),[0xf6,0xf0]);
+ assert.deepEqual(cid.slice(0,2).map(c=>c.op),[0xe7,0xf1]);
+ for(const script of [king,cid])
+  assert.deepEqual(script.slice(-5).map(c=>[c.op,c.operand]),[[248,23],[252,192],[248,126],[242,script===king?31:4],[255,undefined]]);
+ for(const slot of [0,9,31]){
+  const bag=Buffer.alloc(1024);
+  bag.fill(166,192,192+slot);bag.fill(5,224,224+slot);
+  const received=Buffer.from(bag);
+  received[192+slot]=156;received[224+slot]=1;
+  assert.deepEqual(apply(bag,king.slice(0,-2)),received);
+  received[35]=128;
+  assert.deepEqual(apply(bag,king),received);
+  bag[35]=128;
+  assert.deepEqual(apply(received,cid.slice(0,-2)),bag);
+  bag[32]=16;
+  assert.deepEqual(apply(received,cid),bag);
+ }
 });
 test('C2B7 allows Enterprise takeoff only between refit and loss',()=>{
  for(const bits of [0,16,32,48]){

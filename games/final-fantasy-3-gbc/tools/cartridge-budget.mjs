@@ -301,6 +301,18 @@ export async function readRegion(root,area){
   }
  }
  if(pooled){
+  // B909's 28-chunk normal and mirrored selectors share their pages
+  // with late A247 entries. Keep the entire fixed table reservation on
+  // each page, even if a particular build has few or no late entries.
+  const selectorTails=[0,0];
+  for(const [name,value] of death)if(/^death_(cells|bounds)\d+$/.test(name)){
+   const bank=symbols['_'+name]>>>16;
+   check(bank!==52,'Death index in field script bank '+name);
+   if(bank===250||bank===251)selectorTails[bank-250]+=value.length;
+  }
+  for(const [i,n] of selectorTails.entries())if(banks.has(250+i)){
+   check(n<=4096&&banks.get(250+i)-n<=PAGE-4096,'Summit selector and death index budget '+i);
+  }
   checkEventPages(sources.get('event-return-text.h'),bytes,symbols,death.get('death_duals_tail')?.length);
   // Tails of the underwater profiles share their banks with the
   // resident terrain, Dragon Peak animation and the audio driver page.

@@ -47,20 +47,24 @@ check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passag
 const expedition=process.argv.includes('--nepto');
 check(!expedition||vikings&&passage==='stock','--nepto needs the stock --vikings party');
 const trainingLegs=['coast','drill','study'];
-const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein'];
+const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus'];
 const fleetAt=process.argv.indexOf('--fleet-from'),fleet=fleetAt<0?null:process.argv[fleetAt+1];
 const plan=process.argv.find(a=>a.startsWith('--shrine='))?.slice(9);
 check(plan===undefined||expedition&&phases.includes(plan),'Choose the Nepto journey');
 // Keep the old CLI spelling without overwriting the original long-run evidence.
 const shrine=plan==='owen'?'medusa':plan??'coast';
-const hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
-check(fleetAt<0||(voyage||volley||owen||dwarf||fire||hein)&&/^[a-f0-9]{12}$/.test(fleet),'Choose previous fleet build');
+const reached=leg=>phases.indexOf(shrine)>=phases.indexOf(leg);
+const argus=shrine==='argus',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
+check(fleetAt<0||reached('volley')&&/^[a-f0-9]{12}$/.test(fleet),'Choose previous fleet build');
 const lakeAt=process.argv.indexOf('--lake-from'),lakeId=lakeAt<0?null:process.argv[lakeAt+1];
-check(lakeAt<0||(fire||hein)&&lakeAt===process.argv.lastIndexOf('--lake-from')&&/^[a-f0-9]{12}$/.test(lakeId),
- '--lake-from requires one prior cartridge ID and --shrine=fire or hein');
+check(lakeAt<0||reached('fire')&&lakeAt===process.argv.lastIndexOf('--lake-from')&&/^[a-f0-9]{12}$/.test(lakeId),
+ '--lake-from requires one prior cartridge ID and --shrine=fire, hein or argus');
 const fireAt=process.argv.indexOf('--fire-from'),fireId=fireAt<0?null:process.argv[fireAt+1];
-check(fireAt<0||hein&&fireAt===process.argv.lastIndexOf('--fire-from')&&/^[a-f0-9]{12}$/.test(fireId),
- '--fire-from requires one prior cartridge ID and --shrine=hein');
+check(fireAt<0||reached('hein')&&fireAt===process.argv.lastIndexOf('--fire-from')&&/^[a-f0-9]{12}$/.test(fireId),
+ '--fire-from requires one prior cartridge ID and --shrine=hein or argus');
+const heinAt=process.argv.indexOf('--hein-from'),heinId=heinAt<0?null:process.argv[heinAt+1];
+check(argus?heinAt>=0&&heinAt===process.argv.lastIndexOf('--hein-from')&&/^[a-f0-9]{12}$/.test(heinId):heinAt<0,
+ '--shrine=argus requires --hein-from and the prior Hein cartridge ID');
 const valleySave=process.argv.includes('--valley-save'),via=process.argv.indexOf('--valley-from');
 const valleyResume=via>=0?process.argv[via+1]:null;
 check(!valleySave||vikings&&!expedition&&passage==='stock','Valley save follows the stock tunnel');
@@ -90,7 +94,7 @@ if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/Ver
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit=(hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!argus?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
@@ -196,7 +200,7 @@ if(campaignResume){
   checkpoint={...checkpoint,romSha256:sourceHash};
   // The spell regression branches off after coast. The voyage picks
   // up the same campaign after the temple and the captain's release.
-  const legs=volley?['coast']:voyage||owen||dwarf||fire||hein?[...trainingLegs,'launch']:
+  const legs=volley?['coast']:reached('enterprise')?[...trainingLegs,'launch']:
    trainingLegs.includes(shrine)?trainingLegs.slice(0,trainingLegs.indexOf(shrine)):trainingLegs;
   for(const phase of legs){
    const coast=dir+'/campaign-valley-'+phase+'-'+sourceHash.slice(0,12)+'-0';
@@ -232,7 +236,7 @@ if(campaignResume){
    const raw=await fs.readFile(folder+'/result.json'),leg=JSON.parse(raw);
    const proof=await read(folder+'/audit.json'),boot=await read(folder+'/boot.json');
    transfer[key]=hash(raw);
-   const assisted=phase==='fire-lv17-rest';
+   const afterHein=phase==='hein-lv17-rest',assisted=afterHein||phase==='fire-lv17-rest';
    check((assisted?leg.inputOnly===false&&leg.bossRest===true&&boot.bossRest===true:leg.inputOnly&&!leg.bossRest&&!boot.bossRest)&&
     leg.done&&leg.boots===1&&leg.stack.untouched>32&&boot.campaignResume&&!boot.sealIsolation&&boot.home===leg.home&&boot.grove.shrine===phase.split('-')[0]&&boot.valleyResume===valleyResume&&
     boot.romSha256===buildHash&&leg.romSha256===buildHash&&proof.romSha256===buildHash&&
@@ -242,22 +246,23 @@ if(campaignResume){
     'Campaign source and battery provenance '+phase);
    if(boss)campaignBossTiming(leg,boss);
    if(assisted){
-    const rest=auditBossRest(leg,'fire');
+    const rest=afterHein?auditBossRest(leg,'approach',beforeHein):auditBossRest(leg,'fire');
     check(JSON.stringify(rest)===JSON.stringify(proof.rest)&&proof.prior.lakeCartridge===originHash&&
-     proof.prior.lakeBattery===transfer.lakeBattery,'Fire recovery and source');
-    transfer.firePreparation={...checkpoint.preparation,rest};
+     proof.prior.lakeBattery===transfer.lakeBattery&&(!afterHein||
+     proof.prior.fireCartridge===transfer.fireCartridge&&proof.prior.fireBattery===transfer.fireBattery),phase+' recovery and source');
+    transfer[key+'Preparation']={...checkpoint.preparation,rest};
    }
    await auditCampaignResume(data,cartridge,checkpoint,leg,{saveAgain:true});
    if(phase==='enterprise')auditEnterprise(data,leg);
    checkpoint=await auditCampaignSave(data,cartridge,leg,{previous:checkpoint});
   }
-  if(owen||dwarf||fire||hein){
+  if(reached('medusa')){
    await continueLeg('enterprise','sea','launch');
   }
-  if(dwarf||fire||hein){
+  if(reached('dwarf')){
    await continueLeg('medusa','tower','sea',80);
   }
-  if(fire||hein){
+  if(reached('fire')){
    checkpoint=prepareBossTest(data,checkpoint,15);
    transfer.assisted=checkpoint.preparation;
    await continueLeg('dwarf-lv15','lake','tower',81);
@@ -265,7 +270,7 @@ if(campaignResume){
    transfer.lakeBattery=hash(checkpoint.battery);
    checkpoint={...checkpoint,romSha256};
   }
-  if(hein){
+  if(reached('hein')){
    const fireCart=fireId?dir+'/ff3-campaign-'+fireId+'.gbc':file;
    const fireHash=fireId?hash(await fs.readFile(fireCart)):romSha256;
    check(!fireId||fireHash.startsWith(fireId),'Prior Fire Crystal cartridge ID');
@@ -273,6 +278,19 @@ if(campaignResume){
    await continueLeg('fire-lv17-rest','fire','lake',82,fireCart,fireHash);
    transfer.fireCartridge=fireHash;
    transfer.fireBattery=hash(checkpoint.battery);
+   checkpoint={...checkpoint,romSha256};
+  }
+  if(argus){
+   const cart=dir+'/ff3-campaign-'+heinId+'.gbc',digest=hash(await fs.readFile(cart));
+   check(digest.startsWith(heinId),'Prior Hein cartridge ID');
+   // Replay the *previous* run's test preparation only to verify its
+   // provenance. Load the unmodified final .srm for this leg.
+   checkpoint=prepareBossTest(data,{...checkpoint,romSha256:digest},17);
+   await continueLeg('hein-lv17-rest','hein','fire',83,cart,digest);
+   check(checkpoint.position.join()==='0,0,34,59'&&[0,1,2,3].every(i=>
+    !(checkpoint.state[258+64*i]&192)&&checkpoint.state.readUInt16LE(268+64*i)>0),'Four survivors at forest exit');
+   transfer.heinCartridge=digest;
+   transfer.heinBattery=hash(checkpoint.battery);
    checkpoint={...checkpoint,romSha256};
   }
  }
@@ -312,11 +330,22 @@ if(valleyResume){
  const firstLeg=shrine==='coast';
  const prior=firstLeg?(await valleyTransfer(transfer.boot,transfer.run,valleyResume,transfer.previous)).report:
   {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,seaResult:transfer.sea,towerResult:transfer.tower,lakeResult:transfer.lake,
-   lakeCartridge:transfer.lakeCartridge,lakeBattery:transfer.lakeBattery,inheritedPreparation:transfer.assisted,fireCartridge:transfer.fireCartridge,fireResult:transfer.fire,fireBattery:transfer.fireBattery,firePreparation:transfer.firePreparation,launchResult:transfer.launch,launch:transfer.launchReport,battery:hash(checkpoint.battery)};
+   lakeCartridge:transfer.lakeCartridge,lakeBattery:transfer.lakeBattery,inheritedPreparation:transfer.assisted,fireCartridge:transfer.fireCartridge,fireResult:transfer.fire,fireBattery:transfer.fireBattery,firePreparation:transfer.firePreparation,heinPreparation:transfer.heinPreparation,
+   heinResult:transfer.hein,heinCartridge:transfer.heinCartridge,heinBattery:transfer.heinBattery,launchResult:transfer.launch,launch:transfer.launchReport,battery:hash(checkpoint.battery)};
  const resumed=await auditCampaignResume(data,file,checkpoint,q,{saveAgain:shrine!=='temple'});
  const campaign=auditCampaignBattles(data,q,false,false);
  let trip;
- if(voyage)trip=auditEnterprise(data,q);
+ if(argus){
+  const {auditArgusCampaign}=await import('./argus-audit.mjs');
+  trip=await auditArgusCampaign(data,q,sound,region);
+  const {readRegion}=await import('./cartridge-budget.mjs');
+  const {verifyResidentViews}=await import('./verify-profile-pool.mjs');
+  const link=await readRegion(ROOT,'paired'),{fixedRomFree,fixedWramFree,commonGap,suspensionFree}=link.stats;
+  const bankFree=Object.fromEntries([52,250,251].map(b=>[b,16384-link.linked.banks.get(b)]));
+  check([fixedRomFree,fixedWramFree,commonGap,suspensionFree,...Object.values(bankFree)].every(n=>n>0),'Argus cartridge budget');
+  trip.layout={views:verifyResidentViews(link),fixedRomFree,fixedWramFree,commonGap,suspensionFree,bankFree};
+ }
+ else if(voyage)trip=auditEnterprise(data,q);
  else if(volley||trainingLegs.includes(shrine))trip=auditCoast(data,q,sound,shrine);
  else{
   const {profiles}=await read(dir+'/encounter-resources.json');
@@ -326,7 +355,7 @@ if(valleyResume){
  if(owen||dwarf||fire||hein)trip.timing=campaignBossTiming(q,hein?83:fire?82:dwarf?81:80);
  const labels=firstLeg?['hideout','vikings',...trip.labels]:trip.labels,storyShots=q.storyShots.filter(t=>labels.includes(t.label));
  check(storyShots.length===labels.length,'All valley route captures');
- const shrinePixels=await auditLandings(data,region,{home,storyShots},passageLayout(data));
+ const shrinePixels=argus?trip.pixels:await auditLandings(data,region,{home,storyShots},passageLayout(data));
  const report={romSha256,resultSha256:hash(await fs.readFile(output)),prior,resumed,campaign,preparation:spec.preparation,rest,shrine:trip,shrinePixels,frames:q.frames,stack:q.stack.untouched,
   requests:sound.requests.length,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
  await fs.writeFile(out+'/audit.json',JSON.stringify(report,null,2));
