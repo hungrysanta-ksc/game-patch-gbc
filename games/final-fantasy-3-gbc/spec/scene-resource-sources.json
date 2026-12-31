@@ -220,7 +220,7 @@
     },
     {
       "path": "src/battle-dense-oam.c",
-      "sha256": "bc9dc848be6f95e306b40a68a50eba131e54e24f9cd747ad30f6cbc40451739a",
+      "sha256": "5e4051d611f0896bd841dd83e33fcd8be2b273facfbe3cce41c521edeb9fe0e6",
       "sites": [
         {
           "line": 14,
@@ -490,7 +490,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "b31e2b1a306a4ff7e9e3e45ab7af1fd87e1aacf4482ac31841d9b0c2a1de4e6a",
+      "sha256": "ab5562c266cf69f3aed1384d35f1d6b4b01b654fdb1c9fa0af377029ea167b11",
       "sites": [
         {
           "line": 29,
@@ -508,7 +508,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "98d682ea6c1b8c7a8130b26f2fa53fa38019e7566663a2b034a441b2f3c10feb",
+      "sha256": "383a37e08479ff149abb9fb3d77658ba929e397ca872e57e3035f04c8b8a1fcf",
       "sites": [
         {
           "line": 40,
@@ -527,7 +527,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 154,
+          "line": 164,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
@@ -1061,7 +1061,7 @@
     },
     {
       "path": "src/exploration-render.c",
-      "sha256": "94bee8c53364e302a7488ef735f2f3dcb72028ee396c81c2d878f25bf085d2c9",
+      "sha256": "4e593261a829bf5ab5354fea621e6f33ce116ff1470d7e5a5ea6c887f37ca320",
       "sites": []
     },
     {
@@ -1343,7 +1343,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "b2079a60bf6a30d78c9515df3a19262c20fabb90f3e5ebc9db58021cb61e2b99",
+      "sha256": "5b3a65acebbca47d84611836134f433593cef3d9c4d356127c9a77311324b78f",
       "sites": []
     },
     {
@@ -1485,7 +1485,7 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "1ba96cb33d37a772549b2a67c1376dc0d407aa4217d102e32b81bad8e71aef40",
+      "sha256": "9402f2ffedc68133edb48c6f7d6540eb4d6fdaf4814da9ec740ada8023a6dab5",
       "sites": []
     },
     {

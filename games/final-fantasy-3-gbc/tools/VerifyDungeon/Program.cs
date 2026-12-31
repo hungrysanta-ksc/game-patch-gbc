@@ -212,7 +212,7 @@ class Program {
    string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
-   bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire";
+   bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -301,7 +301,7 @@ class Program {
     }:null,field=Bytes("field",79),party=Bytes("ff3_game_state",1024),cycles=Num("scene_cycles"),formation=Num("scene_formation",2),profile=Num("scene_profile",profileBytes),result=Num("scene_result")});
     Audit.TakeScreenshot();
    }
-   bool watchCastle=c.TryGetProperty("tozus",out var chapter)&&chapter.TryGetProperty("castle",out _);
+   bool watchCastle=heinJourney||c.TryGetProperty("tozus",out var chapter)&&chapter.TryGetProperty("castle",out _);
    bool publishedCast=false;
    void JourneyFrame(){
     try{Frame();}
@@ -456,7 +456,10 @@ class Program {
     bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
     if(sky||ruinsFight||darkJourney)retreat=false;
     uint cycle=Num("scene_cycles");int bossStart=frames;
-    bool routeBoss=owenJourney&&Num("scene_formation",2)==80||dwarfJourney&&Num("scene_formation",2)==81||fireJourney&&Num("scene_formation",2)==82;
+    bool castlePack=heinJourney&&retreat&&F(24) is >=136 and <=146;
+    int observedRounds=0;
+    bool waitingForRound=true;
+    bool routeBoss=heinJourney&&boss||owenJourney&&Num("scene_formation",2)==80||dwarfJourney&&Num("scene_formation",2)==81||fireJourney&&Num("scene_formation",2)==82;
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
     for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){
@@ -495,7 +498,7 @@ class Program {
      }
      JourneyFrame();JourneyFrame();
     }
-    Note(boss?"boss":"random");
+    Note(boss&&!heinJourney?"boss":"random");
     if(c.TryGetProperty("desch",out _)&&Num("scene_formation",2)==85)StoryShot("bahamut");
     if(c.TryGetProperty("sasune",out _)&&Num("scene_formation",2)==78)StoryShot("djinn-battle");
     // The indoor job-change probe follows the second member into each
@@ -760,7 +763,7 @@ class Program {
        Keys("");Assert(Core.GetMemoryValue(39,0x5000+816)==64,"Expected victory "+Status());
        FinishVictory(cycle+1);journeyBoss=false;
        Assert(Num("scene_result")==64&&Num("scene_rng_ready")==2,"Victory restore");
-       VictoryShot("returned");Note(boss?"boss-return":"return");return;
+       VictoryShot("returned");Note(boss&&!heinJourney?"boss-return":"return");return;
       }
      }
      if(Num("scene_phase")==5&&c.TryGetProperty("resumeSlot",out var resume)){
@@ -822,7 +825,7 @@ class Program {
      bool lakeFight=dwarfJourney&&(Num("scene_formation",2) is 32 or 33 or 34);
      // Repeated Run failures expose the front rank to A275 on the
      // three-enemy lava packs. Use the learned area spells instead.
-     bool caveFight=fireJourney&&!routeBoss&&Num("scene_formation",2)==36;
+     bool caveFight=castlePack||fireJourney&&!routeBoss&&Num("scene_formation",2)==36;
      if(lakeFight||caveFight)escaping=false;
      if(owenJourney)escaping=Num("scene_formation",2)!=80&&(F(79)!=3||cycle==0);
      // Use Run when the fifth enemy slot is occupied. Some
@@ -899,7 +902,7 @@ class Program {
         JobByte(1440)<4&&(JobByte(51+64*JobByte(1440))&1)==0)
       keys=Num("encounter_type")==136?new Audit.Buttons{Left=push}:new Audit.Buttons{Right=push};
      bool redIce=false;
-     if(routeBoss&&Num("turn_phase")==1){
+     if(routeBoss&&!heinJourney&&Num("turn_phase")==1){
       uint mode=Num("menu_enabled");
       if(JobByte(1440)==2&&mode==1&&(JobByte(179)&1)!=0)keys=new Audit.Buttons{Left=push};
       if(JobByte(1440)==3){
@@ -919,7 +922,7 @@ class Program {
        }
       }
      }
-     if((routeBoss||lakeFight||caveFight||owenJourney&&!escaping)&&Num("turn_phase")==1&&(JobByte(1440)<2||redIce)){
+     if((routeBoss&&!heinJourney||lakeFight||caveFight||owenJourney&&!escaping)&&Num("turn_phase")==1&&(JobByte(1440)<2||redIce)){
       int who=JobByte(1440);
       // Both black mages learned only Blizzard in the first tier.
       // Its compacted book column is zero, even though the bit is 02.
@@ -1205,7 +1208,41 @@ class Program {
        }
       }
      }
-     if(boss&&hein){
+     if(boss&&heinJourney){
+      if(Num("turn_phase")!=1)waitingForRound=true;
+      else if(JobByte(1440)<4){
+       // A7C5 reserves 4D on the third turn. Do not spend the
+       // previous weakness's MP on a moving target. B57A can repeat it.
+       int actor=JobByte(1440),weak=JobByte(274);
+       bool shift=JobByte(302)==77;
+       if(waitingForRound){
+        StoryShot("barrier-"+observedRounds++,new{plan=Mem(39,0x5000+1426,6),enemy=Mem(39,0x5100,64),party=Mem(39,0x5000,256)});
+        waitingForRound=false;
+       }
+       // The two black mages know different third-tier spells.
+       // Tier one starts with Blizzard, including for the red mage.
+       int tier=weak switch{
+        16 when actor==0=>2,
+        8 when actor!=2=>0,
+        4 when actor==1&&JobByte(73)>0=>2,
+        4 when actor<2=>1,
+        _=>-1
+       };
+       uint menu=Num("menu_enabled");
+       if(!shift&&tier>=0&&JobByte(7+64*actor+tier)>0){
+        if(menu==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
+        if(menu==9&&JobByte(1504)-JobByte(1505)>tier)keys=new Audit.Buttons{Down=push};
+       }else if(actor==2&&!shift&&weak==16){
+        // A spare flame sword can invoke Fire without a scroll or MP.
+        for(int k=0;k<32;k++){
+         if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=43)continue;
+         if(menu==1&&JobByte(1515)<3||menu==5&&JobByte(1520)<k%4)keys=new Audit.Buttons{Down=push};
+         else if(menu==5&&JobByte(1521)<1+k/4)keys=new Audit.Buttons{Right=push};
+         break;
+        }
+       }
+      }
+     }else if(boss&&hein){
       // Pick from the party's learned level-three spells and held attack
       // items using the regular command, inventory and target cursors.
       int element=Core.GetMemoryValue(39,0x5112) switch{16=>0,8=>1,4=>2,_=>-1};
@@ -3044,14 +3081,14 @@ class Program {
       recordingBoundary=false;
       done=true;return;
      }
-     if(miniRoute.TryGetProperty("castle",out _)){
+     if(heinJourney||miniRoute.TryGetProperty("castle",out _)){
       Snapshot("fire-exit");
       Walk(255,"DLLDDDDDDDDRRRUU");Snapshot("dwarves");
       Walk(85,"DDLLLLLLLLLLLDD");
       Walk(86,"DDLLLLLLDDD");Snapshot("keeper");
       Speak("vault-key",'D');Snapshot("opened");
       Walk(86,"RDRRRRRDD");Snapshot("passage");
-      Walk(91,"DDDDDDDDDDD");Speak("spring",'L');Snapshot("alive");
+      Walk(91,"DDDDDDDDDDD");if(heinJourney)Snapshot("spring-before");Speak("spring",'L');Snapshot("alive");
       Walk(91,"RRRURRR"+new string('D',18)+"R");Snapshot("cache");
       Speak("vault-loot",'U');Snapshot("treasure");
       Walk(91,"L"+new string('U',18)+"LLLDLLL"+new string('U',11));
@@ -3060,8 +3097,9 @@ class Program {
       Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,"Rest",160);
       AltarEvent("sleep");Snapshot("supplied");
       Walk(87,"D");Walk(86,"DDRRRRRRRRRRRRRDDDDDDRRRRUU");
-      Walk(85,"UURRRRRRRRRRRUU");Walk(255,"DD");Snapshot("ship");
-      recover=()=>Tend(95);
+      Walk(85,"UURRRRRRRRRRRUU");if(heinJourney)Snapshot("embark");
+      Walk(255,"DD");Snapshot("ship");
+      if(!heinJourney)recover=()=>Tend(95);
       Walk(255,"DRRRRRRRRURURUUURRRRRRRRRRRRRRRRDRDRDR"+new string('D',49)+"LLLLLLDD");
       Snapshot("tokkul");
       void Trigger(string label,uint ev){
@@ -3077,7 +3115,8 @@ class Program {
       Walk(141,"UUULLLLLLLLLLLUUUUUUUUURRRRRRRRRRRU");Snapshot("upper");
       Walk(138,"UULLLLLLL");Walk(140,"LLLLUUU");Snapshot("ramp");
       Walk(142,"UURURRUUURRRRRRRRRRDDDDDRDDDDDDRRDDDRRUU");
-      Walk(143,"UURRRUUUUULLLUU");Walk(139,"UUUUU");Tend(100);Snapshot("approach");
+      Walk(143,"UURRRUUUUULLLUU");Walk(139,"UUUUU");if(!heinJourney)Tend(100);Snapshot("approach");
+      if(heinJourney)MaybeRest();
       MenuKey('U');Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
       Until(()=>F(19)!=0,"Hein contact",200);Keys("");
       for(int i=0;Num("scene_phase")==1;i++){
@@ -3088,6 +3127,7 @@ class Program {
       Battle(true);
       Until(()=>Num("text_visible")!=0&&F(19)==2,"Hein continuation",1200);
       FinishStory();Snapshot("released");
+      if(heinJourney)CampaignSave();
       done=true;return;
      }
      if(fireJourney){
@@ -3988,7 +4028,7 @@ class Program {
        recover=()=>{
         int Hp(int i)=>ReadGear(268+64*i)+256*ReadGear(269+64*i);
         int Max(int i)=>ReadGear(270+64*i)+256*ReadGear(271+64*i);
-        if(dwarfJourney||fireJourney)for(int i=0;i<4;i++){
+        if(dwarfJourney||fireJourney||heinJourney)for(int i=0;i<4;i++){
          if((ReadGear(258+64*i)&192)!=64)continue;
          int needle=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==170&&ReadGear(224+k)>0,-1);
          if(needle<0)break;
@@ -3997,7 +4037,7 @@ class Program {
          Assert((ReadGear(258+64*i)&64)==0,"Gold Needle "+Status());
          Snapshot("clear-"+entries.Count+"-"+i);
         }
-        if(owenJourney||dwarfJourney||fireJourney)for(int i=0;i<4;i++){
+        if(owenJourney||dwarfJourney||fireJourney||heinJourney)for(int i=0;i<4;i++){
          if((ReadGear(258+64*i)&194)!=2)continue;
          int herb=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==175,-1);
          if(herb<0)break;
@@ -4011,11 +4051,11 @@ class Program {
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
          bool tunnel=southbound&&(F(24) is 123 or 183);
          if(templeJourney&&!owenJourney&&!fireJourney&&slot>=0)canCast=false;
-         if((owenJourney||dwarfJourney||fireJourney)&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
+         if((owenJourney||dwarfJourney||fireJourney||heinJourney)&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
          if(tunnel&&slot>=0&&(passagePlan is "supplies" or "reserve"))canCast=false;
          bool conserve=!owenJourney&&tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful"||templeJourney&&practice&&F(24)==255&&entries.Count<12;
          int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
-          (dwarfJourney&&F(24)==119?Hp(i)<Max(i):owenJourney||dwarfJourney||fireJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
+          (dwarfJourney&&F(24)==119?Hp(i)<Max(i):owenJourney||dwarfJourney||fireJourney||heinJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
          if(who<0)break;
          if(canCast){

@@ -12,7 +12,8 @@ export function fieldOam(rom,assets,f,part1,part2,s){
   // D904 clears the switch on the final spinning frame itself.
   // A restored surface landing can also retain switch 126, e.g.
   // immediately after opening the tower. D8D3 owns the facing.
-  if((f[23]===3||(party[11]===2&&!(party[32]&1)))&&((party[47]&64)||f[69]===64))c.m[0x602f]=64;
+  const forest=s.pc>=0x2462&&s.pc<=0x246a;
+  if((f[23]===3||forest||(party[11]===2&&!(party[32]&1)))&&((party[47]&64)||f[69]===64))c.m[0x602f]=64;
  }
  c.call(0xd8d3);const sprites=[];
  const add=(x,y,t,a,p)=>{if(x<=-8||x>=160||y<=-8||y>=144)return;sprites.push(y+16,x+8,t,8+p+(a&1)+((a&64)?32:0)+((a&128)?64:0)+((a&32)?128:0));};

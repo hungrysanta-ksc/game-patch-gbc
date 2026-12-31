@@ -112,7 +112,9 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_PAIRED
   /* C911 -> 9319 selects the anti-air script or the ordinary entrance.
    * Check the split FB / FA transfer before EF can remove the ship. */
-  if(world==3&&story_world&&table==0x880&&id==17&&npc_event==37){
+  if(!world&&story_world&&table==0x880&&id==7&&(npc_event==23||npc_event==24)){
+   if(npc_event==23?op!=0xfb:(op!=242&&op!=192&&op!=193&&op!=198))return fail(32);
+  }else if(world==3&&story_world&&table==0x880&&id==17&&npc_event==37){
    if(op!=0xf8&&op!=0xe0&&op!=0xe1&&op!=0xef&&op!=0xfb&&op!=0xf2&&
       op!=0xc2&&op!=0xfc&&op!=0xfa&&op!=0xd0&&op!=0xf1)return fail(32);
   }else if(world==3&&story_world&&table==0x880&&id==18&&npc_event==38){
@@ -255,6 +257,7 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(npc_event==158&&((op==0xee&&arg)||(op==0xef&&arg!=14)))return fail(32);
   if(npc_event==17&&op==0xef&&arg!=1)return fail(32);
   if(npc_event==37&&((op==0xef&&arg!=4)||(op==0xfb&&arg!=31)||(op==0xfa&&arg!=48)))return fail(32);
+  if(npc_event==23&&op==0xfb&&arg!=7)return fail(32);
   if(npc_event==38&&op==0xfb&&arg!=27)return fail(32);
   if(npc_event==112&&((op==0xef&&arg!=13)||(op==0xe9&&arg)))return fail(32);
 #endif
@@ -464,7 +467,10 @@ uint8_t ff3_npc_frame(void) BANKED {
   }
   if(op==0xf7&&field.map!=23)return fail(35);
  }
- if(npc_world==3&&npc_event==38&&op==0xfb){story_destination=arg;return 1;}
+ if(!npc_world&&story_world&&npc_event==24&&(op==192||op==193||op==198)){
+  ff3_story_player(op);return !field.error;
+ }
+ if(((npc_world==3&&npc_event==38)||(!npc_world&&story_world&&npc_event==23))&&op==0xfb){story_destination=arg;return 1;}
  if(npc_world==3&&npc_event==37){
   extern void ff3_shootdown(void) BANKED;
   extern void ff3_boulder_palette(uint8_t guest) BANKED;

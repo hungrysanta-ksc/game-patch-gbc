@@ -294,7 +294,7 @@ files.push(
  'tools/canaan-audit.mjs','tests/canaan.test.mjs',
  'src/dragon-flight.inc','src/dragon-rows.inc','tools/dragon-flight.mjs','tools/desch-audit.mjs','tests/desch.test.mjs',
  'tools/vikings-audit.mjs','tools/tozus-audit.mjs','tools/verify-tozus.mjs','tests/tozus.test.mjs','tests/vikings.test.mjs','tools/verify-nepto.mjs','tools/shrine-audit.mjs','tests/nepto.test.mjs',
- 'src/stone-geometry.inc','src/stone-overlap.inc','src/strike-ready.inc','tools/fire-audit.mjs','tools/verify-dwarf.mjs','tools/verify-hein.mjs','tests/hein.test.mjs','tools/verify-argus.mjs','tests/argus.test.mjs','tests/dwarf.test.mjs','tools/verify-owen.mjs','tests/owen.test.mjs','tools/verify-enterprise.mjs','tests/enterprise.test.mjs',
+ 'src/stone-geometry.inc','src/stone-overlap.inc','src/strike-ready.inc','tools/fire-audit.mjs','tools/hein-audit.mjs','tools/verify-dwarf.mjs','tools/verify-hein.mjs','tests/hein.test.mjs','tools/verify-argus.mjs','tests/argus.test.mjs','tests/dwarf.test.mjs','tools/verify-owen.mjs','tests/owen.test.mjs','tools/verify-enterprise.mjs','tests/enterprise.test.mjs',
  'src/boulder.c','tools/boulder.mjs','tests/boulder.test.mjs','src/field-text-bank.c',
  'src/town.c','src/field-shop.inc','tools/ur-town.mjs','tests/ur-town.test.mjs',
  'tests/restart-load.test.mjs',

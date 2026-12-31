@@ -301,7 +301,10 @@ static uint8_t objects(uint8_t *o){
  /* D8F4 increments $19 by four per draw. NPC scheduling is idle
   * during both EF 01 and Saronia's scripted fall. F2 7E re-arms
   * the switch, not the counter. Retain C2's actual direction. */
- if((ff3_game_state[47]&64)&&((story_world&&(field.world==3||(!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))))||
+ /* The forest gate selects 24 before the entry step. A saved 7E
+  * must not start the spin until D219 consumes the first F2. */
+ if((ff3_game_state[47]&64)&&((story_world&&(field.world==3||(!field.world&&
+    ((ff3_game_state[11]==2&&!(ff3_game_state[32]&1))||(npc_event==24&&npc_pc!=0x2460)))))||
     (field.world==3&&npc_active&&(npc_event==37||npc_event==86||npc_event==172)))){
   pose=field_player_poses[spin_dirs[(field.frame>>3)&3]]+16;
   px=72;py=61;

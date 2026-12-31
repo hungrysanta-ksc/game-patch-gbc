@@ -1,3 +1,9 @@
+import {worldRegion} from '../tools/world-source.mjs';
+import {auditBossRest} from '../tools/boss-preparation.mjs';
+import {scriptState,storyTrace} from '../tools/story-field-audit.mjs';
+import {auditHeinRounds} from '../tools/hein-audit.mjs';
+import {battleCpu} from '../tools/battle-placement-source.mjs';
+import {physicalRng} from '../tools/battle-physical-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {slashHeader} from '../tools/encounter-screen-assets.mjs';
@@ -88,4 +94,76 @@ test('Castle six-actor flash, Odin and both death buffers fit on both sides',()=
   assert.ok(a.base.objects.length<=8);
   assert.ok(a.base.patterns.length/16+32+2*Math.max(peak,flashBound)<=256);
  }
+});
+
+test('Hein reserves the Wind Fang after the test rest, before every challenge page',()=>{
+ const site=storySites(r)[0],commands=storyTrace(r,site).before;
+ const apply=state=>scriptState(r,site,state,commands);
+ const state=Buffer.alloc(1024);
+ for(let i=0;i<4;i++)state[268+i*64]=state[270+i*64]=100;
+ const entry={label:'approach',field:'00',frames:150,state:state.toString('hex')};
+ const page={...entry,label:'challenge',frames:170,state:apply(state).toString('hex')};
+ const q={inputOnly:false,bossRest:true,storyShots:[entry,{...entry,label:'test-rest'},page,{...page,frames:190}]};
+ assert.throws(()=>auditBossRest(q,'approach'));
+ assert.equal(auditBossRest(q,'approach',apply).frame,150);
+ const other=apply(state);other[28]++;
+ page.state=other.toString('hex');
+ assert.throws(()=>auditBossRest(q,'approach',apply));
+});
+
+test('Hein shift keeps the script cursor and permits a repeated weakness',()=>{
+ const c=battleCpu(r,0x18);
+ c.m[0x7d6b]=storySites(r)[0].monster;c.m.set(physicalRng(r),0x7be3);
+ c.a=c.y=0;c.call(0xa4f6);
+ const ref=Buffer.from(c.m.subarray(0x7675,0x76b5));
+ const party=Buffer.alloc(256).toString('hex');
+ const shots=[2,3,3,4].map((cursor,i)=>{
+  const enemy=Buffer.from(ref);enemy[44]|=16;enemy[46]=i===2?77:ref[54+cursor];enemy[47]=i===2?0:128;
+  const plan=Buffer.from([i%3,cursor,c.m[0x7d6b],255,255,255]);
+  return {label:'barrier-'+i,frames:100+i,flight:{enemy:enemy.toString('hex'),plan:plan.toString('hex'),party}};
+ });
+ const q={storyShots:shots,entries:[{formation:83,frames:100}],victories:[{label:'campaign-0',frames:150,records:party}]};
+ assert.equal(auditHeinRounds(r,q).length,4);
+ for(const [key,at] of [['plan',1],['enemy',46],['enemy',32],['party',7]]){
+  const bad=structuredClone(q),f=bad.storyShots[2].flight,v=Buffer.from(f[key],'hex');
+  v[at]^=1;f[key]=v.toString('hex');
+  assert.throws(()=>auditHeinRounds(r,bad));
+ }
+});
+
+test('C911 forest trigger 07 offers a gate before Hein and a returning walk afterwards',()=>{
+ const c=stateCpu(r),m=c.m;
+ c.banks=[60,61,62,63];
+ const at=0x50010+r.readUInt16LE(0x58890+14);
+ m.set(r.subarray(at,at+64),0x7b00);
+ for(const [flags,event] of [[0,23],[2,24]]){
+  m[0x6023]=flags;c.call(0x9274);c.call(0x9319);
+  assert.equal(m[0x6c],event);
+ }
+ const w=worldRegion(r,m.subarray(0x6000,0x6400));
+ assert.equal(w.gates[7],173);
+ for(const [x,y] of [[41,66],[41,67],[40,66]]){
+  const tile=w.cells[y*256+x];
+  assert.ok(w.collision[2*tile]&128);
+  assert.equal(w.collision[2*tile+1],135);
+ }
+ assert.equal(decodeEvent(r,r.readUInt16LE(0x58610+24*2)).begin-0x58010,0x2460);
+ assert.deepEqual(ops(23),[[251,7],[255,undefined]]);
+ assert.deepEqual(ops(24).map(([op,arg])=>op===242?arg:r[0x761da+(op&3)]).slice(0,-1),[126,2,1,126,1,2,4]);
+ assert.deepEqual(ops(24).map(([op])=>op),[242,193,192,242,192,193,198,255]);
+});
+
+test('D8D3 on foot rotates across both F2 requests and clears 7E on draw 64',()=>{
+ const c=stateCpu(r),m=c.m;
+ m[0x19]=0;m[0x600b]=0;
+ const headings=[];
+ for(let frame=0;frame<64;frame++){
+  if(!frame||frame===32)m[0x602f]|=64;
+  c.y=0;m[0x33]=4;m[0xf0]=frame;m[0x26]=0;c.call(0xd8d3);
+  assert.equal(m[0x19],(frame+1)*4&255);
+  assert.equal(m[0x602f]&64,frame===63?0:64);
+  if(!(frame&7))headings.push(m[0x201]);
+ }
+ assert.equal(new Set(headings).size,4);
+ assert.deepEqual(headings.slice(0,4),headings.slice(4));
 });

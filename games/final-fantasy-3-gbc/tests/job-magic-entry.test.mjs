@@ -14,6 +14,10 @@ import {selectionTables,targetEnvironment,sourceAutoTargets,sourceTarget} from '
 import {learnedSpellAssets} from '../tools/live-command-assets.mjs';
 import {originalSpellMenu} from '../tools/job-magic-entry-source.mjs';
 import {Q,commandCastAssets,commandCastSeed,sourceCommandCast} from '../tools/battle-command-cast-source.mjs';
+import {sourceItemUse} from '../tools/battle-item-use-source.mjs';
+import {sourceInventory} from '../tools/battle-items-source.mjs';
+import {C} from '../tools/battle-status-cast-source.mjs';
+import {sharedCalls} from '../tools/rpg-catalog.mjs';
 import {physicalRng} from '../tools/battle-physical-source.mjs';
 
 const {data}=await input();
@@ -148,6 +152,45 @@ function casts(){
   assert.equal(r.ok,1);assert.equal(r.state[at+9],b[at+9]-1);
   runs.push({job,status,initial:b,counters,expected:Buffer.concat([r.state,r.counters])});
  }
+ return runs;
+}
+
+// A fighter without MP can still cast from the bag. Reserve the only
+// sword at B5C6 and return it at 8374 before running the real 9DE4.
+function flameSwordCasts(){
+ const actor=3,at=actor*64,runs=[],jobs=[];
+ const {spell}=sharedCalls(data).find(x=>x.id===43);
+ assert.equal(spell,49);
+ for(let job=0;job<22;job++){
+  const use=sourceItemUse(data,43,job);
+  if(!use.valid)continue;
+  jobs.push(job);
+  const party=change(prepare(actor,4,0,0,false),actor,job),{records}=livePartyOriginal(data,party);
+  for(const mask of [128,255])for(const counter of [0,73]){
+   const b=commandCastSeed(data,spell,{actor,enemy:true,mask,item:use.item}),counters=[17,counter,239];
+   b.set(party.subarray(256,512),Q.party);b.set(records.subarray(at,at+44),at);
+   b[Q.bag+32]=1;b[Q.level]=255;
+   if(mask===255)b[at+48]|=64;
+   b[at+44]=actor;b[at+46]=0;
+   const bag=Buffer.alloc(72);bag.set(b.subarray(Q.bag,Q.bag+64));
+   const held=sourceInventory(data,bag,3,Buffer.of(0,actor)).state;
+   const reserved=Buffer.from(b);reserved[Q.operation]=1;
+   reserved.set(held.subarray(0,64),Q.bag);reserved[at+63]=held[64];
+   reserved[at+44]|=use.actionFlags;reserved[at+46]=use.item;
+   const ready=sourceCommandCast(data,reserved,counters);
+   assert.equal(ready.ok,1);ready.state[Q.operation]=0;
+   const r=sourceCommandCast(data,ready.state,ready.counters),v=r.state.subarray(Q.cast);
+   assert.equal(r.ok,1);
+   assert.deepEqual([...v.subarray(C.spell,C.hit)],[49,1,43,1,mask]);
+   assert.equal(v[C.hit]!==0,counter===73);
+   if(v[C.hit])assert.equal(v.readUInt16LE(C.numbers),b.readUInt16LE(259)-r.state.readUInt16LE(259));
+   assert.deepEqual(r.state.subarray(Q.bag,Q.bag+64),bag.subarray(0,64));
+   assert.deepEqual(r.state.subarray(at+7,at+15),b.subarray(at+7,at+15));
+   runs.push({job,status:'sword '+mask+'/'+counter,initial:b,counters,
+    expected:Buffer.concat([held.subarray(0,65),r.state,r.counters])});
+  }
+ }
+ assert.deepEqual(jobs,[1,7,21]);
  return runs;
 }
 
@@ -302,6 +345,13 @@ int main(void){
  }
  while(fread(&s,1,sizeof(s),in)==sizeof(s)){
   if(fread(rng.counter,1,3,in)!=3)return 11;
+  if(s.bag[0]==43){
+   Ff3Party p={0};uint8_t *a=s.result.records[3];
+   p.actor=3;p.phase=FF3_PARTY_SELECT;p.command[3]=20;
+   if(!ff3_collection_item(&s.result,&fight,s.bag,NULL,&p,0,a[47],a[48]))return 22;
+   fwrite(s.bag,1,64,out);fputc(a[63],out);
+   if(!ff3_collection(&s.result,&fight,s.bag,&p,5,NULL))return 23;
+  }
   if(!ff3_command_cast(&s.result,&rng,&fight,&s.command,&s.cast,s.bag,s.level,s.party))return 12;
   fwrite(&s,1,sizeof(s),out);fwrite(rng.counter,1,3,out);
  }
@@ -309,7 +359,7 @@ int main(void){
 }`;
 }
 
-if(process.env.FF3_HOST_CC)test('field job change → first spell list, confirmation, MP spending and return to prior job',async t=>{
+if(process.env.FF3_HOST_CC)test('field job change → first spell list, bag weapon cast, confirmation, MP spending and return to prior job',async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-spell-entry-'));
  try{
   for(const [file,text] of Object.entries({
@@ -324,10 +374,10 @@ if(process.env.FF3_HOST_CC)test('field job change → first spell list, confirma
    ?['/nologo','/std:c11','/DSTATE_HOST','/DFF3_PAIRED','/I.','/I'+ROOT+'/src',...files,'/Fe:'+exe]
    :['-std=c11','-DSTATE_HOST','-DFF3_PAIRED','-I.','-I'+ROOT+'/src',...files,'-o',exe];
   execFileSync(cc,args,{cwd:dir,stdio:'inherit'});
-  const plans=menus(),attacks=casts();
+  const plans=menus(),attacks=casts(),swords=flameSwordCasts();
   await fs.writeFile(path.join(dir,'steps.bin'),Buffer.concat([
    ...plans.flatMap(p=>[Buffer.from([p.actor,p.job]),p.start]),Buffer.of(255),
-   ...attacks.flatMap(p=>[p.initial,Buffer.from(p.counters)])
+   ...[...attacks,...swords].flatMap(p=>[p.initial,Buffer.from(p.counters)])
   ]));
   execFileSync(path.join(dir,exe),[],{cwd:dir});
   const result=await fs.readFile(path.join(dir,'result.bin'));
@@ -336,12 +386,12 @@ if(process.env.FF3_HOST_CC)test('field job change → first spell list, confirma
   let at=queued.length;
   for(let mask=0;mask<256;mask++,at+=2)
    assert.deepEqual(result.subarray(at,at+2),automatic(mask),'B9F0 available enemy mask '+mask);
-  for(const {expected,job,status} of [...plans,...attacks]){
+  for(const {expected,job,status} of [...plans,...attacks,...swords]){
    const i=expected.findIndex((v,i)=>result[at+i]!==v);
    assert.equal(i,-1,'job '+job+' '+(status===undefined?'spell book':'cast status '+status)+' byte '+i+' got '+result[at+i]+' expected '+expected[i]);
    at+=expected.length;
   }
   assert.equal(result.length,at);
-  t.diagnostic(plans.length+' spell-book round trips, '+attacks.length+' ordinary and summon dispatches');
+  t.diagnostic(plans.length+' spell-book round trips, '+attacks.length+' ordinary and summon dispatches, '+swords.length+' bag sword casts');
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
