@@ -212,7 +212,7 @@ class Program {
    string passagePlan=c.TryGetProperty("grove",out var road)&&road.TryGetProperty("passage",out var tacticArg)?tacticArg.GetString()!:"";
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
-   bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf";
+   bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire";
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -456,7 +456,7 @@ class Program {
     bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
     if(sky||ruinsFight||darkJourney)retreat=false;
     uint cycle=Num("scene_cycles");int bossStart=frames;
-    bool routeBoss=owenJourney&&Num("scene_formation",2)==80||dwarfJourney&&Num("scene_formation",2)==81;
+    bool routeBoss=owenJourney&&Num("scene_formation",2)==80||dwarfJourney&&Num("scene_formation",2)==81||fireJourney&&Num("scene_formation",2)==82;
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
     for(int i=0;Num("scene_phase")!=3||Num("party_ready")!=165||Num("menu_enabled")==0;i++){
@@ -820,7 +820,10 @@ class Program {
      // Mermen are weak to lightning. Fight the deep lake packs with
      // Thunder rather than repeatedly taking the Run defense penalty.
      bool lakeFight=dwarfJourney&&(Num("scene_formation",2) is 32 or 33 or 34);
-     if(lakeFight)escaping=false;
+     // Repeated Run failures expose the front rank to A275 on the
+     // three-enemy lava packs. Use the learned area spells instead.
+     bool caveFight=fireJourney&&!routeBoss&&Num("scene_formation",2)==36;
+     if(lakeFight||caveFight)escaping=false;
      if(owenJourney)escaping=Num("scene_formation",2)!=80&&(F(79)!=3||cycle==0);
      // Use Run when the fifth enemy slot is occupied. Some
      // mixed packs leave gaps in the preceding four slots.
@@ -890,9 +893,12 @@ class Program {
      }
      // Move to the rear on the outward voyage. Confirm each arrow
      // through A71C/A7AA. Only the actual action can change the row.
-     if(owenJourney&&cycle==0&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
+     // Keep the fighter in back until the boss. Failed escape attempts
+     // in the last two rooms can otherwise knock her out.
+     if((owenJourney||fireJourney&&JobByte(1440)==2)&&cycle==0&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
         JobByte(1440)<4&&(JobByte(51+64*JobByte(1440))&1)==0)
       keys=Num("encounter_type")==136?new Audit.Buttons{Left=push}:new Audit.Buttons{Right=push};
+     bool redIce=false;
      if(routeBoss&&Num("turn_phase")==1){
       uint mode=Num("menu_enabled");
       if(JobByte(1440)==2&&mode==1&&(JobByte(179)&1)!=0)keys=new Audit.Buttons{Left=push};
@@ -901,9 +907,11 @@ class Program {
        // line with a potion or casts Zeus's Wrath from the lake chests.
        int hp=JobByte(131)+256*JobByte(132);
        bool aid=dwarfJourney&&hp>0&&hp<85;
+       redIce=fireJourney; // Ingus switches to Blizzard after both Antarctic Winds.
        for(int k=0;k<32;k++){
-        if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=(aid?166:179)||
+        if(Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(192+k))!=(fireJourney?178:aid?166:179)||
            Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)(224+k))==0)continue;
+        redIce=false;
         if((mode==1&&JobByte(1515)<3)||(mode==5&&JobByte(1520)<k%4))keys=new Audit.Buttons{Down=push};
         else if(mode==5&&JobByte(1521)<1+k/4)keys=new Audit.Buttons{Right=push};
         else if(aid&&mode==6&&JobByte(1508)==4&&JobByte(1509)!=2)keys=new Audit.Buttons{Down=push};
@@ -911,8 +919,11 @@ class Program {
        }
       }
      }
-     if((routeBoss||lakeFight||owenJourney&&!escaping)&&Num("turn_phase")==1&&JobByte(1440)<2){
-      int who=JobByte(1440),level=routeBoss&&JobByte(9+64*who)>0?2:JobByte(8+64*who)>0?1:0;
+     if((routeBoss||lakeFight||caveFight||owenJourney&&!escaping)&&Num("turn_phase")==1&&(JobByte(1440)<2||redIce)){
+      int who=JobByte(1440);
+      // Both black mages learned only Blizzard in the first tier.
+      // Its compacted book column is zero, even though the bit is 02.
+      int level=fireJourney&&routeBoss?0:(caveFight||routeBoss)&&JobByte(9+64*who)>0?2:JobByte(8+64*who)>0?1:0;
       uint mode=Num("menu_enabled");
       if(mode==1&&JobByte(7+64*who+level)>0)
        keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
@@ -1323,7 +1334,7 @@ class Program {
      int steps=F(28)|(F(29)<<8);uint revision=Num("story_revision");
      int size=c.TryGetProperty("worldBoot",out _)?80:79;
      string before=Bytes("field",size);
-     bool traceLava=hein&&((c.TryGetProperty("deep",out var trace)&&trace.GetBoolean())||
+     bool traceLava=fireJourney&&(id is >=107 and <=110)||hein&&((c.TryGetProperty("deep",out var trace)&&trace.GetBoolean())||
        (id is >=107 and <=110&&c.TryGetProperty("tozus",out var area)&&area.TryGetProperty("flame",out _)));
      string? partyBefore=traceLava?Bytes("ff3_game_state",512):null;
      byte speed=0;
@@ -3079,6 +3090,42 @@ class Program {
       FinishStory();Snapshot("released");
       done=true;return;
      }
+     if(fireJourney){
+      Snapshot("outside");
+      Walk(255,"DU");Snapshot("ice-cave");
+      Walk(85,"DDLLLLLLLLLLLDD");Snapshot("ice-hall");
+      Walk(86,"DDLLLLLLLUUUUUUUU");Snapshot("ice-shop");
+      Walk(89,"UU");ListStock("helms",8);Tap("DAA");StoryShot("purchase");Tap("BBB");
+      for(int hero=2;hero<4;hero++){
+       Tap("SDDA"+new string('D',hero)+"ARAA");
+       int head=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==102);
+       Tap("A"+new string('D',head/2)+(head%2==1?"R":"")+"ABB");
+       Assert(PartyByte(512+64*hero)==102,"Ice helm "+Status());
+       Snapshot("helm-"+hero);
+      }
+      Walk(89,"DDDD");Walk(86,"DDRRRDDDDDDRRRRUU");Snapshot("ice-bridge");
+      Walk(85,"UURRRRRRRRRRRUU");Snapshot("embark");
+      Walk(255,"DD");Snapshot("fire-ship");
+      Walk(255,"LLLUUUUUUUURR");Snapshot("fire-coast");
+      Walk(255,"U");Snapshot("volcano");
+      void Loot(string label,char face){
+       Snapshot(label+"-before");Speak(label,face);Snapshot(label+"-after");
+      }
+      Walk(107,"DDDLDDDDDLLLLLULLLLLLLLLLUUULUUU");Loot("wind1",'U');
+      Walk(107,"DDDRDDDRRRRRRRDDDDDDRRRDDDDRRDDRRRUUUURRUU");Loot("wind2",'U');
+      Walk(107,"DDLLDDDDLLLUULLUULLLLLLLLLDLLDDDDDDLDDLLLLLLUUULLDD");Snapshot("next-floor");
+      Walk(108,"DDRRUUUUUUULLLLLLLLDDDLDDDDDDRDDDDDDDDRRRRDDDDDDLLLLD");Loot("blade",'D');
+      Snapshot("ice-before");
+      Tap("SDDADDAAA");
+      int slot=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==41);
+      Tap("A"+new string('D',slot/2)+(slot%2==1?"R":"")+"ABB");
+      Assert(PartyByte(643)==41&&PartyByte(645)==40,"Ice blade "+Status());Snapshot("ice-after");
+      Walk(108,"URRRRUUUUUULLLLUUUUUUUULULLLLLLLUUUULLLLDDLLDDDDLLLLLDD");Snapshot("deeper");
+      Walk(109,"DDLDLDLLLULLLLUUUUUUURRUUUUUUUUUURUUURUU");Snapshot("closed-rock");
+      Passage();Snapshot("open-rock");Walk(109,"LLL");Snapshot("passage");
+      FireRoom();Snapshot("fire-exit");
+      CampaignSave();done=true;return;
+     }
      if(dwarfJourney||miniRoute.TryGetProperty("dwarf",out _)){
       Snapshot("released");if(dwarfJourney)recover?.Invoke();Walk(255,"DDD");Snapshot("ship");
       Walk(255,"RURURRUUUUULLLLLLLLLLLLLLLLLLLDDDLDLDLLLLLLLLUUU");Snapshot("cavern");
@@ -3941,7 +3988,7 @@ class Program {
        recover=()=>{
         int Hp(int i)=>ReadGear(268+64*i)+256*ReadGear(269+64*i);
         int Max(int i)=>ReadGear(270+64*i)+256*ReadGear(271+64*i);
-        if(dwarfJourney)for(int i=0;i<4;i++){
+        if(dwarfJourney||fireJourney)for(int i=0;i<4;i++){
          if((ReadGear(258+64*i)&192)!=64)continue;
          int needle=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==170&&ReadGear(224+k)>0,-1);
          if(needle<0)break;
@@ -3950,7 +3997,7 @@ class Program {
          Assert((ReadGear(258+64*i)&64)==0,"Gold Needle "+Status());
          Snapshot("clear-"+entries.Count+"-"+i);
         }
-        if(owenJourney||dwarfJourney)for(int i=0;i<4;i++){
+        if(owenJourney||dwarfJourney||fireJourney)for(int i=0;i<4;i++){
          if((ReadGear(258+64*i)&194)!=2)continue;
          int herb=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==175,-1);
          if(herb<0)break;
@@ -3963,12 +4010,12 @@ class Program {
          int slot=Enumerable.Range(0,32).FirstOrDefault(k=>ReadGear(192+k)==166&&ReadGear(224+k)>0,-1);
          bool canCast=djinn&&(ReadGear(711)&8)!=0&&(ReadGear(450)&240)==0&&ReadGear(496)>0;
          bool tunnel=southbound&&(F(24) is 123 or 183);
-         if(templeJourney&&!owenJourney&&slot>=0)canCast=false;
-         if((owenJourney||dwarfJourney)&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
+         if(templeJourney&&!owenJourney&&!fireJourney&&slot>=0)canCast=false;
+         if((owenJourney||dwarfJourney||fireJourney)&&slot>=0&&Enumerable.Range(0,4).Any(i=>Hp(i)>0&&Hp(i)+80<Max(i)))canCast=false;
          if(tunnel&&slot>=0&&(passagePlan is "supplies" or "reserve"))canCast=false;
          bool conserve=!owenJourney&&tactic!=""&&entries.Count==1||tunnel&&passagePlan=="careful"||templeJourney&&practice&&F(24)==255&&entries.Count<12;
          int who=Enumerable.Range(0,4).Where(i=>(ReadGear(258+64*i)&192)==0&&Hp(i)>0&&
-          (dwarfJourney&&F(24)==119?Hp(i)<Max(i):owenJourney||dwarfJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
+          (dwarfJourney&&F(24)==119?Hp(i)<Max(i):owenJourney||dwarfJourney||fireJourney?4*Hp(i)<3*Max(i):conserve?5*Hp(i)<3*Max(i):djinn?Hp(i)<Max(i):4*Hp(i)<=3*Max(i)))
           .OrderBy(i=>Hp(i)).FirstOrDefault(-1);
          if(who<0)break;
          if(canCast){
@@ -4745,11 +4792,12 @@ class Program {
     void FireRoom(){
      Walk(110,"UUUUULLUUURURU");Snapshot("fire");
      Assert(F(24)==149,"Fire room entry "+Status());
+     if(fireJourney)MaybeRest();
      Walk(149,"UUU");
      Keys("U");Until(()=>Num("npc_event")==71&&Num("text_visible")==1,"Fire trigger "+Status(),480);Keys("");
      Assert(Num("npc_text_id",2)==27,"Fire F1 1B");
      for(int page=0;Num("text_visible")!=0;page++){
-      Assert(page<12,"Fire dialogue");Idle();Note("fire-guard-"+page);Press(new Audit.Buttons{A=1});
+      Assert(page<12,"Fire dialogue");Idle();if(fireJourney&&page==0)StoryShot("challenge");Note("fire-guard-"+page);Press(new Audit.Buttons{A=1});
      }
      Until(()=>Num("scene_phase")!=1,"Fire battle "+Status(),750);
      Assert(Num("scene_formation",2)==82&&Num("scene_event_id")==71&&Num("scene_event_index")==10,"Fire F7");

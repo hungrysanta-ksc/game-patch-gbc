@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {auditWarpOam} from '../tools/fire-audit.mjs';
+import {auditWarpDma,auditWarpOam} from '../tools/fire-audit.mjs';
 import assert from 'node:assert/strict';
 import {victoryDropIds} from '../tools/battle-victory-source.mjs';
 import {battleCpu} from '../tools/battle-placement-source.mjs';
@@ -107,4 +107,24 @@ test('EF 0D accepts the final DMA between LCD stops only with physical OAM evide
  assert.throws(()=>auditWarpOam(frames,pages,log.slice(0,-2)+'ff'),/Physical OAM/);
  frames[72].oam=sample(93).oam;
  assert.throws(()=>auditWarpOam(frames,pages,log),/Warp LCD sample/);
+});
+
+test('Fire EF 0D verifies the held field page through reset and all 112 star DMAs',()=>{
+ const expected=Array.from({length:112},(_,i)=>Buffer.alloc(160,i+1));
+ const digest=page=>page.reduce((h,b)=>(h*33+b)>>>0,0);
+ const prior=Buffer.alloc(160,193),hold='109:'+digest(prior);
+ const dmas=[hold,hold,...expected.map((page,i)=>(i+1)+':'+digest(page))];
+ const record=items=>items.map((_,i)=>i%20?'':'world-stars:'+items.length+':'+items.slice(i,i+20).join(',')).join('\n');
+ const lcd=[prior,prior,...expected].map((p,i)=>({frames:900+i,clock:i?Math.max(1,i-1):109,oam:p.toString('hex')}));
+ const run=(frames=lcd,items=dmas)=>auditWarpDma(frames,expected,record(items),clock=>{
+  assert.equal(clock,109);return prior;
+ });
+ assert.equal(run(),112);
+ for(const i of [0,1,60,113]){
+  const wrong=lcd.slice();wrong[i]={...lcd[i],oam:Buffer.alloc(160).toString('hex')};
+  assert.throws(()=>run(wrong));
+  assert.throws(()=>run(lcd,dmas.map((v,k)=>k===i?v.split(':')[0]+':0':v)));
+ }
+ assert.throws(()=>run([lcd[0],...lcd.slice(2)]),/Held field DMA/);
+ assert.throws(()=>run(lcd,dmas.slice(0,-1)));
 });

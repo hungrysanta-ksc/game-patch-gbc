@@ -1,3 +1,6 @@
+import {itemUseTables,sourceSpellEligibility} from '../tools/battle-item-use-source.mjs';
+import {battleCpu} from '../tools/battle-placement-source.mjs';
+import {physicalRng} from '../tools/battle-physical-source.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {commandCastSeed,sourceCommandCast,Q} from '../tools/battle-command-cast-source.mjs';
@@ -76,4 +79,35 @@ test('whole original poison caller keeps enemy and party numbers separate and ig
 test('original turn initialization preserves jumping reservations but clears stale flags and other tuples',async()=>{
  const {data}=await input(),b=turnSeed(3);b[44]=24;b.set([218,128,128],46);b[66]=1;b[108]=25;b.set([22,64,128],110);
  const r=sourceTurn(data,b);assert.equal(r.state[44],0);assert.deepEqual([...r.state.subarray(46,49)],[0,0,0]);assert.equal(r.state[108],1);assert.deepEqual([...r.state.subarray(110,113)],[22,64,128]);assert.deepEqual([...r.counters],[17,73,239]);
+});
+
+test('Salamander selects the original party-wide fire or a single strike before advancing its script',async()=>{
+ const {data}=await input();
+ const cpu=battleCpu(data,0x18),b=turnSeed();
+ // A4F6 installs the actual enemy record. The test probes A732 separately
+ // from live play so neither branch requires steering the campaign RNG.
+ cpu.m[0x7d6b]=209;cpu.m.set(physicalRng(data),0x7be3);cpu.a=cpu.y=0;cpu.call(0xa4f6);
+ b.set(cpu.m.subarray(0x7675,0x76b5),256);
+ assert.equal(b.readUInt16LE(259),2100);
+ assert.equal(b[274],8);
+ assert.equal(b[311],80);
+ // 02 in the tier-one book is Blizzard (50). The cursor uses the
+ // first populated column. Antarctic Wind invokes Blizzara (36).
+ const {spells,itemSpells}=itemUseTables(data).tables;
+ assert.equal(itemSpells[178-152],36);
+ for(const id of [36,50])assert.equal(spells[id*8],b[274]);
+ for(const job of [4,5])assert.ok(sourceSpellEligibility(data,50,job));
+ b[R.flags]=129;b.set([0,1,209],PLAN);
+ b.fill(255,R.types+1,R.types+8);
+ for(let i=5;i<12;i++)b[i*64+1]=128;
+ for(const cursor of [1,8]){
+  b[PLAN+1]=cursor;
+  const fire=sourceTurn(data,b,[17,0,239]).state;
+  assert.deepEqual([...fire.subarray(302,305)],[57,240,64]);
+  assert.equal(fire[PLAN+1],cursor===8?1:2);
+  const strike=sourceTurn(data,b,[17,73,239]).state;
+  assert.equal(strike[302],4);
+  assert.ok([16,32,64,128].includes(strike[303]));
+  assert.equal(strike[PLAN+1],cursor);
+ }
 });
