@@ -213,7 +213,8 @@ class Program {
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
-   bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria";
+   bool krakenJourney=shrinePlan=="kraken";
+   bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney;
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -460,6 +461,7 @@ class Program {
     bool castlePack=heinJourney&&retreat&&F(24) is >=136 and <=146;
     int observedRounds=0;
     bool waitingForRound=true;
+    bool waterBoss=krakenJourney&&Num("scene_formation",2)==359;
     bool routeBoss=heinJourney&&boss||owenJourney&&Num("scene_formation",2)==80||dwarfJourney&&Num("scene_formation",2)==81||fireJourney&&Num("scene_formation",2)==82;
     bool mounted=c.TryGetProperty("ride",out var rideRoute)&&rideRoute.GetBoolean()&&!hein;
     int shot=0;
@@ -811,7 +813,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss)Assert(frames-bossStart<=35836,"Boss ten minutes "+Status());
+     if(routeBoss||krakenJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -873,6 +875,9 @@ class Program {
      }
      // The Hunter has Magic in row three. Guard while the Thief escapes.
      int fleeRow=escaping&&JobByte(1440)<4&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256+64u*JobByte(1440))==6?1:2;
+     // Guard with the Fighter. Keep both mages on Run alongside
+     // the Thief's Escape so a disabled Thief cannot strand the party.
+     if(krakenJourney&&retreat&&JobByte(1440)==2)fleeRow=1;
      bool run=escaping&&Num("menu_enabled")==1&&JobByte(1515)<fleeRow;
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
@@ -1147,6 +1152,27 @@ class Program {
        }
       }
      }
+     if(waterBoss){
+      if(Num("turn_phase")!=1)waitingForRound=true;
+      else if(JobByte(1440)<4){
+       int actor=JobByte(1440);
+       if(waitingForRound){
+        StoryShot("kraken-round-"+observedRounds++,new{plan=Mem(39,0x5000+1426,6),enemy=Mem(39,0x5100,64),party=Mem(39,0x5000,256)});
+        waitingForRound=false;
+       }
+       // A2B4 packs the learned third-tier spells into the first
+       // column. The Red Mage only knows first-tier attack magic.
+       // Use both equipped hands instead, as for the Fighter.
+       uint mode=Num("menu_enabled");
+       if(actor>=2){
+        if(mode==1&&(JobByte(51+64*actor)&1)!=0)keys=new Audit.Buttons{Left=push};
+       }else{
+        int tier=JobByte(9+64*actor)>0?2:JobByte(8+64*actor)>0?1:0;
+        if(mode==1&&JobByte(7+64*actor+tier)>0&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
+        if(mode==9&&JobByte(1504)-JobByte(1505)>tier)keys=new Audit.Buttons{Down=push};
+       }
+      }
+     }
      if(Num("scene_formation",2)==359&&c.TryGetProperty("tozus",out var krakenPlan)&&krakenPlan.TryGetProperty("kraken",out _)){
       int member=JobByte(1440);
       // One companion can cover an injured ally with the save's Hi-Potions.
@@ -1324,6 +1350,9 @@ class Program {
       }
       captureWorld!("surface");title++;
      }
+     if(label=="water-end"&&krakenJourney&&title==1&&F(24)==80&&Num("npc_pc",2)==0x2981){
+      captureWorld!("inn");title++;
+     }
      if(label=="upgrade"&&title==0&&Num("npc_active")!=0&&
         Core.GetMemoryValue(7,Addr("object_part1")+96)==217&&Core.GetMemoryValue(7,Addr("object_part1")+99)==13){
       StoryShot("mechanic");title++;
@@ -1433,7 +1462,9 @@ class Program {
     void MaybeRest(){
      if(!c.TryGetProperty("bossRest",out var rest)||!rest.GetBoolean())return;
      Assert(c.TryGetProperty("preparation",out _)&&Num("scene_phase")==1,"Boss rest outside field");
-     Core.BossRest(Addr("ff3_game_state")+256);
+     bool revive=c.TryGetProperty("bossRaise",out var raise)&&raise.GetBoolean();
+     Assert(!revive||krakenJourney&&F(23)==2&&F(24)==218&&((F(0)+7)&63)==6&&((F(1)+7)&63)==16,"Unexpected test revival");
+     Core.BossRest(Addr("ff3_game_state")+256,revive);
      StoryShot("test-rest");
     }
     void Snapshot(string label){
@@ -2627,7 +2658,9 @@ class Program {
         }
        }
        recover=null;
-       Walk((byte)F(24),F(24)==80?"RRUURRRU":"UUURRRRU");Shop(80,9,"amur-items");
+       // The event leaves us on the inn door. Re-enter the regular inn.
+       if(F(24)==79)Walk(79,"DU");
+       Walk(5,"UUURRRRU");Shop(5,9,"amur-items");
        Walk((byte)F(24),"LDLLLDDDDD");Snapshot("amur-town");
        Walk(79,"DDRDDLLLLDDDDDDDRRU");Snapshot("amur-spring");
        Walk(7,"UUUUU");Speak("amur-raise",'U');Walk(7,"DDDDD");
@@ -2956,6 +2989,7 @@ class Program {
       if(miniRoute.TryGetProperty("saronia",out _)){Saronia();done=true;return;}
       if(miniRoute.TryGetProperty("goldor",out _)){Goldor();done=true;return;}
       if(miniRoute.TryGetProperty("townStart",out _)){Walk(255,"U");Snapshot("town-start");Walk(0,"UULULLLLLLUUULLLUUULUU");Amur();done=true;return;}
+      if(!krakenJourney){
       if(wreck){Snapshot("flood");Walk(255,"DRRRRUULD");}
       else{
       if(!ariaJourney){Snapshot("edge");Walk(255,"R");}
@@ -2993,6 +3027,7 @@ class Program {
       Walk(66,"D"+new string('L',11)+new string('U',18));Walk(163,"UUUU");Speak("shard",'U');Snapshot("blessed");
       Walk(163,"DDDDDD");Walk(66,new string('D',23));Snapshot("island");
       if(ariaJourney){Walk(255,"D");CampaignSave();}
+      }
       void Supply(){
        for(int i=0;i<4;i++){
         uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
@@ -3001,7 +3036,7 @@ class Program {
          Tap("SADDDDDRAA"+new string('D',i)+"ABB");
        }
       }
-      recover=()=>{if(wreck)Supply();else Tend(ariaJourney?75:95);};
+      recover=()=>{if(wreck)Supply();else Tend(krakenJourney?(F(24) is 70 or 71?90:70):ariaJourney?75:95);};
       Walk(255,ariaJourney?"RRUUUUURRU":"DRRUUUUURRU");Snapshot("cave");
       Walk(67,"DDDDLDDDDDDDDLDLDDDDDDDDDDLLLLLUU");Snapshot("door");
       Keys("U");Until(()=>Num("npc_active")!=0,"Seal "+Status(),240);Keys("");AltarEvent("seal");Snapshot("open");
@@ -3012,8 +3047,20 @@ class Program {
       Walk(70,"DDDDRRRRRRRUURRRRDDLDDDDLLDLDDLDDDDDDDRDRRRRURRUUUUURRDRDDRRRRDD");Snapshot("water4");
       Walk(71,"DDDDDDDDRDRRRUURURUURRUURRRRRDRRRRDRRDRDRDRRRDDRDDDDDDLDDDLDLDDLDLDLLLLLLLULLLULUUUUUU");Snapshot("sanctum");
       if(miniRoute.TryGetProperty("kraken",out _)){
-       // Use medicine from this party if Cure has run out.
-       if(wreck){
+       if(krakenJourney){
+        // Return the Thief to his trained job through the menu. Put the
+        // two pieces removed at the temple back on from their live slots.
+        Tap("SDDDDDADADDAAB");
+        Assert(PartyByte(320)==4,"Restore Arc "+Status());
+        Tap("SDDADAR");
+        for(int piece=0;piece<2;piece++){
+         int id=piece==0?98:115;
+         int slot=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==id&&PartyByte(224+i)>0);
+         Tap((piece==0?"A":"DA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+         Assert(PartyByte(576+piece)==id,"Arc armour "+Status());
+        }
+        Tap("BB");Snapshot("mage");
+       }else if(wreck){
         Supply();
         // Change the thief back to the party's trained bare-handed Monk.
         Tap("SDDDDDAADAAB");Assert(PartyByte(256)==2,"Monk restored "+Status());
@@ -3033,6 +3080,7 @@ class Program {
         Tap("SADRAA"+new string('D',i)+"ABB");
        }
        Walk(218,"UUUUU");Snapshot("altar");
+       if(krakenJourney){MaybeRest();Idle(1);StoryShot("challenge");}
        File.AppendAllText(Text("output")+".progress","HP "+string.Join(",",Enumerable.Range(0,4).Select(i=>PartyByte(268+i*64)+256*PartyByte(269+i*64)))+"\n");
        Keys("U");Until(()=>Num("npc_active")!=0,"Water platform "+Status(),240);Keys("");
        int waterPages=0;
@@ -3043,10 +3091,15 @@ class Program {
        }
        Assert(Num("scene_formation",2)==359,"F7 Kraken");
        Battle(false);AltarEvent("water-end",Snapshot);Snapshot("amur");
-       Assert(F(23)==3&&F(24)==80,"FB 1D "+Status());
+       Assert(F(23)==3&&F(24)==79,"FB 1D and inn door "+Status());
        Tap("SDDDDDA"+new string('D',Enumerable.Range(0,4).First(i=>(PartyByte(258+i*64)&192)==0))+"A");Assert(Num("field_menu_phase")==3,"Water jobs");
-       Tap("DDDDDDDD");Assert(Num("field_menu_pick")==16,"Seventeen jobs");StoryShot("jobs17");Tap("BB");
+       Tap("DDDDDDDD");Assert(Num("field_menu_pick")==16,"Seventeen jobs");StoryShot("jobs17",new{pick=Num("field_menu_pick"),actor=Num("field_menu_actor")});Tap("BB");
        Snapshot("returned");
+       if(krakenJourney){
+        recover=null;
+        Walk(79,"DDRDDDRRRDDDRRRRRRDRDDDD");Snapshot("amur-out");
+        Walk(255,"D");CampaignSave();
+       }
        if(miniRoute.TryGetProperty("amur",out _))Amur();
       }
       done=true;return;

@@ -384,7 +384,7 @@ uint8_t ff3_npc_frame(void) BANKED {
    /* D247 skips A067 on FE, so E377 sees the previous $20 for
     * another step. C3 FE0E crosses 15 cells from the guard to the
     * bedroom. Actor commands do not retain a direction in $20. */
-   if((npc_event==158||npc_event==36||npc_event==162||npc_event==101)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
+   if((npc_event==158||npc_event==36||npc_event==162||npc_event==101||npc_event==79)&&e[1]>=192&&e[1]<=195){ff3_story_player(e[1]);return !field.error;}
 #endif
    return 1;
   }

@@ -30,7 +30,7 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
-def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False):
+def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False, amur=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -217,6 +217,25 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             require(tuple(current[:2]) == (23, 1) and current[25] == 10
                     and read('ff3_game_state', 1024) == battery[:1024],
                     'Water Cave entrance or party mismatch')
+        elif amur:
+            # 939B consumes the flood bit. Event 79 removes Aria and
+            # grants the Water jobs only after the return to Amur.
+            start = location(before)
+            require(direction == 4 and destination == 0 and start == (171, 183)
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
+                    and not battery[11] and not (battery[17] & 128)
+                    and (battery[33] & 31) == 7 and battery[33] & 32,
+                    'Expected the restored surface save one step south of Amur')
+            # C1CE enters room 0 at the town gate. Room 79 is the
+            # separate entrance used when leaving the inn.
+            run(6, direction)
+            run(160)
+            current = read('field', 80)
+            require(current[23] == 3 and not current[79] and tuple(current[:2]) == (8, 22)
+                    and not current[10] and not current[19] and not current[38]
+                    and not read('story_transition')[0] and not read('story_world')[0]
+                    and read('ff3_game_state', 1024) == battery[:1024],
+                    'Amur entrance or restored party mismatch')
         elif flood:
             # AE5C stores the camera corner. C859 restores the flying
             # Enterprise and the surface travel row without another lift.
@@ -253,6 +272,10 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
         if island:
             result.update(world=after[23], vehicle=after[79], start=start,
                           gate=(x, y), entrance=tuple(after[:2]), guest=battery[11])
+        if amur:
+            result.update(world=after[23], vehicle=after[79], start=start,
+                          gate=(171, 182), entrance=tuple((v + 7) & 63 for v in after[:2]),
+                          guest=battery[11], crystals=battery[33] & 31)
         if flood:
             result.update(world=after[23], vehicle=after[79], start=(x, y), end=location(after))
             # C966 uses the camera saved in bytes 12/13, not the one
@@ -291,10 +314,11 @@ if __name__ == '__main__':
     route.add_argument('--hein-forest', action='store_true', help='Check step trigger 07 after Hein')
     route.add_argument('--flood-airship', action='store_true', help='Check flooded world flight with --direction down --map 255')
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
+    route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     args = parser.parse_args()
     config = json.loads(args.boot.read_text(encoding='utf-8'))
     save = Path(config['home'], 'Saves', Path(config['rom']).with_suffix('.srm').name)
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island)))
+                               args.flood_airship, args.water_island, args.amur_surface)))

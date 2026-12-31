@@ -17,13 +17,13 @@ static class Core {
  public static void RequireInputOnly()=>InputOnly=true;
  // One narrowly scoped test intervention. General writes stay locked.
  public static bool Rested {get;private set;}
- public static void BossRest(uint party){
+ public static void BossRest(uint party,bool revive=false){
   if(!InputOnly||Rested||party<0xc000||party>0xde00)throw new System.InvalidOperationException("Invalid boss test rest");
   for(uint row=party;row<party+256;row+=64)
-   if((GetMemoryValue(7,row+2)&192)!=0)throw new System.InvalidOperationException("KO/stone needs a field cure");
+   if((GetMemoryValue(7,row+2)&(revive?64:192))!=0)throw new System.InvalidOperationException("Incapacitated member needs a field cure");
   Rested=true;
   for(uint row=party;row<party+256;row+=64){
-   WriteMemory(7,row+2,(byte)(GetMemoryValue(7,row+2)&~0x16));
+   WriteMemory(7,row+2,(byte)(GetMemoryValue(7,row+2)&~(revive?0x96:0x16)));
    WriteMemory(7,row+12,GetMemoryValue(7,row+14));
    WriteMemory(7,row+13,GetMemoryValue(7,row+15));
    for(uint j=48;j<64;j+=2)WriteMemory(7,row+j,GetMemoryValue(7,row+j+1));

@@ -248,10 +248,12 @@ uint8_t ff3_story_stairs(void) BANKED {
  if(!row||story_world)return 0;
  if(npc_active){
 #ifdef FF3_PAIRED
-  /* E396 still tests the entrance when D219 owns the pad. Only the
-   * registered guard path can carry its pending F7 across this door. */
-  if(!story_site||npc_event!=158||field.world!=3||field.map!=22||
-     property!=80||field.target_x!=15||field.target_y!=14)return 0;
+  /* D219 retains control through the guard's door and the last FE04
+   * step out of the inn. E39E dispatches each registered door before
+   * the script resumes (F7 in the castle, D4/D5 in Amur). */
+  if(field.world!=3||property!=80)return 0;
+  if(!(story_site&&npc_event==158&&field.map==22&&field.target_x==15&&field.target_y==14)&&
+     !(npc_event==79&&field.map==80&&field.target_x==7&&field.target_y==11))return 0;
 #else
   return 0;
 #endif

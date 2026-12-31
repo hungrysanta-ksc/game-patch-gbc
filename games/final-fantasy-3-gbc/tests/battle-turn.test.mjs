@@ -111,3 +111,22 @@ test('Salamander selects the original party-wide fire or a single strike before 
   assert.equal(strike[PLAN+1],cursor);
  }
 });
+
+test('Kraken single-target magic rotates through eight slots only on a spell turn',async()=>{
+ const {data}=await input(),cpu=battleCpu(data,0x18),b=turnSeed();
+ cpu.m[0x7d6b]=211;cpu.m.set(physicalRng(data),0x7be3);cpu.a=cpu.y=0;cpu.call(0xa4f6);
+ b.set(cpu.m.subarray(0x7675,0x76b5),256);
+ assert.deepEqual([b[256],b.readUInt16LE(259),b[274],b[288],b[311]],[22,1950,0,0,80]);
+ b[R.flags]=129;b.set([0,1,211],PLAN);
+ b.fill(255,R.types+1,R.types+8);
+ for(let i=5;i<12;i++)b[i*64+1]=128;
+ for(let i=1;i<=8;i++){
+  b[PLAN+1]=i;
+  const cast=sourceTurn(data,b,[17,0,239]).state;
+  assert.deepEqual([...cast.subarray(302,305)],[35+(i-1)%3,64,0]);
+  assert.equal(cast[PLAN+1],i%8+1);
+  const hit=sourceTurn(data,b,[17,73,239]).state;
+  assert.deepEqual([...hit.subarray(302,305)],[4,32,0]);
+  assert.equal(hit[PLAN+1],i);
+ }
+});

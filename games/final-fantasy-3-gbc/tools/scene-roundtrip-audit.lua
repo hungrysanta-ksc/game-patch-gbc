@@ -183,9 +183,8 @@ if journeyAudit then
  -- Count the actual VBlanks at OAM publication. Debugger steps can end
  -- on either side of an IRQ and cannot establish the B2CC cadence.
  emu.addMemoryCallback(function(_,v)
-  if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3
-     and read(sym.scene_formation+1)==0 then
-   local formation=read(sym.scene_formation)
+  if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3 then
+   local formation=read(sym.scene_formation)+256*read(sym.scene_formation+1)
    if formation==(bossFormation or 82) then bossPublication()
    elseif formation==secondFormation then
     rise,fall,fallPrefix,secondRise,secondFall,secondPrefix=secondRise,secondFall,secondPrefix,rise,fall,fallPrefix
