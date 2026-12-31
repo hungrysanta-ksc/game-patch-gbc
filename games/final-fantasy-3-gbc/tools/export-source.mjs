@@ -209,7 +209,7 @@ files.push('src/battle-white-grid.c','src/field-storage.c','tests/nautilus-dive.
 files.push('tests/nautilus-castle.test.mjs','tests/nautilus-flight.test.mjs','tools/doga-text.mjs');
 files.push('src/saronia.c','tests/saronia-city.test.mjs','tests/garuda.test.mjs','tools/verify-garuda.mjs','tools/saronia-source.mjs','tools/saronia-text.mjs');
 files.push('tests/saronia.test.mjs','tests/surface-towns.test.mjs');
-files.push('src/stone-objects.inc','tests/aria.test.mjs','tests/goldor.test.mjs','tools/verify-aria.mjs');
+files.push('src/stone-objects.inc','tests/aria.test.mjs','tests/aria-rolls.test.mjs','tests/aria-terrain.test.mjs','tools/aria-audit.mjs','tests/goldor.test.mjs','tools/verify-aria.mjs');
 files.push('src/encounter-index.h','src/battle-profile.c','src/battle-directory.c','src/battle-profile.h','tools/profile-pool.mjs','tools/death-pool.mjs');
 files.push('tools/verify-profile-pool.mjs','tools/verify-profile-sweep.mjs','tests/profile-pool.test.mjs','tests/death-pool.test.mjs','tests/verify-profile-pool.test.mjs','docs/profile-pool.md');
 files.push('tools/world-boundary-source.mjs','tools/world-crossing-pixels.mjs','tools/verify-world-crossing.mjs','tests/world-boundary.test.mjs','docs/world-crossing.md');

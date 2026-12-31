@@ -4,6 +4,7 @@ import {input} from '../tools/source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {originalTreasure,treasureCatalog} from '../tools/treasure-source.mjs';
 import {scriptState} from '../tools/story-field-audit.mjs';
+import {ariaSelection,ariaEventState} from '../tools/aria-audit.mjs';
 import {stateCpu,segment} from '../tools/state-source.mjs';
 import {worldDoors,restoredPatterns,waterReveal} from '../tools/story-field-source.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
@@ -98,34 +99,48 @@ test('Goldor room 96 shares eleven items in one stack without using switch 221',
  assert.deepEqual([state[192],state[224],state[193],state[225],state[123]],[3,1,38,11,32]);
 });
 test('EB16 matches the bedside object before 9319 reads conditions',()=>{
- const c=stateCpu(data),items=[];
- function select(table,id,offer=false){
-  const p=0x50010+data.readUInt16LE(table+id*2);
-  if(offer&&data[p]!==2)return;
-  c.m.set(data.subarray(p+Number(offer),p+64),0x7b00);
-  c.call(0x9319);
-  return c.m[0x6c];
- }
- for(let i=0;i<24;i++)if(select(0x58840,i,true)===150)items.push(i+152);
+ const state=Buffer.alloc(1024),items=[];
+ const select=(kind,id)=>ariaSelection(data,state,kind,id);
+ for(let i=0;i<256;i++)if(select('offer',i)===150)items.push(i);
  assert.deepEqual(items,[166,167,168,169,175]);
  assert.equal(commands(150).some(t=>t.op===0xe7),false);
  assert.deepEqual(commands(150).filter(t=>[0xee,0xf5,0xf2].includes(t.op)).map(t=>t.operand),[5,115,2,51]);
  for(const joined of [0,1]){
-  c.m[0x6026]=joined<<3;
-  assert.equal(select(0x58410,3),joined?151:198);
-  assert.equal(select(0x58410,1),joined?2:1);
+  state[38]=joined<<3;
+  assert.equal(select('npc',3),joined?151:198);
+  assert.equal(select('npc',1),joined?2:1);
  }
  for(const [flags,id] of [[0,78],[128,77],[192,0]]){
-  c.m[0x6029]=flags;
-  assert.equal(select(0x58890,48),id);
+  state[41]=flags;
+  assert.equal(select('tile',48),id);
  }
  for(const [flags,id] of [[0,79],[32,0]]){
-  c.m[0x6021]=flags;
-  assert.equal(select(0x58890,49),id);
+  state[33]=flags;
+  assert.equal(select('tile',49),id);
  }
  assert.equal(commands(78).filter(t=>t.op===194).length,2);
  assert.ok(commands(151).some(t=>t.op===242&&t.operand===79));
  assert.ok(commands(77).some(t=>t.op===242&&t.operand===78));
+});
+test('Aria keeps the offered item, separates both springs and opens the seal only after the shard',()=>{
+ const before=Buffer.alloc(1024);
+ before.fill(255,160,192);
+ before[193]=175;before[225]=1;
+ before[258]=130;before[270]=99;before[305]=5;
+ before[322]=64;before[332]=10;before[334]=75;before[369]=3;
+ const use=(s,kind,id)=>ariaEventState(data,s,ariaSelection(data,s,kind,id));
+ const joined=use(before,'offer',before[193]);
+ assert.deepEqual([joined[11],joined[38],joined[160],joined[174]],[5,8,251,247]);
+ assert.ok(joined.subarray(192).equals(before.subarray(192)));
+ const revived=use(joined,'npc',192),rested=use(revived,'npc',193);
+ const stats=s=>[s[258],s[268],s[304],s[322],s[332],s[368]];
+ assert.deepEqual(stats(revived),[2,1,0,0,10,0]);
+ assert.deepEqual(stats(rested),[2,99,5,0,75,3]);
+ const rejected=use(rested,'tile',48);
+ assert.deepEqual([rejected[41],rejected[47]],[0,64]); // F2 7E, not F2 4E.
+ const shard=use(rested,'npc',3),opened=use(shard,'tile',48);
+ assert.deepEqual([shard[160],shard[41],opened[41],opened[11]],[243,128,192,5]);
+ assert.equal(ariaSelection(data,opened,'tile',48),0);
 });
 test('9319 applies independent Amur door, rescue and shoe conditions',()=>{
  const c=stateCpu(data);

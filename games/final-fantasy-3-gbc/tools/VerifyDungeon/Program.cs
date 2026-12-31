@@ -213,7 +213,7 @@ class Program {
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
-   bool argusJourney=shrinePlan=="argus";
+   bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria";
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -1441,7 +1441,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=southbound||c.TryGetProperty("tozus",out _);
+     bool miniShot=ariaJourney||southbound||c.TryGetProperty("tozus",out _);
      if(miniShot)Idle(36);
      if(miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128){
       Idle(3);before=new{first=Mem(7,(uint)F(46)<<8,160),second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48),sewer=true};
@@ -2019,7 +2019,7 @@ class Program {
        Until(()=>F(19)!=0,label+" talk "+Status(),200);
        AltarEvent(label);
       }
-      // Use Cure from the actual white mage's grid between fights.
+      // Use Cure from the actual healer's grid between fights.
       void Tend(int threshold){
        uint Hp(int i)=>PartyByte(268+64*i)+256*PartyByte(269+64*i);
        uint Max(int i)=>PartyByte(270+64*i)+256*PartyByte(271+64*i);
@@ -2028,8 +2028,12 @@ class Program {
          .OrderBy(i=>Hp(i)*100/Max(i)).DefaultIfEmpty(-1).First();
         if(who<0)return;
         uint before=Hp(who);
-        Tap("SDADDDAAA"+new string('R',who)+"ABB");
+        if(ariaJourney)Snapshot("cure-before-"+entries.Count+"-"+heal);
+        // A2B4 places known black magic before Cure on the same row.
+        int col=ariaJourney?Enumerable.Range(0,3).Count(bit=>(PartyByte(519+64*mage)&(1<<bit))!=0):0;
+        Tap("SDADDDAA"+new string('R',col)+"A"+new string('R',who)+"ABB");
         Assert(Hp(who)>before,"Cure "+who+" "+Status());
+        if(ariaJourney)Snapshot("cure-after-"+entries.Count+"-"+heal);
        }
       }
       void Toad(string label){
@@ -2954,7 +2958,8 @@ class Program {
       if(miniRoute.TryGetProperty("townStart",out _)){Walk(255,"U");Snapshot("town-start");Walk(0,"UULULLLLLLUUULLLUUULUU");Amur();done=true;return;}
       if(wreck){Snapshot("flood");Walk(255,"DRRRRUULD");}
       else{
-      Snapshot("edge");Walk(255,"R");Snapshot("flood");
+      if(!ariaJourney){Snapshot("edge");Walk(255,"R");}
+      Snapshot("flood");
       Walk(255,"DL"+new string('D',97)+new string('L',116));Snapshot("wreck-air");
       Enterprise(3);Snapshot("wreck-sea");
       Walk(255,"LD");}
@@ -2963,22 +2968,31 @@ class Program {
       Walk(65,"DDDDDDRRDRRRRURRRRRR");Speak("elder",'R');
       Walk(65,"URRRDDRRUUR");Speak("sick",'R');
       MenuKey('B');Assert(Num("field_menu_phase")==6,"Wreck picker "+Status());
-      int potion=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==166);
-      Tap(new string('D',potion/2)+(potion%2==1?"R":""));StoryShot("offer");
+      uint remedy=ariaJourney?miniRoute.GetProperty("aria").GetUInt32():166u;
+      int potion=Enumerable.Range(0,32).First(i=>PartyByte(192+i)==remedy&&PartyByte(224+i)>0);
+      Tap(new string('D',potion/2)+(potion%2==1?"R":""));StoryShot("offer",new{pick=Num("field_menu_pick")});
       MenuKey('A');AltarEvent("aria");Snapshot("joined");
       Walk(65,"DLLUULLLDLLLLLLDLLLLULLUUUUUU");Snapshot("lower");
       Walk(64,"LLLLLLLLLLLLLLUULLUUU");Walk(63,"RRRRUUUUULLUUUUUU");Snapshot("outside");
       Walk(255,"UR");Snapshot("aboard");
       Walk(255,new string('D',98)+new string('R',30)+new string('U',9));Snapshot("temple");
-      // Remove the Monk's gear and change to Thief via the field menu.
-      // Its third command requests Escape, checked by A954 like Run.
-      Tap("SDDAADDAABDDDAADDDDAAB");
-      Assert(PartyByte(256)==8,"Temple job "+PartyByte(256)+" "+Num("field_menu_phase")+" "+Num("field_menu_message")+" "+Status());
+      if(ariaJourney){
+       // A8BC can give this party a zero Run chance. Unequip Arc and
+       // spend real capacity on Thief before the temple springs.
+       Tap("SDDADADDAABDDDADADDDDAAB");
+       Assert(PartyByte(320)==8,"Temple Thief "+Num("field_menu_message")+" "+Status());
+      }else{
+       // Remove the Monk's gear and change to Thief via the field menu.
+       // Its third command requests Escape, checked by A954 like Run.
+       Tap("SDDAADDAABDDDAADDDDAAB");
+       Assert(PartyByte(256)==8,"Temple job "+PartyByte(256)+" "+Num("field_menu_phase")+" "+Num("field_menu_message")+" "+Status());
+      }
       Snapshot("thief");
-      Walk(66,"UUUUURRRRRRRRRDRR");Speak("revive",'R');
+      Walk(66,"UUUUURRRRRRRRRDRR");Speak("revive",'R');if(ariaJourney)Snapshot("revived");
       Walk(66,"UU");Speak("restore",'R');Snapshot("rested");
       Walk(66,"D"+new string('L',11)+new string('U',18));Walk(163,"UUUU");Speak("shard",'U');Snapshot("blessed");
       Walk(163,"DDDDDD");Walk(66,new string('D',23));Snapshot("island");
+      if(ariaJourney){Walk(255,"D");CampaignSave();}
       void Supply(){
        for(int i=0;i<4;i++){
         uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
@@ -2987,8 +3001,8 @@ class Program {
          Tap("SADDDDDRAA"+new string('D',i)+"ABB");
        }
       }
-      recover=()=>{if(wreck)Supply();else Tend(95);};
-      Walk(255,"DRRUUUUURRU");Snapshot("cave");
+      recover=()=>{if(wreck)Supply();else Tend(ariaJourney?75:95);};
+      Walk(255,ariaJourney?"RRUUUUURRU":"DRRUUUUURRU");Snapshot("cave");
       Walk(67,"DDDDLDDDDDDDDLDLDDDDDDDDDDLLLLLUU");Snapshot("door");
       Keys("U");Until(()=>Num("npc_active")!=0,"Seal "+Status(),240);Keys("");AltarEvent("seal");Snapshot("open");
       Walk(67,"UUUUUU");Snapshot("passage");
@@ -3733,12 +3747,14 @@ class Program {
       AltarEvent(name);Snapshot(name+"-done");
      }
      if(campaignResume){
+      // 8887 can already rotate the continent OAM on the first post-load frame.
+      if(ariaJourney)recordingBoundary=true;
       // Select slot 1 on the real title screen. Leave its speed alone.
       StoryShot("resume-menu");Press(new Audit.Buttons{Down=1});StoryShot("resume-slot");
       Press(new Audit.Buttons{A=1});
       Until(()=>Num("scene_phase")==1&&Num("world_loaded")==1&&F(26)==165,"Campaign slot load "+Status(),800);
       Idle(24);Snapshot("resumed");
-      if(!argusJourney){
+      if(!argusJourney&&!ariaJourney){
        if(djinn&&!training)SealedRoad();
        else if(!c.TryGetProperty("confirmSave",out _))CastleRoad();
       }

@@ -181,7 +181,8 @@ export function travelTables(rom,world){
   if(world===4&&v===6)return [masks[v],get(0x7cd85,1)[0],land[v],songs[v],sounds[v]|128,rates[8],groups[6]];
   const k=world===2?(v?-1:0):v===0?0:v===1?-1:v<=3?v-1:world?3:-1;
   return [masks[v],speeds[v],land[v],songs[v],sounds[v]|128,k<0?0:rates[(world===2?3:world?4:0)+k],
-   k<=0?255:groups[(world?3:0)+k-1]];
+   // BCD1: flooded land owns 2E/9D42 independently of the restored sector grid.
+   world===2&&v===0?groups[2]:k<=0?255:groups[(world?3:0)+k-1]];
  });
 }
 
