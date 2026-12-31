@@ -118,6 +118,16 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
 #endif
 #ifdef FF3_PAIRED
  {extern volatile uint16_t scene_formation;
+  /* A confused actor can step into the last BG column even when
+   * slots 6 and 7 are empty. Formation 41 reaches x=111 with six
+   * enemies. Preserve that row in OBJ before B68D borrows palettes.
+   * Inspect both mirrored columns. Ignore the ordinary front row. */
+  if(scene_formation==41&&effect_keep_head==1){
+   for(i=8;i<32;i++){
+    q=animation_base+i*4;
+    if(q[0]&&q[1]>40&&q[1]<128){effect_keep_head=2;break;}
+   }
+  }
   if(scene_formation==340)effect_keep_head=single_policy();
   /* A738 leaves two seam palettes active on the manor plane.
    * Keep one party color in OBJ across the spell. */

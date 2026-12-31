@@ -13,11 +13,11 @@ import {victoryReference} from './battle-victory-source.mjs';
 import {jobLeaveReference} from './battle-job-leave-source.mjs';
 import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {sourceFieldScroll,sourceFieldCast,sourceMedicine,sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
-import {stateCpu,sourceSeal,sourceValid} from './state-source.mjs';
+import {stateCpu,sourceSeal,sourceValid,segment} from './state-source.mjs';
 import {restartSource,resumeSource} from './battle-restart-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {pairedPages,worldRegion} from './world-source.mjs';
-import {fireRoom} from './story-field-source.mjs';
+import {fireRoom,storySites} from './story-field-source.mjs';
 import {ratRoom} from './encounter-catalog.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {auditLandings} from './division-route.mjs';
@@ -263,6 +263,14 @@ function auditRewards(data,q){
     expected=Buffer.from(core.m.subarray(0x6000,0x6400));
    }
   }
+  if(entry.formation===83){
+   // Event 142 reserves the fang before F7. F8 7F requests a fade
+   // without a state mutation, so the full BB49/811C image must match.
+   const site=storySites(data)[0],script=decodeEvent(data,data.readUInt16LE(0x58610+2*site.event)).commands;
+   check(site.formation===83&&site.reserve===158&&snap.resume+0x58010===site.resumeOffset&&
+    script[site.index+1].op===0xf8&&script[site.index+1].operand===127&&
+    initial.subarray(192,224).some((id,j)=>id===site.reserve&&initial[224+j]),'Hein F6 and F7 continuation');
+  }
   check(leave.updated===4&&expected.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
    [...actual].flatMap((x,j)=>x===expected[j]?[]:[j]));
   // 80A3/8271 counts selected command slots before turn order, even if an action is later cancelled.
@@ -365,8 +373,10 @@ export function auditCampaignBattles(data,q,training,djinn){
  check(results.length===q.entries.length&&results.every((end,i)=>end.cycles===i+1&&
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
- if(!djinn&&(fire||q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore'||s.label==='lake'))){
-  if(fire)check(rewards.filter(r=>r.formation===82).length===1&&results.at(-1).formation===82&&results.at(-1).result===64,'Salamander victory');
+ const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(!djinn&&(castle||fire||q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore'||s.label==='lake'))){
+  if(castle)check(rewards.filter(r=>r.formation===83).length===1&&results.at(-1).formation===83&&results.at(-1).result===64,'Hein victory');
+  else if(fire)check(rewards.filter(r=>r.formation===82).length===1&&results.at(-1).formation===82&&results.at(-1).result===64,'Salamander victory');
   else if(q.storyShots.some(s=>s.label==='temple'))check(rewards.some(r=>r.formation===79),'Rat victory');
   else if(q.storyShots.some(s=>s.label==='lake'))check(rewards.some(r=>r.formation===81),'Gutsco victory');
   else if(!q.storyShots.some(s=>s.label==='offshore'))check(rewards.length&&results.every((s,i)=>s.result===64||
@@ -453,6 +463,46 @@ export function auditWalkingParty(data,q,labels,route,guest){
  return {steps:count(path.at(-1))-count(path[0]),encounters,levels:levels(final),gil:final.readUIntLE(28,3)};
 }
 
+// Walk's command log skips the scripted capture (55 -> 135) and the
+// Mini passage (135 -> 136). Each starts a fresh room at the ROM spawn.
+// For ordinary doors, replay 918A/E2AF at the exact cell and retain
+// E2A1's parent coordinates for E2BC, even on a shared layout.
+function heinPassages(data,g,q){
+ const visits=[],stack=[];
+ for(const step of q.commands){
+  const before=unpack(step.before),map=before[24];
+  if(map!==visits.at(-1)?.map)visits.push({map,before});
+  visits.at(-1).after=unpack(step.after);
+ }
+ const path=visits.map(v=>v.map);
+ check(path.join()==='255,85,86,91,86,87,86,85,255,135,136,137,141,138,140,142,143,139','Vault and castle floor order');
+ const xy=f=>[(f[0]+7)&63,(f[1]+7)&63];
+ let arrival;
+ for(const [i,{map,before,after}]of visits.entries()){
+  if(map===255){check(!stack.length,'Dwarf return stack');continue;}
+  const props=g.properties[map],spawn=arrival??[props[0]&31,props[1]&31];
+  check(xy(before).join()===spawn.join(),'Room landing '+map);
+  arrival=null;
+  if(map===135||map===139)continue;
+  const [x,y]=xy(after),cell=x+32*y,tiles=g.layout[g.selection[map][0]],col=g.collision[props[0]>>5];
+  const tile=tiles[cell],code=col[tile*2+1],next=path[i+1];
+  check((col[tile*2]&128)&&after[9]===code,'Stair cell '+map);
+  if(!code){
+   const parent=stack.pop();
+   check(after[10]===64&&next===(parent?.map??255),'E2BC return '+map);
+   arrival=parent?.xy;
+  }else{
+   const cpu=stateCpu(data),m=cpu.m;
+   cpu.banks=[58,59,62,63];m.set(tiles,0x7400);m.set(props,0x780);
+   m.fill(255,0x6040,0x6080);m[0x78]=0;cpu.call(0x918a);
+   m[0x45]=m[0x500+m[0x7400+cell]];segment(cpu,0xe2af,0xe2b9);
+   check(after[10]===128&&m[0x48]===next,'E2AF destination '+map);
+   stack.push({map,xy:[x,y]});
+  }
+ }
+ return path;
+}
+
 // Replay ordinary steps at Ur, in the cave and from Sasune through Kazus to Canaan.
 // The world stream re-centres its grid while walking. Track the global
 // coordinates from each landing, not from the local tile indices.
@@ -463,7 +513,8 @@ export function auditCampaignRolls(data,q){
  const owen=q.storyShots.some(s=>s.label==='tower-sea');
  const dwarf=q.storyShots.some(s=>s.label==='lake');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
- const voyage=fire||dwarf||q.storyShots.some(s=>s.label==='offshore');
+ const castle=q.storyShots.some(s=>s.label==='capture-done');
+ const voyage=castle||fire||dwarf||q.storyShots.some(s=>s.label==='offshore');
  const coastal=q.storyShots.some(s=>s.label==='training-return');
  const drill=q.storyShots.some(s=>s.label==='ashore-0');
  const training=drill||q.storyShots.some(s=>s.label==='train-grass');
@@ -474,7 +525,7 @@ export function auditCampaignRolls(data,q){
  const sequence=valley?[
   ...(training?[...(drill?[]:[[11,82,85,'north']]),...rests.map(s=>[12,83,80,s.label])]:[]),
   ...(coastal?[[12,83,80,'north'],[8,73,72,'coast'],[12,83,80,'port'],[134,79,76]]:[]),
-  ...(fire?[[13,38,30,'embark',85],[16,37,23]]:dwarf?[[13,38,30,'outside',85]]:owen?[[134,79,76],[12,83,80,'supply-exit'],[134,79,76],[25,31,48,'exit',67],[9,63,32]]:voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
+  ...(castle?[[13,38,30,'embark',85],[21,61,82]]:fire?[[13,38,30,'embark',85],[16,37,23]]:dwarf?[[13,38,30,'outside',85]]:owen?[[134,79,76],[12,83,80,'supply-exit'],[134,79,76],[25,31,48,'exit',67],[9,63,32]]:voyage?[[21,61,82,'tokkul-exit',55],[23,15,94,'village-exit',60]]:[])
  ]:[];
  const land=start||back||valley;
  const w=land&&worldRegion(data,unpack(land.state));
@@ -484,7 +535,7 @@ export function auditCampaignRolls(data,q){
  const mountain=q.storyShots.some(s=>s.label==='desch')?
   {approach:0,climb:0,events:[]}:null;
  const shrine=coastal||voyage?{97:0,99:0,100:0,board:0,sea:0}:null;
- const encounters=[],entries=q.entries.filter(e=>fire?e.formation!==82:
+ const encounters=[],entries=q.entries.filter(e=>castle?e.formation!==83:fire?e.formation!==82:
   e.formation!==78&&(!mountain||e.formation!==85)&&(!shrine||e.formation!==79)&&(!owen||e.formation!==80)&&(!dwarf||e.formation!==81));
  const south=valley||q.storyShots.some(s=>s.label==='desch-start')?{rolls:0,gates:[]}:null;
  const passage=south&&q.storyShots.some(s=>s.label==='arc-exit')?{123:0,183:0}:null;
@@ -494,7 +545,8 @@ export function auditCampaignRolls(data,q){
  if(valley){
   const f=unpack(valley.field);
   x=valley.origin[0]+f[0]+7;y=valley.origin[1]+f[1]+7;
-  if(fire)check(x===38&&y===30&&f[24]===255&&!f[79],'Resume after the horn theft');
+  if(castle)check(x===37&&y===23&&f[24]===255&&!f[79],'Resume after the Fire Crystal');
+  else if(fire)check(x===38&&y===30&&f[24]===255&&!f[79],'Resume after the horn theft');
   else if(dwarf)check(x===63&&y===32&&f[24]===255&&!f[79],'Resume after Owen');
   else if(voyage)check((owen?x===63&&y===35:x===79&&y===75)&&f[24]===255&&f[79]===3,'Resume Enterprise');
   else check(x===(coastal||drill?81:86)&&y===(coastal||drill?80:92)&&f[24]===255&&!f[79],'Resume on foot');
@@ -554,7 +606,7 @@ export function auditCampaignRolls(data,q){
   }
   const tunnel=passage&&(map===123||map===183);
   // BDB9 consumes the probability roll even in the zero-rate crystal room.
-  const tower=owen&&map>=124&&map<=134||dwarf&&map>=116&&map<=119||fire&&(map>=107&&map<=110||map===149);
+  const tower=castle&&map>=135&&map<=143||owen&&map>=124&&map<=134||dwarf&&map>=116&&map<=119||fire&&(map>=107&&map<=110||map===149);
   const temple=shrine&&[97,99,100].includes(map);
   if(world?!ur&&!home&&!beyond:!tower&&!temple&&!tunnel&&!(mountain&&map===92)&&(map<103||map>106)){
    check(b[10]!==32,'Unexpected encounter outside the route');continue;
@@ -581,11 +633,11 @@ export function auditCampaignRolls(data,q){
   const change=world&&(flags&w.travel[vehicle][0]);
   if(change&&grove&&shrine){
    if(vehicle===3){
-    const [lx,ly]=fire?[37,24]:dwarf?[38,31]:owen?[[81,80],[55,35],[63,34]][shrine.land??0]:[61,81];
+    const [lx,ly]=castle?[[38,31],[61,81]][shrine.land??0]:fire?[37,24]:dwarf?[38,31]:owen?[[81,80],[55,35],[63,34]][shrine.land??0]:[61,81];
     check(voyage&&b[79]===0&&!(flags&w.travel[0][0])&&x===lx&&y===ly,'Disembark '+where);
     shrine.land=(shrine.land??0)+1;
    }else{
-    const ship=unpack(scene(q,fire?'embark':dwarf?'released':owen?['supply-exit','exit'][shrine.board]:voyage?'shore':'port').state);
+    const ship=unpack(scene(q,castle?['fire-exit','embark'][shrine.board]:fire?'embark':dwarf?'released':owen?['supply-exit','exit'][shrine.board]:voyage?'shore':'port').state);
     check(!vehicle&&b[79]===3&&ship[0]===1&&ship[1]===x&&ship[2]===y&&!(flags&w.travel[3][0]),'Enterprise boarding '+where);
     shrine.board++;
    }
@@ -674,7 +726,7 @@ export function auditCampaignRolls(data,q){
   if(trigger===32){
    const e=entries[encounters.length];
    check(e,'Missing battle '+where);
-   const source=encounterEntryOriginal(data,m[0x6a],e.seed,unpack(e.party));
+   const source=encounterEntryOriginal(data,m[0x6a],e.seed,unpack(e.party),vehicle);
    check(e.formation===m[0x6a]&&e.terrain===(world?col[2*tile+1]:data[0x73c10+map])&&
     e.type===source.type&&unpack(e.counts).equals(Buffer.from(source.counts))&&
     unpack(e.monsters).subarray(8).equals(Buffer.from(source.ids)),'BD4D/A02A '+where);
@@ -691,7 +743,11 @@ export function auditCampaignRolls(data,q){
   south.passage=passage;
  }
  if(shrine){
-   if(fire)check(shrine.board===1&&shrine.land===1&&shrine.sea>0&&[107,108,109,110,149].every(m=>shrine[m]>0),'Fire Cave approach and all five roll tables');
+   if(castle){
+    check(shrine.board===2&&shrine.land===2&&shrine.sea>0&&[135,136,137,141,138,140,142,143,139].every(i=>shrine[i]>0),
+     'Two voyages, prison and all castle roll tables');
+    south.passages=heinPassages(data,g,q);
+   }else if(fire)check(shrine.board===1&&shrine.land===1&&shrine.sea>0&&[107,108,109,110,149].every(m=>shrine[m]>0),'Fire Cave approach and all five roll tables');
    else if(dwarf)check(shrine.board===1&&shrine.land===1&&shrine.sea>0,'Dwarf landing');
    else if(owen)check(shrine.board===2&&shrine.land===3&&shrine.sea>0,'Gulgan voyage');
    else if(voyage)check(shrine.board===1&&shrine.land===1&&shrine.sea>0,'Enterprise voyage');

@@ -237,7 +237,7 @@ uint8_t ff3_ride_tick(void) BANKED {
  if(field.vehicle>=4)field.render_dirty=1;
 #ifdef FF3_PAIRED
  /* D8F4 also needs the first normal frame after the spin wraps. */
- if((((!field.world&&ff3_game_state[11]==2&&!(ff3_game_state[32]&1))||field.world==3)&&(ff3_game_state[47]&64))||field.npc_tile==64){
+ if((((!field.world&&((ff3_game_state[11]==2&&!(ff3_game_state[32]&1))||npc_event==24))||field.world==3)&&(ff3_game_state[47]&64))||field.npc_tile==64){
   if(field.npc_tile==64)field.npc_tile=0;
   field.render_dirty=1;
  }
@@ -259,7 +259,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 #ifdef FF3_PAIRED
  /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
   * D219 after the accepted flight step has completed. */
- if(npc_active&&(npc_event==35||npc_event==36||npc_event==37||npc_event==41||npc_event==42||npc_event==9||(npc_event>=17&&npc_event<=19)||npc_event==22)){field.mode=3;field.pressed=0;return 1;}
+ if(npc_active&&(npc_event==35||npc_event==36||npc_event==37||npc_event==41||npc_event==42||npc_event==9||(npc_event>=17&&npc_event<=19)||npc_event==22||npc_event==24)){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
  if(ride_wait){ride_wait--;return 1;}
@@ -316,6 +316,9 @@ static uint8_t travel(uint8_t x,uint8_t y){
  /* C911 never re-enters the trigger interpreter while D219 is flying
   * the party home. The C966 boundary below still applies. */
  if(npc_active&&npc_event==101&&v>=4)a=0;
+ /* C911 cannot reselect the forest event while D219 executes
+  * its four C1/C0 steps, even across adjacent trigger cells. */
+ if(npc_active&&!field.world&&npc_event==24)a=0;
 #endif
  if(a&128){
 #ifdef FF3_PAIRED
@@ -341,9 +344,15 @@ static uint8_t travel(uint8_t x,uint8_t y){
     if(npc_event==15&&(!ff3_npc_frame()||npc_active))return 0;
     a=0;
    }
-  }else if(!field.world&&field.property>=128&&(field.property<=132||field.property==134)){
+  }else if(!field.world&&field.property>=128&&(field.property<=132||field.property==134||field.property==135)){
    if(!ff3_npc_trigger(0,field.property&127,ff3_game_state))return 0;
-   if(field.property==134){
+   if(field.property==135&&npc_event==24){
+    /* 9319/07 selects FB 07 before the release, then a walk
+     * with no map change. Finish the entry step before D219.
+     * The idle world has no NPC tile reader. Reuse that byte for
+     * one D8F4 counter across BOTH F2 commands. */
+    field.npc_tile=0;a=0;
+   }else if(field.property==134){
     /* 9319 tests switch 18. C2 moves south before F7, so C19D
      * reads the new ocean tile, not the trigger's property 86. */
     if(npc_active&&npc_event!=22){field.error=2;return 0;}

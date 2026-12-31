@@ -56,6 +56,9 @@ if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves 
  const header=await fs.readFile(new URL('../src/battle-live-menu.h',import.meta.url),'utf8');
  const freeze=await fs.readFile(new URL('../src/battle-effect-freeze.c',import.meta.url),'utf8');
  const policy=await fs.readFile(new URL('../src/battle-effect-freeze.h',import.meta.url),'utf8');
+ const magic=await fs.readFile(new URL('../src/battle-magic-video.c',import.meta.url),'utf8');
+ const advance=magic.match(/^  if\(scene_formation==41&&effect_keep_head==1\)\{[\s\S]*?^  \}/m)?.[0];
+ assert.ok(advance,'six-enemy spell retention policy');
  const keep=freeze.match(/^static uint8_t keep\([\s\S]*?^\s*\|\|.*?;\}/m)?.[0];
  const ice=policy.match(/^#define FF3_FREEZE_(?:BLIZZARD|PRONE|SINGLE) .*$/gm).join('\n');
  assert.ok(keep&&ice,'freeze policy');
@@ -64,8 +67,31 @@ if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves 
  const digitCap=header.match(/^#define FF3_MENU_MAX .*$/m)?.[0];
  assert.ok(menuPlan&&digitBudget&&digitCap,'menu planner and numeral budget');
  const {deathMachine}=await import('../tools/battle-death-resources.mjs');
- const {residentEnemy}=await import('../tools/battle-resident-bg.mjs');
+ const {residentEnemy,residentOam}=await import('../tools/battle-resident-bg.mjs');
+ const {partyOamInput,runPartyOam}=await import('../tools/battle-party-oam-source.mjs');
  const {data}=await input();
+ // Execute 32/90D8 in both directions. BD45 advances the confused
+ // second actor to $B0. Test it alone and with the caster at $C0.
+ const advances=[];
+ for(const back of [false,true]){
+  const {m,p}=deathMachine(data,{formation:41,counts:[2,0,4,0],back});
+  const plane=residentEnemy(p),pose=partyOamInput(m.c);
+  assert.equal(plane.objects.length,5);
+  for(let step=0;step<3;step++){
+   if(step===1){pose[1]=0xb0;pose[9]|=128;}
+   if(step===2)pose[0]=0xc0;
+   const page=residentOam(p,{original:runPartyOam(m.c,pose),state:Buffer.alloc(33)},plane);
+   if(step){
+    // Both columns now cross nonblank enemy cells. Baking this actor
+    // into a four-color BG would lose pixels or fail the conversion.
+    for(const k of [6,7]){
+     const x=page[4*k+1]-8,y=page[4*k]-32;
+     assert.ok(Array.from({length:8},(_,j)=>plane.words.subarray((y+j)*448+x,(y+j)*448+x+8).some(Boolean)).some(Boolean));
+    }
+   }
+   advances.push(page.subarray(0,29*4));
+  }
+ }
  const bg=residentEnemy(deathMachine(data,{formation:10,counts:[1,5,0,0],back:false}).p);
  const cave=[...menuGeometry().slice(0,24),...bg.objects.map((_,i)=>{
   const row=bg.residual.subarray(i*5);
@@ -81,6 +107,13 @@ if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves 
   assert.equal(r.status,0,r.stdout+r.stderr);
  };
  const cases=[1,2,4,4,4,4].map((mode,i)=>({mode,objects:menuGeometry(i<2?-1:i-2)}));
+ // B0D8 reserves 26 moving OBJ. B0E6 joins two enemy fragments into
+ // black spell pairs, leaving three 2x3 actors and four residuals.
+ // Use synthetic tile IDs and a vertical strip on the enemy side.
+ const charges=[[0,80],[1,80],[0,88],[0,96]].map(([caster,last])=>({
+  caster,last,objects:[...menuGeometry(caster).slice(0,18),
+   ...Array.from({length:4},(_,i)=>[last-24+8*i,32,25+i,1])]
+ }));
  // Four-line non-menu planners keep their extra release guard. These
  // nine disjoint objects give the first replacement plenty of room.
  for(const mode of [0,3])cases.push({mode,objects:Array.from({length:9},(_,i)=>[i<8?26:64,8+8*i,1+i,0])});
@@ -93,7 +126,10 @@ if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves 
 volatile uint8_t dense_state,dense_error,dense_count,dense_index;
 uint8_t menu_enabled,dense_initial[32],dense_records[144],animation_lines[144];
 void ff3_native_service(void){}
+#define FF3_SCENE_LAYOUT
+struct {uint8_t map[576];} battle_workspace;
 ${body}
+#undef FF3_SCENE_LAYOUT
 uint8_t animation_base[160],hand_x,encounter_counts[4]={2};
 struct {uint8_t layout;} status_tail={7};
 struct {uint8_t pose[4];} party_motion;
@@ -103,10 +139,28 @@ ${digitCap}
 ${digitBudget}
 ${menuPlan}
 #define FF3_SCENE_LAYOUT
+#define FF3_PAIRED
 ${ice}
 uint8_t effect_keep_head,stone_live;
 uint8_t ff3_live_stone_overlap(uint8_t x,uint8_t y){return 0;}
 ${keep}
+static int formation41(void){
+ static const uint8_t pages[][116]={${advances.map(page=>'{'+page.join(',')+'}').join(',')}};
+ uint8_t side,step,i,*q;
+ scene_formation=41;
+ for(side=0;side<2;side++)for(step=0;step<3;step++){
+  memset(animation_base,0,160);
+  memcpy(animation_base+32,pages[side*3+step],116);
+  effect_keep_head=1;
+${advance}
+  if(effect_keep_head!=(step?2:1))return 0;
+  // All six cells must survive in OBJ, not only the two feet that
+  // ordinary magic retains. Stationary actors still use the BG.
+  for(i=0;i<6;i++)if(!!keep(animation_base+(14+i)*4)!=(step||i>=4))return 0;
+ }
+ scene_formation=0;
+ return 1;
+}
 // 327 after reinforcement: alternating columns, two head cells,
 // four pairs of feet and an enemy residual originally need 11 slots.
 // Preserve the two upper and two footer cells plus the residual in
@@ -130,6 +184,7 @@ static int blizzard(void){
 }
 int main(void){
  if(!blizzard())return 7;
+ if(!formation41())return 13;
  FILE *in=fopen("cases.bin","rb"),*out=fopen("plans.bin","wb");
  uint8_t objects[160],n,ok;
  if(!in||!out)return 1;
@@ -160,6 +215,17 @@ int main(void){
   fputc(ok,out);fputc(dense_error,out);fputc(dense_state,out);fputc(dense_count,out);
   fwrite(dense_initial,1,32,out);fwrite(dense_records,1,144,out);
  }
+ {
+  static const uint8_t charges[][88]={${charges.map(({objects})=>'{'+objects.flat().join(',')+'}').join(',')}};
+  menu_enabled=0;
+  for(n=0;n<sizeof(charges)/sizeof(charges[0]);n++){
+   dense_state=0;
+   memcpy(battle_workspace.map+160,charges[n],88);
+   if(!ff3_dense_begin(battle_workspace.map+184,16)||dense_error||dense_count!=8)return 11;
+   if(fwrite(battle_workspace.map+160,1,24,out)!=24||
+      fwrite(dense_initial,1,32,out)!=32||fwrite(dense_records,1,48,out)!=48)return 12;
+  }
+ }
  return fclose(in)||fclose(out);
 }`);
   run(cc,msvc?['/nologo','/std:c11','dense.c','/Fe:'+exe]:['-std=c11','dense.c','-o',exe]);
@@ -167,7 +233,7 @@ int main(void){
    Buffer.from([mode,objects.length,...objects.flat()]))));
   run(path.join(dir,exe),[]);
   const plans=await fs.readFile(path.join(dir,'plans.bin'));
-  assert.equal(plans.length,cases.length*180+2*140+152);
+  assert.equal(plans.length,cases.length*180+2*140+152+charges.length*104);
   // Six targets reserve six numeral slots. Two enemy fragments are
   // resident and all other OBJ must meet the menu HBlank deadlines.
   const initial=plans.subarray(0,32),changes=plans.subarray(32,152);
@@ -197,6 +263,18 @@ int main(void){
    assert.deepEqual(audit.lines,Array.from({length:144},(_,y)=>objects.filter(([top])=>y>=top-16&&y<top-8).length));
    if(!menu)assert.equal(records[0],19);
    if(i<2){assert.equal(audit.peak,4);assert.equal(audit.updates,24);}
+  }
+  for(const {caster,last,objects} of charges){
+   const fixed=plans.subarray(at,at+24),initial=plans.subarray(at+24,at+56),records=plans.subarray(at+56,at+104);at+=104;
+   const pin=last<=88?6:12,label='charge caster '+caster+' last Y '+last;
+   assert.deepEqual(fixed,Buffer.from(objects.slice(pin,pin+6).flat()),label);
+   assert.equal(denseSchedule(initial,records,8,4).logical,16,label);
+   const planned=objects.map((_,k)=>k<6?fixed.subarray(k*4,k*4+4):
+    k<14?initial.subarray((k-6)*4,(k-6)*4+4):records.subarray((k-14)*6+2,(k-14)*6+6));
+   assert.deepEqual(planned.map(o=>o.toString('hex')).sort(),objects.map(o=>Buffer.from(o).toString('hex')).sort(),label);
+   // Leave room for the audio timer ISR before the incoming OBJ's first visible line.
+   const slack=Math.min(...Array.from({length:8},(_,k)=>records[k*6+2]-16-records[k*6]));
+   if(last===80)assert.ok(slack>=(caster?37:13),label+' slack '+slack);
   }
  }finally{
   assert.equal(path.dirname(await fs.realpath(dir)),root);

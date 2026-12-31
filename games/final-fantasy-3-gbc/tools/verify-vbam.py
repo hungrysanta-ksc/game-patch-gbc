@@ -30,7 +30,7 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
-def smoke(core, boot, battery, folder, direction, destination):
+def smoke(core, boot, battery, folder, direction, destination, forest=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -142,17 +142,57 @@ def smoke(core, boot, battery, folder, direction, destination):
         require(initial and before[24] == 255 and before[26] == 165 and
                 read('ff3_game_state', 1024) == battery[:1024], 'Slot 1 did not resume')
         previous = audible
-        run(10, direction)
-        run(100)
+        steps = 1
+        if forest:
+            # C911 / 9319 selects 24 after Hein. Track completed tiles,
+            # including the two changes of direction within the script.
+            def location(field):
+                return tuple((read('story_world_' + axis)[0] + field[i] + 7) & 255
+                             for i, axis in enumerate('xy'))
+
+            require(direction == 5 and destination == 255 and location(before) == (41, 66)
+                    and battery[35] & 2, 'Expected the post-Hein forest save and Down')
+            path, spin = [], []
+            counter = int.from_bytes(before[28:30], 'little')
+            for frame in range(110):
+                run(1, direction if frame < 10 else None)
+                current = read('field', 80)
+                if current[69] and (not spin or spin[-1] != current[69]):
+                    spin.append(current[69])
+                if int.from_bytes(current[28:30], 'little') != counter:
+                    counter += 1
+                    # D219 can start the next step on the same tick.
+                    require(read('npc_event')[0] == 24 and
+                            int.from_bytes(current[28:30], 'little') == counter, 'Forest step ownership')
+                    path.append(location(current))
+            require(path == [(41, 67), (40, 67), (41, 67), (42, 67), (41, 67)],
+                    'Wrong forest walk')
+            steps = len(path)
+            # 9274 refreshes temporary condition flags, F2 sets switch 7E.
+            expected = bytearray(battery[:1024])
+            expected[33] &= 127
+            expected[46] &= 63
+            # D904 clears switch 7E on draw 64. A new LCD sample can
+            # already show the restored zero instead of the final count.
+            expected[47] &= 131
+            require(spin in (list(range(1, 64)), list(range(1, 65))) and not current[69],
+                    'Forest rotation did not complete one cycle')
+            require(read('ff3_game_state', 1024) == expected and
+                    not read('npc_active')[0] and not read('npc_error')[0] and
+                    current[4] == 4 and not current[19] and not current[38],
+                    'Forest event did not release controls cleanly')
+        else:
+            run(10, direction)
+            run(100)
         after = read('field', 80)
         require(read('native_clock', 2) != clock and screen != initial and
-                int.from_bytes(after[28:30], 'little') == int.from_bytes(before[28:30], 'little') + 1
+                int.from_bytes(after[28:30], 'little') == int.from_bytes(before[28:30], 'little') + steps
                 and after[24] == destination and after[26] == 165 and not after[5]
                 and not after[16] and not after[39], 'First step or destination failed')
         require(audible > previous, 'No audio during field movement')
         require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
         return dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
-                    save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=1, audio=True)
+                    save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
     finally:
         core.retro_unload_game()
         core.retro_deinit()
@@ -165,9 +205,10 @@ if __name__ == '__main__':
     parser.add_argument('boot', type=Path)
     parser.add_argument('--direction', choices=keys, default='up')
     parser.add_argument('--map', type=int, default=103)
+    parser.add_argument('--hein-forest', action='store_true', help='Check step trigger 07 after Hein')
     args = parser.parse_args()
     config = json.loads(args.boot.read_text(encoding='utf-8'))
     save = Path(config['home'], 'Saves', Path(config['rom']).with_suffix('.srm').name)
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
-                               tmp.encode(), keys[args.direction], args.map)))
+                               tmp.encode(), keys[args.direction], args.map, args.hein_forest)))

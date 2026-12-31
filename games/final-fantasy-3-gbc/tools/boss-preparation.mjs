@@ -38,15 +38,17 @@ export function prepareBossTest(data,previous,level){
 
 // Validate the complete 1 KiB before/after image at the paused frame.
 // No cure of death, stone, frog or Mini, and no changes to battle timing.
-export function auditBossRest(q,label){
+export function auditBossRest(q,label,dialogueState=state=>state){
  const get=name=>{
   const matches=q.storyShots.filter(s=>s.label===name);
   check(matches.length===1,'One rest boundary '+name);
   return matches[0];
  };
  const a=get(label),b=get('test-rest'),pages=q.storyShots.filter(s=>s.label==='challenge');
+ // Scripted F6 may reserve a reward between the rest and the first text.
+ const dialogue=dialogueState(Buffer.from(b.state,'hex')).toString('hex');
  check(q.inputOnly===false&&q.bossRest===true&&a.frames===b.frames&&a.field===b.field&&
-  pages.length>0&&pages.every(page=>b.frames<page.frames&&b.state===page.state),'Rest only once before the boss');
+  pages.length>0&&pages.every(page=>b.frames<page.frames&&dialogue===page.state),'Rest only once before the boss');
  const expected=Buffer.from(a.state,'hex'),changes=[];
  check(expected.length===1024,'Rest image');
  for(let i=0;i<4;i++){

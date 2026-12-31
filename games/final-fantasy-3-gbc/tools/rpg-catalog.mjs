@@ -25,11 +25,11 @@ export function liveItemIds(rom) {
 export function sharedCalls(rom) {
   const {tables:t}=itemUseTables(rom);
   return [[4,32],[18,28],[184,32],[193,30],[194,33],[195,51],[20,52],
-    [22,37],[26,37],[177,35],[178,36],[179,37],[180,14],[181,29],[182,21],[183,7],[187,22]].map(([id,spell])=>{
+    [22,37],[26,37],[43,49],[177,35],[178,36],[179,37],[180,14],[181,29],[182,21],[183,7],[187,22]].map(([id,spell])=>{
     const actual=id<87?t.weapons[id*8+4]&127:t.itemSpells[id-152];
     const p=t.spells.subarray(spell*8,spell*8+8),heal=spell===52;
     const automatic=spell===7||spell===22,mode=sourceMagicTargetMode(rom,spell);
-    const damage=[7,14,21,28,29,35,36,37].includes(spell);
+    const damage=[7,14,21,28,29,35,36,37,49].includes(spell);
     check(actual===spell&&p[4]===(heal?1:damage?0:4)&&(!damage||p[3]===(spell===28?5:0))&&p[6]===(spell===7?2:spell===22?1:0)&&(spell!==22||p[3]===128)&&
       (automatic?mode.kind==='automatic-enemies':mode.flags===(heal?3:spell===28?0:1)),'Shared item caller '+id);
     return {id,spell,side:automatic?'enemy':'both'};

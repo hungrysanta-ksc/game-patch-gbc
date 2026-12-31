@@ -33,9 +33,11 @@ uint8_t ff3_dense_begin(uint8_t*o,uint8_t count) BANKED {
   * Use order[] before sorting. The IRQ never sees this scratch. */
  if(o==battle_workspace.map+184&&count>=12){
   uint8_t top=0,bottom=255,band=12;
-  /* Six high enemy fragments compete with the middle row (Hein).
-   * Leave the lowest member dynamic in that case. */
-  if(count>=18&&o[17*4]<=88)band=6;
+  /* High enemy fragments compete with the middle row (Hein).
+   * B0E6 can pin two fragments in the joined black spell pairs,
+   * leaving four instead of six. Keep that middle row fixed in
+   * both layouts so TIMA has room before the next OBJ deadline. */
+  if((count>=18&&o[17*4]<=88)||(count==16&&o[15*4]<=88))band=6;
   for(i=0;i<band;i++)if((o-24)[4*i]>top)top=(o-24)[4*i];
   for(i=band;i<band+6;i++)if((o-24)[4*i]<bottom)bottom=(o-24)[4*i];
   if(top+8<=bottom){
