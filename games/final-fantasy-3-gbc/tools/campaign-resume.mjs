@@ -18,7 +18,7 @@ import {restartSource,resumeSource} from './battle-restart-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {pairedPages,worldRegion} from './world-source.mjs';
 import {fireRoom,storySites} from './story-field-source.mjs';
-import {ratRoom} from './encounter-catalog.mjs';
+import {krakenRoom,ratRoom} from './encounter-catalog.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {auditLandings} from './division-route.mjs';
 
@@ -271,6 +271,14 @@ function auditRewards(data,q){
     script[site.index+1].op===0xf8&&script[site.index+1].operand===127&&
     initial.subarray(192,224).some((id,j)=>id===site.reserve&&initial[224+j]),'Hein F6 and F7 continuation');
   }
+  if(entry.formation===359){
+   // F7 67 uses the second page. The next F8 starts the fade before
+   // D9/DE change the field page, so 811C still owns the full image.
+   const room=krakenRoom(data),next=decodeEvent(data,data.readUInt16LE(0x58610+2*room.event)).commands[room.index+1];
+   check(room.resumeOffset===snap.resume+0x58010&&room.resumeOffset===next.offset&&
+    next.op===0xf8&&next.operand===127&&entry.type===source.type&&entry.terrain===room.background&&
+    room.monster===source.ids[0]&&!initial[11]&&!actual[11],'Kraken F7 continuation before restoration');
+  }
   check(leave.updated===4&&expected.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
    [...actual].flatMap((x,j)=>x===expected[j]?[]:[j]));
   // 80A3/8271 counts selected command slots before turn order, even if an action is later cancelled.
@@ -374,8 +382,11 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
- if(!djinn&&floodedRoute(q))return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
-  cure:auditFieldCasts(data,q),potions:auditMedicine(data,q)};
+ if(!djinn&&floodedRoute(q)){
+  if(krakenRoute(q))check(rewards.filter(r=>r.formation===359).length===1,'One Kraken victory');
+  return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
+   cure:auditFieldCasts(data,q),potions:auditMedicine(data,q)};
+ }
  if(!djinn&&(castle||fire||q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore'||s.label==='lake'))){
   if(castle)check(rewards.filter(r=>r.formation===83).length===1&&results.at(-1).formation===83&&results.at(-1).result===64,'Hein victory');
   else if(fire)check(rewards.filter(r=>r.formation===82).length===1&&results.at(-1).formation===82&&results.at(-1).result===64,'Salamander victory');
@@ -508,27 +519,71 @@ function heinPassages(data,g,q){
 // The flooded surface shares the high map/formation page with world 3,
 // but BCD1 selects a single group ($9D42) on foot, not a sector. C2B7
 // lowers the Enterprise in place. Its first disembarkation costs a step.
+function krakenRoute(q){
+ return q.storyShots.some(s=>s.label==='water-intro-0');
+}
 function floodedRoute(q){
- return q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
+ return krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
 }
 function floodedRolls(data,q,g){
  const field=label=>unpack(scene(q,label).field);
- const start=scene(q,'flood'),state=unpack(start.state);
- const [page,ride,cx,cy]=fieldPosition(start);
- check(page===2&&ride===4&&cx===25&&cy===215,'Flooded world at 32,222');
+ const kraken=krakenRoute(q),start=scene(q,kraken?'resumed':'flood');
+ let state=unpack(start.state);
+ const [worldPage,ride,cx,cy]=fieldPosition(start);
+ let page=worldPage;
+ if(kraken)check(page===2&&!ride&&cx===194&&cy===147&&state[11]===5&&(state[41]&192)===128,
+  'Resume beside the Water Temple with Aria, shard and closed seal');
+ else check(page===2&&ride===4&&cx===25&&cy===215,'Flooded world at 32,222');
  state[8]=page;
- const w=worldRegion(data,state),cpu=stateCpu(data),m=cpu.m;
+ let w=worldRegion(data,state);
+ const cpu=stateCpu(data),m=cpu.m;
  cpu.banks=[46,61,62,63];m.set(state,0x6000);m[0x78]=page;
  const rooms=[],parents=[],encounters=[],indoor={},gates=[],landings=[];
  const cures=q.storyShots.filter(s=>s.label.startsWith('cure-before-'));
  const sameRoll=(a,b)=>[14,15,76,77].every(k=>a[k]===b[k]);
  let healed=0;
  let x=cx+7,y=cy+7,vehicle=ride,flight=0,foot=0,sea=0,board=0,seal=0;
- let expected=255,arrival,previous=field('flood');
+ let expected=255,arrival,previous=unpack(start.field);
+ function sanctum(){
+  const final=field('sanctum');
+  check(expected===218&&final[23]===2&&final[24]===expected&&arrival&&
+   ((final[0]+7)&63)===arrival[0]&&((final[1]+7)&63)===arrival[1],'E2AF sanctum arrival');
+ }
  for(const [i,step] of q.commands.entries()){
   const a=unpack(step.before),b=unpack(step.after),map=a[24],world=map===255;
   const id=256+map,d=b[4],dx=(d===1)-(d===2),dy=(d===4)-(d===8);
   const where=[i+1,map].join('/');
+  if(kraken&&map===218&&rooms.at(-1)!==map)sanctum();
+  if(kraken&&page===2&&map===79){
+   // 3B/B70F supplies F7's operand directly. Three scripted steps
+   // before the fight and eleven at the inn consume no encounter rolls.
+   const room=krakenRoom(data),e=q.entries[encounters.length];
+   const battle=field('mini-encounter-'+encounters.length),inn=field('inn'),town=field('returned');
+   check(expected===room.map&&previous[24]===room.map&&sameRoll(previous,field('altar'))&&
+    sameRoll(previous,field('water-intro-0'))&&e?.formation===room.formation&&
+    battle[77]===room.operand&&battle[10]===32&&[14,15,76].every(k=>battle[k]===previous[k])&&
+    battle.readUInt16LE(28)===previous.readUInt16LE(28)+3,'Kraken encounter without a BD4D roll');
+   check(['water-end-text-0','surface','inn','amur','returned'].every(l=>sameRoll(battle,field(l)))&&
+    inn.readUInt16LE(28)===battle.readUInt16LE(28)&&town.readUInt16LE(28)===battle.readUInt16LE(28)+11,
+    'Encounter cursors across restoration');
+   encounters.push([room.map,room.formation]);
+   // B750 (F9 18) discards the dungeon stack. FB 1D lands in
+   // the inn, not the normal town entrance, on the restored page.
+   const after=scene(q,'surface'),position=fieldPosition(after);
+   state=unpack(after.state);page=position[0];state[8]=page;
+   w=worldRegion(data,state);m.set(state,0x6000);m[0x78]=page;
+   x=w.exits[24];y=w.exits[64+24];expected=w.gates[29];
+   check(page===3&&!position[1]&&position[2]+7===x&&position[3]+7===y&&expected===80&&inn[24]===expected,
+    'F9/FB restoration and inn gate');
+   rooms.push(expected);
+   // FE holds $20 for one additional step. The final C2 reaches the
+   // inn door before D4 and D5, while event 79 still owns the pad.
+   parents.length=0;previous=town;expected=79;
+   const spawn=g.properties[256+expected];
+   arrival=[spawn[0]&31,spawn[1]&31];
+   check(town[24]===expected&&((town[0]+7)&63)===arrival[0]&&((town[1]+7)&63)===arrival[1],
+    'E2AF Amur arrival before field controls resume');
+  }
   if(rooms.at(-1)!==map)rooms.push(map);
   if(world&&vehicle===4&&a[79]===3){
    const ship=unpack(scene(q,'wreck-sea').state);
@@ -580,6 +635,11 @@ function floodedRolls(data,q,g){
    }else if(!code){
     const parent=parents.pop();
     trigger=64;expected=parent?.map??255;arrival=parent?.xy;
+   }else if((code>>4)===1){
+    const exit=props[11]&63;
+    check(kraken&&page===3&&map===79&&exit===24,'Amur exit '+where);
+    x=w.exits[exit];y=w.exits[64+exit];trigger=192;expected=255;
+    check(fieldPosition(scene(q,'amur-out')).join()===[page,0,x-7,y-7].join(),'Amur gate position');
    }else if(code===240){
     check(map===67&&b[11]===22&&b[12]===28&&(unpack(scene(q,'open').state)[41]&64),
      'Opened Water Cave seal '+where);
@@ -628,13 +688,17 @@ function floodedRolls(data,q,g){
    encounters.push([map,formation]);
   }
  }
- const final=field('sanctum');
- check(expected===218&&final[23]===page&&final[24]===expected&&arrival&&
-  ((final[0]+7)&63)===arrival[0]&&((final[1]+7)&63)===arrival[1],'E2AF sanctum arrival');
- rooms.push(expected);
- check(rooms.join()==='255,63,64,65,64,63,255,66,163,66,255,67,81,82,69,70,71,218'&&
-  gates.join()==='170,65,16,201,153,23,205,148,10'&&landings.join()==='170,64,201,160'&&
-  board===1&&flight&&foot&&sea&&seal===1,'Wreck, temple and Water Cave route');
+ if(kraken){
+  check(rooms.join()==='255,67,81,82,69,70,71,218,80,79,255'&&gates.join()==='205,148,10'&&
+   !landings.length&&!board&&!flight&&!sea&&seal===1&&indoor[218]===5&&
+   x===171&&y===183&&fieldPosition(scene(q,'save-before')).join()==='3,0,164,176'&&
+   sameRoll(previous,field('save-before')),'Kraken, Amur and the restored world');
+ }else{
+  sanctum();rooms.push(expected);
+  check(rooms.join()==='255,63,64,65,64,63,255,66,163,66,255,67,81,82,69,70,71,218'&&
+   gates.join()==='170,65,16,201,153,23,205,148,10'&&landings.join()==='170,64,201,160'&&
+   board===1&&flight&&foot&&sea&&seal===1,'Wreck, temple and Water Cave route');
+ }
  check(healed===cures.length&&encounters.length===q.entries.length&&[67,81,82,69,70,71].every(k=>indoor[k]),
   'All flooded encounters and Water Cave tables');
  return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters};

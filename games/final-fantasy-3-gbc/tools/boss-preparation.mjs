@@ -37,8 +37,8 @@ export function prepareBossTest(data,previous,level){
 }
 
 // Validate the complete 1 KiB before/after image at the paused frame.
-// No cure of death, stone, frog or Mini, and no changes to battle timing.
-export function auditBossRest(q,label,dialogueState=state=>state){
+// KO is opt-in on the Water altar fixture. Never remove stone, frog or Mini.
+export function auditBossRest(q,label,dialogueState=state=>state,revive=false){
  const get=name=>{
   const matches=q.storyShots.filter(s=>s.label===name);
   check(matches.length===1,'One rest boundary '+name);
@@ -51,12 +51,18 @@ export function auditBossRest(q,label,dialogueState=state=>state){
   pages.length>0&&pages.every(page=>b.frames<page.frames&&dialogue===page.state),'Rest only once before the boss');
  const expected=Buffer.from(a.state,'hex'),changes=[];
  check(expected.length===1024,'Rest image');
+ const clear=revive?0x96:0x16;
+ if(revive){
+  const f=Buffer.from(a.field,'hex');
+  check(label==='altar'&&f[23]===2&&f[24]===218&&((f[0]+7)&63)===6&&((f[1]+7)&63)===16,
+   'Test revival outside the Water altar');
+ }
  for(let i=0;i<4;i++){
   const p=expected.subarray(256+64*i,320+64*i);
-  check(!(p[2]&192),'Cannot use test rest to cure KO/stone');
-  changes.push({statusCleared:p[2]&22,hp:p.readUInt16LE(14)-p.readUInt16LE(12),
+  check(!(p[2]&(revive?64:192)),'Cannot use test rest to cure KO/stone');
+  changes.push({statusCleared:p[2]&clear,hp:p.readUInt16LE(14)-p.readUInt16LE(12),
    mp:Array.from({length:8},(_,j)=>p[49+j*2]-p[48+j*2])});
-  p[2]&=~0x16;
+  p[2]&=~clear;
   p.writeUInt16LE(p.readUInt16LE(14),12);
   for(let j=48;j<64;j+=2)p[j]=p[j+1];
  }

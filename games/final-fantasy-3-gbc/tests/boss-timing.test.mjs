@@ -96,3 +96,22 @@ test('Pre-boss test recovery must be declared, same-frame and limited to HP, MP 
   assert.throws(()=>run({...after,state:changed.toString('hex')}));
  }
 });
+
+test('Only an explicit Water altar test can raise a fallen member, never stone or a different map',()=>{
+ const run=(raise,status,map=218)=>{
+  const f=Buffer.alloc(80),s=Buffer.alloc(1024);
+  f[0]=63;f[1]=9;f[23]=2;f[24]=map;
+  s[386]=status;s[398]=160;
+  const before={label:'altar',frames:10,state:s.toString('hex'),field:f.toString('hex')};
+  s[386]=0;s[396]=160;
+  const after={...before,label:'test-rest',state:s.toString('hex')};
+  return auditBossRest({inputOnly:false,bossRest:true,storyShots:[
+   before,after,{...after,label:'challenge',frames:11}
+  ]},'altar',undefined,raise);
+ };
+ assert.equal(run(true,128).changes[2].statusCleared,128);
+ assert.throws(()=>run(false,128),/KO/);
+ assert.throws(()=>run(true,64),/stone/);
+ assert.throws(()=>run(true,128,71),/outside/);
+ assert.throws(()=>run(true,160),/mutation/);
+});

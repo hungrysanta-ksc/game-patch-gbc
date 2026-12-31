@@ -279,14 +279,17 @@ export function auditShrine(r,q,sound,log,profiles){
 }
 
 export function ratPages(profiles,rat,log){
- const {reveal,fallHashes}= profiles.find(p=>p.profile===rat.profile);
+ return bossPages(profiles,rat,log,48,'Giant Rat');
+}
+export function bossPages(profiles,entry,log,rows,name){
+ const {reveal,fallHashes}= profiles.find(p=>p.profile===entry.profile);
  const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
  const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
  const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20));
  const fall=end.flatMap(m=>m[3].split(','));
- check(reveal.length===48&&rise.length===48&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Giant Rat appearance');
- check(fallHashes.length===48&&[48,49].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
-  fall.length===count&&fall.every((s,i)=>s===Math.min(i,47)+':'+fallHashes[Math.min(i,47)]),'Giant Rat removal');
+ check(reveal.length===rows&&rise.length===rows&&rise.every((s,i)=>s===i+1+':'+reveal[i]),name+' appearance');
+ check(fallHashes.length===rows&&[rows,rows+1].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
+  fall.length===count&&fall.every((s,i)=>s===Math.min(i,rows-1)+':'+fallHashes[Math.min(i,rows-1)]),name+' removal');
  return {rise:rise.length,fall:fall.length};
 }
 export function auditEnterprise(r,q){
@@ -558,13 +561,7 @@ export function auditDwarf(data,q,log,profiles,sound,mage,campaign=false){
   'Barrier and theft messages and F8 song');
  check(q.entries.some(e=>e.formation!==81),'Lake encounters');
  const gutsco=q.entries.find(e=>e.formation===81);
- const {reveal,fallHashes}=profiles.find(p=>p.profile===gutsco.profile);
- const rise=[...log.matchAll(/world-rise:([0-9:,]+)/g)].slice(-Math.ceil(reveal.length/20)).flatMap(m=>m[1].split(','));
- const lines=[...log.matchAll(/world-fall:(\d+):(\d+):([0-9:,]+)/g)];
- const count=Number(lines.at(-1)?.[2]),end=lines.slice(-Math.ceil(count/20)),fall=end.flatMap(m=>m[3].split(','));
- check(reveal.length===72&&rise.length===72&&rise.every((s,i)=>s===i+1+':'+reveal[i]),'Gutsco appearance');
- check(fallHashes.length===72&&[72,73].includes(count)&&end.every(m=>m[1]==='1'&&Number(m[2])===count)&&
-  fall.length===count&&fall.every((s,i)=>s===Math.min(i,71)+':'+fallHashes[Math.min(i,71)]),'Gutsco removal');
+ const {rise,fall}=bossPages(profiles,gutsco,log,72,'Gutsco');
  const pay=rewardTables(data).victory_rows.subarray(208*6,209*6);
  const old=state('boss'),won=state('victory'),alive=[258,322,386,450].filter(i=>!(won[i]&192)).length;
  check(won.readUIntLE(28,3)-old.readUIntLE(28,3)===pay.readUInt16LE(2)&&
@@ -573,5 +570,5 @@ export function auditDwarf(data,q,log,profiles,sound,mage,campaign=false){
   (won[i]&192?0:Math.floor(pay.readUInt16LE()/alive)),'Gutsco EXP '+i);
  const walks=campaign?dwarfSupplies(data,q,shot,state,f):[];
  if(campaign)labels.push('smith','vault','before-spring','after-spring','second-inn','supplied','bridge','outside');
- return {labels,alive,appearance:rise.length,removal:fall.length,charge,walks};
+ return {labels,alive,appearance:rise,removal:fall,charge,walks};
 }

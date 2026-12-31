@@ -12,7 +12,7 @@ import {sourceSeal,stateCpu} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {verifyResidentViews} from './verify-profile-pool.mjs';
-import {restoredPatterns} from './story-field-source.mjs';
+import {auditWaterEvent} from './kraken-audit.mjs';
 import {makeMapAssets,convertTiles} from './map-assets.mjs';
 import {sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
 import {originalTreasure} from './treasure-source.mjs';
@@ -71,7 +71,7 @@ if(saronia){
  check(v[23]===3&&v[24]===255&&v[79]===4&&air.join()==='162,177','Enterprise over the surface');
 }
 if(goldor)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,91)),'Finished sewer party');
-if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,80)),'Finished Water Crystal party');
+if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,79)),'Finished Water Crystal party');
 // AE5C stores the top left, seven tiles northwest of the player.
 // Continue in flight at the recorded position, or resume on foot
 // one step south of the manor (184,207) or Amur (171,182).
@@ -170,63 +170,11 @@ if(kraken||goldor||saronia||garuda){
  });
 }
 if(kraken&&!town){
- const writes=[...restoredPatterns(data)];
- // Polling can stop the CPU between two stores in the same VBlank.
- // Accept only a prefix of the next ascending write and an untouched
- // suffix of its predecessor. Require the first and last pages in full.
- const samples=q.waterFrames;
- let n=0,partial=0,complete=true,inferred=0;
- check(samples[0]===writes[0].toString('hex'),'Initial water page');
- for(const hex of samples.slice(1)){
-  const v=Buffer.from(hex,'hex'),now=writes[n];
-  if(now.equals(v)){complete=true;continue;}
-  const next=writes[++n];
-  check(next&&v.length===next.length,'Unexpected water page '+n);
-  complete=next.equals(v);
-  if(complete)continue;
-  const prefix=(a,b)=>{
-   if(!b||b.equals(v))return false;
-   let cut=0;
-   while(v[cut]===b[cut])cut++;
-   return cut>0&&a.subarray(cut).equals(v.subarray(cut));
-  };
-  if(!prefix(now,next)){
-   // Polls can straddle the end of one VBlank and part of the next.
-   // The following partial write must retain every byte of the missed
-   // update (successive 9406 destinations do not overlap).
-   check(prefix(next,writes[n+1])&&
-    next.every((b,i)=>now[i]===b||v[i]===b),'Torn water update '+n);
-   inferred++;n++;
-  }
-  partial++;
- }
- check(complete&&n===512,'All 512 water pattern writes');
- console.log({waterWrites:n,waterFrames:samples.length,extraSamples:samples.length-writes.length,partial,inferred});
- const poisoned=label=>[258,322,386,450].some(i=>(state(label)[i]&194)===2);
- const step=poisoned('water-intro-0')?',7/22':'';
- const inn=poisoned('surface')?',7/22'.repeat(7):'';
- const stream=commands(79);
- check(calls('water-intro-0','mini-encounter-'+waterEnd)==='2/14,7/3'+step+step+',7/47,7/89,7/90'+step+',2/42','Kraken music and ambush effects');
- check(calls('water-end-text-0','surface').endsWith('5/127,7/14,7/20,2/4,7/8,7/14,5/127,7/14')&&
-  calls('surface','amur')==='8/127,7/19,2/6,2/6'+inn,'F8, C0F3, 939B and inn requests');
- const pages=q.storyShots.filter(s=>/^water-(intro-|end-text-)/.test(s.label));
- check([...new Set(pages.map(t=>t.text))].join()===stream.filter(t=>t.op===241).map(t=>t.operand).join(),'Water event texts');
- check(state('water-intro-0')[11]===5&&pages.filter(t=>t.text===35).every(t=>state(t.label)[11]===0),'EE guest departure');
- const before=state('water-end-text-0'),cpu=stateCpu(data);
- cpu.banks=[58,59,62,63];cpu.m.set(before,0x6000);cpu.m[0x78]=2;
- cpu.call(0xb5ba);cpu.call(0xb5ef);
- // C0F3 calls 3C/939B, which consumes the one-shot flood bit.
- check(cpu.m[0x6011]&128,'Restoration pending');cpu.m[0x6011]&=127;
- const expected=scriptState(data,{fieldWorld:2},cpu.m.slice(0x6000,0x6400),stream.filter(t=>t.op===242&&t.operand===13));
- check(state('surface').equals(expected)&&f('surface')[23]===cpu.m[0x78]&&xy('surface').join()==='171,182','D9, DE and F9');
- const end=scriptState(data,{fieldWorld:3},expected,stream.slice(stream.findIndex(t=>t.op===251)));
- for(let i=256;i<512;i+=64){
-  if(!(end[i+2]&192))end.writeUInt16LE(end.readUInt16LE(i+14),i+12);
-  for(let j=48;j<64;j+=2)end[i+j]=end[i+j+1];
-  end[i+2]&=232;
- }
- check(end.equals(state('amur'))&&(before[33]&31)===3&&(expected[33]&31)===3&&(end[33]&31)===7,'Amur healing and delayed jobs');
- check(q.entries[waterEnd].monsters.slice(16,18)==='d3'&&q.entries[waterEnd].formation===359&&f('amur')[24]===80&&state('amur')[11]===0,'Water Crystal return');
+ // The scripted FE steps already carried the party through the inn
+ // door before the job screen opens. Use the same oracle on both runs.
+ const {reveal}=auditWaterEvent(data,q,sound);
+ console.log({waterWrites:reveal.writes,waterFrames:reveal.samples,
+  extraSamples:reveal.samples-reveal.writes-1,partial:reveal.partial,inferred:reveal.inferred});
 }
 if(amur){
  const labels=['amur-town','amur-spring','amur-rested','amur-house','amur-open','sewer','sewer2','sewer3','rescue','rescued','sewer4','delilah','shod','amur-out','swamp','goldor'];
