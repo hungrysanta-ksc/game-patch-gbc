@@ -285,7 +285,7 @@
     },
     {
       "path": "src/battle-encounter.c",
-      "sha256": "47601a9e4ea5e92ed0f68e5aed56a4a2290ef83be5551f12d3ad751a3a82f925",
+      "sha256": "8a8092e99438047864d4924c2328c96b00d4ab03fd472e5b4982aa6e4514e03d",
       "sites": []
     },
     {
@@ -1485,7 +1485,7 @@
     },
     {
       "path": "src/story-world.inc",
-      "sha256": "9402f2ffedc68133edb48c6f7d6540eb4d6fdaf4814da9ec740ada8023a6dab5",
+      "sha256": "b5db4829a546c87cc8b0af5972895dca46a2e971202f5d2fa5e941684787fafd",
       "sites": []
     },
     {

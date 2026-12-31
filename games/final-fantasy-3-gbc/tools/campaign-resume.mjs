@@ -374,6 +374,8 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(!djinn&&floodedRoute(q))return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
+  cure:auditFieldCasts(data,q),potions:auditMedicine(data,q)};
  if(!djinn&&(castle||fire||q.storyShots.some(s=>s.label==='viking-hall'||s.label==='ashore-0'||s.label==='training-return'||s.label==='offshore'||s.label==='lake'))){
   if(castle)check(rewards.filter(r=>r.formation===83).length===1&&results.at(-1).formation===83&&results.at(-1).result===64,'Hein victory');
   else if(fire)check(rewards.filter(r=>r.formation===82).length===1&&results.at(-1).formation===82&&results.at(-1).result===64,'Salamander victory');
@@ -503,11 +505,148 @@ function heinPassages(data,g,q){
  return path;
 }
 
+// The flooded surface shares the high map/formation page with world 3,
+// but BCD1 selects a single group ($9D42) on foot, not a sector. C2B7
+// lowers the Enterprise in place. Its first disembarkation costs a step.
+function floodedRoute(q){
+ return q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
+}
+function floodedRolls(data,q,g){
+ const field=label=>unpack(scene(q,label).field);
+ const start=scene(q,'flood'),state=unpack(start.state);
+ const [page,ride,cx,cy]=fieldPosition(start);
+ check(page===2&&ride===4&&cx===25&&cy===215,'Flooded world at 32,222');
+ state[8]=page;
+ const w=worldRegion(data,state),cpu=stateCpu(data),m=cpu.m;
+ cpu.banks=[46,61,62,63];m.set(state,0x6000);m[0x78]=page;
+ const rooms=[],parents=[],encounters=[],indoor={},gates=[],landings=[];
+ const cures=q.storyShots.filter(s=>s.label.startsWith('cure-before-'));
+ const sameRoll=(a,b)=>[14,15,76,77].every(k=>a[k]===b[k]);
+ let healed=0;
+ let x=cx+7,y=cy+7,vehicle=ride,flight=0,foot=0,sea=0,board=0,seal=0;
+ let expected=255,arrival,previous=field('flood');
+ for(const [i,step] of q.commands.entries()){
+  const a=unpack(step.before),b=unpack(step.after),map=a[24],world=map===255;
+  const id=256+map,d=b[4],dx=(d===1)-(d===2),dy=(d===4)-(d===8);
+  const where=[i+1,map].join('/');
+  if(rooms.at(-1)!==map)rooms.push(map);
+  if(world&&vehicle===4&&a[79]===3){
+   const ship=unpack(scene(q,'wreck-sea').state);
+   check(x===171&&y===64&&ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===2&&
+    field('wreck-air')[79]===4&&field('wreck-sea')[79]===3,'C2B7 Enterprise landing');
+   vehicle=3;
+  }
+  check(map===expected&&a[23]===page&&a[79]===vehicle&&(dx||dy)&&
+   a[25]===(world?w.travel[vehicle][5]:data[0x73e10+id])&&
+   ((b.readUInt16LE(28)-a.readUInt16LE(28))&65535)===1,'Movement and encounter rate '+where);
+  // auditFieldCasts replays each Cure. Chain its $F5/$F6 endpoints
+  // to both walks so a battle cannot silently reset the next roll.
+  if(previous[10]===32){
+   while(cures[healed]?.label.startsWith('cure-before-'+encounters.length+'-')){
+    const cast=cures[healed++],after=field(cast.label.replace('before','after'));
+    check(sameRoll(previous,unpack(cast.field))&&after[76]===previous[76]&&after[77]===previous[77],
+     'Cure and encounter cursors '+cast.label);
+    previous=after;
+   }
+  }
+  check(sameRoll(previous,a),'Encounter cursor between steps '+where);
+  previous=b;
+  const px=(a[0]+7)&63,py=(a[1]+7)&63;
+  if(arrival){
+   check(px===arrival[0]&&py===arrival[1],'Room arrival '+where);
+   arrival=null;
+  }
+  m[0x27]=x-7;m[0x28]=y-7;
+  if(world){x=(x+dx)&255;y=(y+dy)&255;}
+  else check(b[11]===px+dx&&b[12]===py+dy,'Dungeon target '+where);
+  const props=world?null:g.properties[id],layout=world?w.cells:g.layout[g.selection[id][0]];
+  const tile=layout[world?y*256+x:b[12]*32+b[11]];
+  const col=world?w.collision:g.collision[props[0]>>5],flags=col[tile*2],code=col[tile*2+1];
+  let trigger=0,roll=false;
+  if(world&&(flags&w.travel[vehicle][0])){
+   if(vehicle===3){
+    check(!(flags&w.travel[0][0]),'Walkable landing '+where);
+    landings.push([x,y]);vehicle=0;
+   }else{
+    const ship=unpack(scene(q,'outside').state);
+    check(!vehicle&&!(flags&w.travel[3][0])&&ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===2,
+     'Board at the parked Enterprise '+where);
+    board++;vehicle=3;
+   }
+  }else if(vehicle===4)flight++;
+  else if(flags&128){
+   if(world){
+    trigger=128;expected=w.gates[code];gates.push([x,y,code]);
+   }else if(!code){
+    const parent=parents.pop();
+    trigger=64;expected=parent?.map??255;arrival=parent?.xy;
+   }else if(code===240){
+    check(map===67&&b[11]===22&&b[12]===28&&(unpack(scene(q,'open').state)[41]&64),
+     'Opened Water Cave seal '+where);
+    seal++;
+   }else{
+    const door=stateCpu(data),dm=door.m;
+    door.banks=[58,59,62,63];dm[0x78]=page;dm.set(state,0x6000);
+    dm.set(layout,0x7400);dm.set(props,0x780);door.call(0x918a);
+    // 918A expands the metatile to the actual stair selector.
+    dm[0x45]=dm[0x500+dm[0x7400+b[12]*32+b[11]]];segment(door,0xe2af,0xe2b9);
+    trigger=128;expected=dm[0x48];parents.push({map,xy:[b[11],b[12]]});
+   }
+   if(trigger===128){
+    const spawn=g.properties[256+expected];
+    arrival=[spawn[0]&31,spawn[1]&31];
+   }
+  }else{
+   if(!world){
+    m[0xa5]=a[6];cpu.a=m[0x44]=flags;cpu.call(0xe3b4);
+    check(!(cpu.p&1)&&m[0xa5]===b[6],'E3B4 '+where);
+   }
+   roll=!!(flags&64);
+  }
+  check(b[9]===code&&b[79]===vehicle&&step.speed===(world&&a[79]===vehicle?w.travel[vehicle][1]:1),
+   'Tile property, vehicle and speed '+where);
+  m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
+  m[0xf5]=a[14];m[0xf6]=a[15];m[0xf7]=a[76];m[0x6a]=a[77];
+  if(roll){
+   if(!world)indoor[map]=(indoor[map]??0)+1;
+   else if(vehicle===3)sea++;
+   else foot++;
+   // BC68 bypasses $F5/$F6 on the flooded sea. BDB9 still consumes
+   // the roll inside the wreck and temple despite their zero rates.
+   cpu.call(world?0xbc68:0xbdb9);
+   trigger=world?(m[0xf7]===a[76]?0:32):m[0xab];
+  }
+  check(b[10]===trigger&&b[14]===m[0xf5]&&b[15]===m[0xf6]&&b[76]===m[0xf7],
+   'Flooded BC68/BDB9 trigger and cursors '+where);
+  check(b[77]===m[0x6a],'Flooded BD4D '+where+' expected '+m[0x6a]+' got '+b[77]);
+  if(trigger===32){
+   const e=q.entries[encounters.length],formation=256+m[0x6a];
+   check(e?.formation===formation&&e.terrain===(world?code:data[0x73c10+id]),'Surface formation '+where);
+   const source=encounterEntryOriginal(data,formation,e.seed,unpack(e.party),vehicle);
+   check(e.type===source.type&&unpack(e.counts).equals(Buffer.from(source.counts))&&
+    unpack(e.monsters).subarray(8).equals(Buffer.from(source.ids)),'Surface A02A '+where);
+   encounters.push([map,formation]);
+  }
+ }
+ const final=field('sanctum');
+ check(expected===218&&final[23]===page&&final[24]===expected&&arrival&&
+  ((final[0]+7)&63)===arrival[0]&&((final[1]+7)&63)===arrival[1],'E2AF sanctum arrival');
+ rooms.push(expected);
+ check(rooms.join()==='255,63,64,65,64,63,255,66,163,66,255,67,81,82,69,70,71,218'&&
+  gates.join()==='170,65,16,201,153,23,205,148,10'&&landings.join()==='170,64,201,160'&&
+  board===1&&flight&&foot&&sea&&seal===1,'Wreck, temple and Water Cave route');
+ check(healed===cures.length&&encounters.length===q.entries.length&&[67,81,82,69,70,71].every(k=>indoor[k]),
+  'All flooded encounters and Water Cave tables');
+ return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters};
+}
+
 // Replay ordinary steps at Ur, in the cave and from Sasune through Kazus to Canaan.
 // The world stream re-centres its grid while walking. Track the global
 // coordinates from each landing, not from the local tile indices.
 export function auditCampaignRolls(data,q){
- const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
+ const {groups:g}=makeMapAssets(data,{verify:false});
+ if(floodedRoute(q))return floodedRolls(data,q,g);
+ const c=stateCpu(data),m=c.m;
  const start=q.storyShots.find(s=>s.label==='castle-fighters');
  const back=q.storyShots.find(s=>s.label==='sasune-free');
  const owen=q.storyShots.some(s=>s.label==='tower-sea');

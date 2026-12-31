@@ -30,7 +30,7 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
-def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False):
+def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -181,6 +181,42 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                     not read('npc_active')[0] and not read('npc_error')[0] and
                     current[4] == 4 and not current[19] and not current[38],
                     'Forest event did not release controls cleanly')
+        elif island:
+            # 150 joins Aria, 151 grants the shard. 77 must still be
+            # pending when we leave the temple and enter the cave.
+            # A campaign encounter may put the save one step farther
+            # south, after fleeing. Resume the remaining route there.
+            start = location(before)
+            require((start, direction) in (((201, 153), 5), ((201, 154), 7)) and destination == 67
+                    and battery[8] == before[23] == 2 and battery[15] == before[79] == 0
+                    and battery[11] == 5 and battery[38] & 8 and (battery[41] & 192) == 128,
+                    'Expected the Water Temple island save with Aria, shard and closed seal')
+            # Walk around the temple to the C1CE gate at (205, 148).
+            # Release on acceptance so a second tile cannot slip in.
+            route = 'DRRUUUUURRU' if direction == 5 else 'RRUUUUURRU'
+            steps = len(route)
+            x, y = start
+            for i, move in enumerate(route, 1):
+                key, dx, dy = {'D': (5, 0, 1), 'R': (7, 1, 0), 'U': (4, 0, -1)}[move]
+                x, y = x + dx, y + dy
+                sound, tick = audible, read('native_clock', 2)
+                for _ in range(10):
+                    run(1, key)
+                    if read('field', 6)[5]:
+                        break
+                run(28 if i < steps else 160)
+                current = read('field', 80)
+                require(current[23] == 2 and not current[79] and not current[5]
+                        and not current[10] and not current[19] and not current[38]
+                        and not read('story_transition')[0], 'Water island stalled at step ' + str(i))
+                if i < steps:
+                    require(current[24] == 255 and location(current) == (x, y),
+                            'Wrong water island position at step ' + str(i))
+                require(audible > sound and read('native_clock', 2) != tick,
+                        'No audio at water island step ' + str(i))
+            require(tuple(current[:2]) == (23, 1) and current[25] == 10
+                    and read('ff3_game_state', 1024) == battery[:1024],
+                    'Water Cave entrance or party mismatch')
         elif flood:
             # AE5C stores the camera corner. C859 restores the flying
             # Enterprise and the surface travel row without another lift.
@@ -214,6 +250,9 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
         require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
         result = dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
                       save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
+        if island:
+            result.update(world=after[23], vehicle=after[79], start=start,
+                          gate=(x, y), entrance=tuple(after[:2]), guest=battery[11])
         if flood:
             result.update(world=after[23], vehicle=after[79], start=(x, y), end=location(after))
             # C966 uses the camera saved in bytes 12/13, not the one
@@ -251,9 +290,11 @@ if __name__ == '__main__':
     route = parser.add_mutually_exclusive_group()
     route.add_argument('--hein-forest', action='store_true', help='Check step trigger 07 after Hein')
     route.add_argument('--flood-airship', action='store_true', help='Check flooded world flight with --direction down --map 255')
+    route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     args = parser.parse_args()
     config = json.loads(args.boot.read_text(encoding='utf-8'))
     save = Path(config['home'], 'Saves', Path(config['rom']).with_suffix('.srm').name)
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
-                               tmp.encode(), keys[args.direction], args.map, args.hein_forest, args.flood_airship)))
+                               tmp.encode(), keys[args.direction], args.map, args.hein_forest,
+                               args.flood_airship, args.water_island)))

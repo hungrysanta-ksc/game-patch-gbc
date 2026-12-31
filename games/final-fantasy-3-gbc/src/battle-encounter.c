@@ -77,6 +77,10 @@ uint8_t ff3_encounter_prepare(void) BANKED {
  if(selected==ENCOUNTER_FORMATIONS){encounter_error=3;return 0;}
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
+ /* BD4D row 107 shares its cave actors with the flooded island.
+  * C19D retains the actual ground, loaded by ff3_terrain_load. */
+ if((scene_background==0||scene_background==2||scene_background==7)&&encounter_bounds[selected][15]==10&&
+    (scene_formation==279||scene_formation==281||scene_formation==282)){}else
  /* BD4D row 143 shares the same actors between the cave and the ruins. */
  if((scene_background==11||scene_background==8)&&encounter_bounds[selected][15]==12&&scene_formation>=316&&scene_formation<=321&&scene_formation!=319){}else
  if(scene_background==16&&scene_formation>=263&&scene_formation<=266&&!encounter_bounds[selected][15]){}else

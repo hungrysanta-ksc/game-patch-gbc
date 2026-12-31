@@ -411,6 +411,11 @@ enter_gate:
 /* BCE6/BD2C still see the old camera; choose before rebasing. */
 uint8_t ff3_world_group(void) BANKED {
  uint8_t id,x=(uint8_t)(story_world_x+field.x+7)>>5,y=(uint8_t)(story_world_y+field.y+7)>>5;
+#ifdef FF3_PAIRED
+ /* BCD1 uses 2E/9D42 on flooded land. Do not index the restored grid. */
+ if(field.world==2)region(0x6f46u,&id,1);
+ else
+#endif
  if(field.vehicle)region(0x5546u+7*field.vehicle,&id,1);
  else region(0x5500u+(field.world?y*8+x:(y&3)*4+(x&3)),&id,1);
  return id;
