@@ -201,13 +201,17 @@ export function sewerPreviousFrame(s){
  const y=((64-f.readUInt16LE(42)+512)&1023)-515;
  const early=y>-32&&y<104&&[a,b,p,t].every(r=>r.ly<Math.max(0,y)+16&&
    r.split===(r.dma===220?'30700200':'00700200'));
+ // Both the page pointer and DMA may advance between polls. In
+ // this case all three earlier samples must retain the old generation.
+ const atomicFlip=early&&[b,p].every(r=>r.first===a.first&&r.second===a.second&&
+   r.field.slice(68,72)===a.field.slice(68,72)&&unpack(r.field)[46]===a.dma);
  const full=r=>early?r.first:r.first.slice(0,224)+r.second;
  if(p.dma===t.dma||a.dma!==f[46]||b.dma!==a.dma||p.dma!==a.dma||t.dma!==g[46]||
     ![a,b,p,t].every(r=>r.ly<144&&[192,220].includes(r.dma)&&
       (early||r.split===(r.dma===220?'3070022c':'0070022c')))||
     p.ly!==t.ly||t.physical!==s.screen.oam||t.physical!==full(t)||
     p.physical!==full(a)||a.physical!==p.physical||b.physical!==p.physical||
-    b.first!==a.first||b.second!==a.second||p.first!==t.first||p.second!==t.second||
+    b.first!==a.first||b.second!==a.second||(!atomicFlip&&(p.first!==t.first||p.second!==t.second))||
     ((g.readUInt16LE(34)-f.readUInt16LE(34))&65535)!==1||
     ![a,b,p].every(r=>r.field.slice(0,10)===t.field.slice(0,10)&&
       r.field.slice(46,50)===t.field.slice(46,50)&&r.field.slice(80,88)===t.field.slice(80,88)))return;

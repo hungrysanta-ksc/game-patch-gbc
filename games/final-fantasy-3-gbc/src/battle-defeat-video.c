@@ -62,11 +62,14 @@ static void consolidate(void){uint8_t i,id,n;uint16_t k;
  for(k=255;k;k--)if(battle_workspace.map[k]){ff3_game_state[192+i]=k;ff3_game_state[224+i++]=battle_workspace.map[k];}
 }
 #ifdef FF3_PAIRED
-/* Foreground only, IRQs enabled on entry. Test LY and take one palette
- * atomically. An IRQ between the test and a C byte loop used to allow
- * mode 3 reads (FF). Even at normal speed this burst fits before LY 153.
- * D840 is the OBJ snapshot, D880 the BG snapshot. */
-static uint8_t snapshot_one(uint8_t offset) __naked {
+/* FA5B needs the complete OBJ/BG palette before the timed fade.
+ * A VBlank-only reader can miss the short slot for many frames when
+ * audio interrupts are busy. STAT bit 1 clear means mode 0 or 1.
+ * Even at the end of either, mode 2 protects the following read.
+ * Test again with IRQs masked. From STAT to the data port takes
+ * under 64 T cycles, below the 80-dot bound even at single speed.
+ * Foreground only, interrupts enabled on entry. */
+static void snapshot_one(uint8_t offset) __naked {
  offset;
  __asm
  ld c,#0x6a
@@ -78,44 +81,36 @@ static uint8_t snapshot_one(uint8_t offset) __naked {
  add a,#0x40
  ld l,a
  ld h,#0xd8
- di
- ldh a,(#0x44)
- cp #144
- jr c,94603$
- cp #150
- jr nc,94603$
 94602$:
+ ldh a,(#0x41)
+ and #2
+ jr nz,94602$
+ di
+ ldh a,(#0x41)
+ and #2
+ jr nz,94603$
  ld a,b
  and #63
  ldh (c),a
  inc c
  ldh a,(c)
+ ei
  dec c
  ld (hl+),a
  inc b
  ld a,b
  and #7
  jr nz,94602$
- inc a
- ei
  ret
 94603$:
- xor a
  ei
- ret
+ jr 94602$
  __endasm;
 }
 static void palette_snapshot(void){uint8_t offset;
- /* Use the open slot first, including immediately after HALT. A full
-  * producer pass on every wake could consume the slot it woke for.
-  * Timer interrupts remain enabled between bursts. */
- ff3_native_service();
  for(offset=0;offset<128;offset+=8){
-  while(!snapshot_one(offset)){
-   __asm halt __endasm;
-   if(snapshot_one(offset))break;
-   ff3_native_service();
-  }
+  if(!(offset&31))ff3_native_service();
+  snapshot_one(offset);
  }
  ff3_native_service();
 }

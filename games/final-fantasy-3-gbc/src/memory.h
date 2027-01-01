@@ -24,6 +24,10 @@
  * precedes writes. write=0 reads storage, write=1 writes storage.
  * Bank 1 is restored and interrupt state preserved after each <=16B chunk. */
 uint8_t ff3_wram_copy(uint8_t bank,uint16_t offset,void *buffer,uint16_t count,uint8_t write) NONBANKED;
+#ifdef FF3_PAIRED
+/* Foreground battle owner only. One WRAM5 record at D600 + slot*64. */
+uint8_t ff3_wram_record(uint8_t slot,uint8_t write) NONBANKED;
+#endif
 void ff3_memory_init(void) NONBANKED;
 extern volatile uint8_t memory_busy,memory_fault;
 /* Diagnostic probe runs only on an explicit verifier request. */
