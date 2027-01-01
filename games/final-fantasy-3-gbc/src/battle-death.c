@@ -226,7 +226,7 @@ static void send_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end){
  * A previous repeat must have completed BEFORE a visible scanline.
  * This excludes both a same-blank double acknowledgement and LY 153's
  * short reset to zero. Synchronous builds still use the normal IRQ. */
-extern volatile uint8_t party_pending,death_video_picture;
+extern volatile uint8_t party_pending,death_video_picture,party_work;
 extern volatile uint16_t party_serial,death_preparations;
 static uint8_t can_latch(uint8_t seeded){
  uint8_t ly;
@@ -268,6 +268,9 @@ uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mas
   uint16_t tail=ff3_cell_pool_tail();
   uint8_t latch=can_latch(seeded);
   if(cell_pool_error)return 0;
+  /* The edge builder yields at two ticks. The submitted DMA can
+   * service the third tick concurrently, before the next OAM wait. */
+  if(seeded)party_work=2;
   ff3_wipe_batch(tail,page,low[page],high[page]);
   if(latch)latch_map(page,frame);
   ff3_native_service();

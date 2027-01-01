@@ -1,6 +1,8 @@
 #ifndef STATE_HOST
 #ifdef FF3_PAIRED
-#pragma bank 73
+/* Banked calls only. Keep the script tables with their interpreter,
+ * before the relocatable death cells in the paired field bank. */
+#pragma bank 9
 #else
 #pragma bank 45
 #endif

@@ -2891,7 +2891,10 @@ class Program {
         Tend(100);
         // A second 286 can disable both thieves. Use the same learned
         // Cure between lower-floor encounters, while MP remains.
-        recover=()=>Tend(100);
+        // Separate input-only replay after rescue. Keep the unpaused
+        // route available, including legitimate losses to confusion.
+        bool pauseAfterCure=c.TryGetProperty("sewerPause",out var pause)&&pause.GetBoolean();
+        recover=()=>{Tend(100);if(pauseAfterCure)Idle(60);};
        }
        Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
        Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");

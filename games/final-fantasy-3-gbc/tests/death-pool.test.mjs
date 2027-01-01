@@ -389,7 +389,7 @@ static uint16_t transfer_source,transfer_address,transfer_count;
 void finish(void){
  int page=transfer_address>=0x9c40;
  int offset=transfer_address-(page?0x9c40:0x9840);
- assert(pending==1&&offset>=0&&!(offset%32)&&!(transfer_count%32)&&transfer_count&&offset+transfer_count<=352);
+ assert(pending==13&&offset>=0&&!(offset%32)&&!(transfer_count%32)&&transfer_count&&offset+transfer_count<=352);
  assert(transfer_source==0xd200+352*transfer_bank+offset);
  if(!transfer_bank)memcpy(pages[page]+offset,battle_workspace.map+offset,transfer_count);
  pending=0;
@@ -677,7 +677,9 @@ test('BB13 chains CHR before map DMA and services audio at the existing deadline
    const s=await fs.readFile('src/'+file+'.c','utf8');
    return s.match(new RegExp('^(?:static )?(?:void|uint8_t|uint16_t) '+name+'\\([^;]*?\\)[^;{]*\\{[\\s\\S]*?^\\}','m'))[0];
   };
-  const pump=(await extract('text-vblank','pump')).replace(/__asm[\s\S]*?__endasm;/g,'');
+  // VBK is restored before measured(). Sample it at the DMA command.
+  const pump=(await extract('text-vblank','pump')).replace(/__asm[\s\S]*?__endasm;/g,'')
+   .replace('HDMA5_REG=(n>>4)-1;', '(dmaBank=VBK_REG,HDMA5_REG=(n>>4)-1);');
   const batch=(await extract('text-vblank','ff3_wipe_batch')).replace('__asm halt __endasm;','irq();');
   await fs.writeFile(path.join(dir,'chain.c'),`
 #include <assert.h>
@@ -699,7 +701,7 @@ static int VBK_REG,HDMA1_REG,HDMA2_REG,HDMA3_REG,HDMA4_REG,HDMA5_REG;
 static int BCPS_REG,OCPS_REG,BCPD_REG,WX_REG,WY_REG,LCDC_REG;
 static int text_transfer_chunks,text_transfer_bytes,frozen_bytes;
 static uint8_t text_staging[256],effect_palettes[128],cell_pool_error,active,base,used,batch;
-static int budget,quota,tiles,rows,first,dest,offset,calls,frozen;
+static int budget,quota,tiles,rows,first,dest,offset,calls,frozen,dmaBank;
 static void water_upload(void){assert(0);}
 static void restore_next(void){assert(0);}
 static void palette_batch(void){assert(frozen&&pending==5&&transfer_count==4);}
@@ -716,11 +718,13 @@ static void measured(void){
  }
  assert(n>0&&n<=256);
  if(pending==11){
-  assert(transfer_bank==1&&src==0xd950+tiles&&addr==0x8000+16*first+tiles);
+  assert(!VBK_REG&&dmaBank==1&&transfer_bank==1&&src==0xd950+tiles&&addr==0x8000+16*first+tiles);
   tiles+=n;
  }else{
-  assert(pending==13&&!transfer_bank&&tiles==16*used);
-  assert(src==0xd200+offset+rows&&addr==dest+offset+rows);
+  int attr=rows>=352;
+  assert(pending==(transfer_dma_length==22&&!attr?14:13)&&transfer_bank==attr&&tiles==16*used);
+  assert(!VBK_REG&&dmaBank==attr&&offset+rows%352+n<=352);
+  assert(src==0xd200+offset+rows&&addr==dest+offset+rows%352);
   rows+=n;
  }
 }
@@ -741,8 +745,9 @@ int main(void){
   for(int d=-1;d<=1;d++){prepare_due=now+lead+d;assert(!!ff3_wipe_audio_due()==(d<=0));}
   native_request=7;assert(ff3_wipe_audio_due());native_request=0;
  }
- for(int page=0;page<2;page++)for(int y=0;y<11;y++)for(int end=y+1;end<=11;end++)
+ for(int page=0;page<2;page++)for(int y=0;y<11;y++)for(int end=y+1;end<=22;end++)
  for(int n=0;n<=16;n++)for(quota=1;quota<=5;quota++){
+  if(end>11&&(end!=22||y))continue;
   dest=page?0x9c40:0x9840;offset=y*32;first=256-n;
   base=first;active=1;used=batch=n;tiles=rows=calls=0;budget=quota;
   now=65535;prepare_due=now+274;text_transfer_bytes=text_transfer_chunks=0;
@@ -750,7 +755,7 @@ int main(void){
   assert(!active&&!batch&&!cell_pool_error);
   ff3_wipe_batch(tail,page,y,end);
   assert(!pending&&!owner&&!text_transfer_fault&&tiles==16*n&&rows==(end-y)*32);
-  assert(text_transfer_chunks==(n!=0)+(rows+255)/256);
+  assert(text_transfer_chunks==(n!=0)+(end==22?4:(rows+255)/256));
   assert(text_transfer_bytes==tiles+rows&&calls==(text_transfer_chunks>quota));
  }
  // The same command in VRAM bank 0 still restores the frozen layer
@@ -761,6 +766,10 @@ int main(void){
  budget=1;pump();assert(pending==10&&transfer_source==0xdb00&&transfer_count==128);
  budget=1;pump();assert(pending==5&&transfer_count==4);
  budget=1;pump();assert(!pending&&!owner);frozen=0;
+ for(int end=12;end<=23;end++){
+  ff3_wipe_batch(0,0,end==22?1:0,end);
+  assert(text_transfer_fault&&!pending);text_transfer_fault=0;
+ }
  ff3_wipe_batch(0xff02,0,0,1);assert(text_transfer_fault&&!pending);
  text_transfer_fault=0;scene_video_owner=1;
  ff3_wipe_batch(0x8001,0,0,1);assert(text_transfer_fault&&!pending);

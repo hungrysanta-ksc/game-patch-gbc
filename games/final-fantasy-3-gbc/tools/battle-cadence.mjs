@@ -365,9 +365,19 @@ export function wipeLookahead(events,pages,builds){
  return {prepared:events.length,pending};
 }
 
+// Include the setup before the first displayed edge and the last
+// survivor write. The 74 LCD samples alone miss both ends of owner 10.
+export function meleeWipeCost(costs,steps,serial){
+ const wipeOwner=steps.filter(s=>+s[2]===2&&+s[4]===serial&&+s[5]===1&&+s[9]===10&&+s[10]===10)
+  .reduce((n,s)=>n+Number(s[1]),0);
+ check(wipeOwner>=74,'Incomplete melee wipe owner');
+ return effectCosts(costs,serial,{wipeOwner},['wipe']).wipe;
+}
+
 // The number stream identifies the actual victim, independent of
 // the wipe renderer. Replay BAA2 with all earlier casualties hidden.
 export function meleeWipes(data,log){
+ const costs=traceRows(log,'cost'),steps=traceRows(log,'step');
  const actions=traceRows(log,'action'),pages=traceRows(log,'page');
  const ahead=traceRows(log,'ahead').map(row=>row.map(Number)),result=[];
  const options={formation:401,counts:[8,0,0,0],back:false};
@@ -399,7 +409,9 @@ export function meleeWipes(data,log){
   const lookahead=wipeLookahead(events,group,builds);
   check(lookahead.pending>0&&mapBytes>=1408&&mapBytes%32===0&&mapBytes<704*builds,
    'Missing incremental survivor pages');
-  result.push({mask,dead,frames:diff(0),builds,mapBytes,...lookahead});
+  const serial=+hit[1],cost=meleeWipeCost(costs,steps,serial);
+  check(!result.some(r=>r.serial===serial),'Reused melee casualty command');
+  result.push({serial,mask,dead,frames:diff(0),builds,mapBytes,...lookahead,cost});
   dead|=mask;
  }
  check(dead===255&&result.reduce((n,g)=>n+g.prepared,0)===ahead.length,'Complete removal and preview trace');
@@ -807,15 +819,38 @@ export function timingDelta(before,after){
  return Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
 }
 
+async function matchedMelee(data,q,log,dir,timing){
+ const {auditJourneyAudio}=await import('./journey-audio.mjs');
+ const index=q.entries.findIndex(e=>e.formation===401),e=q.entries[index];
+ const v=q.victories.find(r=>r.label==='campaign-'+index);
+ const returned=q.storyShots.find(s=>s.label==='rescued'&&s.frames>timing.returned);
+ check(q.boots===1&&e&&v?.rng&&returned?.state&&q.stack.untouched>32,'Missing melee roundtrip');
+ const combat=auditMelee(q,log,true),wipes=meleeWipes(data,log),scene=sceneCosts(log);
+ const sound=await auditJourneyAudio(data,dir+'/..',q,log);
+ const calls=battleCalls(q.audio,log,e.frames,returned.frames);
+ const withoutTime=tag=>traceRows(log,tag).map(r=>r.slice(1));
+ const panels=withoutTime('panel'),actions=withoutTime('action'),shadows=withoutTime('shadow');
+ check(sound.sparse&&panels.length&&shadows.length===592&&scene.fadeColors===256&&scene.phases?.status,
+  'Missing melee HUD, OAM, fade or cost coverage');
+ const key=[e.seed,e.party,e.leaderEntry,e.monsters,e.type,e.counts,e.terrain,actions,panels,
+  withoutTime('wait'),shadows,traceRows(log,'page').map(r=>r.slice(1,4)),traceRows(log,'fade'),
+  v.records,v.rng,v.uses,v.counts,v.reward,returned.state,calls];
+ const sum=k=>wipes.reduce((n,w)=>n+w.cost[k],0);
+ return {key,summary:{seed:e.seed,battle:timing.frames,attacks:combat.length,actions:actions.length,
+  panels:panels.length,requests:calls.length,status:scene.phases.status,wipeFrames:sum('frames'),
+  wipeDmaMs:+sum('transferMs').toFixed(1),descriptors:sum('descriptors'),wipes}};
+}
+
 // Recheck the same spell independently of the outcome of later encounters.
 // The full campaign verifier still requires all its own completion gates.
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const dirs=process.argv.slice(2);
  const observed=dirs[0]==='--observed';if(observed)dirs.shift();
+ const melee=dirs[0]==='--matched-melee';if(melee)dirs.shift();
  const matched=dirs[0]==='--matched';
  const rescue=matched||dirs[0]==='--through-rescue';
  const audio=rescue||dirs[0]==='--audio';if(audio)dirs.shift();
- check(!(observed&&audio)&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio|--through-rescue|--matched] BEFORE_DIR AFTER_DIR');
+ check(!(observed&&audio)&&!(melee&&(observed||audio))&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio|--through-rescue|--matched|--matched-melee] BEFORE_DIR AFTER_DIR');
  const {data}=await input();
  const {auditSewerVolley}=await import('./shrine-audit.mjs');
  const {campaignBossTiming}=await import('./boss-timing.mjs');
@@ -823,6 +858,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  for(const dir of dirs){
   const file=dir+'/result.json';
   const q=JSON.parse(await fs.readFile(file,'utf8')),log=await fs.readFile(file+'.audit.log','utf8');
+  if(melee){runs.push(await matchedMelee(data,q,log,dir,campaignBossTiming(q,401)));continue;}
   const z=auditCadence(data,q,log);
   const first=z.lcdSteps.find(s=>s.owner===10&&s.request===10);
   const flight=q.storyShots.find(s=>s.label==='sewer-all');
@@ -887,7 +923,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,digits:z.numberHashes,
    actor:z.actor,damage:z.damage,formation:[entry.formation,entry.counts,entry.type,entry.terrain]});
  }
- if(observed){
+ if(melee){
+  check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Melee battle, display, sound or return mismatch');
+  console.log(JSON.stringify({before:runs[0].summary,after:runs[1].summary},null,2));
+ }else if(observed){
   // Play time contributes to the battle seed. Independently replay both
   // sets of numbers, compare only identical published Blizzard artwork.
   const [a,b]=runs;

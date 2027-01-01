@@ -1,7 +1,7 @@
 import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
 import {turnSeed,sourceTurn} from '../tools/battle-turn-source.mjs';
 import {motionRngTable} from '../tools/battle-motion-sprites.mjs';
-import {paletteTiming,phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
+import {meleeWipeCost,paletteTiming,phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
 import {sewerBusyPose,sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +22,19 @@ function party(){
  }
  return p;
 }
+
+test('melee wipe clocks include setup and tail but exclude the neighbouring commands',()=>{
+ const row=['wipe',7,8388608,140448*80-6000,3000,2000,1000,1000,8,3,12,80];
+ const steps=[[0,3,2,3,7,1,0,4,13,10,10],[3,77,2,3,7,1,0,4,13,10,10],
+  [80,2,2,3,7,1,0,4,13,10,255],[82,90,2,3,8,1,0,4,13,10,10]];
+ const cost=meleeWipeCost([row],steps,7);
+ assert.equal(cost.frames,80);
+ assert.equal(cost.descriptors,12);
+ assert.equal(cost.transferMs,0.2);
+ assert.throws(()=>meleeWipeCost([row],steps.slice(1),7));
+ assert.throws(()=>meleeWipeCost([row,row],steps,7));
+ assert.throws(()=>meleeWipeCost([row],steps,8));
+});
 
 test('8E27 bills live Amur guests and D4/D5/E8 do not revive or unstone',()=>{
  const p=party(),{fee,state:s}=amurLodging(data,p);
