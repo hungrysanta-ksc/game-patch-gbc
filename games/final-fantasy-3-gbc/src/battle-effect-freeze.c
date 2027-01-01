@@ -237,6 +237,12 @@ static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
 #ifdef FF3_SCENE_LAYOUT
 #ifdef FF3_PAIRED
  extern volatile uint16_t scene_formation;
+ /* The eight goblins extend four pixels into the front rank. B68D
+  * cannot merge their three background colors and two armor colors
+  * in one cell. Keep that entire OBJ column, mirrored on back attacks,
+  * so borrow() can pair its top and middle cells without moving ink. */
+ if(effect_keep_head==2&&scene_formation==401&&(o[1]==136||o[1]==32))
+  return o[0]&&o[2];
  /* Formation 10 already has four residuals across y=24..31.
   * Split the first color boundary at the next head instead of
   * the first boots. The head spans y=34..49 beside two residuals.

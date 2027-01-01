@@ -160,6 +160,31 @@ export function auditDetached(data,q){
 
 // Compare the actual LCD capture as well as OAM and scroll registers.
 // Use the saved leader at this landing, including the changed job.
+// The field renderer writes world_oam_clock at the start of objects(),
+// then flips the page and increments draws after both bands are complete.
+// A busy stop can therefore read the next clock with the preceding buffers.
+export function sewerPageClock(s){
+ const {samples,first,second}=s.flight,f=unpack(s.field);
+ check(samples.length===39&&samples.every((p,i)=>p.tick===i)&&
+  samples.at(-1).field===s.field&&samples.at(-1).clock===s.oamClock&&
+  samples.at(-1).first===first&&samples.at(-1).second===second&&
+  [192,220].includes(f[46])&&f[23]===3&&f[24]===86,'Sewer capture sequence '+s.label);
+ if(!f[64])return s.oamClock;
+ // Follow one publication only. Do not try alternative clocks against
+ // the PNG. Page reuse must not associate a different generation or
+ // either half of a later upload with these stationary object records.
+ let clock=s.oamClock;
+ for(let i=samples.length-2;i>=0;i--){
+  const p=samples[i],a=unpack(p.field);
+  if(a[46]!==f[46]||a.readUInt16LE(34)!==f.readUInt16LE(34))break;
+  check(p.first===first&&p.second===second&&a.subarray(0,4).equals(f.subarray(0,4))&&
+   a.subarray(40,44).equals(f.subarray(40,44)),'Changed sewer publication '+s.label);
+  clock=p.clock;
+  if(!a[64])break;
+ }
+ return clock;
+}
+
 export async function auditLandings(data,r,q,projectLayout){
  const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),dir=q.home+'/Screenshots/';
  const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -190,7 +215,8 @@ export async function auditLandings(data,r,q,projectLayout){
   // is admissible only with its measured OAM, clock and object records.
   let sample={},visible=[],interrupted=false;
   if((map===67||map===342)&&s.flight?.first){
-   const f=unpack(s.field);f[73]=s.oamClock;sample={field:f.toString('hex')};
+   const f=unpack(s.field),clock=map===342&&s.flight.sewer&&s.flight.samples?sewerPageClock(s):s.oamClock;
+   f[73]=clock;sample={field:f.toString('hex'),oamClock:clock};
   }
   if(s.flight?.submitted){
    // The physical OAM still belongs to the last completed DMA, while

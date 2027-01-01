@@ -71,7 +71,22 @@ if(saronia){
  check(v[23]===3&&v[24]===255&&v[79]===4&&air.join()==='162,177','Enterprise over the surface');
 }
 if(goldor)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,91)),'Finished sewer party');
-if(town)check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,79)),'Finished Water Crystal party');
+// Old standalone --town fixtures stop at the Amur inn before FE movement
+// was restored. Only this diagnostic reseals the party at the outside gate.
+// The battery campaign in verify-opening must resume from its actual slot.
+const legacyInn=process.argv.includes('--legacy-inn');
+check(!legacyInn||town,'--legacy-inn requires the old --town fixture');
+if(town){
+ const m=prior.storyShots.find(s=>s.label==='jobs17');
+ check(prior.done&&returned&&Buffer.from(returned.field,'hex').subarray(23,25).equals(Buffer.of(3,legacyInn?80:79)),
+  'Finished Water Crystal party');
+ if(legacyInn){
+  const p=Buffer.from(returned.state,'hex');
+  check(prior.romSha256?.startsWith('94ddd7c30760')&&prior.entries.at(-1)?.formation===359&&
+   prior.shots.at(-1)?.result===64&&m?.state===returned.state&&m.frames<returned.frames&&
+   !p[11]&&!(p[17]&128)&&(p[33]&39)===39,'Historical Kraken victory and job unlock');
+ }
+}
 // AE5C stores the top left, seven tiles northwest of the player.
 // Continue in flight at the recorded position, or resume on foot
 // one step south of the manor (184,207) or Amur (171,182).
@@ -178,7 +193,7 @@ if(kraken&&!town){
 }
 if(amur){
  const labels=['amur-town','amur-spring','amur-rested','amur-house','amur-open','sewer','sewer2','sewer3','rescue','rescued','sewer4','delilah','shod','amur-out','swamp','goldor'];
- check(labels.map(l=>f(l)[24]).join()==='79,7,5,4,79,84,85,86,86,86,89,90,0,255,255,91'&&labels.every(l=>f(l)[23]===3),'Surface sewer route');
+ check(labels.map(l=>f(l)[24]).join()==='79,7,79,4,79,84,85,86,86,86,89,90,0,255,255,91'&&labels.every(l=>f(l)[23]===3),'Surface sewer route');
  check(shot('amur-raise-text-0').text===750&&shot('amur-inn-text-0').text===227,'Amur facilities');
  const rested=state('amur-rested'),start=state('amur-spring');
  check(start.readUIntLE(28,3)-rested.readUIntLE(28,3)===200,'Four guests at the inn');

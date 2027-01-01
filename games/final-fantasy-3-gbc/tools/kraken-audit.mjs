@@ -207,16 +207,17 @@ export function auditWaterEvent(data,q,sound){
   counts,world,x,y,innSteps:dirs.length,reveal:auditWaterReveal(data,q.waterFrames)};
 }
 
-async function dialogueWindows(data,q,local){
+export async function dialogueWindows(data,q,local,pages){
  const {text}=await addTextAssets(data,{groups:{},provenance:[]},local.dialogue,{verify:false});
  const lines=new Map(urText(parseTsv(await fs.readFile(local.text.translationDir+'/story_mes_ko.txt','utf8'))));
  const font=fontMap(await fs.readFile(local.text.font)),dir=q.home+'/Screenshots/';
+ font.set('H',0x77);font.set('M',0x78);font.set('P',0x79);
  const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  // Rebuild each window from the local script bindings and original
  // glyphs. The open field above the 64-pixel window is not sampled here.
  const blank=Buffer.alloc(160*144*3);
  let words,more=false,page=0,offset=0,pixels=0;
- for(const s of q.storyShots.filter(t=>/^water-(intro-|end-text-)/.test(t.label))){
+ for(const s of pages){
   if(s.page===1){
    check(!more,'Unfinished dialogue before '+s.label);
    const line=Array.from(eventLines(lines.get(s.text)),ch=>ch==='\n'?1:0x8000+glyphFor(ch,font));
@@ -238,7 +239,7 @@ async function dialogueWindows(data,q,local){
 export async function auditKrakenCampaign(data,q,sound,local){
  const {shot,state,f,xy,room,calls}=records(q,sound);
  const event=auditWaterEvent(data,q,sound);
- event.dialoguePixels=await dialogueWindows(data,q,local);
+ event.dialoguePixels=await dialogueWindows(data,q,local,q.storyShots.filter(t=>/^water-(intro-|end-text-)/.test(t.label)));
  const rooms={cave:67,door:67,open:67,passage:81,bridge:82,water2:69,water3:70,water4:71,
   sanctum:218,mage:218,altar:218,surface:255,inn:80,amur:79,returned:79,'amur-out':255,
   'save-before':255,'save-closed':255};

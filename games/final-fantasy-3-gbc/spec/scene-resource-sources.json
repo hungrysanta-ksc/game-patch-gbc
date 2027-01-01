@@ -235,7 +235,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "6e57847e10914b552f2ada5abd0cc77cbcc8a503e2d0551592be7735bb8b5f23",
+      "sha256": "53ad92e14308998368a57f4441593d3911247383cdf0f8085de480e9eae92e5b",
       "sites": [
         {
           "line": 27,
@@ -1080,7 +1080,7 @@
     },
     {
       "path": "src/exploration-viewer.c",
-      "sha256": "bea81bf886116e9c93a2f273536f3dad78fc226b91439b655cfd1877f4cb5020",
+      "sha256": "69e6714efcf2bb4cf95dd349f37e79925b966f339dfc8ed10137b305181d0e60",
       "sites": [
         {
           "line": 86,
@@ -1343,7 +1343,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "073ac9ec64e2a3a72eecd6bdecd0db2cea032859ca14ecd99d9ef1f98103f9ce",
+      "sha256": "64722f0613a7efa4dd52461968d85eaf32746abeaae6e7ea22f98a21f4e8bbd1",
       "sites": []
     },
     {
@@ -1471,7 +1471,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "3adb499f145a03308003efd475393a7e25446e6b55487095b3b5e2964525679a",
+      "sha256": "d9893102242c46f73639a5a2a91c42c4938903dcd940c0ec3c7eb1fa27dc119b",
       "sites": [
         {
           "line": 215,

@@ -1,4 +1,6 @@
-import {medusaRoom} from './encounter-catalog.mjs';
+import {physicalRng} from './battle-physical-source.mjs';
+import {battleCpu} from './battle-placement-source.mjs';
+import {medusaRoom,sewerRescue} from './encounter-catalog.mjs';
 import {rewardTables} from './battle-victory-source.mjs';
 import {check} from './source.mjs';
 import {stateCpu} from './state-source.mjs';
@@ -327,16 +329,42 @@ export function auditEnterprise(r,q){
  return {labels,sea:sea.map(e=>e.formation),fee:bed.fee,hp:hp(last),gil:gil(last),levels:walks.at(-1).levels};
 }
 
-function auditVolleys(r,q){
+// A4F6 builds the same ordinary record for each of the eight slots.
+// A732 only changes actor, action and target. Compare the remaining
+// bytes before the party confirms its spell, not after damage commits.
+export function auditSewerVolley(data,q){
+ const {formation,monster}=sewerRescue(data),i=q.entries.findIndex(e=>e.formation===formation);
+ const {shot}=samples(q),start=shot('sewer-all'),picture=shot('sewer-picture');
+ const before=unpack(start.flight.party),enemies=unpack(start.flight.enemies);
+ const won=q.victories.find(v=>v.label==='campaign-'+i);
+ check(won&&before.length===256&&enemies.length===512&&start.frames<picture.frames&&
+  picture.frames<won.frames&&picture.flight.mode===2,'Sewer magic with all eight slots');
+ const cpu=battleCpu(data,0x18);
+ cpu.m[0x7d6b]=monster;cpu.m.set(physicalRng(data),0x7be3);cpu.a=cpu.y=0;cpu.call(0xa4f6);
+ const ref=Buffer.from(cpu.m.subarray(0x7675,0x76b5)),after=unpack(won.records);
+ for(let k=0;k<8;k++){
+  const enemy=enemies.subarray(k*64,k*64+64);
+  ref[44]=128+k;ref[46]=4;ref[47]=enemy[47];
+  check([16,32,64,128].includes(ref[47])&&enemy.equals(ref)&&
+   after.readUInt16LE(259+k*64)===0,'A4F6 / A732 goblin '+k);
+ }
+ const spent=[0,64,128,192].map(at=>before[at+7]-after[at+7]);
+ const [cast]=auditVolleys(data,q,[formation]);
+ check(cast.spell===50&&cast.handCells===32&&cast.values.every(n=>n>=ref.readUInt16LE(3))&&
+  ['1,0,0,0','0,0,0,1'].includes(spent.join()),'One Blizzard before cancelling the other reservation');
+ return {...cast,spent};
+}
+
+function auditVolleys(r,q,formations=[47,48]){
  const {shot}=samples(q);
- return [47,48].map(formation=>{
+ return formations.map(formation=>{
   const i=q.entries.findIndex(e=>e.formation===formation);
-  check(i>=0,'Missing coastal formation '+formation);
+  check(i>=0,'Missing all-target formation '+formation);
   const e=q.entries[i],target=shot('all-target-'+i),cast=shot('all-cast-'+i),damage=shot('all-damage-'+i);
   const mask=unpack(e.monsters).subarray(0,8).reduce((v,t,k)=>t===255?v:v|(128>>k),0);
   const a=unpack(cast.flight.animation),d=unpack(damage.flight.animation);
   const end=q.shots.find(s=>s.cycles===i+1&&s.label==='return');
-  check(mask&&!(mask&3)&&target.frames<cast.frames&&cast.frames<damage.frames&&damage.frames<end.frames&&
+  check((formation===401?mask===255:mask&&!(mask&3))&&target.frames<cast.frames&&cast.frames<damage.frames&&damage.frames<end.frames&&
    unpack(target.flight.menu)[0]===mask&&a[11]===mask&&a[95]===mask&&d[11]===mask&&
    a[3]===d[3]&&a[10]===d[10]&&end.result===64,'All-target selection, cast, damage, victory '+formation);
   // 9A93 pages through the physical slot nibbles. Inspect all four

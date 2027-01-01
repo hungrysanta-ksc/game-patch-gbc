@@ -18,7 +18,7 @@ import {restartSource,resumeSource} from './battle-restart-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {pairedPages,worldRegion} from './world-source.mjs';
 import {fireRoom,storySites} from './story-field-source.mjs';
-import {krakenRoom,ratRoom} from './encounter-catalog.mjs';
+import {krakenRoom,ratRoom,sewerRescue} from './encounter-catalog.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {auditLandings} from './division-route.mjs';
 
@@ -279,6 +279,14 @@ function auditRewards(data,q){
     next.op===0xf8&&next.operand===127&&entry.type===source.type&&entry.terrain===room.background&&
     room.monster===source.ids[0]&&!initial[11]&&!actual[11],'Kraken F7 continuation before restoration');
   }
+  if(entry.formation===401){
+   // F7 91 is followed by 49 (hide object 4). The rescue flag
+   // is written only after the elders speak at F1 2C.
+   const room=sewerRescue(data),next=decodeEvent(data,data.readUInt16LE(0x58610+2*room.event)).commands[room.index+1];
+   check(room.resumeOffset===snap.resume+0x58010&&room.resumeOffset===next.offset&&
+    next.op===0x49&&entry.type===source.type&&entry.terrain===room.background&&
+    room.monster===source.ids[0]&&counts[0]===8&&!(actual[40]&128),'Sewer F7 continuation before F2 47');
+  }
   check(leave.updated===4&&expected.equals(actual),'BB49 and 811C full state after encounter '+i+' '+
    [...actual].flatMap((x,j)=>x===expected[j]?[]:[j]));
   // 80A3/8271 counts selected command slots before turn order, even if an action is later cancelled.
@@ -382,7 +390,8 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
- if(!djinn&&floodedRoute(q)){
+ if(!djinn&&surfaceRoute(q)){
+  if(amurRoute(q))check(rewards.filter(r=>r.formation===401).length===1,'One sewer rescue victory');
   if(krakenRoute(q))check(rewards.filter(r=>r.formation===359).length===1,'One Kraken victory');
   return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
    cure:auditFieldCasts(data,q),potions:auditMedicine(data,q)};
@@ -516,22 +525,79 @@ function heinPassages(data,g,q){
  return path;
 }
 
-// The flooded surface shares the high map/formation page with world 3,
-// but BCD1 selects a single group ($9D42) on foot, not a sector. C2B7
-// lowers the Enterprise in place. Its first disembarkation costs a step.
+// D219 holds $20 during FE and then repeats the previous instruction.
+// Replay the ROM's player runs through E39E. Scripted steps never use
+// the ordinary encounter stream, and a blocked step still consumes FE.
+export function amurScriptWalk(data,g,event,map,x,y,snap){
+ const ops=decodeEvent(data,data.readUInt16LE(0x58610+2*event)).commands;
+ const house=event===153&&map===4;
+ const begin=event===153&&!house?ops.findIndex(t=>t.op===0xfd)+1:0;
+ const end=house?0xfd:event===81?0xf7:event===82?0xfa:0xff;
+ const stop=ops.findIndex(t=>t.op===end);
+ check(stop>begin&&(event!==153||house||begin>0),'Amur movement boundaries '+event);
+ const c=stateCpu(data),m=c.m,run=stateCpu(data),r=run.m;
+ r[0x6c]=event;r[0x78]=3;
+ c.banks=[58,59,62,63];m[0x78]=3;m[0x48]=map;m[0x6c]=event;
+ m.set(g.layout[g.selection[256+map][0]],0x7400);m.set(g.properties[256+map],0x780);c.call(0x918a);
+ if(snap){
+  const a=unpack(snap.part1),b=unpack(snap.part2),field=unpack(snap.field);
+  check(a.length===192&&b.length===192&&field[24]===map,'E3F1 NPC reservations '+event);
+  m.set(a,0x7000);m.set(b,0x7100);m[0xa5]=field[6];
+ }
+ let steps=0,blocked=0;
+ for(let i=begin;i<stop;i++){
+  // B8A6 opens the two inn partitions before the first walk.
+  if(event===175&&[214,215].includes(ops[i].op)){
+   const tile=91+ops[i].op-214,k=m.subarray(0x7400,0x7800).indexOf(tile);
+   check(k>=0,'Amur inn passage '+tile);
+   m[0x7400+k]=tile+2;
+  }
+  if(ops[i].op<192||ops[i].op>195)continue;
+  const next=ops[i+(ops[i+1].op===254?2:1)].offset-0x50010;
+  const pc=ops[i].offset-0x50010;
+  r[0x72]=pc;r[0x73]=pc>>8;
+  for(let j=0;j<256;j++){
+   run.banks=[60,61,62,63];r[0x76]=0;run.call(0xd219);
+   const d=r[0x20];
+   check([1,2,4,8].includes(d),'D219 player direction '+event);
+   m[0x84]=x+(d===1)-(d===2);m[0x85]=y+(d===4)-(d===8);m[0x33]=m[0x20]=d;
+   c.banks=[58,59,62,63];c.call(0xe3f1);
+   if(!(c.p&1))c.call(0xe39e);
+   if(c.p&1)blocked++;
+   else{x=m[0x84];y=m[0x85];steps++;}
+   if(r[0x72]+256*r[0x73]===next&&!r[0x17])break;
+   check(j<255,'D219 FE completion '+event);
+  }
+ }
+ if(event===175){
+  check(m[0xab]===128,'D219 inn threshold');
+  segment(c,0xe2af,0xe2b9);
+  check(m[0x48]===79,'E2AF inn return to Amur');
+ }
+ return {x,y,steps,blocked,command:ops[stop]};
+}
+
+function amurRoute(q){
+ return q.storyShots.some(s=>s.label==='town-start');
+}
 function krakenRoute(q){
  return q.storyShots.some(s=>s.label==='water-intro-0');
 }
-function floodedRoute(q){
- return krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
+function surfaceRoute(q){
+ return amurRoute(q)||krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
 }
-function floodedRolls(data,q,g){
+// The flooded surface shares the high map/formation page with world 3.
+// BCD1 selects a single group ($9D42) on flooded land and uses
+// sectors on the restored map. Boarding transitions cost a step.
+function surfaceRolls(data,q,g){
  const field=label=>unpack(scene(q,label).field);
- const kraken=krakenRoute(q),start=scene(q,kraken?'resumed':'flood');
+ const kraken=krakenRoute(q),amur=amurRoute(q),start=scene(q,kraken||amur?'resumed':'flood');
  let state=unpack(start.state);
  const [worldPage,ride,cx,cy]=fieldPosition(start);
  let page=worldPage;
- if(kraken)check(page===2&&!ride&&cx===194&&cy===147&&state[11]===5&&(state[41]&192)===128,
+ if(amur)check(page===3&&!ride&&cx===164&&cy===176&&!state[11]&&!(state[40]&132)&&!(state[37]&4),
+  'Amur before the sewer rescue and floating shoes');
+ else if(kraken)check(page===2&&!ride&&cx===194&&cy===147&&state[11]===5&&(state[41]&192)===128,
   'Resume beside the Water Temple with Aria, shard and closed seal');
  else check(page===2&&ride===4&&cx===25&&cy===215,'Flooded world at 32,222');
  state[8]=page;
@@ -541,9 +607,11 @@ function floodedRolls(data,q,g){
  const rooms=[],parents=[],encounters=[],indoor={},gates=[],landings=[];
  const cures=q.storyShots.filter(s=>s.label.startsWith('cure-before-'));
  const sameRoll=(a,b)=>[14,15,76,77].every(k=>a[k]===b[k]);
+ const count=f=>f.readUInt16LE(28),xy=f=>[(f[0]+7)&63,(f[1]+7)&63];
  let healed=0;
  let x=cx+7,y=cy+7,vehicle=ride,flight=0,foot=0,sea=0,board=0,seal=0;
  let expected=255,arrival,previous=unpack(start.field);
+ let rescue=false,repeat=0,marsh=0,canoe=0;
  function sanctum(){
   const final=field('sanctum');
   check(expected===218&&final[23]===2&&final[24]===expected&&arrival&&
@@ -553,6 +621,56 @@ function floodedRolls(data,q,g){
   const a=unpack(step.before),b=unpack(step.after),map=a[24],world=map===255;
   const id=256+map,d=b[4],dx=(d===1)-(d===2),dy=(d===4)-(d===8);
   const where=[i+1,map].join('/');
+  if(amur){
+   if(expected===5&&map===79){
+    const counter=rescue?'rescue-desk':'amur-inn-desk',desk=field(counter);
+    const rest=field(rescue?'rescue-rested':'amur-rested');
+    const walk=amurScriptWalk(data,g,175,5,...xy(desk),scene(q,counter));
+    check(sameRoll(previous,desk)&&sameRoll(desk,rest)&&count(previous)===count(desk)&&
+     count(rest)===count(desk)+walk.steps&&rest[24]===map,'D219 inn walk before resuming');
+    const spawn=g.properties[256+map];
+    parents.push({map:5,xy:[walk.x,walk.y]});
+    arrival=[spawn[0]&31,spawn[1]&31];expected=map;previous=rest;
+   }
+   if(expected===4&&map===79){
+    // FD pops the house door before the second part of event 153.
+    const door=parents.pop(),open=field('amur-open');
+    check(door?.map===map&&sameRoll(previous,field('amur-gate-text-0')),'Jill house return');
+    const exit=amurScriptWalk(data,g,153,4,...xy(previous),scene(q,'amur-gate-text-0'));
+    const walk=amurScriptWalk(data,g,153,map,...door.xy);
+    check(sameRoll(previous,open)&&count(open)===count(previous)+exit.steps+walk.steps&&
+     xy(open).join()===[walk.x,walk.y].join()&&(unpack(scene(q,'amur-open').state)[40]&4),
+     'FD and D219 open the sewer');
+    expected=map;arrival=xy(open);previous=open;
+   }
+   if(map===86&&!rescue&&count(previous)===count(field('rescue'))){
+    const room=sewerRescue(data),e=q.entries[encounters.length];
+    const battle=field('mini-encounter-'+encounters.length),end=field('rescued');
+    const intro=field('rescue-intro-0'),walk=amurScriptWalk(data,g,room.event,map,...xy(previous),scene(q,'rescue'));
+    check(sameRoll(previous,field('rescue'))&&sameRoll(previous,intro)&&intro[9]===240&&
+     walk.command.offset===room.offset&&e?.formation===room.formation&&battle[77]===room.operand&&
+     battle[10]===32&&[14,15,76].every(k=>battle[k]===previous[k])&&
+     count(battle)===count(previous)+walk.steps&&xy(battle).join()===[walk.x,walk.y].join(),
+     'Sewer rescue F7 without a BD4D roll');
+    check(sameRoll(battle,field('rescue-end-text-0'))&&sameRoll(battle,end)&&count(battle)===count(end)&&
+     (unpack(scene(q,'rescued').state)[40]&128),'Sewer rescue return and switch');
+    encounters.push([map,room.formation]);rescue=true;previous=battle;arrival=xy(end);
+   }
+   if(expected===90&&map===0){
+    // The first input in this room starts a script, so there is no ordinary walk on map 90.
+    rooms.push(expected);
+    const before=field('delilah'),after=field('shod'),site=g.properties[256+90];
+    const walk=amurScriptWalk(data,g,82,90,site[0]&31,site[1]&31,scene(q,'delilah'));
+    check(walk.command.operand===map&&before[24]===90&&sameRoll(previous,before)&&count(previous)===count(before)&&
+     arrival&&arrival.join()===xy(before).join()&&
+     sameRoll(before,field('shoes-text-0'))&&sameRoll(before,after)&&
+     count(after)===count(before)+walk.steps&&(unpack(scene(q,'shod').state)[37]&4),
+     'FA 00 returns to Amur without a roll');
+    const spawn=g.properties[256+map];
+    parents.push({map:90,xy:[walk.x,walk.y]});
+    arrival=[spawn[0]&31,spawn[1]&31];expected=map;previous=after;
+   }
+  }
   if(kraken&&map===218&&rooms.at(-1)!==map)sanctum();
   if(kraken&&page===2&&map===79){
    // 3B/B70F supplies F7's operand directly. Three scripted steps
@@ -604,7 +722,11 @@ function floodedRolls(data,q,g){
     previous=after;
    }
   }
-  check(sameRoll(previous,a),'Encounter cursor between steps '+where);
+  check(sameRoll(previous,a)&&(!amur||count(previous)===count(a)),'Encounter cursor between steps '+where);
+  if(amur&&world&&rooms.length>1&&x===171&&y===183){
+   check(['save-before','saved','save-closed'].every(l=>sameRoll(a,field(l))&&count(a)===count(field(l))),
+    'Saving does not advance BC68');
+  }
   previous=b;
   const px=(a[0]+7)&63,py=(a[1]+7)&63;
   if(arrival){
@@ -619,7 +741,10 @@ function floodedRolls(data,q,g){
   const col=world?w.collision:g.collision[props[0]>>5],flags=col[tile*2],code=col[tile*2+1];
   let trigger=0,roll=false;
   if(world&&(flags&w.travel[vehicle][0])){
-   if(vehicle===3){
+   if(amur&&!vehicle){
+    check((state[46]&1)&&!(flags&w.travel[2][0])&&x===171&&y===186,'Canoe access '+where);
+    board++;vehicle=2;
+   }else if(vehicle===3||vehicle===2){
     check(!(flags&w.travel[0][0]),'Walkable landing '+where);
     landings.push([x,y]);vehicle=0;
    }else{
@@ -630,16 +755,23 @@ function floodedRolls(data,q,g){
    }
   }else if(vehicle===4)flight++;
   else if(flags&128){
-   if(world){
+   if(world&&amur&&code===143){
+    check((unpack(scene(q,'save-closed').state)[37]&4)&&x===185&&y===212&&
+     fieldPosition(scene(q,'swamp')).join()===[page,0,x-7,y-7].join(),'Switch 42 marsh crossing');
+    marsh++;
+   }else if(world){
     trigger=128;expected=w.gates[code];gates.push([x,y,code]);
    }else if(!code){
     const parent=parents.pop();
     trigger=64;expected=parent?.map??255;arrival=parent?.xy;
    }else if((code>>4)===1){
     const exit=props[11]&63;
-    check(kraken&&page===3&&map===79&&exit===24,'Amur exit '+where);
-    x=w.exits[exit];y=w.exits[64+exit];trigger=192;expected=255;
+    check(page===3&&map===79&&exit===24,'Amur exit '+where);
+    x=w.exits[exit];y=w.exits[64+exit];trigger=192;expected=255;parents.length=0;
     check(fieldPosition(scene(q,'amur-out')).join()===[page,0,x-7,y-7].join(),'Amur gate position');
+   }else if(amur&&code===240){
+    check(rescue&&map===86&&b[11]===10&&b[12]===3,'Spent sewer trigger '+where);
+    repeat++;
    }else if(code===240){
     check(map===67&&b[11]===22&&b[12]===28&&(unpack(scene(q,'open').state)[41]&64),
      'Opened Water Cave seal '+where);
@@ -670,6 +802,7 @@ function floodedRolls(data,q,g){
   if(roll){
    if(!world)indoor[map]=(indoor[map]??0)+1;
    else if(vehicle===3)sea++;
+   else if(vehicle===2)canoe++;
    else foot++;
    // BC68 bypasses $F5/$F6 on the flooded sea. BDB9 still consumes
    // the roll inside the wreck and temple despite their zero rates.
@@ -677,8 +810,8 @@ function floodedRolls(data,q,g){
    trigger=world?(m[0xf7]===a[76]?0:32):m[0xab];
   }
   check(b[10]===trigger&&b[14]===m[0xf5]&&b[15]===m[0xf6]&&b[76]===m[0xf7],
-   'Flooded BC68/BDB9 trigger and cursors '+where);
-  check(b[77]===m[0x6a],'Flooded BD4D '+where+' expected '+m[0x6a]+' got '+b[77]);
+   'Surface BC68/BDB9 trigger and cursors '+where);
+  check(b[77]===m[0x6a],'Surface BD4D '+where+' expected '+m[0x6a]+' got '+b[77]);
   if(trigger===32){
    const e=q.entries[encounters.length],formation=256+m[0x6a];
    check(e?.formation===formation&&e.terrain===(world?code:data[0x73c10+id]),'Surface formation '+where);
@@ -688,7 +821,15 @@ function floodedRolls(data,q,g){
    encounters.push([map,formation]);
   }
  }
- if(kraken){
+ if(amur){
+  const final=field('goldor');
+  check(expected===91&&arrival&&final[24]===expected&&((final[0]+7)&63)===arrival[0]&&
+   ((final[1]+7)&63)===arrival[1]&&sameRoll(previous,final),'Mansion gate and encounter cursors');
+  rooms.push(expected);
+  check(rooms.join()==='255,0,5,79,7,79,5,79,3,79,2,79,4,79,84,85,86,89,90,0,5,79,7,79,5,79,255,91'&&
+   gates.join()==='171,182,17,184,207,8'&&rescue&&repeat===2&&marsh===1&&
+   board===1&&landings.join()==='171,189'&&foot&&canoe===2&&!flight&&!sea,'Sewers, canoe and marsh');
+ }else if(kraken){
   check(rooms.join()==='255,67,81,82,69,70,71,218,80,79,255'&&gates.join()==='205,148,10'&&
    !landings.length&&!board&&!flight&&!sea&&seal===1&&indoor[218]===5&&
    x===171&&y===183&&fieldPosition(scene(q,'save-before')).join()==='3,0,164,176'&&
@@ -699,9 +840,9 @@ function floodedRolls(data,q,g){
    gates.join()==='170,65,16,201,153,23,205,148,10'&&landings.join()==='170,64,201,160'&&
    board===1&&flight&&foot&&sea&&seal===1,'Wreck, temple and Water Cave route');
  }
- check(healed===cures.length&&encounters.length===q.entries.length&&[67,81,82,69,70,71].every(k=>indoor[k]),
-  'All flooded encounters and Water Cave tables');
- return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters};
+ check(healed===cures.length&&encounters.length===q.entries.length&&
+  (amur?[84,85,86,89]:[67,81,82,69,70,71]).every(k=>indoor[k]),'All surface encounters and indoor tables');
+ return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters,...(amur?{canoe,marsh,repeat}:{})};
 }
 
 // Replay ordinary steps at Ur, in the cave and from Sasune through Kazus to Canaan.
@@ -709,7 +850,7 @@ function floodedRolls(data,q,g){
 // coordinates from each landing, not from the local tile indices.
 export function auditCampaignRolls(data,q){
  const {groups:g}=makeMapAssets(data,{verify:false});
- if(floodedRoute(q))return floodedRolls(data,q,g);
+ if(surfaceRoute(q))return surfaceRolls(data,q,g);
  const c=stateCpu(data),m=c.m;
  const start=q.storyShots.find(s=>s.label==='castle-fighters');
  const back=q.storyShots.find(s=>s.label==='sasune-free');

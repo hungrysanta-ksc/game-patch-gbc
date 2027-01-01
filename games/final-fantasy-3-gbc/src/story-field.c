@@ -253,7 +253,8 @@ uint8_t ff3_story_stairs(void) BANKED {
    * the script resumes (F7 in the castle, D4/D5 in Amur). */
   if(field.world!=3||property!=80)return 0;
   if(!(story_site&&npc_event==158&&field.map==22&&field.target_x==15&&field.target_y==14)&&
-     !(npc_event==79&&field.map==80&&field.target_x==7&&field.target_y==11))return 0;
+     !(((npc_event==79&&field.map==80)||(npc_event==175&&(field.map==5||field.map==80)))&&
+       field.target_x==7&&field.target_y==11))return 0;
 #else
   return 0;
 #endif

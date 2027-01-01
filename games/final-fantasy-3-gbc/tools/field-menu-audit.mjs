@@ -27,7 +27,7 @@ const button=rows=>Buffer.from([...rows,0].flatMap(v=>[v<<2,v<<2]));
 // The observation includes the indexed planes and the final Mesen PNG.
 // Compare the latter too: correct hidden VRAM alone cannot prove the
 // window is visible or that a hand or another sprite did not cover it.
-function screenPixels(vram,oam,palette,chart=false){
+export function screenPixels(vram,oam,palette,chart=false){
  const colors=Array.from({length:palette.length/2},(_,i)=>{
   const value=palette.readUInt16LE(i*2),r=value&31,g=value>>5&31,b=value>>10&31;
   return [Math.min(240,(r*26+g*4+b*2)>>2),Math.min(240,(g*24+b*8)>>2),Math.min(240,(r*6+g*4+b*22)>>2)];

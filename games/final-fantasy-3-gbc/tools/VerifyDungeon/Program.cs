@@ -213,8 +213,8 @@ class Program {
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
-   bool krakenJourney=shrinePlan=="kraken";
-   bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney;
+   bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur";
+   bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
    bool practice=volley||shrinePlan is "coast" or "drill" or "study";
@@ -477,6 +477,9 @@ class Program {
       Note("salvo-damage-"+cycle);shot++;
      }
     }
+    // An ordinary encounter can still expose the previous F7 formation
+    // until the encounter resources and command menu are ready.
+    bool sewerFight=amurJourney&&Num("scene_formation",2)==401,sewerCast=false,sewerPicture=false;
     if(mounted){
      Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
      Note("salvo-menu-"+cycle);
@@ -813,7 +816,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss||krakenJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
+     if(routeBoss||krakenJourney||amurJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -823,6 +826,10 @@ class Program {
      // floor. The trained party fights on, including after Sara joins.
      if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
+     // A954 rejects Escape while any ally is confused. Do not
+     // leave the other three on Run against the sewer ambush.
+     bool ambush=amurJourney&&retreat&&Num("scene_formation",2)==286;
+     if(ambush)escaping=JobByte(1440)==1;
      // Mermen are weak to lightning. Fight the deep lake packs with
      // Thunder rather than repeatedly taking the Run defense penalty.
      bool lakeFight=dwarfJourney&&(Num("scene_formation",2) is 32 or 33 or 34);
@@ -835,7 +842,7 @@ class Program {
      // mixed packs leave gaps in the preceding four slots.
      bool shore=templeJourney&&practice&&F(24)==255;
      if(shore)escaping=!volley&&JobByte(812)!=255;
-     if(volley&&shore){
+     if(volley&&shore||sewerFight){
       if(!selectedAll&&Num("turn_phase")==1&&Num("menu_enabled")==6&&JobByte(1508)==1){
        // Let both 9A93 hand pages reach the LCD before pressing A.
        if(++handWait==1)StoryShot("all-target-"+cycle,new{menu=Mem(39,0x5000+1504,12)});
@@ -849,10 +856,22 @@ class Program {
        if(castWait<5&&Core.GetMemoryValue(44,42) is >=73 and <=88&&
           Core.GetMemoryValue(44,43) is 3 or 35&&Core.GetMemoryValue(44,38) is >=57 and <=88&&
           ++castWait==5)StoryShot("charge-"+cycle,new{oam=Mem(44,0,160)});
+       // Capture the actual 8x16 hardware page while B765 shares
+       // the screen with the front rank, after the tile transfer.
+       if(sewerFight&&!sewerPicture&&owner==29&&Num("magic_tall")!=0&&
+          Num("effect_signed")!=0&&Enumerable.Range(0,40).Any(j=>{
+           uint p=(uint)j*4;var tile=Core.GetMemoryValue(44,p+2);
+           return Core.GetMemoryValue(44,p)>0&&tile>=74&&tile<110;
+          })){
+        StoryShot("sewer-picture",new{oam=Mem(44,0,160),mode=Num("effect_keep_head")});
+        sewerPicture=true;
+       }
        if(owner==28&&castAll&&damageWait<3&&Core.GetMemoryValue(44,2)>=223&&
           Core.GetMemoryValue(44,3)==3&&++damageWait==3)
         StoryShot("digits-"+cycle,new{oam=Mem(44,0,160),animation=Bytes("animation_state",101)});
-       if(!castAll&&owner==29){
+       // Steal uses the same video owner with spell zero. Only the
+       // Blizzard reservation belongs to this all-enemy assertion.
+       if(!castAll&&owner==29&&(!sewerFight||Core.GetMemoryValue(7,Addr("animation_state")+3)==50)){
         castAll=true;StoryShot("all-cast-"+cycle,new{animation=Bytes("animation_state",101)});
        }
        if(castAll&&!damageAll&&owner==28){
@@ -877,12 +896,15 @@ class Program {
      int fleeRow=escaping&&JobByte(1440)<4&&Core.GetMemoryValue(7,Addr("ff3_game_state")+256+64u*JobByte(1440))==6?1:2;
      // Guard with the Fighter. Keep both mages on Run alongside
      // the Thief's Escape so a disabled Thief cannot strand the party.
-     if(krakenJourney&&retreat&&JobByte(1440)==2)fleeRow=1;
+     if((krakenJourney||amurJourney)&&retreat&&JobByte(1440)==2)fleeRow=1;
      bool run=escaping&&Num("menu_enabled")==1&&JobByte(1515)<fleeRow;
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
      byte push=(byte)(!inject&&i%10<5?1:0);
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
+     // Steal and Guard leave all eight targets for the two mages.
+     if(sewerFight&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
+        (JobByte(1440) is 1 or 2)&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
      // The two equipped fighters have Guard as their second command.
      // Wait for a natural B936 or Breakga roll, then let the party attack normally.
      if((awaitCall&&reveals==0||awaitBreak&&towerSerial==uint.MaxValue)&&Num("menu_enabled")==1&&
@@ -893,7 +915,13 @@ class Program {
      if(replace>=0&&(stage==0||stage==2)&&Num("menu_enabled")==2&&
         Core.GetMemoryValue(39,0x5000+1504)!=replacedBit)
       keys=replace==0?new Audit.Buttons{Up=push}:new Audit.Buttons{Down=push};
-     if(southbound&&(F(24) is 123 or 183)&&Num("turn_phase")==1&&JobByte(1440)<4){
+     // The elders' F7 battle has eight goblins. Use the first learned
+     // black spell and the normal all-enemy gesture, mirrored on back attacks.
+     if(Num("turn_phase")==1&&((southbound&&(F(24) is 123 or 183)&&JobByte(1440)<4)||
+        (sewerFight&&(JobByte(1440) is 0 or 3)))){
+      if(sewerFight&&!sewerCast&&Num("menu_enabled")==6&&JobByte(1508)==1){
+       StoryShot("sewer-all",new{party=Mem(39,0x5000,256),enemies=Mem(39,0x5100,512),plans=Mem(39,0x5000+1426,14)});sewerCast=true;
+      }
       int caster=JobByte(1440);
       uint mode=Num("menu_enabled");
       if(mode==1&&JobByte(7+64*caster)>0)keys=JobByte(1515)==0?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
@@ -1152,6 +1180,24 @@ class Program {
        }
       }
      }
+     if(ambush&&Num("turn_phase")==1&&JobByte(1440)<4){
+      int actor=JobByte(1440);
+      if(waitingForRound){
+       StoryShot("sewer-round-"+cycle+"-"+observedRounds++,new{records=Mem(39,0x5000,768)});
+       waitingForRound=false;
+      }
+      // A4F6 gives monster 83 weakness 04. Use Luneth's learned
+      // tier-two Thunder on one live target. Both dual wielders attack.
+      uint mode=Num("menu_enabled");
+      if(actor==0&&JobByte(8)>0){
+       if(mode==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
+       if(mode==9&&JobByte(1504)-JobByte(1505)>1)keys=new Audit.Buttons{Down=push};
+      }else if(actor>=2&&mode==1&&(JobByte(51+64*actor)&1)!=0){
+       // In an 88 back attack, the party faces right. A71C rejects
+       // the opposite arrow because it would keep the same row.
+       keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+      }
+     }else if(ambush)waitingForRound=true;
      if(waterBoss){
       if(Num("turn_phase")!=1)waitingForRound=true;
       else if(JobByte(1440)<4){
@@ -1429,7 +1475,7 @@ class Program {
        steps=F(28)|(F(29)<<8);before=Bytes("field",size);Keys("L");
       }
       if(t>=(templeJourney&&(id is 52 or 160 or 161 or 163)?4800:southbound&&id is 185 or 44 or 46 or 47 or 50 or 51?3600:campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
-         (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 86 or 161)&&(southbound||c.TryGetProperty("tozus",out _))?1200:id==10&&c.TryGetProperty("canaan",out _)?500:
+         (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 79 or 86 or 161)&&(southbound||c.TryGetProperty("tozus",out _))?1200:id==10&&c.TryGetProperty("canaan",out _)?500:
          campaignResume&&c.TryGetProperty("desch",out _)&&(id is 31 or 36 or 38 or 39 or 41)?1200:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
        AltarEvent("hint-"+id);
@@ -1473,9 +1519,21 @@ class Program {
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
      bool miniShot=ariaJourney||southbound||c.TryGetProperty("tozus",out _);
-     if(miniShot)Idle(36);
-     if(miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128){
-      Idle(3);before=new{first=Mem(7,(uint)F(46)<<8,160),second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48),sewer=true};
+     bool bands=miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128;
+     if(miniShot&&!bands)Idle(36);
+     if(bands){
+      // During composition the next clock can precede the page flip.
+      // Record both parts of each published page and its actual clock
+      // throughout the same 36+3 idle frames. No extra input or delay.
+      var samples=new List<object>();
+      string first="",second="";
+      for(int tick=0;tick<39;tick++){
+       Idle(1);
+       first=Mem(7,(uint)F(46)<<8,160);
+       second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48);
+       samples.Add(new{tick,first,second,clock=Num("world_oam_clock"),field=Bytes("field",80)});
+      }
+      before=new{first,second,sewer=true,samples};
      }else if(miniShot||opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
         (c.TryGetProperty("ur",out _)&&((label.StartsWith("ur-")||label.StartsWith("kazus-")||c.TryGetProperty("sasune",out _)&&(campaignResume||Num("story_revision")>26))&&F(24)!=255||F(79)==5)))){
       // During idle the two spring objects still alternate their OAM order.
@@ -2645,7 +2703,7 @@ class Program {
       void Amur(){
        void Shop(byte room,byte kind,string name){
         Tap("UAAA");Assert(Num("field_menu_phase")==16&&Num("shop_type")==kind&&Num("shop_count")>0,name+" "+Status());
-        StoryShot(name);Tap("BBB");
+        StoryShot(name,new{room,type=Num("shop_type"),count=Num("shop_count")});Tap("BBB");
        }
        // Use the current bag after the rescue. Equipment changes and
        // the preceding battles can move the Hi-Potion to another slot.
@@ -2665,16 +2723,25 @@ class Program {
        Walk(79,"DDRDDLLLLDDDDDDDRRU");Snapshot("amur-spring");
        Walk(7,"UUUUU");Speak("amur-raise",'U');Walk(7,"DDDDD");
        Walk(79,"DLLUUUUURRRURUUULUU");Walk(5,"UUUU");
+       if(amurJourney)Snapshot("amur-inn-desk");
        Tap("UAAA");AltarEvent("amur-inn");Snapshot("amur-rested");
-       Walk(5,"D");
+       Assert(F(24)==79,"FE04 inn door "+Status());
        Walk(79,"DDRRRRUUURRDDRRUU");Walk(3,"UU");Shop(3,8,"amur-armor");Walk(3,"DDDD");
        Walk(79,"DDRRRRURRUU");Walk(2,"UU");Shop(2,7,"amur-weapons");Walk(2,"DDDD");
        Walk(79,"DDRRUURRRDDDDDRRRU");Snapshot("amur-house");
        Walk(4,"UU");Speak("amur-gate",'U');Snapshot("amur-open");
        Assert((PartyByte(40)&4)!=0,"Jill did not unlock the sewer");
-       Tap("SDDAADDAABDDDAADDDDAAB");
-       Assert(PartyByte(256)==8,"Sewer thief "+Status());
-       Walk(79,"LLLLUUUUURRDDDRRRDDDDDDDDDDLLDD");Snapshot("sewer");
+       if(amurJourney){
+        // Unequip Arc and switch back to his trained Thief job via the menu.
+        // Ingus keeps Cure for the route through the sewers and the marsh.
+        Tap("SDDADADDAABDDDADADDDDAAB");
+        Assert(PartyByte(320)==8,"Sewer thief "+Status());Snapshot("amur-ready");
+        recover=()=>Tend(75);
+       }else{
+        Tap("SDDAADDAABDDDAADDDDAAB");
+        Assert(PartyByte(256)==8,"Sewer thief "+Status());
+       }
+       Walk(79,"DDRRRDDDDDDDDDDLLDD");Snapshot("sewer");
        Walk(84,"DDDDRRURRRRRRRRRRRDD");Snapshot("sewer2");
        Walk(85,"DDLLLDLLLLUULLLLLLLLLLLLDDD");Snapshot("sewer3");
        Walk(86,"DDDDRRUUUURRRRRR");Snapshot("rescue");
@@ -2689,21 +2756,59 @@ class Program {
        Assert(Num("scene_formation",2)==401,"Sewer F7");
        Battle(false);AltarEvent("rescue-end");Snapshot("rescued");
        Assert((PartyByte(40)&128)!=0,"Sewer rescue switch");
-       SewerMedicine();recover=SewerMedicine;
-       // The Hunter has no Run. Free the hands and helm, then use the
-       // ordinary job screen for a second Escape command in the lower sewers.
-       Tap("SDDADDDADDAABDDDADDDADDDDAAB");
-       Assert(PartyByte(448)==8,"Second sewer thief "+Status());
+       if(amurJourney)recover?.Invoke();
+       else{
+        SewerMedicine();recover=SewerMedicine;
+        // The Hunter has no Run. Free the hands and helm, then use the
+        // ordinary job screen for a second Escape command in the lower sewers.
+        Tap("SDDADDDADDAABDDDADDDADDDDAAB");
+        Assert(PartyByte(448)==8,"Second sewer thief "+Status());
+       }
        // Verify the event stays consumed when crossing the trigger again.
-       Walk(86,"LLRR");
+       Walk(86,"LLLLLLRR");
        Assert((PartyByte(40)&128)!=0,"Repeat crossing");
-       Walk(86,new string('R',17-((F(0)+7)&63))+"DDRRRRUURRDDDD");Snapshot("sewer4");
+       if(amurJourney)Snapshot("rescue-repeat");
+       Walk(86,new string('R',16-((F(0)+7)&63)));
+       // Leave both the north approach and the one-cell passage free.
+       // Walking into an elder changes their AF97 movement and can
+       // push them all the way to the stair where they cannot turn.
+       Keys("");
+       bool InAisle(int i){
+        uint at=Addr("object_part1")+16u*(uint)i;
+        if(Core.GetMemoryValue(7,at)==0)return false;
+        // Include each elder's in-flight destination, and the approach
+        // from the west, before committing to the one-cell passage.
+        for(uint cell=2;cell<=4;cell+=2){
+         int x=Core.GetMemoryValue(7,at+cell),y=Core.GetMemoryValue(7,at+cell+1);
+         if(x>=16||x==15&&y<=6)return true;
+        }
+        return false;
+       }
+       for(int wait=0;Enumerable.Range(0,4).Any(InAisle);wait++){
+        if(wait==3600)throw new Exception("Sewer aisle "+Status()+" actors="+Bytes("object_part1",64));
+        JourneyFrame();
+       }
+       Walk(86,"RDDRRRRUURRDDDD");Snapshot("sewer4");
        Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
        Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");
        AltarEvent("shoes");Snapshot("shod");
        Assert((PartyByte(37)&4)!=0&&F(24)==0,"Shoes FA 00 "+Status());
-       Walk(0,"DD");Snapshot("amur-out");
-       Walk(255,"DDDDDDDDDDRRDRDDDDDDDDDDDDDDLDDDDDLDDDDDRRRRRRRRRRRRRUUUUU");Snapshot("swamp");
+       if(amurJourney){
+        // A confused party can lose Arc even on a winning round.
+        // The spring cures KO. The inn on its own only refills HP/MP.
+        Walk(0,"UULULLLLLLUUULLLUUULUU");Snapshot("rescue-shop");
+        Walk(5,"DD");Snapshot("rescue-town");
+        Walk(79,"DDRDDLLLLDDDDDDDRRU");Snapshot("rescue-spring");
+        Walk(7,"UUUUU");Speak("rescue-raise",'U');Snapshot("rescue-raised");Walk(7,"DDDDD");
+        Walk(79,"DLLUUUUURRRURUUULUU");Walk(5,"UUUU");Snapshot("rescue-desk");
+        Tap("UAAA");AltarEvent("rescue-inn");Snapshot("rescue-rested");
+        Assert(F(24)==79&&Enumerable.Range(0,4).All(i=>(PartyByte(258+i*64)&192)==0),"Amur revival "+Status());
+        Walk(79,"DDRDDDRRRDDDRRRRRRDRDDDD");
+       }else Walk(0,"DD");
+       Snapshot("amur-out");
+       const string marsh="DDDDDDDDDDRRDRDDDDDDDDDDDDDDLDDDDDLDDDDDRRRRRRRRRRRRRUUUUU";
+       if(amurJourney){Walk(255,"D");CampaignSave();}
+       Walk(255,amurJourney?marsh[1..]:marsh);Snapshot("swamp");
        Walk(255,"UUULUU");Snapshot("goldor");
        Assert(F(24)==91,"Goldor's mansion "+Status());
       }

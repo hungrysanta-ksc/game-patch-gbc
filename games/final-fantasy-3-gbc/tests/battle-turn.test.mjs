@@ -1,3 +1,6 @@
+import {encounterEntryOriginal} from '../tools/encounter-entry-source.mjs';
+import {sourceInitialState} from '../tools/state-source.mjs';
+import {sewerRescue} from '../tools/encounter-catalog.mjs';
 import {itemUseTables,sourceSpellEligibility} from '../tools/battle-item-use-source.mjs';
 import {battleCpu} from '../tools/battle-placement-source.mjs';
 import {physicalRng} from '../tools/battle-physical-source.mjs';
@@ -5,7 +8,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {commandCastSeed,sourceCommandCast,Q} from '../tools/battle-command-cast-source.mjs';
 import {sourceTurn,turnSeed,TURN,NUMBERS,PLAN,OP} from '../tools/battle-turn-source.mjs';
-import {R} from '../tools/battle-result-source.mjs';
+import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
 test('Hein and Amon enter with complementary elements and override the third turn without taking a script slot',async()=>{
  const {data}=await input();
  for(const id of [0xb4,0xd2]){
@@ -129,4 +132,45 @@ test('Kraken single-target magic rotates through eight slots only on a spell tur
   assert.deepEqual([...hit.subarray(302,305)],[4,32,0]);
   assert.equal(hit[PLAN+1],i);
  }
+});
+
+test('the sewer F7 installs eight ordinary goblins with a single-target strike in each live slot',async()=>{
+ const {data}=await input(),{formation,monster}=sewerRescue(data);
+ const cpu=battleCpu(data,0x18),b=turnSeed();
+ assert.deepEqual([formation,monster],[401,0]);
+ cpu.m[0x7d6b]=monster;cpu.m.set(physicalRng(data),0x7be3);cpu.a=cpu.y=0;cpu.call(0xa4f6);
+ const goblin=cpu.m.subarray(0x7675,0x76b5);
+ assert.deepEqual([goblin[0],goblin[3],goblin[4],goblin[18],goblin[32],goblin[55]],[1,5,0,0,0,0]);
+ for(let k=0;k<8;k++)b.set(goblin,256+k*64);
+ b.fill(monster,R.types,R.types+8);b[R.flags]=0;b.set([0,1,monster],PLAN);
+ for(const rng of [0,73,239,255]){
+  const r=sourceTurn(data,b,[17,rng,239]);
+  assert.equal(r.ok,1);assert.equal(r.state[PLAN+1],1);
+  for(let k=0;k<8;k++){
+   const at=302+64*k;
+   assert.equal(r.state[at],4);assert.ok([16,32,64,128].includes(r.state[at+1]));
+   assert.equal(r.state[at+2],0);
+  }
+ }
+ for(const job of [4,5])assert.ok(sourceSpellEligibility(data,50,job));
+});
+
+test('lower sewer ambush has three lightning-weak casters and confusion can block even Escape',async()=>{
+ const {data}=await input(),party=sourceInitialState(data);
+ // Replay the observed seed only in the source oracle, never during the walk.
+ for(let i=0;i<4;i++)party[257+64*i]=18;
+ const entry=encounterEntryOriginal(data,286,208,party);
+ assert.deepEqual([entry.ids[0],entry.counts[0],entry.first],[83,3,128]);
+ const cpu=battleCpu(data,0x18);
+ cpu.m[0x7d6b]=entry.ids[0];cpu.m.set(physicalRng(data),0x7be3);cpu.a=cpu.y=0;cpu.call(0xa4f6);
+ const enemy=cpu.m.subarray(0x7675,0x76b5),{spells}=itemUseTables(data).tables;
+ assert.deepEqual([enemy[0],enemy[3]+256*enemy[4],enemy[55]],[28,400,40]);
+ assert.equal(enemy[18]&spells[42*8],4);assert.equal(enemy[32]&spells[42*8],0);
+ assert.ok(sourceSpellEligibility(data,42,4));
+ assert.deepEqual([...new Set(enemy.subarray(56))],[69]);
+ assert.equal(spells[69*8+3]&32,32);
+ const s=resultSeed();s[R.flags]=8;
+ assert.equal(sourceResult(data,s,3).state[R.result],2);
+ s[2]=32;
+ assert.equal(sourceResult(data,s,3).state[R.result],0);
 });
