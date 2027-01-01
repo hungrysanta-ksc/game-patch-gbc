@@ -106,7 +106,7 @@ if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/Ver
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit=(kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
@@ -399,6 +399,8 @@ if(valleyResume){
    trip=await auditAmurCampaign(data,q,sound,local);
    trip.timing=campaignBossTiming(q,401);
    trip.volley=auditSewerVolley(data,q);
+   const {auditCadence}=await import('./battle-cadence.mjs');
+   trip.cadence=auditCadence(data,q,log);
   }else if(kraken){
    const {auditKrakenCampaign}=await import('./kraken-audit.mjs');
    trip=await auditKrakenCampaign(data,q,sound,local);
@@ -414,7 +416,7 @@ if(valleyResume){
   const {readRegion}=await import('./cartridge-budget.mjs');
   const {verifyResidentViews}=await import('./verify-profile-pool.mjs');
   const link=await readRegion(ROOT,'paired'),{fixedRomFree,fixedWramFree,commonGap,suspensionFree}=link.stats;
-  const bankFree=Object.fromEntries((amur?[42,51,52,65,72,77,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
+  const bankFree=Object.fromEntries((amur?[42,51,52,65,72,77,119,124,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
   check([fixedRomFree,fixedWramFree,commonGap,suspensionFree,...Object.values(bankFree)].every(n=>n>0),shrine+' cartridge budget');
   trip.layout={views:verifyResidentViews(link),fixedRomFree,fixedWramFree,commonGap,suspensionFree,bankFree};
  }

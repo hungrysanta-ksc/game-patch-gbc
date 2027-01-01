@@ -220,7 +220,7 @@ test('Native cell reader expands both owners in place and skips rows for erased 
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-mask-'));
  try{
   const text=await fs.readFile('src/battle-death-video.c','utf8');
-  const reader=text.slice(text.indexOf('static void read_cell('),text.indexOf('uint8_t ff3_enemy_build('));
+  const reader=text.match(/^static void read_cell\([\s\S]*?^\}/m)[0];
   const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'read.exe':'read';
   await fs.writeFile(path.join(dir,'read.c'),`
 #define FF3_PAIRED
@@ -268,6 +268,76 @@ int main(void){
   for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','read.c','/Fe:'+exe]:['-std=c11','read.c','-o',exe]],[path.join(dir,exe),[]]]){
    const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
    assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+// Run the actual paired bounds builder. A false "untouched" or "cleared"
+// classification loses dots, even if the next frame happens to look right.
+test('BB94 fast spans preserve all 37 pictures and both orientations',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const {data}=await input(),chunks=[];
+ for(const back of [false,true])for(const formation of [0,401]){
+  const a=deathOwnership(data,{formation,back,counts:[formation?8:4,0,0,0]});
+  const cells=deathCells(a),p=a.p;
+  const stamps=deathStamps(back,a.glyphs,p.enemyXOffset,p.gap,p.columns);
+  const edges=[],keys=Buffer.alloc(640);
+  for(let k=0;k<640;k++){
+   const rows=Buffer.from(Array.from({length:8},(_,j)=>stamps[Math.floor(k/20)*160+k%20+j*20]));
+   let id=edges.findIndex(e=>e.equals(rows));
+   if(id<0){id=edges.length;edges.push(rows);}
+   keys[k]=id;
+  }
+  const {frames}=deathPictures(data,{formation,back,counts:[formation?8:4,0,0,0]},255);
+  chunks.push(Buffer.from([+back,cells.length,edges.length]),keys,...edges,...frames.map(f=>f.x));
+  for(const {x,parts} of cells){
+   const c=Buffer.alloc(40);c[0]=x;
+   parts.forEach(({owner,sy,bits},i)=>{c[6+17*i]=owner;c.set(sy,7+17*i);c.set(bits,15+17*i);});
+   chunks.push(c);
+  }
+ }
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-spans-'));
+ try{
+  const text=await fs.readFile('src/battle-death.c','utf8');
+  const fn=name=>text.match(new RegExp('^(?:void|uint8_t) '+name+'\\([\\s\\S]*?^\\}','m'))[0];
+  await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(chunks));
+  await fs.writeFile(path.join(dir,'spans.c'),`
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <assert.h>
+#define BANKED
+static uint8_t first[20],after[20],text_staging[256];
+static struct {uint8_t map[704];} battle_workspace;
+void ff3_native_service(void){}
+void ff3_party_copy(uint8_t b,const void*s,void*d,uint16_t n){memcpy(d,s,n);}
+${fn('ff3_death_bands')}
+${fn('ff3_death_span')}
+int main(void){
+ FILE*f=fopen("cases.bin","rb");
+ uint8_t stamps[640],edges[2048],x[37][13],c[40];
+ int kept=0,cleared=0,mixed=0;
+ for(int n=0;n<4;n++){
+  int back=fgetc(f),cells=fgetc(f),count=fgetc(f);
+  assert(fread(stamps,1,640,f)==640&&fread(edges,8,count,f)==count&&fread(x,13,37,f)==37);
+  ff3_death_bands(1,stamps,edges,back);
+  for(int k=0;k<cells;k++){
+   assert(fread(c,1,40,f)==40);
+   int span=ff3_death_span(c),start=span&31;
+   if(c[23]){assert(span==255);mixed++;}
+   if(span==255)continue;
+   for(int t=0;t<37;t++)for(int j=0;j<8;j++)if(c[15+j]){
+    int sy=c[7+j],v=edges[8*stamps[x[t][(sy-48)>>3]*20+c[0]]+(sy&7)];
+    if(t<start){assert(v==255);kept++;}
+    if(span<224&&t>=start+(span>>5)){assert(v==0);cleared++;}
+   }
+  }
+ }
+ assert(kept&&cleared&&mixed&&fgetc(f)==EOF);fclose(f);return 0;
+}`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'spans.exe':'spans';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','spans.c','/Fe:'+exe]:['-std=c11','spans.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const r=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(r.status,0,r.stdout+r.stderr+(r.error??''));
   }
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

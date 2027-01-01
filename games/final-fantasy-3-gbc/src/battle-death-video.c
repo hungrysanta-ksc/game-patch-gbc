@@ -153,6 +153,26 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*40,cell,40);
 #endif
 }
+
+#ifdef FF3_PAIRED
+/* D800..D853 is the live shift register. D860..D93B borrows the
+ * released effect workspace until the next owner, below D950 DMA. */
+#define spans ((uint8_t*)0xd860)
+void ff3_death_bands(uint8_t bank,const uint8_t*stamps,const uint8_t*edges,uint8_t back) BANKED;
+uint8_t ff3_death_span(const uint8_t*c) BANKED;
+void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED;
+static void prepare_wipe(void){
+ const DeathAsset*a=death_assets+resident_profile-4;
+ const DeathStamp*s=death_stamp_pages+a->stamp;
+ uint8_t i,bank=s->bank;
+ memset(spans,255,a->count);
+ if(scene_formation==348)return; /* independent lower projection */
+ ff3_death_bands(bank,s->stamps+(DEATH_BACK?640u:0u),death_edge_pages[bank==255?4:bank-17],DEATH_BACK);
+ for(i=next_cell(a->bank,a->cells,0,a->count,animation_state.mask&~resident_dead);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,animation_state.mask&~resident_dead)){
+  read_cell(a,i);spans[i]=ff3_death_span(cell);ff3_native_service();
+ }
+}
+#endif
 uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask) BANKED {
  const DeathAsset*a;const ResidentBgAsset*b;const HitFlashAsset*h;uint8_t i,j,bits,id,n=0,affected;uint16_t at,address,begin=ff3_clock_now(),elapsed;
  uint8_t pool,half,summon_flash=flash&128;flash&=127;
@@ -197,11 +217,21 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
   for(i=0;i<b->count;i++){j=i*5;if(cell[j+1]||cell[j]>=160)continue;residual[n*4]=cell[j+2]+16;residual[n*4+1]=cell[j]+8;residual[n*4+2]=cell[j+3];residual[n*4+3]=cell[j+4];n++;}
  }
  for(i=next_cell(a->bank,a->cells,0,a->count,affected);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,affected)){
+#ifdef FF3_PAIRED
+  if(d&&spans[i]!=255){
+   uint8_t start=spans[i]&31;
+   if(!(i&7))ff3_native_service();
+   if(d->frame<start)continue;
+   if(spans[i]<224&&d->frame>=start+(spans[i]>>5)){
+    ff3_death_clear(a->bank,a->cells+(uint16_t)i*4,n);continue;
+   }
+  }
+#endif
   read_cell(a,i);mask_cell(d,mask,a);bits=0;for(j=0;j<8;j++)bits|=erase[j];
   /* Several enemies can precede the moving edge. A cell with no erase
    * bits still spent scan time and must yield to the audio producer. */
   if(!bits){ff3_native_service();continue;}at=(uint16_t)cell[1]*32+cell[0];map[at]=pattern(b,map[at]);
-  for(j=0;j<16;j++)if(residual[j*4]==32+cell[1]*8&&residual[j*4+1]==8+cell[0]*8){id=pattern(b,residual[j*4+2]);if(id)residual[j*4+2]=id;else residual[j*4]=0;break;}
+  for(j=0;j<(flash?16:n);j++)if(residual[j*4]==32+cell[1]*8&&residual[j*4+1]==8+cell[0]*8){id=pattern(b,residual[j*4+2]);if(id)residual[j*4+2]=id;else residual[j*4]=0;break;}
   if(death_video_error)return 0;ff3_native_service();
  }
  /* B050 borrows the hit stencil, not the menu's BG palette 3. */
@@ -343,6 +373,9 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   memset(death,0,sizeof(*death));death->back=DEATH_BACK;
   if(!ff3_death_start(death)){death_video_error=7;return 3;}memcpy(previous_x,death->x,13);active=1;effect_freeze_cache_valid=0;
   while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=0x31;native_request=7;
+#ifdef FF3_PAIRED
+  party_work=3;ff3_native_service();prepare_wipe();
+#endif
  }
  party_work=2;
  if(death->done){resident_dead|=animation_state.mask;

@@ -1,0 +1,111 @@
+import {check} from './source.mjs';
+import {initializedBattle} from './battle-transition-source.mjs';
+import {deathPictures,deathOwnership,deathSourceVisible,sourceCoordinate} from './battle-death-resources.mjs';
+
+const buf=h=>Buffer.from(h,'hex');
+// Compare the ROM's BCB1 plane AFTER each PPU column write with every
+// resident GBC tile/attribute. Compare actual bitplanes, not tile IDs:
+// the same ink may have different COW addresses on alternating pages.
+function plane(a,frame){
+ let h=0;
+ const add=v=>{h=(h*33+v)>>>0;};
+ for(let y=0;y<11;y++)for(let x=0;x<20;x++){
+  const k=y*56+x,id=a.base.maps[k];
+  add(a.base.maps[616+k]);
+  for(let row=0;row<8;row++){
+   let keep=0;
+   for(let j=0;j<8;j++){
+    const px=x*8+j,py=y*8+row,i=py*160+px;
+    if(!a.owner[i])continue;
+    const [sx]=sourceCoordinate(a.p,px,py);
+    if(deathSourceVisible(frame,sx,a.sourceY[i]))keep|=128>>j;
+   }
+   const src=id*16+row*2;
+   add(a.base.patterns[src]&keep);add(a.base.patterns[src+1]&keep);
+  }
+ }
+ return h;
+}
+
+// Start at the actual display boundary, not at encounter RNG. Reuse
+// the selected party, spell, target masks, eight damage values and
+// status commit. Count FB80 waits, not host CPU operations or seconds.
+function replay(data,q,seed,dead){
+ const index=q.entries.findIndex(e=>e.formation===401),{formation,counts,terrain,type}=q.entries[index];
+ const shot=name=>q.storyShots.find(t=>t.label===name);
+ const partyState=buf(shot('sewer-all').state),set=shot('sewer-all').flight;
+ const cast=buf(shot('all-cast-'+index).flight.animation);
+ const after=buf(q.victories.find(v=>v.label==='campaign-'+index).records);
+ const actor=seed[5],rows=[0,1,2,3].map(i=>partyState[527+i*64]&1);
+ check(!type&&seed.length===19&&seed[0]===1&&seed[1]===20&&seed[2]===(partyState[16]&7)&&
+  cast[3]===50&&actor<4&&cast[10]===(128>>actor)&&cast[11]===255&&cast[12]===255&&
+  seed[6]===(cast[3]|128)&&dead.length===8,'401 Blizzard script input');
+ const options={formation,counts:[...buf(counts)],terrain,partyState,rows,back:false};
+ const a=deathOwnership(data,options),{m}=initializedBattle(data,options),c=m.c,w=c.m;
+ check(!a.base.objects.length,'401 enemy plane must be BG only');
+ m.call(0xb469);m.call(0xb304);m.call(0xb2eb);
+ // As in originalActionFlow, FA0E retains the original $17 trampoline.
+ c.banks=[0x34,0x35,0x3e,0x3f];
+ w.set(buf(set.party),0x7575);w.set(buf(set.enemies),0x7675);
+ w[0x7cf3]=1;w[0x7ce8]=255;w[0x78d3]=seed[3];w.fill(255,0x78d6,0x78ee);
+ w.fill(0,0xe0,0x100);w[0x78d5]=seed[0];w.set(seed.subarray(5),0x78d6);w[0x72]=seed[4];
+ w[0x7ec2]=cast[0];w[0x7ec3]=cast[1];w[0x7e9a]=cast[2];
+ w[0x95]=actor;w[0xcc]=cast[15];w[0x7e98]=cast[10];w[0x7e89]=w[0x7e99]=cast[11];w[0x7e9b]=cast[12];
+ w[0x7e88]=cast[3];w[0x7e9d]=cast[4];w[0xca]=cast[96];w[0x7ee1]=cast[7];w.set(cast.subarray(48,80),0x7e4f);
+ const values=[];
+ for(let i=0;i<8;i++){
+  const at=256+i*64,value=cast.readUInt16LE(48+2*i);
+  check(dead[i]===after[at+1]&&(dead[i]&128)&&!after.readUInt16LE(at+3)&&
+   value>=w[0x7575+at+3]&&value<0x8000,'401 lethal hit '+i);
+  values.push(value);
+ }
+ // The script observer times bank switches. For pixel truth replay
+ // BB0A with the resident graphics-13 CHR and physical OAM latch:
+ // the generic FB80 observer alone does not model CHR restoration.
+ const ref=deathPictures(data,options,255),ops=[],pages=[],step=c.step;
+ c.step=function(){
+  // No early button skip. Player-held acceleration is separate on GBC.
+  if(this.pc===0xfbaa){w[0x12]=0;this.pc=((this.pop()|(this.pop()<<8))+1)&65535;return;}
+  if(this.banks[0]===0x34&&this.pc===0x9037){
+   const op=w[0x4b];ops.push({op,frame:m.waits.length});
+   if(op===13){w.set(dead,0x7ec4);w.set(after.subarray(256,768),0x7675);}
+  }
+  if(this.banks[1]===0x2f&&this.pc===0xbcb1){
+   const x=Buffer.from(Array.from({length:13},(_,i)=>w[0x7342+i*2]&31)).toString('hex');
+   const f=ref.frames[pages.length];check(f.x.toString('hex')===x,'BCB1 cursors');
+   pages.push({x,hash:plane(a,f),frame:m.waits.length});
+  }
+  step.call(this);
+ };
+ m.begin();m.call(0x8ff7);m.finish();
+ check(pages.length===37&&!w[0x7dd2]&&pages.every((p,i)=>p.frame===pages[0].frame+i*2),'BB0A publication schedule');
+ return {actor,values,ops,pages,frames:m.waits.length-1};
+}
+
+export function auditCadence(data,q,log){
+ const rows=tag=>[...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
+  .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')));
+ const inputs=rows('input'),steps=rows('step').map(v=>v.map(Number)),pages=rows('page');
+ check(inputs.length===1&&pages.length===74&&steps.length&&steps.every(([t,n],i)=>n>0&&(!i||steps[i-1][0]+steps[i-1][1]===t)),'Unbroken 401 LCD trace');
+ const nes=replay(data,q,...inputs[0].map(buf));
+ const frames=pages.map(([t,id,x,h],i)=>{
+  const f=nes.pages[i>>1];
+  check(+id===(i>>1)&&x===f.x&&+h===f.hash&&(!i||+t>+pages[i-1][0]),'401 BCB1 cursor / visible tile mismatch '+i);
+  return {picture:+id,nesNmi:f.frame-1+(i&1),gbcLcd:+t,delta:i?+t-pages[i-1][0]:0};
+ });
+ // Serial persists through the victory script. Count only this command.
+ const serial=steps.find(s=>s[9]===10&&s[10]===10)?.[4];
+ const action=steps.filter(s=>s[2]===2&&s[4]===serial&&s[5]===1);
+ check(action[0]?.[8]===5&&action.at(-1)[8]===255,'Complete Blizzard action');
+ const count=f=>action.reduce((n,s)=>n+(f(s)?s[1]:0),0);
+ const first=op=>nes.ops.find(v=>v.op===op).frame;
+ const metrics={
+  nesWaits:{script:nes.frames,magic:first(12)-first(11),numbers:first(8)-first(12),commit:first(10)-first(13),wipePages:74,delay:first(4)-first(10)},
+  gbcFrames:{script:count(()=>true),magic:count(s=>s[8]===11),numbers:count(s=>s[8]===12),
+   commit:count(s=>s[8]===13),wipeOwner:count(s=>s[9]===10&&s[10]===10),delay:count(s=>s[8]===10)}
+ };
+ check(metrics.gbcFrames.delay===metrics.nesWaits.delay&&metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
+ return {scope:'401 single action. ROM FB80 waits vs LCD samples, no NES CPU lag or user input time inferred.',
+  actor:nes.actor,damage:nes.values,...metrics,frames,nesOps:nes.ops,
+  lcdSteps:steps.map(([frame,length,turn,menu,command,active,ticket,kind,op,owner,request])=>({frame,length,turn,menu,command,active,ticket,kind,op,owner,request}))};
+}

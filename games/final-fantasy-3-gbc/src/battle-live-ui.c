@@ -117,7 +117,7 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
    if(i==6&&l!=2){r[0]=0;if(l==3)r[1]=14;}
    top=row*8;if(top<r[1])top=r[1];bottom=row*8+8;if(bottom>r[1]+r[3])bottom=r[1]+r[3];
    for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);dest=(uint16_t)(r[0]/8)*16+(yy-row*8)*2;for(x=0;x<r[2]/4;x+=2){rowdata[dest]=line[x];rowdata[dest+1]=line[x+1];dest+=16;}ff3_native_service();}
-   if(!l){for(i=0;i<4;i++){if(first<12&&last>7)text(hp+i*15,6,
+   if(!l){for(i=0;i<4;i++){if(first<13&&last>6)text(hp+i*15,6,
 #ifdef FF3_SCENE_LAYOUT
     menu_open?57:
 #endif
@@ -269,16 +269,23 @@ void ff3_live_ui_party_hp(void) BANKED {
  }
 }
 void ff3_live_ui_records(const uint8_t*records) BANKED {
- uint8_t i,k;
+ uint8_t i,k,next[9],dirty=0;
  /* 0D/0E refresh all four HP pairs after damage. Use 95E1's
   * decimal places and service sound between complete pairs. */
  for(i=0;i<4;i++){
   for(k=0;k<2;k++){
    const uint8_t*c=records+(uint16_t)i*64+3+k*2;
-   decimal(c[0]|((uint16_t)c[1]<<8),hp+i*15+6+k*5);
+   decimal(c[0]|((uint16_t)c[1]<<8),next+k*5);
   }
-  hp[i*15+10]=11;ff3_native_service();
- }if(live_ui_ready&&!menu_open)render(31);
+  next[4]=11;
+  if(memcmp(hp+i*15+6,next,9)){
+   memcpy(hp+i*15+6,next,9);dirty|=3<<i;
+  }
+  ff3_native_service();
+ }
+ /* 95E1 updates decimal fields, not the entire window stack.
+  * x=103 shares a tile with the right edge of the action window. */
+ if(live_ui_ready&&!menu_open&&dirty)compose(dirty,12,20);
 }
 #endif
 /* Original entry owns the initial menu resources already. Prepare one row
@@ -330,5 +337,15 @@ void ff3_live_ui_update(void) BANKED {uint8_t row,i,kind,index,count,top,bottom,
  else memcpy(hp+index*15,live_ui_input+3,15);
  if(kind==3){top=5+index*8;bottom=top+8;}else {ff3_party_copy(43,live_ui_rect+(uint16_t)(index+1)*6+1,&top,1);bottom=top+14;}
  for(row=top/8;row<=(bottom-1)/8;row++)dirty|=1<<row;
- render(dirty);live_ui_request=0;
+#ifdef FF3_PAIRED
+ /* 34/8E83 windows are tile-aligned horizontally. Include the old
+  * and new extents of extended Korean names, and replay all layers
+  * at shared borders. Keep the stone footer in the top row. */
+ if(kind==3)compose(dirty,6,20);
+ else if(index==1)compose(dirty,4,13);
+ else compose(dirty,index==3?6:0,index==4||index==3?13:9);
+#else
+ render(dirty);
+#endif
+ live_ui_request=0;
 }

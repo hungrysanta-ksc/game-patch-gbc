@@ -2768,6 +2768,12 @@ class Program {
        Walk(86,"LLLLLLRR");
        Assert((PartyByte(40)&128)!=0,"Repeat crossing");
        if(amurJourney)Snapshot("rescue-repeat");
+       if(amurJourney){
+        // At (11,3), use the open south row. The northern approach
+        // shares the elder patrol and can push a villager down the
+        // single-file east passage, trapping them at the stair.
+        Walk(86,"DDRRRRRRRRRRUURRDDDD");
+       }else{
        Walk(86,new string('R',16-((F(0)+7)&63)));
        // Leave both the north approach and the one-cell passage free.
        // Walking into an elder changes their AF97 movement and can
@@ -2788,7 +2794,9 @@ class Program {
         if(wait==3600)throw new Exception("Sewer aisle "+Status()+" actors="+Bytes("object_part1",64));
         JourneyFrame();
        }
-       Walk(86,"RDDRRRRUURRDDDD");Snapshot("sewer4");
+       Walk(86,"RDDRRRRUURRDDDD");
+       }
+       Snapshot("sewer4");
        Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
        Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");
        AltarEvent("shoes");Snapshot("shod");

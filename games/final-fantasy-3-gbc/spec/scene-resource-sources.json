@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "8ba375c80bd97fe2b86a1ea0af3557972e880ff6743d0549216c4042863df874",
+      "sha256": "1b4fec1243dbc6755cc4e71f6ab82f73de4cf25f1d6bbc65ae5aab7d8aa5b583",
       "sites": [
         {
           "line": 48,
@@ -490,7 +490,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "ab5562c266cf69f3aed1384d35f1d6b4b01b654fdb1c9fa0af377029ea167b11",
+      "sha256": "3c41f1edbe567b6b116230d7c2d3fea9f693b3a3b7aa9bd84bfb6669d6da8889",
       "sites": [
         {
           "line": 29,
