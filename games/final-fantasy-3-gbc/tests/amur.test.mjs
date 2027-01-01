@@ -1,4 +1,4 @@
-import {effectCosts,waitTickets} from '../tools/battle-cadence.mjs';
+import {effectCosts,waitTickets,consumedWaits} from '../tools/battle-cadence.mjs';
 import {sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -143,4 +143,36 @@ test('0A needs all consecutive wait tickets even when an LCD sample repeats',()=
  assert.throws(()=>waitTickets([row(5,2)],2));
  assert.throws(()=>waitTickets([row(5),row(7)],2));
  assert.throws(()=>waitTickets([row(5),row(5)],2));
+});
+
+test('0A acknowledgements cover a skipped LCD sample, never a missing deadline',()=>{
+ const step=(frame,id)=>[frame,1,2,3,4,1,id,2,10];
+ const action=[step(9,254),step(10,254),step(11,0)];
+ const events=[[10,4,254,3,1],[11,4,255,2,2],[11,4,0,1,3]];
+ assert.equal(consumedWaits(action,3,events),3);
+ assert.throws(()=>consumedWaits(action,3,events.slice(1)));
+ assert.throws(()=>consumedWaits(action,3,[]));
+ for(const k of [0,2,3,4]){
+  const bad=events.map(r=>r.slice());bad[1][k]+=2;
+  assert.throws(()=>consumedWaits(action,3,bad));
+ }
+ assert.throws(()=>consumedWaits([step(9,253),step(11,0)],3,events));
+});
+
+import {sewerDmaPrefix} from '../tools/exploration-pixels.mjs';
+test('sewer split in a quad requires the exact VBlank source, cursor and suffix',()=>{
+ const upper=Buffer.alloc(160,1),lower=Buffer.alloc(48,2),field=Buffer.alloc(80);
+ field[46]=220;
+ const sample={field:field.toString('hex'),first:upper.toString('hex'),second:lower.toString('hex'),
+  ly:144,dma:220,split:'3070022c'};
+ const accepts=(o,patch={},prior=sample)=>sewerDmaPrefix(upper,lower,o,
+  [prior,{...sample,physical:o.toString('hex'),...patch}]);
+ for(let i=112;i<=160;i++)assert.ok(accepts(Buffer.concat([upper.subarray(0,i),lower.subarray(i-112)])));
+ const partial=Buffer.concat([upper.subarray(0,113),lower.subarray(1)]);
+ for(const bad of [{ly:143},{dma:192},{split:'30700228'},{physical:''}])assert.ok(!accepts(partial,bad));
+ assert.ok(!accepts(partial,{}, {...sample,second:''}));
+ for(const k of [0,111,112,113,159]){
+  const corrupted=Buffer.from(partial);corrupted[k]=3;
+  assert.ok(!accepts(corrupted));
+ }
 });

@@ -87,9 +87,9 @@ function replay(data,q,seed,dead){
 // LCD-end attribution, matching pace-step. Intervals are exclusive.
 // overlap is part of audio time, never a fifth addend. Audio includes
 // empty polls. A descriptor includes both the wait and the DMA itself.
-export function effectCosts(rows,serial,frames){
+export function effectCosts(rows,serial,frames,names=['magic','wipe']){
  if(!rows.length)return undefined; // Before the observer was installed.
- return Object.fromEntries(['magic','wipe'].map(name=>{
+ return Object.fromEntries(names.map(name=>{
   const sample=rows.filter(r=>r[0]===name&&Number(r[1])===serial);
   check(sample.length===1&&sample[0].length===12,'Unique cost record for '+name);
   const values=sample[0].slice(2).map(Number);
@@ -120,12 +120,60 @@ export function waitTickets(action,expected){
  return ids.length;
 }
 
-export function auditCadence(data,q,log){
- const rows=tag=>[...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
+// The LCD trace alone cannot distinguish two acknowledgements in one
+// refresh from a missing ticket. Observe the wait counter before script_ack.
+export function consumedWaits(action,expected,events){
+ if(!events.length)return waitTickets(action,expected);
+ const shown=action.filter(s=>s[8]===10);
+ check(events.length===expected&&shown.length&&events.every(([frame,,id,left,n],i)=>
+  Number.isSafeInteger(frame)&&frame>=action[0][0]&&frame<=action.at(-1)[0]+action.at(-1)[1]&&
+  left===expected-i&&n===i+1&&(!i||frame>=events[i-1][0]&&id===((events[i-1][2]+1)&255))),
+  'Incomplete 0A consumption trace');
+ check(shown.every(s=>s[7]===2&&events.some(e=>e[2]===s[6])),'LCD wait without acknowledgement');
+ return events.length;
+}
+
+function traceRows(log,tag){
+ return [...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
   .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')))
-  // A debugger break can flush the tail of an earlier batch first.
-  // LCD frame numbers are absolute. Reject gaps and duplicates below.
   .sort((a,b)=>tag==='input'?0:Number(a[0])-Number(b[0]));
+}
+
+// 34/8411 dispatches script 0 to weapon owner 18 or enemy flash 31.
+// Opcode 12 reuses the action for number owner 28. Keep misses too.
+export function auditMelee(q,log){
+ const rows=traceRows(log,'action'),costs=traceRows(log,'cost'),steps=traceRows(log,'step');
+ const victory=q.victories.find(v=>v.label==='campaign-'+q.entries.findIndex(e=>e.formation===401));
+ check(q.done&&q.inputOnly&&victory&&q.storyShots.some(s=>s.label==='rescued'&&s.frames>victory.frames),
+  'Melee route requires rescue and field return');
+ const attacks=[];
+ for(const id of new Set(rows.map(r=>r[1]))){
+  const group=rows.filter(r=>r[1]===id),strike=group.filter(r=>r[4]==='11'),digits=group.filter(r=>r[4]==='12');
+  check(group.every((r,i)=>r.length===8&&r[2]==='0'&&/^[a-f0-9]{32}$/.test(r[6])&&
+   /^\d+$/.test(r[7])&&+r[7]<=0xffffffff&&(!i||+r[0]>+group[i-1][0])),'Melee OAM order');
+  const player=strike[0]?.[5]==='18';
+  check(strike.length&&strike.every(r=>r[3]==='4'&&(player?r[5]==='18':['31','20'].includes(r[5])))&&
+   digits.length===32&&+digits[0][0]>+strike.at(-1)[0]&&digits.every(r=>r[3]==='23'&&r[5]==='28'&&r[6]===digits[0][6]),
+   'Weapon and number publications');
+  const frames=steps.filter(s=>s[2]==='2'&&s[4]===id&&s[5]==='1'&&s[8]==='11').reduce((n,s)=>n+Number(s[1]),0);
+  const cost=effectCosts(costs,+id,{magic:frames},['magic']).magic;
+  attacks.push({id:+id,player,pictures:strike.length,numbers:digits.length,values:digits[0][6],cost});
+ }
+ // All eight goblins must have both a real damage publication and
+ // a matching KO. A MISS (4000) and a blank (FFFF) cannot count.
+ const records=buf(victory.records);
+ for(let i=0;i<8;i++){
+  const row=256+i*64;
+  check(records[row+1]&128&&!records.readUInt16LE(row+3)&&attacks.some(a=>{
+   const n=buf(a.values).readUInt16LE(2*i);
+   return a.player&&n>0&&n<0x4000;
+  }),'Missing weapon casualty '+i);
+ }
+ return attacks;
+}
+
+export function auditCadence(data,q,log){
+ const rows=tag=>traceRows(log,tag);
  const inputs=rows('input'),steps=rows('step').map(v=>v.map(Number)),pages=rows('page');
  check(inputs.length===1&&pages.length===74&&steps.length&&steps.every(([t,n],i)=>n>0&&(!i||steps[i-1][0]+steps[i-1][1]===t)),'Unbroken 401 LCD trace');
  const nes=replay(data,q,...inputs[0].map(buf));
@@ -163,7 +211,18 @@ export function auditCadence(data,q,log){
   gbcFrames:{script:count(()=>true),magic:count(s=>s[8]===11),numbers:count(s=>s[8]===12),
    commit:count(s=>s[8]===13),wipeOwner:count(s=>s[9]===10&&s[10]===10),delay:count(s=>s[8]===10)}
  };
- metrics.delayTickets=waitTickets(action,metrics.nesWaits.delay);
+ const waits=rows('wait').map(r=>r.map(Number)).filter(r=>r[1]===serial);
+ metrics.delayTickets=consumedWaits(action,metrics.nesWaits.delay,waits);
+ const images=rows('action').filter(r=>Number(r[1])===serial);
+ const hardware=images.filter(r=>r[4]==='11'),digits=images.filter(r=>r[4]==='12');
+ if(images.length){
+  check(hardware.length===spell.length&&hardware.every((r,i)=>r[0]===spell[i][0]&&r[5]==='29'),'Magic hardware OAM');
+  check(digits.length===32&&digits.every(r=>r[5]==='28'&&r[6]===digits[0][6])&&
+   nes.values.every((v,i)=>v===buf(digits[0][6]).readUInt16LE(i*2)),'All eight damage values and number pages');
+  metrics.hardware=hardware.map(r=>Number(r[7]));
+  metrics.numberPages=digits.length;
+  metrics.consumed=waits.length;
+ }
  check(metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
  return {scope:'401 single action. ROM FB80 waits vs LCD samples, no NES CPU lag or user input time inferred.',
   actor:nes.actor,damage:nes.values,...metrics,spellHashes:spell.map(s=>Number(s[2])),costs:effectCosts(rows("cost"),serial,metrics.gbcFrames),transfers,frames,nesOps:nes.ops,
@@ -174,7 +233,8 @@ export function auditCadence(data,q,log){
 // The full campaign verifier still requires all its own completion gates.
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const dirs=process.argv.slice(2);
- check(dirs.length===2,'Usage: node tools/battle-cadence.mjs BEFORE_DIR AFTER_DIR');
+ const observed=dirs[0]==='--observed';if(observed)dirs.shift();
+ check(dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed] BEFORE_DIR AFTER_DIR');
  const {data}=await input();
  const {auditSewerVolley}=await import('./shrine-audit.mjs');
  const {campaignBossTiming}=await import('./boss-timing.mjs');
@@ -191,11 +251,22 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
   const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
-  runs.push({key,summary,spell:z.spellHashes});
+  runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,
+   actor:z.actor,damage:z.damage,formation:[entry.formation,entry.counts,entry.type,entry.terrain]});
  }
- check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage or NES script');
- if(runs.every(r=>r.spell.length))check(JSON.stringify(runs[0].spell)===JSON.stringify(runs[1].spell),'Changed magic source or published OAM');
- const [before,after]=runs.map(r=>r.summary);
- check(after.transfers,'Missing post-change counters');
- console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after},null,2));
+ if(observed){
+  // Play time contributes to the battle seed. Independently replay both
+  // sets of numbers, compare only identical published Blizzard artwork.
+  const [a,b]=runs;
+  check(a.actor===b.actor&&JSON.stringify(a.formation)===JSON.stringify(b.formation)&&
+   a.hardware?.length&&JSON.stringify(a.hardware)===JSON.stringify(b.hardware),'Different caster, formation or hardware OAM');
+  console.log(JSON.stringify({scope:'Independent 401 battles with matching spell OAM. Damage and turn order may differ.',
+   runs:runs.map(({summary,damage})=>({...summary,damage}))},null,2));
+ }else{
+  check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage or NES script');
+  if(runs.every(r=>r.spell.length))check(JSON.stringify(runs[0].spell)===JSON.stringify(runs[1].spell),'Changed magic source or published OAM');
+  const [before,after]=runs.map(r=>r.summary);
+  check(after.transfers,'Missing post-change counters');
+  console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after},null,2));
+ }
 }
