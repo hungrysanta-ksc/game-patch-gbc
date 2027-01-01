@@ -38,16 +38,34 @@ static uint8_t first(uint8_t mask){uint8_t i;for(i=0;i<4;i++)if(mask&(128>>i))re
 static void sound(uint8_t v){while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=v&127;native_request=7;}
 static void publish(uint8_t page){next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 void ff3_hit_reset(void) BANKED {active=frame=hit_error=0;}
-static uint8_t party_picture(uint8_t damaging,uint8_t covered){uint8_t i,j,*q,*d,page=party_page^1,*out=page?party_oam1:party_oam0;int16_t x,y,lo=255,hi=-255;
+static uint8_t party_picture(uint8_t damaging,uint8_t covered){uint8_t i,j,end=4,*q,*d,page=party_page^1,*out=page?party_oam1:party_oam0;int16_t x,y,lo=255,hi=-255;
+#ifdef FF3_PAIRED
+ /* 2F/B23C holds the other three actors through the two-tick recoil.
+  * Only the hit actor moves between body 0 and 16. Reuse that body's
+  * published page and raw 90D8 shadow, never a cover/return or stone
+  * page. Revalidate all scanlines after replacing its six records. */
+ if(damaging&&frame>4*cover&&!stone_live){
+  memcpy(out,party_page?party_oam1:party_oam0,160);
+  i=actor;end=i+1;q=animation_source+24*i;d=out+32+24*i;
+  if(!ff3_party_actor_oam(&party_state,i,q))return 0;
+  goto project;
+ }
+#endif
  memset(animation_source,240,160);if(!ff3_party_oam(&party_state,animation_source))return 0;
  if(damaging&&frame==4*cover){q=animation_source+actor*24;for(j=0;j<6;j++,q+=4){if(!q[1])continue;x=party_state.battle_type==0x88?(int8_t)q[3]-16:(int16_t)q[3]-80;if(x<lo)lo=x;if(x>hi)hi=x;}
   fit_x=0;if(party_state.battle_type==0x88){if(lo<1)fit_x=1-lo;}else if(hi>151)fit_x=151-hi;
  }
  memcpy(out,animation_base,160);q=animation_source;d=out+32;
- for(i=0;i<4;i++)for(j=0;j<6;j++,q+=4,d+=4){x=party_state.battle_type==0x88?(int8_t)q[3]-16:(int16_t)q[3]-80;y=(int16_t)q[0]-33-(covered&&i==actor?protected_id:i)*4;
+ i=0;
+#ifdef FF3_PAIRED
+ project:
+#endif
+ for(;i<end;i++){
+  for(j=0;j<6;j++,q+=4,d+=4){x=party_state.battle_type==0x88?(int8_t)q[3]-16:(int16_t)q[3]-80;y=(int16_t)q[0]-33-(covered&&i==actor?protected_id:i)*4;
   if(damaging&&i==actor)x+=fit_x;
   if(q[1]&&(x<0||x>152||y<0||y>136))return 0;
   d[0]=q[1]?y+16:0;d[1]=x+8;d[2]=q[1];d[3]=(q[2]&3)|((q[2]&64)>>1)|((q[2]&128)>>1);
+  }
  }
 #ifdef FF3_SCENE_LAYOUT
  ff3_live_stone_objects(out,1);
