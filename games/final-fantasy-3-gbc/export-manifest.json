@@ -118,8 +118,8 @@
     },
     {
       "path": "tools/journey-audio.mjs",
-      "bytes": 2210,
-      "sha256": "1654d5c70057164a81cfc575b46c81ab102426e1c1cdf053c17d34e73225156a",
+      "bytes": 2274,
+      "sha256": "b9886309277c7a9e5947317d2e4c2e95c0228dfb9f6c1ddddd02fc940ee7a9f5",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -844,8 +844,8 @@
     },
     {
       "path": "tools/scene-roundtrip-audit.lua",
-      "bytes": 22988,
-      "sha256": "d972f48705ab7f6116d8e5de7f5e9448213e9b043235fbc60bc1b7e904d9138f",
+      "bytes": 23044,
+      "sha256": "e7df14a8a9444c263e369f5bcff4c7bfc1d0bed261bb958f865a9abbe6dea9f0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -904,8 +904,8 @@
     },
     {
       "path": "tools/build-scene-layout.mjs",
-      "bytes": 28976,
-      "sha256": "4c540d79815d4996b335404c8507be91c3782c8a3d3e6e0e5620871e24eeb604",
+      "bytes": 29103,
+      "sha256": "0f3d8b6dad1768cdab87596de3e66c850626ebb15e6b817bfa529ec3d198d82d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -1804,8 +1804,8 @@
     },
     {
       "path": "tests/audio-refill-costs.test.mjs",
-      "bytes": 7518,
-      "sha256": "ab7e66a89e47533fb1a74f8b84cd7c75d2980f19a4df4af8a943598af4a3fdae",
+      "bytes": 7990,
+      "sha256": "a81a498a1181f63ed45ee25a78762afca4265f09ccf6746eabb4cd4bccf02fe0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3868,8 +3868,8 @@
     },
     {
       "path": "tools/exploration-pixels.mjs",
-      "bytes": 13020,
-      "sha256": "af39e719f8201e6ee6014cd068a9d323cd28472ccefa614782137b7160bc3400",
+      "bytes": 13473,
+      "sha256": "d46c19579ee0222de9d0169efcb66e68eb23a4f5c6939bf755ba49a56203bdbc",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4306,8 +4306,8 @@
     },
     {
       "path": "src/audio-output.c",
-      "bytes": 5404,
-      "sha256": "1f75fb573bb97b47c1796a9811a1e709a2e7e5ab634447ebdc952680eaeecd86",
+      "bytes": 5982,
+      "sha256": "a46c5f3d2242a43adf97874ecf5dc19f6290f2d1a3f037f8841f955bd561cea0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4318,14 +4318,14 @@
     },
     {
       "path": "src/audio-native.c",
-      "bytes": 20643,
-      "sha256": "7fdd8e0b463834f607eeadcb1ea61a13f6193c2a4aac68998d607cc26027de64",
+      "bytes": 22181,
+      "sha256": "ef0868824cfdd86e1eebb549f74290d838a86e95f607acfc50791c900ebfd6e6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "src/audio-native-irq.inc",
-      "bytes": 5244,
-      "sha256": "9c7bf25026578fe6b9081ec68c44c7795eecd725615f84e8a0a6280c3c32c55c",
+      "bytes": 5874,
+      "sha256": "883e9ea35d79ed5f6db5cbaed1be3be29ff90212a7a24daf0be515ec8153370c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4354,8 +4354,8 @@
     },
     {
       "path": "tools/native-reference.mjs",
-      "bytes": 3860,
-      "sha256": "67e1fcc5cc1b0232ca26474047b1183f2b0eff76f0e83bf5c33c19c8d598a842",
+      "bytes": 4060,
+      "sha256": "e5298fed2c7c5fdce371bab3f0dcbd02b04f0018fc90a63a548af7672eed2864",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4829,7 +4829,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 48658,
-      "sha256": "840efe0d5e72107f14fc2b072416ac36ecfc07ca9296438d0ae15357a44ab52b",
+      "sha256": "6d22eaf2808e5013efa09954acccf551b961b3570b2dfd5d826e0169314fa87b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 372148,
-      "sha256": "b4c6e00bb01e4f4f0337e915d3e36ed614333c608fcb9bb444462f4b18611167",
+      "bytes": 372408,
+      "sha256": "6af05bc04f2921bffbeb25757740d0a54ae264913f5ef2bdb15f86a60f3b82ef",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5902,8 +5902,8 @@
     },
     {
       "path": "tools/battle-cadence.lua",
-      "bytes": 8457,
-      "sha256": "15781020c76de8611fab43b85b6e18fd0aebfe3e1f3cdc7835394e62a15b6aac",
+      "bytes": 8822,
+      "sha256": "cc7ce4552a19d0e395475d32123917215d0f382c79804ee9c39c01cf6e926254",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5920,8 +5920,8 @@
     },
     {
       "path": "tests/amur.test.mjs",
-      "bytes": 18636,
-      "sha256": "29a0269efc6d6dcce49c40f06ddc39eb7b20314e2da665cf637cd0cb2db58b25",
+      "bytes": 18891,
+      "sha256": "69ad61a62a44345cc703c3ba8ea3847a19dbd963fa90c5288c129af505fadf68",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 194322,
-      "sha256": "d1e48ea6d893bb08c9b1e298757e6f2ac80ba29d76a9f75b515637e4e8efe364",
+      "bytes": 195196,
+      "sha256": "b14362ef21ce6a6f30df819867ab5b659bc143dc9364167e856be2c7764f7e04",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6976,26 +6976,26 @@
     },
     {
       "path": "tools/audio-budget.mjs",
-      "bytes": 11049,
-      "sha256": "6e123b2aafc78578ad160495508d44f5c39dbdc77c116dfde3234a718e634f02",
+      "bytes": 11117,
+      "sha256": "2b22740819f7fefc6ca8196fd91c7788ea0b38b83a06eed6494fd69d94f0525e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/audio-budget.lua",
-      "bytes": 2733,
-      "sha256": "792855f35576c7c39a6e1f49c329178027b01630594fce1f54e6645301366cf6",
+      "bytes": 2809,
+      "sha256": "f2b8cbbf78d8c1642d90b14e2997f2471e4b2db5623651467493d33e1d330ebd",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tests/audio-budget.test.mjs",
-      "bytes": 3195,
-      "sha256": "1450bbb3a41428d7ce060a9b084746ca2cede6ba9b0d84d23f93a2991cd52564",
+      "bytes": 4765,
+      "sha256": "d7a1fa2e6bf717ae6084f685bf5e12e26de163f9e6612ca861162d2b58643697",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "docs/audio-budget.md",
-      "bytes": 14552,
-      "sha256": "a155ec1fba5912fd7760c5c5b787aadc6d20d6581ce4b96c4514b66e93fb199f",
+      "bytes": 20687,
+      "sha256": "ef0deda72b21f8797d4ca4a264c4e7cfe36f411a71cbb1c3f8059ca4362b38d7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

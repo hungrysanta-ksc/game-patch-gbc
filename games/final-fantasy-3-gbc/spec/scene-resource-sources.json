@@ -4,27 +4,27 @@
   "sources": [
     {
       "path": "src/audio-native-irq.inc",
-      "sha256": "9c7bf25026578fe6b9081ec68c44c7795eecd725615f84e8a0a6280c3c32c55c",
+      "sha256": "883e9ea35d79ed5f6db5cbaed1be3be29ff90212a7a24daf0be515ec8153370c",
       "sites": []
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "7fdd8e0b463834f607eeadcb1ea61a13f6193c2a4aac68998d607cc26027de64",
+      "sha256": "ef0868824cfdd86e1eebb549f74290d838a86e95f607acfc50791c900ebfd6e6",
       "sites": [
         {
-          "line": 240,
+          "line": 326,
           "text": "if(!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset,&ff3_state,216,1)||"
         },
         {
-          "line": 241,
+          "line": 327,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+216,slot+4,12,1)||"
         },
         {
-          "line": 242,
+          "line": 328,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+228,(void*)&native_pops,2,1)||"
         },
         {
-          "line": 243,
+          "line": 329,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+230,&zero,2,1)){memory_fault=1;ff3_error=27;return;}"
         }
       ]

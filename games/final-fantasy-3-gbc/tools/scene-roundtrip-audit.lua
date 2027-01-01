@@ -446,7 +446,7 @@ emu.addMemoryCallback(function(a,v)
  end
 end,emu.callbackType.write,0xff10,0xff23,emu.cpuType.gameboy)
 emu.addEventCallback(function()emu.log('wind-lcd:'..prologueOff..','..prologueBlank)end,emu.eventType.codeBreak)
-emu.addEventCallback(function()emu.log(string.format('roundtrip-bus:%d,%d,%d,%d,%d,%d,%d,%d,%d',writes,bad,dma,badDma,off,badOff,apu,apuHash,foreignApu))end,emu.eventType.codeBreak)
+emu.addEventCallback(function()if sym.audio_pad then emu.log('roundtrip-sparse:1') end emu.log(string.format('roundtrip-bus:%d,%d,%d,%d,%d,%d,%d,%d,%d',writes,bad,dma,badDma,off,badOff,apu,apuHash,foreignApu))end,emu.eventType.codeBreak)
 
 -- IME/DI does not stop hardware from setting IF. Read the actual IRQ state:
 -- Mesen's debug memory view does not expose IF/TIMA register contents.

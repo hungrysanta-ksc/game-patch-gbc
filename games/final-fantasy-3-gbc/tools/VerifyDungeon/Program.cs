@@ -2819,7 +2819,12 @@ class Program {
         }
         return false;
        }
-       for(int wait=0;Enumerable.Range(0,4).Any(InAisle);wait++){
+       // A free aisle for one frame can still admit a moving elder
+       // from behind the party during the fourteen-step approach.
+       int clearFrames=0;
+       for(int wait=0;wait<=3600;wait++){
+        clearFrames=Enumerable.Range(0,4).Any(InAisle)?0:clearFrames+1;
+        if(clearFrames>=(amurJourney?120:1))break;
         if(wait==3600)throw new Exception("Sewer aisle "+Status()+" actors="+Bytes("object_part1",64));
         JourneyFrame();
        }

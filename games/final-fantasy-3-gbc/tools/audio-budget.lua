@@ -29,6 +29,7 @@
    row[12]=read(p+2)
    for i=0,row[12]-1 do
     local a,x=read(p+18+i*2),read(p+19+i*2)
+    if sym.audio_pad and a==sym.audio_pad-0xff00 then row[12]=row[12]-1 end
     if (a==0x14 or a==0x19 or a==0x1e or a==0x23) and x>=128 then row[13]=row[13]+1 end
     if (a==0x12 or a==0x17 or a==0x21) and x<8 then row[14]=row[14]+1 end
     if a==0x13 or a==0x18 or a==0x1d or a==0x1c then

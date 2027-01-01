@@ -66,3 +66,40 @@ test('conversion validation checks both linked data and output range',()=>{
  table.copy(rom,6*16384);
  assert.throws(()=>conversion(table,rom),/Pitch conversion/);
 });
+
+import {input} from '../tools/source.mjs';
+import {nativeReference} from '../tools/native-reference.mjs';
+
+test('sparse output preserves every deadline, live slot, retrigger and channel image',
+ {skip:!process.env.FF3_AUDIO_ROM_TEST},async()=>{
+ const {data}=await input();
+ // Bounded synthetic conversion page. The integration replay separately
+ // verifies the actual linked table and the physical APU bus.
+ const table=Buffer.alloc(4128);
+ for(let t=0;t<2048;t++)table.writeUInt16LE(t,2*t);
+ const dense=[],slots=[],live=[],dues=[];
+ const a=nativeReference(data,table,{onWrite:(r,v)=>dense.push([r,v])});
+ const b=nativeReference(data,table,{sparse:true,onEvent:t=>dues.push(t),
+  onSlot:(r,v,skip)=>slots.push(skip?null:[r,v]),onWrite:(r,v)=>live.push([r,v])});
+ const cache=new Map();
+ let skipped=0,mixed=0,silent=0;
+ for(let n=1;;n++){
+  const x=a.advanceToEvent(n),y=b.advanceToEvent(n);
+  for(const key of ['ticks','events','sourceHash','pops','hardware','state','done'])assert.deepEqual(y[key],x[key]);
+  assert.deepEqual(dues,[x.due]);
+  const expected=dense.map(([r,v])=>{
+   const skip=[3,8,12,13].includes(r)&&cache.get(r)===v;
+   cache.set(r,v);
+   return skip?null:[r,v];
+  });
+  assert.deepEqual(slots,expected);
+  assert.deepEqual(live,expected.filter(Boolean));
+  skipped+=dense.length-live.length;
+  if(live.length&&live.length<dense.length)mixed++;
+  if(!live.length&&dense.length)silent++;
+  assert.equal(x.gbWrites-y.gbWrites,skipped);
+  slots.length=live.length=dense.length=dues.length=0;
+  if(x.done)break;
+ }
+ assert.ok(mixed&&silent);
+});
