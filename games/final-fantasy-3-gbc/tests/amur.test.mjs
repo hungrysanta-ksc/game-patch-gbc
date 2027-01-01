@@ -1,4 +1,4 @@
-import {splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -405,4 +405,21 @@ test('401 LCD boundaries include acquisition and field handoff without counting 
  assert.throws(()=>splitSewerFrames(scope,steps.slice(0,-1)));
  assert.throws(()=>splitSewerFrames(scope,steps.filter(s=>s.op!==12)));
  assert.throws(()=>splitSewerFrames([[100,102,119,125]],steps));
+});
+
+test('BCB1 separates setup, first publication, repeat and release across 37 stages',()=>{
+ const frames=Array.from({length:74},(_,i)=>({picture:i>>1,gbcLcd:105+i+(i>=8?3:0)+(i>=27?2:0)}));
+ const shadows=frames.map(({gbcLcd,picture})=>[gbcLcd,picture>=8?1:0,123]);
+ const audit=()=>wipeTimeline(frames,100,86,shadows);
+ const {stages,...time}=audit();
+ assert.deepEqual(time,{setup:5,firstExtra:3,repeatExtra:2,release:2,changes:1});
+ assert.equal(stages[4].extra,3);
+ assert.equal(stages[13].repeat,2);
+ shadows[27][2]++;
+ assert.throws(audit,/Changed OAM/);
+ shadows[27][2]--;
+ shadows[26][0]--;
+ assert.throws(audit,/OAM sample/);
+ shadows.pop();
+ assert.throws(audit,/Complete BCB1/);
 });
