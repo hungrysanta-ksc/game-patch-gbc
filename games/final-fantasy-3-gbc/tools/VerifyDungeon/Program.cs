@@ -2800,6 +2800,9 @@ class Program {
        if(amurJourney){
         Tap("SDDAADDAABDDDAADDDDAAB");
         Assert(PartyByte(256)==8,"Lower sewer thief "+Status());Snapshot("sewer-thief");
+        // Enter the confusion packs with the wounded party restored using
+        // the learned Cure command. Leave the measured rescue input intact.
+        Tend(100);
        }
        Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
        Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");

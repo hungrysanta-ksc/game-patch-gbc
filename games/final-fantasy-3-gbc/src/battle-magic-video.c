@@ -44,6 +44,9 @@ extern uint8_t __at(0xdd00) party_oam1[160];
 extern volatile uint8_t party_page,party_pending,party_work,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
+#ifdef FF3_PAIRED
+void ff3_effect_wait(void) NONBANKED;
+#endif
 #define packed battle_workspace.map
 /* The current original OAM stays in animation_source through all four waits.
  * Future source OAM occupies unused scratch beside the retained line counts;
@@ -54,6 +57,9 @@ void ff3_native_service(void) NONBANKED;
 /* Offset 310 follows the six census bytes until release. */
 #define residual_count battle_workspace.map[310]
 #define next_target battle_workspace.map[311]
+/* Only live after freeze has released this space. Six X positions
+ * repeat across all three pairs of B765 rows, including blanks. */
+#define grid_x (battle_workspace.map+312)
 #define base (battle_workspace.map+576)
 #define glyph (battle_workspace.map+648)
 #define pairs (battle_workspace.map+648)
@@ -64,7 +70,13 @@ void ff3_native_service(void) NONBANKED;
 static uint8_t reverse_bits(uint8_t v){v=((v&85)<<1)|((v>>1)&85);v=((v&51)<<2)|((v>>2)&51);return(v<<4)|(v>>4);}
 static void orient(uint8_t*out,uint8_t a){uint8_t y,i;for(y=0;y<8;y++){i=(a&64?7-y:y)*2;out[y*2]=a&32?reverse_bits(glyph[i]):glyph[i];out[y*2+1]=a&32?reverse_bits(glyph[i+1]):glyph[i+1];}}
 static void request(uint8_t page){next_page=page;party_pending=1;}
-static void complete(void){while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
+static void complete(void){
+#ifdef FF3_PAIRED
+ ff3_effect_wait();
+#else
+ while(party_pending){ff3_native_service();__asm halt __endasm;}
+#endif
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 static void publish(uint8_t page){request(page);complete();}
 static void sound(uint8_t v){while(native_request){ff3_native_service();__asm halt __endasm;}native_argument=v&127;native_request=v==255?8:7;}
 #ifdef FF3_PAIRED
@@ -222,7 +234,7 @@ static uint8_t borrow(void){uint16_t at;uint8_t i,ok,step,*q,*below,paired,*tile
   /* These retained cells do not move until release(). Count their real
    * clipped 16px hardware span once for the entire magic action. */
   y=(int16_t)dst[0]-16;end=dst[0];if(y<0)y=0;if(end>144)end=144;
-  for(;y<end;y++)packed[y]++;ff3_native_service();
+  for(;y<end;y++)if(++packed[y]>10)return 0;ff3_native_service();
  }
  /* No consumer owns these pairs until clear() publishes tall OAM. Collect
   * all retained cells before the bounded transfer, not one wait per cell. */
@@ -288,23 +300,26 @@ static uint8_t project(void){uint8_t i,j,pair=0,n=0,*out=prepared_page?party_oam
   {dx=p->back?-16:-80;dy=-33-target*4;}
   /* B765..B797 resets X after each six cells: every row has the same Xs,
    * including transparent cells, horizontal flips and back attacks. */
-  for(i=0;i<6;i++){q=future_source+i*4;x=((p->back&&!p->enemy)?(int8_t)q[3]:(int16_t)q[3])+dx;if(x<minx)minx=x;}
+  for(i=0;i<6;i++){q=future_source+i*4;x=((p->back&&!p->enemy)?(int8_t)q[3]:(int16_t)q[3])+dx;if(x<minx)minx=x;grid_x[i]=q[3];}
   /* Use the complete 48px extent, not the changing opaque silhouette. */
   miny=(int16_t)p->y-(p->enemy?16:((props&32)?24:12))+dy;
   if(minx<0)dx-=minx;else if(minx>112)dx-=minx-112;
   if(miny<0)dy-=miny;else if(miny>96)dy-=miny-96;
+  /* Save X relative to the final grid origin. Preserve the signed
+   * party wrap and reject out-of-view nonblank cells as before. */
+  for(i=0;i<6;i++){x=((p->back&&!p->enemy)?(int8_t)grid_x[i]:(int16_t)grid_x[i])+dx;grid_x[i]=x<0||x>152?0:x+8;}
   code=p->code&127;
   if(code!=last_code){record=assets+10;for(i=0;i<frame_count;i++,record+=19){ff3_party_copy(bank,record,&a,1);if(a==code)break;}if(i==frame_count)return 0;ff3_party_copy(bank,record+1,pairs,18);last_code=code;}
+  a=11|(((p->code>>7)^p->back^p->enemy)?32:0)|(p->vertical?64:0);
+  q=out;
   for(i=0;i<3;i++){
    y=(int16_t)p->y-(p->enemy?16:((props&32)?24:12))+(p->vertical?(2-i)*16:i*16)+dy;
    if(y<0||y>128)return 0;grid_rows[i*2]=y;grid_rows[i*2+1]=0;
    for(j=0;j<6;j++,pair++){
    if(pairs[pair]==255)continue;
-   q=future_source+(i*12+j)*4;
-   x=((p->back&&!p->enemy)?(int8_t)q[3]:(int16_t)q[3])+dx;
-   y=grid_rows[i*2];
-   if(x<0||x>152||y<0||y>128)return 0;
-   out[n*4]=y+16;out[n*4+1]=x+8;out[n*4+2]=pairs[pair]*2;out[n*4+3]=11|(((p->code>>7)^p->back^p->enemy)?32:0)|(p->vertical?64:0);n++;grid_rows[i*2+1]++;
+   if(grid_x[j]<8||grid_x[j]>160)return 0;
+   *q++=y+16;*q++=grid_x[j];*q++=pairs[pair]*2;*q++=a;
+   n++;grid_rows[i*2+1]++;
    if(!(pair&3))ff3_native_service();
   }
   }
@@ -323,8 +338,8 @@ static uint8_t project(void){uint8_t i,j,pair=0,n=0,*out=prepared_page?party_oam
  magic_prepare_stage=3;return 1;
 }
 static uint8_t capacity(void){uint8_t i,y,end,n;
- /* Empty source pictures still validate the retained OBJ scanline census. */
- if(!prepared_kind){for(y=0;y<144;y++)if(packed[y]>10)return 0;magic_prepare_stage=4;return 1;}
+ /* borrow() already checked the invariant retained census for empty pictures. */
+ if(!prepared_kind){magic_prepare_stage=4;return 1;}
  /* B765's fixed grid becomes three disjoint native 16px rows. Count all
   * cells in each row together against the resident retained-OBJ census.
   * No pixel or object is dropped, and the actual ten-per-line limit stays. */

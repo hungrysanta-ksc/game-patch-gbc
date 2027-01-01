@@ -176,14 +176,9 @@ static void update_edges(uint8_t frame){
   ff3_native_service();
  }
 }
+void ff3_wipe_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end) NONBANKED;
 static void send_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end){
- uint8_t n;uint16_t address=page?0x9c40:0x9840;
- while(y<end){
-  n=end-y;if(n>6)n=6;
-  memcpy(text_staging,battle_workspace.map+(attr?352:0)+32u*y,32u*n);
-  ff3_text_copy(attr,address+32u*y,text_staging,32u*n);
-  ff3_native_service();y+=n;
- }
+ if(y<end){ff3_wipe_rows(page,attr,y,end);ff3_native_service();}
 }
 /* The first page uses the common builder. On the second, restore A247
  * once to pin pristine tile IDs. Never mask the previous frame's COW
@@ -199,5 +194,43 @@ uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mas
  send_rows(page,0,low[page],high[page]);
  low[page]=11;high[page]=0;
  return 1;
+}
+#endif
+
+#if defined(FF3_WORLD) && !defined(STATE_HOST)
+/* Cold B93A/B96F appearance. Keep its lookup tables beside the
+ * projection, away from the per-cell BB13/stone kernels in bank 124.
+ * No mapped pointer crosses the call. The video owner publishes only
+ * after all scanlines are ready, just as before. */
+#include "battle-profile.h"
+#define RESERVE_FADE
+#include "world-extra.h"
+extern volatile uint8_t reserve_active;
+extern uint8_t reserve_frame;
+extern volatile uint16_t scene_formation;
+void ff3_native_service(void) NONBANKED;
+uint8_t ff3_reserve_lines(uint8_t base) BANKED {
+ uint8_t *wave=(uint8_t*)0xd600,*lines,i,v,other=base^8;
+ if(!reserve_frame){
+  /* No summoned slot has separate OBJ pixels. Preserve the existing
+   * actor fragments during the scan, then publish the canonical OAM. */
+  memset(wave,base,132);memset(wave+80,other,52);
+  for(i=0;i<8;i++)wave[48+reserve_fade[i]]=other;
+ }
+ v=reserve_active==1?113:1;lines=(uint8_t*)(0xd800u+v);
+ memset(lines,base,108);
+ if(reserve_frame){
+  const uint8_t*rows=wave+reserve_frame-1;
+  if(FF3_DIVIDES(scene_formation)){
+   for(i=0;i<80;i++){
+    lines[23+i]=rows[division_rows[i]];
+    if(!(i&31))ff3_native_service();
+   }
+  }else for(i=0;i<84;i++){
+   lines[15+i]=rows[reserve_rows[i]];
+   if(!(i&31))ff3_native_service();
+  }
+ }
+ return v;
 }
 #endif

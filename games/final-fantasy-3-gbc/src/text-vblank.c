@@ -260,6 +260,17 @@ void ff3_water_copy(void) NONBANKED {
  pending=12;finish();
 }
 #endif
+#ifdef FF3_PAIRED
+/* BB13 owns D200..D4BF until finish(). The descriptor never escapes
+ * this synchronous call. Only complete tile rows, in the same plane,
+ * and only the two inactive-page destinations are allowed. */
+void ff3_wipe_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end) NONBANKED {
+ if(pending||page>1||attr>1||y>=end||end>11||scene_video_owner!=FF3_VIDEO_BATTLE){text_transfer_fault=1;return;}
+ transfer_source=0xd200u+352u*attr+32u*y;
+ transfer_address=(page?0x9c40u:0x9840u)+32u*y;
+ transfer_count=32u*(end-y);transfer_bank=attr;pending=1;finish();
+}
+#endif
 void ff3_text_drain(void) NONBANKED {finish();}
 void ff3_text_copy(uint8_t bank,uint16_t address,const uint8_t *data,uint16_t count) NONBANKED {
  if(!count)return;

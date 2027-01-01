@@ -250,6 +250,9 @@ checkEncounterAssets(bytes,s,data);
 // Direct cell calls are safe only while their display owner and kernels
 // share the selected code bank. Never silently relocate just one side.
 for(const name of ['ff3_enemy_build','ff3_cell_mask_local','ff3_cell_paint_local','ff3_cell_pool_tile_local'])check((s['_'+name]>>>16)===124,'Same-bank cell kernel '+name);
+if(paired)check((s._ff3_reserve_lines>>>16)===151&&(s._ff3_cell_source_local>>>16)===124&&
+ s._ff3_wipe_rows>0&&s._ff3_wipe_rows<0x4000&&s._ff3_effect_wait>0&&s._ff3_effect_wait<0x4000,
+ 'B93A projection in 151, local BB13 source in 124, fixed transfer and audio waits');
 check((s._ff3_live_stone_footer>>>16)===124,'Stone footer shares the paint kernel bank');
 for(const name of ['patterns','ids','glyphs'])check((s['_live_stone_'+name]>>>16)===127,'Immutable stone bank '+name);
 if(paired){

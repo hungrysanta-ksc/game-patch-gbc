@@ -84,6 +84,42 @@ function replay(data,q,seed,dead){
  return {actor,values,ops,pages,frames:m.waits.length-1};
 }
 
+// LCD-end attribution, matching pace-step. Intervals are exclusive.
+// overlap is part of audio time, never a fifth addend. Audio includes
+// empty polls. A descriptor includes both the wait and the DMA itself.
+export function effectCosts(rows,serial,frames){
+ if(!rows.length)return undefined; // Before the observer was installed.
+ return Object.fromEntries(['magic','wipe'].map(name=>{
+  const sample=rows.filter(r=>r[0]===name&&Number(r[1])===serial);
+  check(sample.length===1&&sample[0].length===12,'Unique cost record for '+name);
+  const values=sample[0].slice(2).map(Number);
+  const [hz,foreground,audio,transfer,display,overlap,services,packets,descriptors,lcd]=values;
+  const total=foreground+audio+transfer+display;
+  check(values.every(v=>Number.isSafeInteger(v)&&v>=0)&&hz===8388608&&
+   lcd===(name==='magic'?frames.magic:frames.wipeOwner)&&total===lcd*140448&&
+   overlap<=audio&&services&&packets&&descriptors,'Exclusive LCD clock coverage for '+name);
+  const ms=t=>Math.round(t*10000/hz)/10;
+  return [name,{frames:lcd,foregroundMs:ms(foreground),audioMs:ms(audio),
+   transferMs:ms(transfer),displayMs:ms(display),audioDuringWaitMs:ms(overlap),
+   services,packets,descriptors}];
+ }));
+}
+
+// battle-script.c issues one new ticket per 0A wait, irrespective of
+// the LCD duration of a ticket. Count a held ticket once. Retain its
+// full elapsed time in gbcFrames.delay and reject gaps or early A.
+export function waitTickets(action,expected){
+ const waits=action.filter(s=>s[8]===10);
+ const ids=[];
+ for(const s of waits){
+  check(s[7]===2&&s[1]>0,'0A must be a visible wait');
+  if(ids.at(-1)!==s[6])ids.push(s[6]);
+ }
+ check(ids.length===expected&&ids.every((id,i)=>!i||id===((ids[i-1]+1)&255)),
+  'Preserve consecutive 0A requests');
+ return ids.length;
+}
+
 export function auditCadence(data,q,log){
  const rows=tag=>[...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
   .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')))
@@ -116,14 +152,21 @@ export function auditCadence(data,q,log){
  check(action[0]?.[8]===5&&action.at(-1)[8]===255,'Complete Blizzard action');
  const count=f=>action.reduce((n,s)=>n+(f(s)?s[1]:0),0);
  const first=op=>nes.ops.find(v=>v.op===op).frame;
+ const spell=rows('spell').filter(s=>Number(s[1])===serial);
+ if(spell.length){
+  const checkTimes=spell.every(([t,,h],i)=>/^\d+$/.test(h)&&Number(h)<=0xffffffff&&
+   (!i||Number(t)>Number(spell[i-1][0]))&&Number(t)>=action[0][0]&&Number(t)<action.at(-1)[0]+action.at(-1)[1]);
+  check(checkTimes,'Magic OAM publication order');
+ }
  const metrics={
   nesWaits:{script:nes.frames,magic:first(12)-first(11),numbers:first(8)-first(12),commit:first(10)-first(13),wipePages:74,delay:first(4)-first(10)},
   gbcFrames:{script:count(()=>true),magic:count(s=>s[8]===11),numbers:count(s=>s[8]===12),
    commit:count(s=>s[8]===13),wipeOwner:count(s=>s[9]===10&&s[10]===10),delay:count(s=>s[8]===10)}
  };
- check(metrics.gbcFrames.delay===metrics.nesWaits.delay&&metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
+ metrics.delayTickets=waitTickets(action,metrics.nesWaits.delay);
+ check(metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
  return {scope:'401 single action. ROM FB80 waits vs LCD samples, no NES CPU lag or user input time inferred.',
-  actor:nes.actor,damage:nes.values,...metrics,transfers,frames,nesOps:nes.ops,
+  actor:nes.actor,damage:nes.values,...metrics,spellHashes:spell.map(s=>Number(s[2])),costs:effectCosts(rows("cost"),serial,metrics.gbcFrames),transfers,frames,nesOps:nes.ops,
   lcdSteps:steps.map(([frame,length,turn,menu,command,active,ticket,kind,op,owner,request])=>({frame,length,turn,menu,command,active,ticket,kind,op,owner,request}))};
 }
 
@@ -146,11 +189,12 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   check(q.inputOnly&&q.boots===1&&flight&&first&&entry,'Single-boot controller trace');
   const volley=auditSewerVolley(data,q);
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
-  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,transfers:z.transfers,
+  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
-  runs.push({key,summary});
+  runs.push({key,summary,spell:z.spellHashes});
  }
  check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage or NES script');
+ if(runs.every(r=>r.spell.length))check(JSON.stringify(runs[0].spell)===JSON.stringify(runs[1].spell),'Changed magic source or published OAM');
  const [before,after]=runs.map(r=>r.summary);
  check(after.transfers,'Missing post-change counters');
  console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after},null,2));

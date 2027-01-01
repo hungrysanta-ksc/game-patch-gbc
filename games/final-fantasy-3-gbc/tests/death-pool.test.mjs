@@ -356,6 +356,7 @@ test('BB94 intervals and alternating page updates preserve skipped edges',{skip:
  try{
   const text=await fs.readFile('src/battle-death.c','utf8');
   const fn=name=>text.match(new RegExp('^(?:static )?(?:void|uint8_t) '+name+'\\([\\s\\S]*?^\\}','m'))[0];
+  const dma=(await fs.readFile('src/text-vblank.c','utf8')).match(/^void ff3_wipe_rows[\s\S]*?^\}/m)[0];
   await fs.writeFile(path.join(dir,'wipe.c'),`
 #include <assert.h>
 #include <stdint.h>
@@ -369,11 +370,19 @@ static struct {uint8_t map[704];} battle_workspace;
 static uint8_t pages[2][352],table[624],frame;
 void ff3_native_service(void){}
 void ff3_party_copy(uint8_t bank,const void*s,void*d,uint16_t n){memcpy(d,s,n);}
-void ff3_text_copy(uint8_t bank,uint16_t address,const void*s,uint16_t n){
- int page=address>=0x9c40,at=address-(page?0x9c40:0x9840);
- assert(!bank&&at>=0&&!(at%32)&&!(n%32)&&n<=192&&at+n<=352);
- memcpy(pages[page]+at,s,n);
+#define NONBANKED
+#define FF3_VIDEO_BATTLE 2
+static int scene_video_owner=2,pending,text_transfer_fault,transfer_bank;
+static uint16_t transfer_source,transfer_address,transfer_count;
+void finish(void){
+ int page=transfer_address>=0x9c40;
+ int offset=transfer_address-(page?0x9c40:0x9840);
+ assert(pending==1&&offset>=0&&!(offset%32)&&!(transfer_count%32)&&transfer_count&&offset+transfer_count<=352);
+ assert(transfer_source==0xd200+352*transfer_bank+offset);
+ if(!transfer_bank)memcpy(pages[page]+offset,battle_workspace.map+offset,transfer_count);
+ pending=0;
 }
+${dma}
 void ff3_cell_pool_bound(uint8_t n){
  int count=0;
  for(int i=live_head;i!=255;i=links[i])assert(++count<=156);
