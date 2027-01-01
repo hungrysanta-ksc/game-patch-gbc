@@ -1,3 +1,4 @@
+import {effectCosts,waitTickets} from '../tools/battle-cadence.mjs';
 import {sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -119,4 +120,27 @@ test('sewer captures keep the measured publication clock across a busy page flip
  assert.equal(sewerPageClock(s),112);
  samples.pop();
  assert.throws(()=>sewerPageClock(s),/Sewer capture sequence/);
+});
+
+test('401 cost attribution isolates the caster and counts overlapping audio once',()=>{
+ const frame=140448,frames={magic:1,wipeOwner:1};
+ const row=name=>[name,6,8388608,frame/4,frame/4,frame/4,frame/4,2000,9,2,1,1];
+ const good=[row('magic'),row('wipe')];
+ const r=effectCosts([...good,['magic',1]],6,frames);
+ assert.equal(r.magic.audioMs,r.magic.transferMs);
+ assert.ok(r.wipe.audioDuringWaitMs>0);
+ for(const field of [3,7,11]){
+  const bad=good.map(x=>[...x]);bad[0][field]+=frame;
+  assert.throws(()=>effectCosts(bad,6,frames));
+ }
+ assert.throws(()=>effectCosts(good.slice(1),6,frames));
+ assert.equal(effectCosts([],6,frames),undefined);
+});
+
+test('0A needs all consecutive wait tickets even when an LCD sample repeats',()=>{
+ const row=(id,n=1)=>[10,n,2,3,6,1,id,2,10];
+ assert.equal(waitTickets([row(255,2),row(0)],2),2);
+ assert.throws(()=>waitTickets([row(5,2)],2));
+ assert.throws(()=>waitTickets([row(5),row(7)],2));
+ assert.throws(()=>waitTickets([row(5),row(5)],2));
 });

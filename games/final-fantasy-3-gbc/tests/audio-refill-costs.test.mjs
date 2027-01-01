@@ -5,3 +5,57 @@ test('refill bursts partition audio service and retain worst wait phase',()=>{
  assert.throws(()=>refillCosts('',p),/Complete/);assert.throws(()=>refillCosts(s,[{costs:{audioService:1001}}]),/Complete/);
  assert.throws(()=>refillCosts(s.replace('4194304','8388609'),p),/domain/);
 });
+
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+
+test('B7A9 and BCB1 stop polling only until refill, request or OAM publication',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-wait-'));
+ try{
+  const source=await fs.readFile('src/audio-native.c','utf8');
+  const fn=source.match(/^void ff3_effect_wait\(void\)[\s\S]*?^\}/m)[0].replace('__asm halt __endasm;','irq();');
+  await fs.writeFile(path.join(dir,'wait.c'),`
+#include <assert.h>
+#include <stdint.h>
+#define NONBANKED
+#define FF3_AUDIO_AHEAD 205
+static uint16_t now,prepare_due,lead,stop,request_at,elapsed,service_at[80];
+static uint8_t party_pending,native_request,cache_request,calls,flip;
+static uint16_t ff3_clock_now(void){return now;}
+static void irq(void){
+ now++;elapsed++;assert(elapsed<=stop);
+ if(elapsed==request_at)native_request=1;
+ if(elapsed==stop)party_pending=0;
+}
+static void ff3_native_service(void){
+ assert(calls<80);
+ service_at[calls++]=elapsed;
+ if((int16_t)(prepare_due-now)<=lead)prepare_due+=34;
+ native_request=0;
+ if(flip)party_pending=0;
+}
+${fn}
+int main(void){
+ for(cache_request=2;cache_request<=3;cache_request++){
+  lead=cache_request==2?205:274;
+  for(int wrap=0;wrap<2;wrap++)for(stop=1;stop<=73;stop++)for(request_at=1;request_at<=74;request_at++){
+   party_pending=1;calls=elapsed=native_request=0;
+   now=wrap?65521:100;prepare_due=now+lead+3;
+   ff3_effect_wait();
+   int next=0;
+   for(int n=0;n<stop;n++)if(!n||n==request_at||n%34==3)assert(next<calls&&service_at[next++]==n);
+   assert(calls==next&&elapsed==stop);
+  }
+ }
+ party_pending=flip=1;elapsed=calls=0;ff3_effect_wait();assert(calls==1&&!elapsed);
+ return 0;
+}`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'wait.exe':'wait';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','wait.c','/Fe:'+exe]:['-std=c11','wait.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const r=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(r.status,0,r.stdout+r.stderr+(r.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

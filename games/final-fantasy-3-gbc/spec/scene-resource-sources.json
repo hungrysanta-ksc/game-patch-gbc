@@ -9,7 +9,7 @@
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "b4d0f9b9268067c030b65b60d59fa65ef26bac7bb430d52b596f7479d7c6d845",
+      "sha256": "d7504ec5f43c72f1e506d50096d5eb970d89036b84b51dc3a36ab7ea960cac5e",
       "sites": [
         {
           "line": 147,
@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "ff3aaa70913929c55e68329b2f5f911a55eb7b2ee0a933e8567111ff3ca9c27b",
+      "sha256": "c202c3d46d26e974d6150ee8dcce51af642be9b35120ca0bf0a7c3305b850276",
       "sites": [
         {
           "line": 48,
@@ -508,7 +508,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "383a37e08479ff149abb9fb3d77658ba929e397ca872e57e3035f04c8b8a1fcf",
+      "sha256": "8019386a9c855c3cf5862f77e88033d944624e0da2a8eafd04e5307b0b0705d3",
       "sites": [
         {
           "line": 40,
@@ -1495,7 +1495,7 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "9c3f0372d3fc0ac8ed700bc7bea841cb1ac0b2069a2407a17c780befe09d15a3",
+      "sha256": "7fb667d1b08de91e66e32ee527e5f1113b25b9e79b01fe0558bcabeb06e24b30",
       "sites": [
         {
           "line": 8,

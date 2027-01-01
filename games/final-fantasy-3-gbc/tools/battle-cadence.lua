@@ -3,8 +3,61 @@
 do
  local frame,last,at,steps,pictures=0,'',0,{},{}
  local seed,dead
+ local spells={}
  local function sewer()
   return read(sym.scene_phase)==3 and read(sym.scene_formation)==145 and read(sym.scene_formation+1)==1
+ end
+ -- Exclusive master-clock intervals. Attribute overlap to the producer
+ -- first, then the pending transfer, OAM publication, or foreground work.
+ -- Compare using the same end-of-LCD owner as pace-step. No ROM counters.
+ local cost,watch,flags={},nil,{}
+ local pending=sym.text_transfer_max_frames+2
+ local clock,rate,bin
+ local function empty() return {0,0,0,0,0,0,0,0} end
+ local function charge()
+  local t=emu.getState()
+  local n=t.masterClock-clock
+  clock=t.masterClock
+  local k=flags[1]~=0 and 2 or flags[2]~=0 and 3 or flags[3]~=0 and 4 or 1
+  bin[k]=bin[k]+n
+  if k==2 and (flags[2]~=0 or flags[3]~=0) then bin[5]=bin[5]+n end
+ end
+ local function sample()
+  if not watch then
+   if not sewer() then return end
+   watch={sym.native_busy,pending,sym.party_pending,sym.native_tail}
+   local t=emu.getState()
+   clock=t.masterClock;rate=t.clockRate;bin=empty()
+   for k,p in ipairs(watch) do
+    flags[k]=read(p)
+    watch[k]={p,emu.addMemoryCallback(function(_,v)
+     charge()
+     if k==1 and v~=0 then bin[6]=bin[6]+1 end
+     if k==4 and v~=flags[k] then bin[7]=bin[7]+1 end
+     if k==2 and v~=0 and flags[k]==0 then bin[8]=bin[8]+1 end
+     flags[k]=v
+    end,emu.callbackType.write,p,p,emu.cpuType.gameboy)}
+   end
+   return
+  end
+  charge()
+  if not sewer() then
+   for _,w in ipairs(watch) do emu.removeMemoryCallback(w[2],emu.callbackType.write,w[1],w[1],emu.cpuType.gameboy) end
+   watch=nil
+   return
+  end
+  if read(sym.action_enabled)==1 and read(sym.turn_phase)==2 then
+   local a=sym.action_script
+   local name=read(a+24)==11 and 'magic' or
+    (read(sym.animation_video_owner)==10 and read(sym.animation_state+102)==10) and 'wipe'
+   if name then
+    name=name..','..read(sym.command_serial)
+    local row=cost[name] or {0,0,0,0,0,0,0,0,0}
+    for i=1,8 do row[i]=row[i]+bin[i] end
+    row[9]=row[9]+1;cost[name]=row
+   end
+  end
+  bin=empty()
  end
  local function hex(a,n)
   local s=''
@@ -15,7 +68,7 @@ do
   if last~='' then steps[#steps+1]=at..','..(frame-at)..','..last end
  end
  emu.addEventCallback(function()
-  frame=frame+1
+  frame=frame+1;sample()
   local s=''
   if sewer() then
    local a=sym.action_script
@@ -29,8 +82,16 @@ do
   if s~=last then finish();at=frame;last=s end
  end,emu.eventType.endFrame)
  emu.addMemoryCallback(function(_,v)
-  if v~=0 or read(sym.party_pending)==0 or not sewer() or read(sym.action_enabled)~=1 or
-     read(sym.animation_video_owner)~=10 or read(sym.animation_state+102)~=10 then return end
+  if v~=0 or read(sym.party_pending)==0 or not sewer() or read(sym.action_enabled)~=1 then return end
+  if read(sym.animation_video_owner)==29 and read(sym.action_script+24)==11 then
+   -- The LCD handler clears pending after OAM DMA. Include all 40
+   -- hardware slots and the original 160-byte B765 source shadow.
+   local h=0
+   for i=0,159 do h=(h*33+emu.read(i,44))&0xffffffff end
+   for i=0,159 do h=(h*33+read(0xd600+i))&0xffffffff end
+   spells[#spells+1]=table.concat({frame,read(sym.command_serial),h},',')
+  end
+  if read(sym.animation_video_owner)~=10 or read(sym.animation_state+102)~=10 then return end
   -- Actual BG tile bitplanes, excluding the unrelated terrain and UI.
   dead=hex(sym.animation_state+32,8)
   local base=0x1840+read(sym.resident_page)*1024
@@ -48,6 +109,8 @@ do
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addEventCallback(function()
   if #pictures~=74 or sewer() then return end
+  for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
+  for name,row in pairs(cost) do emu.log('pace-cost:'..name..','..rate..','..table.concat(row,',')) end
   emu.log('pace-input:'..seed..','..dead)
   for i=1,#steps,20 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+19,#steps))) end
   for i=1,#pictures,10 do emu.log('pace-page:'..table.concat(pictures,';',i,math.min(i+9,#pictures))) end

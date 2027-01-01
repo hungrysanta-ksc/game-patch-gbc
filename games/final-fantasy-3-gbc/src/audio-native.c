@@ -373,3 +373,22 @@ native_busy=0;native_ready=0xa5;
  }
 }
 #endif
+
+#ifdef FF3_PAIRED
+/* B7A9 and BCB1 wait for the issued picture, while the independent
+ * TIMA consumer drains the queue. Poll the producer at its next due
+ * threshold, not after every timer IRQ. Only these two owners enter
+ * with work=2 (205 ticks) or work=3 (274). A request always wins.
+ * No deadline survives a poll, a page flip or a change of owner. */
+extern volatile uint8_t party_pending;
+void ff3_effect_wait(void) NONBANKED {
+ uint16_t wake;
+ while(party_pending){
+  ff3_native_service();
+  if(!party_pending)return;
+  wake=prepare_due-(cache_request==3?274u:FF3_AUDIO_AHEAD);
+  do{__asm halt __endasm;}
+  while(party_pending&&!native_request&&(int16_t)(wake-ff3_clock_now())>0);
+ }
+}
+#endif

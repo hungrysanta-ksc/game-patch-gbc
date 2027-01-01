@@ -95,6 +95,12 @@ const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':
  process.argv.includes('--checkpoint')?'checkpoint-runner':process.argv.includes('--sasune')?'sasune-runner':
  process.argv.includes('--kazus')||process.argv.includes('--spring-probe')?'town-runner':'campaign-runner');
 const romSha256=hash(bytes),symbolEntries=Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535);
+// The read-only 401 profiler watches the private descriptor as well as
+// exported WRAM symbols. Verify the linked LD A,(pending) before tracing.
+if(amur){
+ const pc=all._ff3_text_transfer_idle;
+ check(pc<0x4000&&bytes[pc]===0xfa&&bytes.readUInt16LE(pc+1)===all._text_transfer_max_frames+2,'401 DMA observer address');
+}
 const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
 const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
@@ -401,6 +407,7 @@ if(valleyResume){
    trip.volley=auditSewerVolley(data,q);
    const {auditCadence}=await import('./battle-cadence.mjs');
    trip.cadence=auditCadence(data,q,log);
+   if(!reuse)check(trip.cadence.costs&&trip.cadence.spellHashes.length,'401 effect clock and published OAM');
   }else if(kraken){
    const {auditKrakenCampaign}=await import('./kraken-audit.mjs');
    trip=await auditKrakenCampaign(data,q,sound,local);

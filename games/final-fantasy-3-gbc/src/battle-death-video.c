@@ -28,8 +28,7 @@ static uint8_t active;
 #ifdef FF3_WORLD
 #include "rising-plane.h"
 #include "tower-planes.h"
-#define RESERVE_FADE
-#include "world-extra.h"
+uint8_t ff3_reserve_lines(uint8_t base) BANKED;
 extern volatile uint8_t reserve_next,reserve_active;
 extern uint8_t reserve_frame;
 extern volatile uint16_t scene_formation;
@@ -51,6 +50,9 @@ extern uint8_t __at(0xdd00) party_oam1[160];
 extern volatile uint8_t party_page,party_pending,party_work,native_request,native_argument;
 extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
+#ifdef FF3_PAIRED
+void ff3_effect_wait(void) NONBANKED;
+#endif
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
 #ifdef FF3_PAIRED
@@ -166,7 +168,10 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
  uint16_t key;uint8_t page;
  ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
  key=cell[2]|((uint16_t)cell[3]<<8);
- cell[6]=cell[1];cell[1]=cell[0]/20;cell[0]%=20;
+ cell[6]=cell[1];
+ /* Packed spatial indices are below 220. Resolve both coordinates
+  * together, avoiding separate software divide and remainder calls. */
+ {uint8_t x=cell[0],y=0;while(x>=20){x-=20;y++;}cell[0]=x;cell[1]=y;}
  if(key<12288u||key>=16384u){
   if(key>=16384u)key-=4096u;
   page=key>>8;cell[23]=0;
@@ -198,7 +203,7 @@ uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
  if(clear){
   uint8_t k;
   ff3_party_copy(a->bank,a->cells+4u*i,&k,1);
-  cell[0]=k%20;cell[1]=k/20;tile=0;
+  {uint8_t y=0;while(k>=20){k-=20;y++;}cell[0]=k;cell[1]=y;tile=0;}
  }else{
   read_cell(a,i);mask_cell(death,animation_state.mask,a);
   tile=pattern(FF3_CURRENT_BG,tile);
@@ -308,14 +313,20 @@ void ff3_death_video_reset(void) BANKED {
  reserve_frame=reserve_next=reserve_active=0;
 #endif
  active=resident_dead=death_video_error=0;death_video_picture=255;death_prepare_max=death_preparations=0;death_prepare_ticks=0;ff3_cell_pool_reset();}
-static void publish(uint8_t page){next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
+static void publish(uint8_t page){next_page=page;party_pending=1;
+#ifdef FF3_PAIRED
+ ff3_effect_wait();
+#else
+ while(party_pending){ff3_native_service();__asm halt __endasm;}
+#endif
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
 #ifdef FF3_WORLD
 /* B93A/B96F builds one new plane. A pair of small HBlank tables in
  * the idle death workspace projects B9A7's two 55-line repeats.
  * $D600..D683 and $D800..D8DF have no outstanding consumer here. */
 static uint8_t appear(void){
- uint8_t i,v,base,other,page,*out,*wave=(uint8_t*)0xd600,*lines;
- base=resident_page<<3;other=base^8;
+ uint8_t v,base,page,*out;
+ base=resident_page<<3;
  party_work=3;ff3_native_service();
  if(!reserve_frame){
   if(effect_signed||!command_phase||resident_scroll||active)goto fault;
@@ -334,10 +345,6 @@ static uint8_t appear(void){
 #endif
   resident_dead&=~v;effect_freeze_cache_valid=0;
   if(!ff3_enemy_build(resident_page^1,0,0,0))goto fault;
-  /* No summoned slot has separate OBJ pixels. Preserve the existing
-   * actor fragments during the scan, then publish the canonical OAM. */
-  memset(wave,base,132);memset(wave+80,other,52);
-  for(i=0;i<8;i++)wave[48+reserve_fade[i]]=other;
   while(native_request){ff3_native_service();__asm halt __endasm;}
   native_argument=7;native_request=7;
  }
@@ -347,20 +354,7 @@ static uint8_t appear(void){
   resident_page^=1;ff3_live_stone_objects(out,1);ff3_terrain_prepare(resident_page);
   publish(page);ff3_resident_retain();reserve_frame=0;party_work=0;return 1;
  }
- v=reserve_active==1?113:1;lines=(uint8_t*)(0xd800u+v);
- memset(lines,base,108);
- if(reserve_frame){
-  const uint8_t*rows=wave+reserve_frame-1;
-  if(FF3_DIVIDES(scene_formation)){
-   for(i=0;i<80;i++){
-    lines[23+i]=rows[division_rows[i]];
-    if(!(i&31))ff3_native_service();
-   }
-  }else for(i=0;i<84;i++){
-   lines[15+i]=rows[reserve_rows[i]];
-   if(!(i&31))ff3_native_service();
-  }
- }
+ v=ff3_reserve_lines(base);
  reserve_next=v;reserve_frame++;publish(party_page);party_work=0;return 0;
  fault:death_video_error=9;party_work=0;return 3;
 }

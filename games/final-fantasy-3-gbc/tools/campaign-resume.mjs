@@ -714,10 +714,13 @@ function surfaceRolls(data,q,g){
    ((b.readUInt16LE(28)-a.readUInt16LE(28))&65535)===1,'Movement and encounter rate '+where);
   // auditFieldCasts replays each Cure. Chain its $F5/$F6 endpoints
   // to both walks so a battle cannot silently reset the next roll.
-  if(previous[10]===32){
+  // Amur also allows healing on a later floor without another fight.
+  // Match the stationary cast to the exact walk boundary, even after F7.
+  if(amur||previous[10]===32){
    while(cures[healed]?.label.startsWith('cure-before-'+encounters.length+'-')){
+    if(amur&&count(unpack(cures[healed].field))!==count(a))break;
     const cast=cures[healed++],after=field(cast.label.replace('before','after'));
-    check(sameRoll(previous,unpack(cast.field))&&after[76]===previous[76]&&after[77]===previous[77],
+    check((!amur||count(after)===count(a))&&sameRoll(previous,unpack(cast.field))&&after[76]===previous[76]&&after[77]===previous[77],
      'Cure and encounter cursors '+cast.label);
     previous=after;
    }
