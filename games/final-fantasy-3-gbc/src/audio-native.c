@@ -76,14 +76,18 @@ ISR_VECTOR(VECTOR_STAT,ff3_item_lcd)
  * IRQ consumers never switch ROM banks. */
 static uint8_t audio_byte(uint8_t bank,uint16_t offset){uint8_t saved=CURRENT_BANK,value;SWITCH_ROM(bank);value=*(const uint8_t*)(0x4000u+offset);SWITCH_ROM(saved);return value;}
 uint8_t ff3_rom_byte(uint8_t source,uint16_t offset){uint8_t bank=source==9?5:source-0x35;if(source!=9&&(source<0x36||source>0x39)){ff3_error=4;return 0;}if(offset>=8192)return ff3_resource_byte(bank,offset);return audio_byte(bank,offset);}
+#ifdef FF3_PAIRED
+const uint8_t ff3_output_masks[24]={1,1,1,1,2,2,2,2,4,0,4,4,8,0,8,8,0,8,0,0,0,0,0,0};
+#else
 uint16_t ff3_pitch_lookup(uint16_t t){uint16_t value;uint8_t saved,lo,hi;const uint8_t *p;if(t>=2048){if(!ff3_resource_copy(&value,6,t*2,2))return 0;return value;}saved=CURRENT_BANK;p=(const uint8_t*)(0x4000u+t*2);SWITCH_ROM(6);lo=*p++;hi=*p;SWITCH_ROM(saved);return lo|((uint16_t)hi<<8);}
 uint8_t ff3_noise_lookup(uint8_t p){if(p>=16)return ff3_resource_byte(6,4096u+p);return audio_byte(6,4096u+p);}
+#endif
 void ff3_output(uint8_t reg,uint8_t value){native_source_hash=(native_source_hash<<1)|(native_source_hash>>15);native_source_hash^=((uint16_t)reg<<8)|value;ff3_backend_write(reg,value);}
-void ff3_gb_write(uint8_t reg,uint8_t value){if(emitted>=23){ff3_error=5;return;}slot[18+emitted*2]=reg
+void ff3_gb_write(uint8_t reg,uint8_t value){if(emitted>=23){ff3_error=5;return;}{uint8_t *pair=slot+18+emitted*2; *pair++=reg
 #if defined(FF3_ITEM_WINDOW) || defined(FF3_SCENE_LAYOUT)
  +0x10 /* Resolve the FFxx register address outside the timer IRQ. */
 #endif
- ;slot[19+emitted*2]=value;emitted++;native_gb_hash=(native_gb_hash<<1)|(native_gb_hash>>15);native_gb_hash^=((uint16_t)reg<<8)|value;}
+ ;*pair=value;}emitted++;native_gb_hash=(native_gb_hash<<1)|(native_gb_hash>>15);native_gb_hash^=((uint16_t)reg<<8)|value;}
 static void silence(void){NR12_REG=NR22_REG=NR32_REG=NR42_REG=0;}
 #if !defined(FF3_ITEM_WINDOW) && !defined(FF3_SCENE_LAYOUT)
 /* The item build owns STAT. Even an unused putchar helper pulls GBDK's

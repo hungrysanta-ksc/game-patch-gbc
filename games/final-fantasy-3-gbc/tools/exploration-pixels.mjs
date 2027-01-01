@@ -3,6 +3,24 @@ import {originalTreasureTiles} from './treasure-source.mjs';
 import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
 const hasContinent=(s,f)=>s?.world&&(s.continent??!!s.worldFirstBank)&&(f[23]===2||f[23]===3);
+// After the last STAT slot, VBlank DMA rewrites the upper page byte
+// by byte. A debugger stop at LY 144 can split a four-byte entry.
+// Accept only a prefix of that same DMA over the fully retired lower
+// band. Still compare the entire completed LCD against both source bands.
+export function sewerDmaPrefix(upper,lower,physical,samples){
+ const p=samples?.at(-1),previous=samples?.at(-2);
+ if(!p||!previous||p.ly!==144||![192,220].includes(p.dma)||
+    p.physical!==physical.toString('hex')||p.first!==upper.toString('hex')||
+    p.second!==lower.toString('hex')||p.first!==previous.first||p.second!==previous.second||
+    p.dma!==Buffer.from(p.field,'hex')[46]||p.dma!==Buffer.from(previous.field,'hex')[46]||
+    p.split!==(p.dma===220?'3070022c':'0070022c'))return false;
+ // CF62..65 identify the source half, FE70 start, two-line stride
+ // and final 44-byte cursor. Find the longest exact leading prefix.
+ let i=0;
+ while(i<160&&physical[i]===upper[i])i++;
+ return i>=112&&physical.length===160&&physical.subarray(i).equals(lower.subarray(i-112));
+}
+
 // Player tile/attribute/animation decisions execute the NES renderer. Only the
 // viewport anchor and the CGB tile/palette numbering change below.
 export function fieldOam(rom,assets,f,part1,part2,s){
@@ -111,7 +129,8 @@ export function fieldOam(rom,assets,f,part1,part2,s){
   }
   const physical=Buffer.from(s.screen.oam,'hex');
   check(Array.from({length:13},(_,n)=>n*4).some(n=>physical.equals(Buffer.concat([
-   upper.subarray(0,112),lower.subarray(0,n),upper.subarray(112+n)]))),'Sewer OAM transfer');
+   upper.subarray(0,112),lower.subarray(0,n),upper.subarray(112+n)])))||
+   sewerDmaPrefix(upper,lower,physical,s.flight.samples),'Sewer OAM transfer '+s.label);
   return {oam,physical,cameraX,cameraY};
  }
  if(s?.flight?.shadow&&!f[23]&&f[24]===253&&cameraY>=352&&cameraY<=368){

@@ -3,10 +3,19 @@
 do
  local frame,last,at,steps,pictures=0,'',0,{},{}
  local seed,dead
- local spells={}
+ local spells,actions,waits={},{},{}
  local function sewer()
   return read(sym.scene_phase)==3 and read(sym.scene_formation)==145 and read(sym.scene_formation+1)==1
  end
+ -- A long producer tick can span an LCD boundary, followed by two
+ -- deadlines before the next endFrame. Count actual 0A consumptions.
+ emu.addMemoryCallback(function(_,v)
+  local a=sym.action_script
+  if sewer() and read(sym.turn_phase)==2 and read(sym.action_enabled)==1 and
+     read(a+23)==2 and read(a+24)==10 then
+   waits[#waits+1]=table.concat({frame,read(sym.command_serial),read(sym.action_serial),read(a+22),v},',')
+  end
+ end,emu.callbackType.write,sym.action_wait_frames,sym.action_wait_frames,emu.cpuType.gameboy)
  -- Exclusive master-clock intervals. Attribute overlap to the producer
  -- first, then the pending transfer, OAM publication, or foreground work.
  -- Compare using the same end-of-LCD owner as pace-step. No ROM counters.
@@ -83,6 +92,15 @@ do
  end,emu.eventType.endFrame)
  emu.addMemoryCallback(function(_,v)
   if v~=0 or read(sym.party_pending)==0 or not sewer() or read(sym.action_enabled)~=1 then return end
+  -- Include weapon swings, contact and damage numbers as well as spells.
+  -- Hash each published 40-slot hardware image, never a host screenshot.
+  local a=sym.action_script
+  if read(sym.turn_phase)==2 and (read(a+24)==11 or read(a+24)==12) then
+   local h=0
+   for i=0,159 do h=(h*33+emu.read(i,44))&0xffffffff end
+   actions[#actions+1]=table.concat({frame,read(sym.command_serial),read(a),read(a+1),
+    read(a+24),read(sym.animation_video_owner),hex(sym.animation_state+48,16),h},',')
+  end
   if read(sym.animation_video_owner)==29 and read(sym.action_script+24)==11 then
    -- The LCD handler clears pending after OAM DMA. Include all 40
    -- hardware slots and the original 160-byte B765 source shadow.
@@ -108,10 +126,12 @@ do
    word(sym.death_preparations),word(sym.text_transfer_bytes),word(sym.cell_pool_written)},',')
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addEventCallback(function()
-  if #pictures~=74 or sewer() then return end
+  if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
+  for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end
+  for i=1,#actions,6 do emu.log('pace-action:'..table.concat(actions,';',i,math.min(i+5,#actions))) end
   for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
   for name,row in pairs(cost) do emu.log('pace-cost:'..name..','..rate..','..table.concat(row,',')) end
-  emu.log('pace-input:'..seed..','..dead)
+  if not meleeAudit then emu.log('pace-input:'..seed..','..dead) end
   for i=1,#steps,20 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+19,#steps))) end
   for i=1,#pictures,10 do emu.log('pace-page:'..table.concat(pictures,';',i,math.min(i+9,#pictures))) end
  end,emu.eventType.codeBreak)

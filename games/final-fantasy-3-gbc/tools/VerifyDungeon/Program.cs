@@ -213,6 +213,7 @@ class Program {
    string shrinePlan=c.TryGetProperty("grove",out var taskRoute)&&taskRoute.TryGetProperty("shrine",out var strategy)?strategy.GetString()!:"";
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
+   bool meleeAudit=c.TryGetProperty("amurMelee",out var meleeFlag)&&meleeFlag.GetBoolean();
    bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur";
    bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
    bool volley=shrinePlan=="volley";
@@ -903,10 +904,14 @@ class Program {
      byte push=(byte)(!inject&&i%10<5?1:0);
      // 34/8FF7 is timed without the FBAA message-speed shortcut.
      // A menu-confirm pulse must not shorten the measured 0A hold.
-     if(sewerFight&&Num("action_enabled")==1&&Core.GetMemoryValue(7,Addr("action_script")+1)==20)push=0;
+     // Opcode 12 replaces the spell effect with 23 for the numbers.
+     // Keep A released through commit and every wait of script 1.
+     if(sewerFight&&Num("action_enabled")==1&&Num("turn_phase")==2&&
+        Core.GetMemoryValue(7,Addr("action_script"))==1&&
+        Core.GetMemoryValue(7,Addr("action_script")+23)!=3)push=0;
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
      // Steal and Guard leave all eight targets for the two mages.
-     if(sewerFight&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
+     if(sewerFight&&!meleeAudit&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
         (JobByte(1440) is 1 or 2)&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
      // The two equipped fighters have Guard as their second command.
      // Wait for a natural B936 or Breakga roll, then let the party attack normally.
@@ -921,7 +926,7 @@ class Program {
      // The elders' F7 battle has eight goblins. Use the first learned
      // black spell and the normal all-enemy gesture, mirrored on back attacks.
      if(Num("turn_phase")==1&&((southbound&&(F(24) is 123 or 183)&&JobByte(1440)<4)||
-        (sewerFight&&(JobByte(1440) is 0 or 3)))){
+        (sewerFight&&!meleeAudit&&(JobByte(1440) is 0 or 3)))){
       if(sewerFight&&!sewerCast&&Num("menu_enabled")==6&&JobByte(1508)==1){
        StoryShot("sewer-all",new{party=Mem(39,0x5000,256),enemies=Mem(39,0x5100,512),plans=Mem(39,0x5000+1426,14)});sewerCast=true;
       }
@@ -1529,7 +1534,8 @@ class Program {
        Idle(1);
        first=Mem(7,(uint)F(46)<<8,160);
        second=Mem(7,F(46)==220?0xcf30u:0xcf00u,48);
-       samples.Add(new{tick,first,second,clock=Num("world_oam_clock"),field=Bytes("field",80)});
+       samples.Add(new{tick,first,second,clock=Num("world_oam_clock"),field=Bytes("field",80),
+        ly=Core.GetMemoryValue(7,0xff44),dma=Core.GetMemoryValue(7,0xff46),physical=Mem(44,0,160),split=Mem(7,0xcf62,4)});
       }
       before=new{first,second,sewer=true,samples};
      }else if(miniShot||opening&&c.TryGetProperty("altar",out _)&&(F(24)==115||
@@ -2754,6 +2760,7 @@ class Program {
        Assert(Num("scene_formation",2)==401,"Sewer F7");
        Battle(false);AltarEvent("rescue-end");Snapshot("rescued");
        Assert((PartyByte(40)&128)!=0,"Sewer rescue switch");
+       if(amurJourney&&meleeAudit)return; // Separate Fight-only test ends at field return.
        if(amurJourney)recover?.Invoke();
        else{
         SewerMedicine();recover=SewerMedicine;

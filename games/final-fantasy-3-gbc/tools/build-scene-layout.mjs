@@ -218,6 +218,13 @@ if(paired)for(const module of ['world-chart','battle-death','staff-roll','staff-
  check(index>=0,'Missing tail module '+module);
  assetObjects.push(...objects.splice(index,1));
 }
+// The paired converter also executes in bank 6. Link the read-only
+// pitch page before code while keeping all WRAM owners in the same order.
+if(paired){
+ const pitch=out+'/asset-'+audioPage+'.o',index=assetObjects.indexOf(pitch);
+ check(index>=0,'Missing pitch page');
+ objects.unshift(...assetObjects.splice(index,1));
+}
 async function link(){await compile([...flags,'-Wm-yC','-Wm-yt0x1b','-Wm-ya4','-Wm-yo256','-Wl-m','-Wl-j','-Wl-b_FF3_FIELD='+overlayBase,'-Wl-b_FF3_BATTLE='+overlayBase,'-o',rom,...[...objects,...assetObjects].map(file=>file.slice(out.length+1))],'link');return parseSymbols(await fs.readFile(rom.replace('.gbc','.noi'),'utf8'));}
 let s=await link();
 if(paired)for(const i of [1,2,3,4,5])check(s['_text_audio_bank'+i]===i*65536+0x4000,'Native audio base '+i);

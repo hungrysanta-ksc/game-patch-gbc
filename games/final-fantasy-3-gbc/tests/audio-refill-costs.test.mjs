@@ -59,3 +59,67 @@ int main(void){
   }
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+// Exercise the real mapped converter beside the unbanked scalar model.
+// Both see the same channel writes, including clocks with no new VM tick.
+test('paired pitch page restores the caller, preserves sweep clocks and all writes',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-pitch-'));
+ try{
+  const native=await fs.readFile('src/audio-native.c','utf8');
+  const masks=native.match(/^const uint8_t ff3_output_masks.*$/m)[0];
+  const backend=await fs.readFile('src/audio-output.c','utf8');
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
+  const outputs=[];
+  for(const mapped of [false,true]){
+   const stem=mapped?'mapped':'scalar',exe=stem+(msvc?'.exe':'');
+   await fs.writeFile(path.join(dir,stem+'.c'),`
+#include <assert.h>
+#include <stdio.h>
+#include <stdint.h>
+#include "audio-engine.h"
+#define NONBANKED
+static unsigned bank,changes;
+#define CURRENT_BANK bank
+#define SWITCH_ROM(b) (changes++,bank=(b))
+${mapped?'#define FF3_AUDIO_FAST\n#define FF3_PAIRED\n'+masks:''}
+FF3AudioState ff3_state;
+${backend}
+const uint8_t text_audio_bank6[]={${Array.from({length:4128},(_,i)=>(i*57+(i>>3))&255)}};
+uint16_t ff3_pitch_lookup(uint16_t t){assert(t<2048);return text_audio_bank6[2*t]|(text_audio_bank6[2*t+1]<<8);}
+uint8_t ff3_noise_lookup(uint8_t p){assert(p<16);return text_audio_bank6[4096+p];}
+static uint32_t trace;
+void ff3_gb_write(uint8_t r,uint8_t v){
+ assert(bank==${mapped?6:93});trace=trace*65599u+r*256u+v;
+}
+int main(void){
+ uint32_t state=123;
+ bank=93;ff3_backend_reset();
+ for(unsigned i=0;i<65536;i++){
+  if(!(i&1023))ff3_backend_reset();
+  state=state*1664525u+1013904223u;
+  if(i%3){
+   unsigned r=(state>>16)%24;
+   uint8_t v=state>>24;
+   ff3_state.apu[r]=v;ff3_backend_write(r,v);
+  }
+  if(i%29==0)ff3_backend_restore();
+  ff3_backend_sweep();
+  changes=0;
+  unsigned swaps=dirty?${mapped?2:0}:0;
+  ff3_backend_flush(i%31==0);
+  assert(bank==93&&changes==swaps&&!dirty&&!trigger);
+  printf("%u %u %u %u %u %u %u %u\\n",trace,period_lo[0],period_hi[0],period_lo[1],period_hi[1],divider[0],divider[1],ff3_pop_seen);
+  ff3_pop_seen=0;
+ }
+ return 0;
+}`);
+   const inc=path.resolve('src');
+   const build=spawnSync(cc,msvc?['/nologo','/std:c11','/I'+inc,stem+'.c','/Fe:'+exe]:['-std=c11','-I'+inc,stem+'.c','-o',exe],{cwd:dir,encoding:'utf8'});
+   assert.equal(build.status,0,build.stdout+build.stderr+(build.error??''));
+   const r=spawnSync(path.join(dir,exe),[],{cwd:dir,maxBuffer:8e6});
+   assert.equal(r.status,0,String(r.stderr));
+   outputs.push(r.stdout);
+  }
+  assert.ok(outputs[0].length&&outputs[0].equals(outputs[1]));
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
