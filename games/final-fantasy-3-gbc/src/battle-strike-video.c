@@ -314,6 +314,9 @@ static uint8_t precast(void){
   * white stars nor summon particles share this period. */
  if(frame&&frame<44&&!white&&!animation_state.summon){
   if(frame&1){page=party_page;goto charge_ready;}
+  /* Finish the short inactive shadow on the script's two-tick budget.
+   * Refill the third tick with the page already queued for VBlank. */
+  party_work=1;
   /* B1F8 fixes all bubble positions and the caster for 44 waits.
    * On wand steps replace just entries 6..9 before validating the
    * complete line census. Keep both original and hardware shadows. */
@@ -347,6 +350,7 @@ static uint8_t precast(void){
   * zero-distance page can merge several origins, so let t=1
   * expand the slots even if they all locked on the first tick. */
  if(frame>limit+2&&!*active){active[1]--;page=party_page;goto charge_ready;}
+ if(frame>limit)party_work=1;
 #endif
  memset(out,0,128);memcpy(out+128,dense_initial,32);
  if(frame<=limit){
@@ -407,6 +411,7 @@ static uint8_t precast(void){
   memcpy(out+72,battle_workspace.map+148,4);
  }
  charge_ready:
+ party_work=2;
 #endif
  next_page=page;party_pending=1;strike_wait();
  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;

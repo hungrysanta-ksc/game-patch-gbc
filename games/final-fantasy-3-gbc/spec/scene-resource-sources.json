@@ -508,7 +508,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "8019386a9c855c3cf5862f77e88033d944624e0da2a8eafd04e5307b0b0705d3",
+      "sha256": "6d566660989a30750bdf31b352deb768940f123ffbbfa224742ed694c93602da",
       "sites": [
         {
           "line": 40,
@@ -668,7 +668,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "b1b22bd188ab839e93cd0737a58a54ceb0d679d54acbee52242a9306dfcd8e06",
+      "sha256": "527db0d2889db7905d073f50aacf8679857b976cf5e44b5e65fae20f32a70bd2",
       "sites": [
         {
           "line": 74,

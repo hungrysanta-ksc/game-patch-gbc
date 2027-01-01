@@ -684,7 +684,13 @@ uint8_t ff3_magic_video(void) BANKED {const MagicAsset*asset;
   picture.back=party_state.battle_type==0x88;picture.properties=props;picture.magic=animation_state.magic;target=0;held=0;
   sound(255);memcpy(text_staging,palette,8);ff3_text_palette_range(0,3,1,text_staging);if(!clear()){magic_error=2;goto fault;}phase=1;goto pending;
  }
- party_work=2;ff3_native_service();
+ party_work=2;
+#ifdef FF3_PAIRED
+ /* B7A9: submit the checked shadow first. The held work and complete()
+  * service the producer while VBlank owns the pending transfer. */
+ if(phase!=2)
+#endif
+ ff3_native_service();
  if(phase==4){publish(party_page);phase=5;goto pending;}
  if(phase==5){phase=0;party_work=0;if(!(animation_state.flags&128)){phase=6;return 0;}return 1;}
  if(held){

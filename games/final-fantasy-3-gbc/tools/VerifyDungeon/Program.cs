@@ -2825,9 +2825,9 @@ class Program {
         Assert(PartyByte(256)==8,"Lower sewer thief "+Status());Snapshot("sewer-thief");
         // Enter the confusion packs with the wounded party restored using
         // the learned Cure command. Leave the measured rescue input intact.
-        // Reserve Cure charges for later packs rather than spending
-        // another cast to top off the last few HP before the first.
-        Tend(90);
+        // Both thieves can lose their turn to confusion. Top off the
+        // whole party on entry, just as we do between encounters.
+        Tend(100);
         // A second 286 can disable both thieves. Use the same learned
         // Cure between lower-floor encounters, while MP remains.
         recover=()=>Tend(100);
