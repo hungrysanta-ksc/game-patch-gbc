@@ -108,6 +108,7 @@ export function effectCosts(rows,serial,frames,names=['magic','wipe']){
   const ms=t=>Math.round(t*10000/hz)/10;
   return [name,{frames:lcd,foregroundMs:ms(foreground),audioMs:ms(audio),
    transferMs:ms(transfer),displayMs:ms(display),audioDuringWaitMs:ms(overlap),
+   audioOutsideWaitMs:ms(audio-overlap),
    services,packets,descriptors}];
  }));
 }
@@ -346,12 +347,34 @@ export function auditCadence(data,q,log){
   lcdSteps:steps.map(([frame,length,turn,menu,command,active,ticket,kind,op,owner,request])=>({frame,length,turn,menu,command,active,ticket,kind,op,owner,request}))};
 }
 
+// Compare requests in the consumed VM tick window, not equal wall times.
+// Repeated observer flushes can report a serial more than once. Keep
+// distinct serials even when all eight targets use the same sound.
+export function battleCalls(audio,log,start,end){
+ const tick=frame=>{
+  const sample=audio.find(a=>a.frame===frame);
+  check(sample&&buf(sample.consumed).length>=4,'Audio sample at battle boundary');
+  return buf(sample.consumed).readUInt32LE();
+ };
+ const lo=tick(start),hi=tick(end),calls=new Map();
+ for(const [,raw]of log.matchAll(/journey-call:([\d,]+)/g)){
+  const [id,t,op,arg]=raw.split(',').map(Number);
+  check(!calls.has(id)||calls.get(id).raw===raw,'Conflicting audio serial');
+  calls.set(id,{raw,id,t,op,arg});
+ }
+ const rows=[...calls.values()].filter(r=>lo<=r.t&&r.t<hi);
+ check(rows.length&&rows.every((r,i)=>Number.isInteger(r.arg)&&
+  (!i||r.id===rows[i-1].id+1&&r.t>=rows[i-1].t)),'Contiguous battle requests');
+ return rows.map(r=>[r.op,r.arg]);
+}
+
 // Recheck the same spell independently of the outcome of later encounters.
 // The full campaign verifier still requires all its own completion gates.
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const dirs=process.argv.slice(2);
  const observed=dirs[0]==='--observed';if(observed)dirs.shift();
- check(dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed] BEFORE_DIR AFTER_DIR');
+ const audio=dirs[0]==='--audio';if(audio)dirs.shift();
+ check(!(observed&&audio)&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio] BEFORE_DIR AFTER_DIR');
  const {data}=await input();
  const {auditSewerVolley}=await import('./shrine-audit.mjs');
  const {campaignBossTiming}=await import('./boss-timing.mjs');
@@ -368,6 +391,11 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
   const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
+  if(audio){
+   const calls=battleCalls(q.audio,log,entry.frames,entry.frames+summary.battle);
+   summary.requests=calls.length;
+   key.push(calls);
+  }
   runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,digits:z.numberHashes,
    actor:z.actor,damage:z.damage,formation:[entry.formation,entry.counts,entry.type,entry.terrain]});
  }
@@ -380,7 +408,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   console.log(JSON.stringify({scope:'Independent 401 battles with matching spell OAM. Damage and turn order may differ.',
    runs:runs.map(({summary,damage})=>({...summary,damage}))},null,2));
  }else{
-  check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage or NES script');
+  check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage, NES script or audio requests');
   if(runs.every(r=>r.spell.length))check(JSON.stringify(runs[0].spell)===JSON.stringify(runs[1].spell),'Changed magic source or published OAM');
   if(runs.every(r=>r.hardware)){
    check(JSON.stringify(runs[0].hardware)===JSON.stringify(runs[1].hardware),'Changed hardware spell OAM');

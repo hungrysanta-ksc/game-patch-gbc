@@ -1,4 +1,4 @@
-import {producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -162,13 +162,26 @@ test('previous sewer LCD needs both complete DMA bands across a single flip',()=
  assert.equal(run({...a,physical:t.physical},t),undefined);
 });
 
+test('401 audio comparison ignores duplicate flushes but retains repeated target sounds',()=>{
+ const audio=[{frame:1,consumed:'10000000'},{frame:6,consumed:'20000000'}];
+ const calls='journey-call:8,16,7,28 journey-call:9,19,7,28 journey-call:10,32,2,7';
+ assert.deepEqual(battleCalls(audio,calls+' '+calls,1,6),[[7,28],[7,28]]);
+ assert.throws(()=>battleCalls(audio,calls+' journey-call:9,20,7,28',1,6));
+ assert.throws(()=>battleCalls(audio,calls.replace('9,19','11,19'),1,6));
+ assert.throws(()=>battleCalls(audio,calls,1,5));
+});
+
 test('401 cost attribution isolates the caster and counts overlapping audio once',()=>{
  const frame=140448,frames={magic:1,wipeOwner:1};
  const row=name=>[name,6,8388608,frame/4,frame/4,frame/4,frame/4,2000,9,2,1,1];
  const good=[row('magic'),row('wipe')];
  const r=effectCosts([...good,['magic',1]],6,frames);
  assert.equal(r.magic.audioMs,r.magic.transferMs);
- assert.ok(r.wipe.audioDuringWaitMs>0);
+ assert.equal(r.wipe.audioDuringWaitMs,0.2);
+ // Subtract exact clocks before rounding each interval to tenths of a ms.
+ assert.equal(r.magic.audioOutsideWaitMs,3.9);
+ const pending=good.map(x=>[...x]);pending[0][7]=frame/4;
+ assert.equal(effectCosts(pending,6,frames).magic.audioOutsideWaitMs,0);
  for(const field of [3,7,11]){
   const bad=good.map(x=>[...x]);bad[0][field]+=frame;
   assert.throws(()=>effectCosts(bad,6,frames));
@@ -285,4 +298,23 @@ test('stationary sewer recovery must reproduce both object tables after the publ
  assert.equal(sewerNpcPose(data,g,{...end,...sample()},[base]),undefined);
  field[0]=1;
  assert.equal(sewerNpcPose(data,g,{...end,...sample()},[base]),undefined);
+});
+
+test('two-tick sewer catch-up requires complete publications on both sides',()=>{
+ const field=Buffer.alloc(80),a=Buffer.alloc(192),b=Buffer.alloc(192);
+ field[23]=3;field[24]=86;
+ a[0]=30;a[8]=1;a[12]=1;
+ const sample=(clock,tick,busy,x)=>{
+  field[73]=tick;field[66]=busy;a[6]=x;
+  return {clock,field:field.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')};
+ };
+ const base=sample(254,254,0,3),p=sample(255,1,1,6),next=sample(1,1,0,6);
+ const pose=sewerNpcPose(data,g,p,[base],next);
+ assert.equal(Buffer.from(pose.part1,'hex')[6],4);
+ assert.equal(sewerNpcPose(data,g,p,[base]),undefined);
+ assert.equal(sewerNpcPose(data,g,p,[{...base,clock:253}],next),undefined);
+ assert.equal(sewerNpcPose(data,g,p,[base],sample(1,1,1,6)),undefined);
+ assert.equal(sewerNpcPose(data,g,p,[base],sample(1,1,0,7)),undefined);
+ b[2]=1;
+ assert.equal(sewerNpcPose(data,g,p,[base],sample(1,1,0,6)),undefined);
 });

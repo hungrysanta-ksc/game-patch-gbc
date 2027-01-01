@@ -208,12 +208,12 @@ export function sewerPreviousFrame(s){
 // The sewer elders may reserve a new destination (AF97) between
 // samples. B17C alone cannot reproduce that change. Start from the
 // clean stop just before NPC work and replay at most one cursor cycle.
-// The published pose precedes AF97. The busy stop one tick later
-// must match both 192-byte tables after B17C, before the next decision.
-export function sewerNpcPose(data,groups,p,prior){
- const end=unpack(p.field);
+// The published pose precedes AF97. The busy stop must match both
+// 192-byte tables after B17C, before the next decision.
+export function sewerNpcPose(data,groups,p,prior,next){
+ const end=unpack(p.field),lag=(end[73]-p.clock)&255;
  if(end[23]!==3||end[24]!==86||end[2]||end[3]||end[19]||!end[66]||
-    ((end[73]-p.clock)&255)!==1)return;
+    (lag!==1&&lag!==2))return;
  const base=prior.findLast(t=>t.field&&!unpack(t.field)[66]);
  if(!base)return;
  const f=unpack(base.field),gap=(end[73]-f[73])&255;
@@ -223,14 +223,29 @@ export function sewerNpcPose(data,groups,p,prior){
     !f.subarray(70,72).equals(end.subarray(70,72)))return;
  const prop=groups.properties[342],layout=groups.layout[groups.selection[342][0]];
  let a=unpack(base.part1),b=unpack(base.part2),pose;
- for(let tick=0;tick<=gap;tick++,f[73]++){
+ // Two catch-up ticks can leave the preceding OAM selected. Only
+ // resume from a completed publication (advance precedes B17C).
+ // Require the following clean stop to confirm the AF97 decision.
+ if(lag===2){
+  if(gap<=lag||base.clock!==f[73]||!next?.field||next.clock!==end[73])return;
+  const clean=unpack(next.field);
+  if(clean[66]||clean[73]!==end[73]||!clean.subarray(0,5).equals(end.subarray(0,5))||
+     !clean.subarray(23,25).equals(end.subarray(23,25)))return;
+  f[73]++;
+ }
+ for(let tick=lag-1;tick<=gap;tick++,f[73]++){
   ({part1:a,part2:b}=npcOriginal(data,7,f,a,b));
   if(tick===gap)break;
   if(f[73]===p.clock)pose={...p,part1:a.toString('hex'),part2:b.toString('hex')};
   const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);
   a=step.part1;b=step.part2;f.set(step.motion.subarray(2),67);
  }
- if(a.equals(unpack(p.part1))&&b.equals(unpack(p.part2)))return pose;
+ if(!a.equals(unpack(p.part1))||!b.equals(unpack(p.part2)))return;
+ if(lag===2){
+  const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);
+  if(!step.part1.equals(unpack(next.part1))||!step.part2.equals(unpack(next.part2)))return;
+ }
+ return pose;
 }
 
 export async function auditLandings(data,r,q,projectLayout){
@@ -364,7 +379,7 @@ export async function auditLandings(data,r,q,projectLayout){
      }
     }
     if(!s.world&&!party[11]&&s.flight.visible?.includes(p.oam)){
-     const pose=sewerNpcPose(data,groups,p,pages.slice(0,index));
+     const pose=sewerNpcPose(data,groups,p,pages.slice(0,index),pages[index+1]);
      if(pose&&fieldOam(data,{groups,world},f,unpack(pose.part1),unpack(pose.part2),
        {...s,oamClock:p.clock}).oam.equals(unpack(p.oam)))return [pose];
     }
