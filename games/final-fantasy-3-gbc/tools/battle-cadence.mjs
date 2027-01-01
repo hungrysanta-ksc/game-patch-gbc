@@ -1,4 +1,6 @@
-import {check} from './source.mjs';
+import fs from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {input,check} from './source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {deathPictures,deathOwnership,deathSourceVisible,sourceCoordinate} from './battle-death-resources.mjs';
 
@@ -84,7 +86,10 @@ function replay(data,q,seed,dead){
 
 export function auditCadence(data,q,log){
  const rows=tag=>[...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
-  .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')));
+  .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')))
+  // A debugger break can flush the tail of an earlier batch first.
+  // LCD frame numbers are absolute. Reject gaps and duplicates below.
+  .sort((a,b)=>tag==='input'?0:Number(a[0])-Number(b[0]));
  const inputs=rows('input'),steps=rows('step').map(v=>v.map(Number)),pages=rows('page');
  check(inputs.length===1&&pages.length===74&&steps.length&&steps.every(([t,n],i)=>n>0&&(!i||steps[i-1][0]+steps[i-1][1]===t)),'Unbroken 401 LCD trace');
  const nes=replay(data,q,...inputs[0].map(buf));
@@ -93,6 +98,18 @@ export function auditCadence(data,q,log){
   check(+id===(i>>1)&&x===f.x&&+h===f.hash&&(!i||+t>+pages[i-1][0]),'401 BCB1 cursor / visible tile mismatch '+i);
   return {picture:+id,nesNmi:f.frame-1+(i&1),gbcLcd:+t,delta:i?+t-pages[i-1][0]:0};
  });
+ // 401 starts with several unchanged cursor positions. The snapshots
+ // bracket every map transaction after the first, unchanged picture.
+ // Counters are unsigned 16-bit and can wrap during this action.
+ let transfers;
+ if(pages.some(p=>p.length>4)){
+  check(pages.every(p=>p.length===7&&p.slice(4).every(x=>/^\d+$/.test(x))),'Complete wipe counters');
+  const diff=k=>(pages.at(-1)[k]-pages[0][k])&65535;
+  const builds=diff(4),bytes=diff(5),tiles=diff(6),mapBytes=bytes-16*tiles;
+  const fullBytes=704*builds;
+  check(builds>2&&builds<=37&&tiles>0&&mapBytes>=1408&&mapBytes%32===0&&mapBytes<fullBytes,'401 retained page transfers');
+  transfers={builds,tiles,bytes,mapBytes,fullBytes};
+ }
  // Serial persists through the victory script. Count only this command.
  const serial=steps.find(s=>s[9]===10&&s[10]===10)?.[4];
  const action=steps.filter(s=>s[2]===2&&s[4]===serial&&s[5]===1);
@@ -106,6 +123,35 @@ export function auditCadence(data,q,log){
  };
  check(metrics.gbcFrames.delay===metrics.nesWaits.delay&&metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
  return {scope:'401 single action. ROM FB80 waits vs LCD samples, no NES CPU lag or user input time inferred.',
-  actor:nes.actor,damage:nes.values,...metrics,frames,nesOps:nes.ops,
+  actor:nes.actor,damage:nes.values,...metrics,transfers,frames,nesOps:nes.ops,
   lcdSteps:steps.map(([frame,length,turn,menu,command,active,ticket,kind,op,owner,request])=>({frame,length,turn,menu,command,active,ticket,kind,op,owner,request}))};
+}
+
+// Recheck the same spell independently of the outcome of later encounters.
+// The full campaign verifier still requires all its own completion gates.
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ const dirs=process.argv.slice(2);
+ check(dirs.length===2,'Usage: node tools/battle-cadence.mjs BEFORE_DIR AFTER_DIR');
+ const {data}=await input();
+ const {auditSewerVolley}=await import('./shrine-audit.mjs');
+ const {campaignBossTiming}=await import('./boss-timing.mjs');
+ const runs=[];
+ for(const dir of dirs){
+  const file=dir+'/result.json';
+  const q=JSON.parse(await fs.readFile(file,'utf8')),log=await fs.readFile(file+'.audit.log','utf8');
+  const z=auditCadence(data,q,log);
+  const first=z.lcdSteps.find(s=>s.owner===10&&s.request===10);
+  const flight=q.storyShots.find(s=>s.label==='sewer-all');
+  const entry=q.entries.find(e=>e.formation===401);
+  check(q.inputOnly&&q.boots===1&&flight&&first&&entry,'Single-boot controller trace');
+  const volley=auditSewerVolley(data,q);
+  const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
+  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,transfers:z.transfers,
+   firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
+  runs.push({key,summary});
+ }
+ check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage or NES script');
+ const [before,after]=runs.map(r=>r.summary);
+ check(after.transfers,'Missing post-change counters');
+ console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after},null,2));
 }

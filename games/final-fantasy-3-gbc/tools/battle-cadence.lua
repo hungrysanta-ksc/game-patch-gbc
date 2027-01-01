@@ -42,7 +42,9 @@ do
    h=(h*33+attr)&0xffffffff
    for j=0,15 do h=(h*33+emu.read(0x2000+tile*16+j,43))&0xffffffff end
   end end
-  pictures[#pictures+1]=table.concat({frame,read(sym.death_video_picture),hex(0xd841,13),h},',')
+  local function word(p) return read(p)+256*read(p+1) end
+  pictures[#pictures+1]=table.concat({frame,read(sym.death_video_picture),hex(0xd841,13),h,
+   word(sym.death_preparations),word(sym.text_transfer_bytes),word(sym.cell_pool_written)},',')
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addEventCallback(function()
   if #pictures~=74 or sewer() then return end

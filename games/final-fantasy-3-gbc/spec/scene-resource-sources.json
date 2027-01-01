@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "1b4fec1243dbc6755cc4e71f6ab82f73de4cf25f1d6bbc65ae5aab7d8aa5b583",
+      "sha256": "ed82c96965728f690a846b3958dfd40003a54b0aef62e0cb0de94c3305b159bb",
       "sites": [
         {
           "line": 48,

@@ -100,23 +100,25 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
 #else
 #define DEATH_BACK (death_assets[resident_profile-4].back)
 #endif
+#ifdef FF3_PAIRED
+#define wipe_phase (*(uint8_t*)0xd7a5)
+#define changed() (((uint8_t*)0xd780)[death->frame])
+void ff3_wipe_intervals(uint8_t bank,const uint8_t*bounds,uint8_t slots,uint8_t back) BANKED;
+uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page) BANKED;
+#else
 static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;uint8_t slot,row,dirty=0,cursor,old,lo,hi;
  /* BB0A includes empty slots in the death mask. They have no stencil.
   * Keep the caller mask intact for credit, but only inspect visible owners. */
  for(slot=0;slot<8;slot++)if((a->present&animation_state.mask&~resident_dead)&(128>>slot)){
   ff3_native_service();
-#ifdef FF3_PAIRED
-  ff3_party_copy(a->bank,a->cells+4u*a->count+slot*2,cell,2);
-  ff3_party_copy(46,death_limits+((uint16_t)cell[0]+((uint16_t)cell[1]<<8))*26,cell,26);
-#else
   ff3_party_copy(a->bank,a->bounds+(uint16_t)slot*26,cell,26);
-#endif
   for(row=0;row<13;row++){lo=cell[row*2];hi=cell[row*2+1];if(lo==255)continue;cursor=death->x[row];old=previous_x[row];
    if(!death->frame){if(DEATH_BACK?lo<=cursor+3:hi+3>=cursor)dirty=1;}
    else if(cursor!=old){if(DEATH_BACK?(old<=hi&&cursor+3>=lo):(old>=lo&&cursor<=hi+3))dirty=1;}
   }
  }memcpy(previous_x,death->x,13);return dirty;
 }
+#endif
 static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,uint8_t mask) NONBANKED {uint8_t saved=CURRENT_BANK;
 #ifdef FF3_PAIRED
  p+=(uint16_t)i*4;SWITCH_ROM(bank);while(i<count&&!(p[1]&mask)){i++;p+=4;}
@@ -161,10 +163,25 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
 void ff3_death_bands(uint8_t bank,const uint8_t*stamps,const uint8_t*edges,uint8_t back) BANKED;
 uint8_t ff3_death_span(const uint8_t*c) BANKED;
 void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED;
+uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
+ const DeathAsset*a=death_assets+resident_profile-4;
+ if(clear){
+  uint8_t k;
+  ff3_party_copy(a->bank,a->cells+4u*i,&k,1);
+  cell[0]=k%20;cell[1]=k/20;tile=0;
+ }else{
+  read_cell(a,i);mask_cell(death,animation_state.mask,a);
+  tile=pattern(FF3_CURRENT_BG,tile);
+ }
+ map[32u*cell[1]+cell[0]]=tile;
+ return cell[1];
+}
 static void prepare_wipe(void){
  const DeathAsset*a=death_assets+resident_profile-4;
  const DeathStamp*s=death_stamp_pages+a->stamp;
  uint8_t i,bank=s->bank;
+ wipe_phase=0;
+ ff3_wipe_intervals(a->bank,a->cells+4u*a->count,a->present&animation_state.mask&~resident_dead,DEATH_BACK);
  memset(spans,255,a->count);
  if(scene_formation==348)return; /* independent lower projection */
  ff3_death_bands(bank,s->stamps+(DEATH_BACK?640u:0u),death_edge_pages[bank==255?4:bank-17],DEATH_BACK);
@@ -198,6 +215,13 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  /* Reuse the spatial base in bulk. Visit only cells owned by removed or
   * wiping slots; unrelated actors need no glyph or mask work. */
 #ifdef FF3_PAIRED
+ if(d&&!flash&&a->count<=156&&!stone_live&&!b->count&&!(resident_dead&a->present)&&scene_formation!=348){
+  if(wipe_phase){
+   if(!ff3_wipe_page(a->bank,a->cells,a->count,mask,page)){death_video_error=1;return 0;}
+   goto prepared;
+  }
+  wipe_phase=1;
+ }
  ff3_pool_map(map,flash);
 #endif
  if(flash){
@@ -242,6 +266,9 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  if(!ff3_cell_pool_finish()){death_video_error=1;return 0;}address=page?0x9c40:0x9840;
  for(at=0;at<704;at+=176){memcpy(text_staging,map+at,176);ff3_text_copy(at>=352,address+at%352,text_staging,176);ff3_native_service();}
  if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}
+#ifdef FF3_PAIRED
+ prepared:
+#endif
  elapsed=ff3_clock_now()-begin;death_prepare_ticks+=elapsed;if(elapsed>death_prepare_max)death_prepare_max=elapsed;death_preparations++;return 1;
 }
 void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}
