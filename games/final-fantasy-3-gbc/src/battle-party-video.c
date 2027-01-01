@@ -246,6 +246,20 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 #ifdef FF3_SCENE_LAYOUT
  /* 32/9A4E updates icons and hands, retaining the stationary actor
   * plan and enemy residuals until BE89 moves the active character. */
+#ifdef FF3_PAIRED
+ /* B5B8 refreshes slots in order. The first publication establishes
+  * the unshifted 24-object shadow. B72B updates one slot at a time
+  * until DONE restores the icon prefix. */
+ if(status_stage==1&&(status_tail.chunk&128)&&status_tail.phase==FF3_TAIL_STATUS&&
+    status_tail.actor&&menu_enabled==3&&!dense_state&&!stone_live){
+  i=status_tail.actor;
+  memcpy(target,party_page?party_oam1:party_oam0,96);
+  party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];
+  if(!ff3_party_actor_oam(&party_state,i,party_source+i*24)||
+     !ff3_party_actor_oam_v6(party_source+i*24,party_state.battle_type==0x88,i,target+i*24)){party_error=1;return;}
+  goto projected;
+ }
+#endif
  if(menu_enabled==8){
   i=menu_step_actor();
   memcpy(target,party_page?party_oam1:party_oam0,160);

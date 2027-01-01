@@ -295,7 +295,7 @@
     },
     {
       "path": "src/battle-hit-video.c",
-      "sha256": "6597548f06e3ae803610a0a0058b06aa2f0b2b92f7accbbd14d604ab679f7ea5",
+      "sha256": "17795b01f29fdeecebf354bf5ca8680ce8f7979d3ec538203a1505e9aa60328c",
       "sites": [
         {
           "line": 27,
@@ -584,7 +584,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "0e33c68bae59efd65d87a2cff5828c4b9523f91d6d5a6b9dce1f2d0eabc65fa1",
+      "sha256": "ac350b0186cababde8bd07a18afa46db95f7a00847578c15dc4a72b0ae6fa126",
       "sites": [
         {
           "line": 71,
@@ -1495,7 +1495,7 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "f1ef430ad97fb1301827499fab63d9f058da1286ce7c523c8b56c97374183f55",
+      "sha256": "6ec0fc9c14e175aef37a959152b5942e2b84c7386a47061a02a8a4904509332c",
       "sites": [
         {
           "line": 8,

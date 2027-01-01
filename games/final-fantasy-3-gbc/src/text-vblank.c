@@ -130,13 +130,15 @@ static void water_upload(void) NONBANKED __naked {
 /* Command 11 starts in WRAM1. Bank 0 seeds frozen patterns, bank 1
  * finishes a wipe. In the latter case these otherwise idle bytes
  * carry the next map span until the final CHR chunk has completed.
- * Keep pending set and recheck ready() before every 128-byte chunk. */
+ * The paired double-speed wipe uses the same 256-byte ceiling as
+ * initial loads. Command 13 uploads the map after CHR, with a new
+ * ready() check for each chunk. Command 11 in bank 0 stays at 128. */
 static void wipe_continue(void){
  uint16_t offset=(uint16_t)(transfer_rom_bank>>1)*32;
  transfer_source=0xd200u+offset;
  transfer_address=((transfer_rom_bank&1)?0x9c40u:0x9840u)+offset;
  transfer_count=(uint16_t)transfer_dma_length*32;
- transfer_bank=0;pending=1;
+ transfer_bank=0;pending=13;
 }
 #endif
 #ifdef FF3_EFFECTS
@@ -160,12 +162,15 @@ static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
  if(pending==1||pending==6||pending==7
 #ifdef FF3_EFFECTS
  ||pending==8||pending==9||pending==10||pending==11
+#ifdef FF3_PAIRED
+ ||pending==13
+#endif
 #endif
  ){
   while(transfer_count&&ready()){
    limit=(pending==1
 #ifdef FF3_EFFECTS
-    ||pending==11
+    ||(pending==11&&!transfer_bank)
 #endif
    )?128:256;n=transfer_count>limit?limit:transfer_count;taken=0;
    CRITICAL{if(ready()){

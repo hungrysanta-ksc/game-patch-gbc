@@ -714,12 +714,12 @@ static void measured(void){
   else assert(pending==5&&transfer_bank);
   return;
  }
- assert(n>0&&n<=128);
+ assert(n>0&&n<=256);
  if(pending==11){
   assert(transfer_bank==1&&src==0xd950+tiles&&addr==0x8000+16*first+tiles);
   tiles+=n;
  }else{
-  assert(pending==1&&!transfer_bank&&tiles==16*used);
+  assert(pending==13&&!transfer_bank&&tiles==16*used);
   assert(src==0xd200+offset+rows&&addr==dest+offset+rows);
   rows+=n;
  }
@@ -750,6 +750,7 @@ int main(void){
   assert(!active&&!batch&&!cell_pool_error);
   ff3_wipe_batch(tail,page,y,end);
   assert(!pending&&!owner&&!text_transfer_fault&&tiles==16*n&&rows==(end-y)*32);
+  assert(text_transfer_chunks==(n!=0)+(rows+255)/256);
   assert(text_transfer_bytes==tiles+rows&&calls==(text_transfer_chunks>quota));
  }
  // The same command in VRAM bank 0 still restores the frozen layer
