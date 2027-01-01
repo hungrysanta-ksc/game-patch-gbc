@@ -35,6 +35,9 @@ do
  local phases={}
  local flips,dma={}
  local pending=sym.text_transfer_max_frames+2
+ -- party_pending covers both useful work and waiting. Split only the
+ -- non-audio/non-DMA portion at entry to the actual effect wait loop.
+ local posted,preparing,waiting=0,0,0
  local clock,rate,bin
  local function empty() return {0,0,0,0,0,0,0,0} end
  local function charge()
@@ -43,8 +46,14 @@ do
   clock=t.masterClock
   local k=flags[1]~=0 and 2 or flags[2]~=0 and 3 or flags[3]~=0 and 4 or 1
   bin[k]=bin[k]+n
+  if k==4 then
+   if posted==1 then preparing=preparing+n elseif posted==2 then waiting=waiting+n end
+  end
   if k==2 and (flags[2]~=0 or flags[3]~=0) then bin[5]=bin[5]+n end
  end
+ emu.addMemoryCallback(function()
+  if watch and posted==1 then charge();posted=2 end
+ end,emu.callbackType.exec,selectionSites.wait,selectionSites.wait,emu.cpuType.gameboy)
  -- Attribute complete service calls at entry, independent of LCD
  -- boundaries. A packet ends when the timer can see the new tail.
  -- Separate sweep/restore-only packets, VM ticks and no-work polls.
@@ -99,6 +108,10 @@ do
      if k==2 and v~=0 and flags[k]==0 then bin[8]=bin[8]+1 end
      if k==2 and v==0 and flags[k]~=0 and read(sym.animation_video_owner)==10 and
         read(sym.animation_state+102)==10 then dma={frame,read(0xff44)} end
+     if k==3 then
+      posted=v~=0 and read(sym.turn_phase)==2 and read(sym.action_enabled)==1 and
+       read(sym.animation_video_owner)==10 and read(sym.animation_state+102)==10 and 1 or 0
+     end
      flags[k]=v
     end,emu.callbackType.write,p,p,emu.cpuType.gameboy)}
    end
@@ -107,7 +120,7 @@ do
   charge()
   if not sewer() then
    for _,w in ipairs(watch) do emu.removeMemoryCallback(w[2],emu.callbackType.write,w[1],w[1],emu.cpuType.gameboy) end
-   watch=nil
+   watch=nil;posted=0
    return
   end
   -- Use the same endFrame owner and exclusive bins as pace-step.
@@ -329,6 +342,7 @@ do
   for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
   for name,row in pairs(producer) do emu.log('pace-producer:'..name..','..rate..','..table.concat(row,',')) end
   for name,row in pairs(phases) do emu.log('pace-phase:'..name..','..rate..','..table.concat(row,',')) end
+  if rate then emu.log('pace-posted:'..rate..','..preparing..','..waiting) end
   for name,row in pairs(cost) do emu.log('pace-cost:'..name..','..rate..','..table.concat(row,',')) end
   if not meleeAudit then emu.log('pace-input:'..seed..','..dead) end
   for i=1,#steps,32 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+31,#steps))) end

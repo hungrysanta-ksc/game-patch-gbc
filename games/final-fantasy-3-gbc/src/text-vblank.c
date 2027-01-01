@@ -1,3 +1,9 @@
+/* Keep the IRQ, DMA continuations and shared pump in ROM0. Only the
+ * foreground builders of immutable freeze descriptors switch banks.
+ * Their arguments point into WRAM, never into the caller's ROM page. */
+#ifdef FF3_PAIRED
+#pragma bank 73
+#endif
 #include <gb/cgb.h>
 #include <string.h>
 #include "text-vblank.h"
@@ -71,7 +77,7 @@ static void palette_batch(void) NONBANKED __naked {
  __endasm;
 }
 #ifdef FF3_EFFECTS
-static void restore_next(void){uint8_t first=effect_members[restore_block++],bank;
+static void restore_next(void) NONBANKED {uint8_t first=effect_members[restore_block++],bank;
  if(first==255){transfer_count=0;return;}
  transfer_count=(uint16_t)effect_members[restore_block++]*16;
  if(first==72){transfer_source=0xdcd0u;transfer_address=0x84a0u;transfer_bank=0;transfer_rom_bank=4;pending=9;return;}
@@ -79,7 +85,7 @@ static void restore_next(void){uint8_t first=effect_members[restore_block++],ban
 }
 
 extern uint8_t resident_effect_clone_valid;
-static void invalidate_clone(uint8_t bank,uint16_t address,uint16_t count){
+static void invalidate_clone(uint8_t bank,uint16_t address,uint16_t count) NONBANKED {
 #ifdef FF3_SCENE_LAYOUT
  /* Field uploads must not write a variable in the inactive battle arena. */
  if(scene_video_owner!=FF3_VIDEO_BATTLE)return;
@@ -91,8 +97,8 @@ void ff3_text_service(void) NONBANKED {if(text_idle)text_idle();}
 /* LY resets from 153 to 0 before VBlank ends. Two reads can accidentally
  * combine 153 >= 144 with 0 <= 150; sample once, including under DI. */
 /* Allow one scanline for descriptor/register setup: DMA starts by line 150. */
-static uint8_t ready(void){uint8_t ly=LY_REG;return ly>=144&&ly<=149&&(STAT_REG&3)==1;}
-static void measured(void){uint8_t ly=LY_REG;if(ly>text_transfer_max_ly)text_transfer_max_ly=ly;if((STAT_REG&3)!=1||!(LCDC_REG&128))text_transfer_fault=1;}
+static uint8_t ready(void) NONBANKED {uint8_t ly=LY_REG;return ly>=144&&ly<=149&&(STAT_REG&3)==1;}
+static void measured(void) NONBANKED {uint8_t ly=LY_REG;if(ly>text_transfer_max_ly)text_transfer_max_ly=ly;if((STAT_REG&3)!=1||!(LCDC_REG&128))text_transfer_fault=1;}
 /* Fixed-ROM callers. ROM-source DMA maps and restores its bank entirely
  * inside one bounded DI section; no BANKED calls or timer bank changes.
  * Ordinary updates remain 128 bytes; double-speed initial loads use 256.
@@ -133,7 +139,7 @@ static void water_upload(void) NONBANKED __naked {
  * The paired double-speed wipe uses the same 256-byte ceiling as
  * initial loads. Command 13 uploads the map after CHR, with a new
  * ready() check for each chunk. Command 11 in bank 0 stays at 128. */
-static void wipe_continue(void){
+static void wipe_continue(void) NONBANKED {
  uint16_t offset=(uint16_t)(transfer_rom_bank>>1)*32;
  transfer_source=0xd200u+offset;
  transfer_address=((transfer_rom_bank&1)?0x9c40u:0x9840u)+offset;
@@ -148,14 +154,14 @@ static void wipe_continue(void){
 #ifdef FF3_EFFECTS
 /* Keep the continuation out of the hot DMA loop. A longer loop
  * promotes its common short branch to a slower absolute jump. */
-static void pattern_continue(void){
+static void pattern_continue(void) NONBANKED {
 #ifdef FF3_PAIRED
  if(transfer_bank){wipe_continue();return;}
 #endif
  transfer_source=0xdb00u;transfer_address=0x9000u;transfer_count=frozen_bytes;pending=10;
 }
 #endif
-static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
+static void pump(void) NONBANKED {uint8_t taken=0,i,saved;uint16_t n,limit;
 #ifdef FF3_SCENE_LAYOUT
  /* No work can start while a visible line is scanned. Do not hold
   * off the next SCX latch just to discover that the DMA must wait. */
@@ -290,7 +296,7 @@ static void video_irq(void) NONBANKED {
  __asm di __endasm;
 }
 void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}
-static void finish(void){while(pending){pump();if(pending){ff3_text_service();if(pending){__asm halt __endasm;}}}}
+static void finish(void) NONBANKED {while(pending){pump();if(pending){ff3_text_service();if(pending){__asm halt __endasm;}}}}
 #ifdef FF3_PAIRED
 uint8_t ff3_wipe_audio_due(void) NONBANKED;
 void ff3_wipe_batch(uint16_t tail,uint8_t page,uint8_t y,uint8_t end) NONBANKED {
@@ -363,14 +369,14 @@ void ff3_text_clear_map(uint8_t bank) NONBANKED {
  * wait for the foreground producer between chunks. Pending 11 copies the
  * prepared retained-pattern mirror, 10 the frozen patterns, then 5 the four
  * BG palettes. All three sources stay immutable until completion. */
-uint8_t ff3_text_frozen_patterns(uint8_t cells) NONBANKED {
+uint8_t ff3_text_frozen_patterns(uint8_t cells) FF3_FREEZE_ENTRY {
  if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||cells>80){text_transfer_fault=1;return 0;}
  frozen_bytes=(uint16_t)cells*16;transfer_source=(uint16_t)text_staging;transfer_address=0x9700u;transfer_count=256;
  transfer_bank=0;transfer_rom_bank=3;pending=11;finish();return 1;
 }
 /* One synchronous lifetime covers all dirty runs. VBlank consumes the next
  * resident span without waking the foreground producer between spans. */
-uint8_t ff3_text_restore_map(uint8_t page,const uint8_t *dirty,uint8_t pairs) NONBANKED {uint8_t i=0,n=0,first;
+uint8_t ff3_text_restore_map(uint8_t page,const uint8_t *dirty,uint8_t pairs) FF3_FREEZE_ENTRY {uint8_t i=0,n=0,first;
  if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||page>1||pairs>1){text_transfer_fault=1;return 0;}
  /* Prepare all spans in foreground, as the original NMI consumes prepared
   * descriptors. No dirty-bit scanning belongs inside the VBlank budget. */

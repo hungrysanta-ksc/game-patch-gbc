@@ -16,9 +16,9 @@ export function selectionProbe(rom,s){
  const page=rom.subarray(bank*16384,(bank+1)*16384);
  const bytes=Buffer.from([0x1e,fn>>>16,0x21,fn,fn>>8,0xcd,call,call>>8]);
  const p=page.indexOf(bytes),draw=s._ff3_party_refresh_present;
- const service=s._ff3_native_service;
- check(service>0&&service<0x4000&&p>=0&&page.lastIndexOf(bytes)===p&&draw>65535&&call<16384,'Selection probe sites');
- return 'local selectionSites={bank='+bank+',order='+(0x4000+p+5)+',drawBank='+(draw>>>16)+',draw='+(draw&65535)+',service='+service+'}\n';
+ const service=s._ff3_native_service,wait=s._ff3_effect_wait;
+ check(wait>0&&wait<0x4000&&service>0&&service<0x4000&&p>=0&&page.lastIndexOf(bytes)===p&&draw>65535&&call<16384,'Selection probe sites');
+ return 'local selectionSites={bank='+bank+',order='+(0x4000+p+5)+',drawBank='+(draw>>>16)+',draw='+(draw&65535)+',service='+service+',wait='+wait+'}\n';
 }
 const buf=h=>Buffer.from(h,'hex');
 // Compare the ROM's BCB1 plane AFTER each PPU column write with every
@@ -353,16 +353,35 @@ export function wipeLookahead(events,pages,builds){
   check(n<=1,'Duplicate wipe preparation');
   if(n)changed.push(i/2);
  }
- check(changed.length===builds&&events.length===builds-1,'Wipe lookahead coverage');
+ // Older runs seed synchronously. A prepared seed must meet the same
+ // cursor, page and second-publication checks as every subsequent edge.
+ const start=builds-events.length;
+ check(changed.length===builds&&(start===0||start===1),'Wipe lookahead coverage');
  let pending=0;
  for(const [i,[time,id,picture,bg,queued,seen]] of events.entries()){
   const k=id*2;
-  check(id===changed[i+1]-1&&picture===id&&[0,1].includes(bg)&&(!i||bg!==events[i-1][3])&&
+  check(id===changed[i+start]-1&&picture===id&&[0,1].includes(bg)&&(!i||bg!==events[i-1][3])&&
    [0,1].includes(queued)&&seen===k+2-queued&&time>=+pages[k][0]&&time<=+pages[k+1][0],
    'Wipe lookahead publication boundary');
   pending+=queued;
  }
  return {prepared:events.length,pending};
+}
+
+// 401 melee has no residual OBJ or stone. Each casualty starts with the
+// current shadow (either WRAM page), swaps exactly once at BB31's first
+// changed map, then retains it. Check the selector against that boundary,
+// then compare both absolute WRAM pages and every hardware OAM digest.
+export function meleeShadows(pages,shadows){
+ check(pages.length===74&&shadows.length===74,'Incomplete melee shadows');
+ const first=+shadows[0][1];
+ const edge=pages.findIndex(p=>+p[4]!==+pages[0][4]);
+ check((first===0||first===1)&&edge>0&&!(edge&1),'Missing first melee edge');
+ return shadows.map(([frame,page,hash],i)=>{
+  check(+frame===+pages[i][0]&&+page===(first^(i>=edge?1:0))&&
+   Number.isInteger(+hash)&&+hash>=0&&+hash<=0xffffffff,'Melee OAM owner or sample');
+  return [+page,+hash];
+ });
 }
 
 // Include the setup before the first displayed edge and the last
@@ -626,13 +645,22 @@ export function paletteTiming(rows){
   first>=0&&last>=first&&ready>=last,'Invalid palette capture interval');
  return {readFrames:last-first,prepareFrames:ready-last};
 }
+// Legacy traces did not split pending OAM time at ff3_effect_wait.
+export function wipePosted(rows){
+ if(!rows.length)return;
+ const [hz,work,wait]=rows[0].map(Number);
+ check(rows.length===1&&rows[0].length===3&&hz>0&&wait>0&&work>=0&&
+  [hz,work,wait].every(Number.isSafeInteger),'Invalid pending wipe clocks');
+ const ms=n=>Math.round(n*10000/hz)/10;
+ return {beforeWaitMs:ms(work),waitLoopMs:ms(wait),totalMs:ms(work+wait)};
+}
 export function sceneCosts(log){
  const rows=traceRows(log,'phase'),fade=traceRows(log,'fade');
  const steps=traceRows(log,'step').map(r=>{
   const [frame,length,turn,menu,command,active,ticket,kind,op]=r.map(Number);
   return {length,turn,menu,active,op};
  });
- return {palette:paletteTiming(traceRows(log,'palette')),phases:rows.length?phaseCosts(rows,steps):undefined,fadeColors:fade.length?verifyFade(fade):undefined};
+ return {posted:wipePosted(traceRows(log,'posted')),palette:paletteTiming(traceRows(log,'palette')),phases:rows.length?phaseCosts(rows,steps):undefined,fadeColors:fade.length?verifyFade(fade):undefined};
 }
 
 // The first four counters partition wall time. Audio work performed
@@ -829,15 +857,18 @@ async function matchedMelee(data,q,log,dir,timing){
  const sound=await auditJourneyAudio(data,dir+'/..',q,log);
  const calls=battleCalls(q.audio,log,e.frames,returned.frames);
  const withoutTime=tag=>traceRows(log,tag).map(r=>r.slice(1));
- const panels=withoutTime('panel'),actions=withoutTime('action'),shadows=withoutTime('shadow');
+ const panels=withoutTime('panel'),actions=withoutTime('action');
+ const pages=traceRows(log,'page'),raw=traceRows(log,'shadow');
+ check(raw.length===pages.length,'Melee OAM count');
+ const shadows=wipes.flatMap((_,i)=>meleeShadows(pages.slice(i*74,i*74+74),raw.slice(i*74,i*74+74)));
  check(sound.sparse&&panels.length&&shadows.length===592&&scene.fadeColors===256&&scene.phases?.status,
   'Missing melee HUD, OAM, fade or cost coverage');
  const key=[e.seed,e.party,e.leaderEntry,e.monsters,e.type,e.counts,e.terrain,actions,panels,
-  withoutTime('wait'),shadows,traceRows(log,'page').map(r=>r.slice(1,4)),traceRows(log,'fade'),
+  withoutTime('wait'),shadows,pages.map(r=>r.slice(1,4)),traceRows(log,'fade'),
   v.records,v.rng,v.uses,v.counts,v.reward,returned.state,calls];
  const sum=k=>wipes.reduce((n,w)=>n+w.cost[k],0);
  return {key,summary:{seed:e.seed,battle:timing.frames,attacks:combat.length,actions:actions.length,
-  panels:panels.length,requests:calls.length,status:scene.phases.status,wipeFrames:sum('frames'),
+  panels:panels.length,requests:calls.length,posted:scene.posted,status:scene.phases.status,wipeFrames:sum('frames'),
   wipeDmaMs:+sum('transferMs').toFixed(1),descriptors:sum('descriptors'),wipes}};
 }
 

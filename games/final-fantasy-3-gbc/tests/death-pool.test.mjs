@@ -368,6 +368,7 @@ test('BB94 intervals and alternating page updates preserve skipped edges',{skip:
  try{
   const text=await fs.readFile('src/battle-death.c','utf8');
   const fn=name=>text.match(new RegExp('^(?:static )?(?:void|uint8_t) '+name+'\\([\\s\\S]*?^\\}','m'))[0];
+  const spanSeed=(await fs.readFile('src/battle-death-video.c','utf8')).match(/^static void seed_spans[\s\S]*?^\}/m)[0];
   const dma=(await fs.readFile('src/text-vblank.c','utf8')).match(/^void ff3_wipe_rows[\s\S]*?^\}/m)[0];
   await fs.writeFile(path.join(dir,'wipe.c'),`
 #include <assert.h>
@@ -406,6 +407,24 @@ uint8_t ff3_wipe_edge(uint8_t i,uint8_t id,uint8_t clear){
  battle_workspace.map[k/20*32+k%20]=clear?0:id+frame%3;
  return k/20;
 }
+typedef struct {uint8_t count,bank;const uint8_t*cells;} DeathAsset;
+static const DeathAsset death_assets[]={{156,1,table}};
+static struct {uint8_t mask;} animation_state;
+static uint8_t resident_profile=4,seed_cell,cell[1],spans[156];
+static int visited;
+static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,uint8_t mask){
+ while(i<count&&!(p[i]&mask))i++;
+ return i;
+}
+static void read_cell(const DeathAsset*a,uint8_t i){cell[0]=i;visited++;}
+static uint8_t ff3_death_span(const uint8_t*c){return *c;}
+${spanSeed}
+static int seeded,full_map;
+void ff3_pool_row(uint8_t row,uint8_t origin,uint8_t*out){
+ assert(row==seeded&&row<11&&!origin&&out==battle_workspace.map+32*row);seeded++;
+ memset(out,row+1,32);memset(out+352,20+row,32);
+}
+${fn('ff3_wipe_seed')}
 ${fn('interval')}
 ${fn('schedule')}
 ${fn('update_edges')}
@@ -413,10 +432,32 @@ ${fn('send_rows')}
 #define CRITICAL if(1)
 static uint8_t LY_REG,STAT_REG,LCDC_REG,party_pending,resident_page,death_video_picture,phase;
 static uint16_t party_serial,death_preparations;
+static void ff3_pool_map(uint8_t*out,uint8_t flash){
+ assert(out==battle_workspace.map);full_map=flash+1;
+}
+${fn('ff3_wipe_base')}
 static struct {uint8_t wait;} preview_source;
 ${fn('can_latch').replace('((Ff3Death*)0xd800)->wait','preview_source.wait')}
 ${fn('latch_map')}
 int main(void){
+ /* Every prefix length, including no idle blank and a long hold. */
+ for(int prefix=0;prefix<=74;prefix++){
+  seed_cell=visited=0;animation_state.mask=3;resident_dead=2;
+  memset(spans,255,156);
+  for(int i=0;i<156;i++)table[i]=1<<(i%3);
+  for(int i=0;i<prefix;i++){seed_spans(0);assert(visited==(i<52?i+1:52));}
+  seed_spans(1);assert(seed_cell==156&&visited==52);
+  for(int i=0;i<156;i++)assert(spans[i]==(i%3?255:i));
+  cursor=seeded=0;memset(battle_workspace.map,0,704);
+  for(int i=0;i<prefix;i++){ff3_wipe_seed(0);assert(seeded==(i<11?i+1:11));}
+  phase=4;full_map=0;ff3_wipe_base(0,1);
+  assert(!full_map&&phase==1&&cursor==11&&seeded==11);
+  for(int i=0;i<352;i++)assert(battle_workspace.map[i]==1+i/32&&battle_workspace.map[352+i]==20+i/32);
+ }
+ resident_dead=0;memset(table,0,sizeof(table));
+ /* The scratch byte can still hold 4 for a different owner. */
+ phase=4;cursor=0;ff3_wipe_base(5,0);assert(!cursor&&phase==4&&full_map==6);
+ phase=1;ff3_wipe_base(0,1);assert(!cursor&&phase==1&&full_map==1);
  for(int page=0;page<=1;page++)for(int line=0;line<154;line++){
   LY_REG=line;preview_source.wait=1;
   assert(can_latch(1)==(line>0&&line<144));

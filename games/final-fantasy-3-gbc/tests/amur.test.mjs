@@ -1,7 +1,7 @@
 import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
 import {turnSeed,sourceTurn} from '../tools/battle-turn-source.mjs';
 import {motionRngTable} from '../tools/battle-motion-sprites.mjs';
-import {meleeWipeCost,paletteTiming,phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
+import {wipePosted,meleeShadows,meleeWipeCost,paletteTiming,phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
 import {sewerBusyPose,sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -331,6 +331,10 @@ test('BCB1 private cursor is built behind the second presentation, never the dis
  // First full build at 1, then two hidden builds at 2 and 4, across counter wrap.
  const pages=[65534,65535,0,0,1].flatMap((n,i)=>[0,1].map(j=>[10*i+j,i,'',0,n]));
  const log=[[10,1,1,0,1,3],[31,3,3,1,0,8]];
+ const seeded=[[0,0,0,1,1,1],...log];
+ assert.deepEqual(wipeLookahead(seeded,pages,3),{prepared:3,pending:2});
+ assert.throws(()=>wipeLookahead([[0,0,0,0,1,1],...log],pages,3));
+ assert.throws(()=>wipeLookahead([[0,0,0,1,1,2],...log],pages,3));
  assert.deepEqual(wipeLookahead(log,pages,3),{prepared:2,pending:1});
  for(const k of [0,1,2,3,4,5]){
   const bad=log.map(e=>e.slice());bad[1][k]++;
@@ -503,10 +507,10 @@ test('selection separates the hand from both movements, includes the final pose 
  assert.throws(()=>selectionTiming(rows,order),/tick/);
 });
 test('selection observer requires a unique linked order call in the command bank',()=>{
- const rom=Buffer.alloc(0xc000),symbols={_ff3_native_service:0x1234,_ff3_turn_order:0x15678,_ff3_live_turn_update:0x24020,___sdcc_bcall_ehl:0x321,_ff3_party_refresh_present:0x34567};
+ const rom=Buffer.alloc(0xc000),symbols={_ff3_effect_wait:0x2345,_ff3_native_service:0x1234,_ff3_turn_order:0x15678,_ff3_live_turn_update:0x24020,___sdcc_bcall_ehl:0x321,_ff3_party_refresh_present:0x34567};
  const call=[0x1e,1,0x21,0x78,0x56,0xcd,0x21,3];
  rom.set(call,0x8040);
- assert.match(selectionProbe(rom,symbols),/bank=2,order=16453,drawBank=3,draw=17767,service=4660/);
+ assert.match(selectionProbe(rom,symbols),/bank=2,order=16453,drawBank=3,draw=17767,service=4660,wait=9029/);
  rom.set(call,0x8050);
  assert.throws(()=>selectionProbe(rom,symbols),/probe sites/);
 });
@@ -596,4 +600,23 @@ test('FA5B keeps every quarter shade for all 65536 palette words including bit 1
  out[511]=1;
  assert.throws(verify,/Fade color/);
  assert.throws(()=>verifyFade([]),/capture/);
+});
+test('melee shadows allow either initial page, enforce the first dirty edge and hardware digest',()=>{
+ const pages=Array.from({length:74},(_,i)=>[i+7,i>>1,0,0,i<14?65535:0]);
+ const shadows=pages.map(([frame],i)=>[frame,i<14?0:1,321]);
+ const reversed=shadows.map(([f,p,h])=>[f,p^1,h]);
+ const reference=meleeShadows(pages,shadows);
+ assert.notDeepEqual(meleeShadows(pages,reversed),reference);
+ reversed.forEach(r=>r[1]^=1);
+ reversed[7][2]++;
+ assert.notDeepEqual(meleeShadows(pages,reversed),reference);
+ for(const [i,k] of [[0,1],[13,1],[14,1],[71,1],[73,0]]){
+  const bad=shadows.map(r=>r.slice());bad[i][k]^=1;
+  assert.throws(()=>meleeShadows(pages,bad));
+ }
+});
+test('pending wipe clock split excludes service and DMA, keeps prior traces readable',()=>{
+ assert.equal(wipePosted([]),undefined);
+ assert.deepEqual(wipePosted([[2000,40,100]]),{beforeWaitMs:20,waitLoopMs:50,totalMs:70});
+ for(const bad of [[[0,1,2]],[[20,-1,3]],[[20,1]],[[20,1,2],[20,1,2]]])assert.throws(()=>wipePosted(bad));
 });
