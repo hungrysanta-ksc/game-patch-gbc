@@ -1,7 +1,7 @@
 import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
 import {turnSeed,sourceTurn} from '../tools/battle-turn-source.mjs';
 import {motionRngTable} from '../tools/battle-motion-sprites.mjs';
-import {auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
+import {phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
 import {sewerBusyPose,sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -163,12 +163,28 @@ test('previous sewer LCD needs both complete DMA bands across a single flip',()=
  assert.equal(run(a,{...t,split:a.split}),undefined);
  assert.equal(run(a,{...t,ly:144}),undefined);
  assert.equal(run({...a,physical:t.physical},t),undefined);
+ // Camera Y 1008 puts the first STAT transfer at line 93. The
+ // producer clock advances while the previous page is still live.
+ const early=(r,physical,busy)=>{
+  const field=Buffer.from(r.field,'hex');
+  field.writeUInt16LE(1008,42);field[64]=busy;
+  return {...r,physical,field:field.toString('hex'),ly:85,split:r.split.slice(0,6)+'00'};
+ };
+ const older=early({...a,clock:173},a.first,0),upper=early(a,a.first,1);
+ const flip=early(p,a.first,0),next=early(t,t.first,1);
+ const before=(u,v)=>sewerPreviousFrame({flight:{samples:[older,upper,u,flip,v]},screen:{oam:t.first}});
+ assert.equal(before(upper,next).oamClock,173);
+ assert.equal(before({...upper,ly:93},next),undefined);
+ assert.equal(before({...upper,physical:t.first},next),undefined);
+ assert.equal(before(upper,{...next,split:'00700204'}),undefined);
 });
 
 test('401 audio comparison ignores duplicate flushes but retains repeated target sounds',()=>{
  const audio=[{frame:1,consumed:'10000000'},{frame:6,consumed:'20000000'}];
  const calls='journey-call:8,16,7,28 journey-call:9,19,7,28 journey-call:10,32,2,7';
  assert.deepEqual(battleCalls(audio,calls+' '+calls,1,6),[[7,28],[7,28]]);
+ assert.deepEqual(battleCalls(audio,'journey-call:9,19,7,28 '+calls,1,6),[[7,28],[7,28]]);
+ assert.throws(()=>battleCalls(audio,calls.replace('8,16','8,22'),1,6));
  assert.throws(()=>battleCalls(audio,calls+' journey-call:9,20,7,28',1,6));
  assert.throws(()=>battleCalls(audio,calls.replace('9,19','11,19'),1,6));
  assert.throws(()=>battleCalls(audio,calls,1,5));
@@ -521,4 +537,41 @@ test('busy sewer pages require both object tables and AF97 motion across wrap',(
  assert.equal(run(at(0,48,7)),undefined);
  b[191]=1;
  assert.equal(run(at(0,48,6)),undefined);
+});
+
+test('9056 can retire a command without an 8FF7 owner but cannot lose an active script',()=>{
+ const steps=[0,1,2,3,4,4,5,6,7].map(command=>({turn:2,command,active:+[4,7].includes(command)}));
+ assert.deepEqual(displaySerials(steps,[[4],[7]]),[4,7]);
+ assert.throws(()=>displaySerials(steps,[[7]]),/command interval/);
+ assert.throws(()=>displaySerials(steps.filter(t=>t.command!==2),[[4],[7]]),/command interval/);
+ assert.throws(()=>displaySerials(steps,[[7],[4]]),/command interval/);
+});
+test('LCD owner costs separate reward computation, notices and transfer overlap',()=>{
+ const steps=[{turn:7,active:0,length:2},{turn:7,active:1,length:3},{turn:2,active:0,length:1}];
+ const rows=[['reward',1000,10,12,4,3,9,8,5,3,2],['notice',1000,15,10,2,4,5,8,3,3,3],
+  ['transition',1000,8,3,1,0,1,1,1,0,1]];
+ const c=phaseCosts(rows,steps);
+ assert.deepEqual([c.reward.audioMs,c.reward.overlappedAudioMs,c.notice.frames,c.transition.frames],[12,9,3,1]);
+ assert.throws(()=>phaseCosts(rows.slice(1),steps),/Incomplete/);
+ assert.throws(()=>phaseCosts(rows.concat([rows[0]]),steps),/Invalid/);
+ rows[0][6]=13;
+ assert.throws(()=>phaseCosts(rows,steps),/Invalid/);
+});
+test('FA5B keeps every quarter shade for all 65536 palette words including bit 15',()=>{
+ const input=Buffer.alloc(128),out=Buffer.alloc(512);
+ const verify=()=>verifyFade([[input.toString('hex'),out.toString('hex'),input.toString('hex')]]);
+ assert.throws(()=>verifyFade([[input.toString('hex'),out.toString('hex'),'ff']]),/hardware palette/);
+ for(let start=0;start<65536;start+=64){
+  for(let i=0;i<128;i+=2){
+   const v=start+i/2,h=(v>>1)&0x3def,q=(h>>1)&0x1ce7;
+   input.writeUInt16LE(v,i);
+   out.writeUInt16LE(h+q+(v&h&0x421),i);
+   out.writeUInt16LE(h,128+i);
+   out.writeUInt16LE(q,256+i);
+  }
+  assert.equal(verify(),256);
+ }
+ out[511]=1;
+ assert.throws(verify,/Fade color/);
+ assert.throws(()=>verifyFade([]),/capture/);
 });

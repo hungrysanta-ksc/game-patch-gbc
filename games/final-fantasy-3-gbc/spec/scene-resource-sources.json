@@ -198,7 +198,7 @@
     },
     {
       "path": "src/battle-defeat-video.c",
-      "sha256": "6b9a5c5e11914c99280f8cb54ef0f983609f6bedd416bbba7017788b3285b9aa",
+      "sha256": "69114d1f9df3d239c6207855c8eb05c9a91223db546fe88533c2b9ac2e3019f7",
       "sites": [
         {
           "line": 32,
@@ -490,7 +490,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "b8cc55751d566c7ae787115e3de20f6b127d98adf75df14030821985357a5a7d",
+      "sha256": "96576f49307bbeea38f2fadcb1d8aa5b077a5af9a85fc3390a42896772e6bc4d",
       "sites": [
         {
           "line": 29,
@@ -630,7 +630,7 @@
     },
     {
       "path": "src/battle-script-video.c",
-      "sha256": "99412a7708400beaf4d3b388d29f9c3d98b3e54a686af21a9e72de27a5fd3edd",
+      "sha256": "44d42860072874e0878be364d2f13a466e0ddaa2b56a8ada6445d83f4b542d91",
       "sites": [
         {
           "line": 23,
