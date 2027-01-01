@@ -209,7 +209,7 @@ export function sewerPreviousFrame(s){
 // samples. B17C alone cannot reproduce that change. Start from the
 // clean stop just before NPC work and replay at most one cursor cycle.
 // The published pose precedes AF97. The busy stop must match both
-// 192-byte tables. A stop after AF97 also needs a clean successor.
+// 192-byte tables. Confirm a stop after AF97 against the next object tables.
 export function sewerNpcPose(data,groups,p,prior,next){
  const end=unpack(p.field),lag=(end[73]-p.clock)&255;
  if(end[23]!==3||end[24]!==86||end[2]||end[3]||end[19]||!end[66]||
@@ -229,6 +229,16 @@ export function sewerNpcPose(data,groups,p,prior,next){
  // A busy stop after AF97 can precede a clean stop on the next tick.
  // In that case replay from the prior publication through both stops.
  const post=lag===1&&next?.clock===((end[73]+1)&255)&&base.clock===f[73];
+ // The debugger can also stop twice during NPC work. A clean stop
+ // one clock ahead of its page starts before B17C. Replay from that
+ // clock through AF97, then verify the very next B17C before AF97.
+ const follow=next?.field&&unpack(next.field);
+ const pair=lag===1&&Number.isInteger(base.clock)&&((base.clock+1)&255)===f[73];
+ if(pair&&(!follow||next.clock!==end[73]||follow[66]!==1||gap>=12||
+    follow[73]!==((end[73]+1)&255)||!follow.subarray(0,5).equals(end.subarray(0,5))||
+    !follow.subarray(23,25).equals(end.subarray(23,25))||
+    !follow.subarray(40,44).equals(end.subarray(40,44))||
+    !follow.subarray(70,72).equals(end.subarray(70,72))))return;
  const published=lag===2||post;
  if(published){
   if(gap<=lag||gap+Number(post)>12||base.clock!==f[73]||!next?.field||
@@ -240,7 +250,7 @@ export function sewerNpcPose(data,groups,p,prior,next){
  }
  for(let tick=published?1:0;tick<=gap+Number(post);tick++,f[73]++){
   ({part1:a,part2:b}=npcOriginal(data,7,f,a,b));
-  if(tick===gap&&!post)break;
+  if(tick===gap&&!post&&!pair)break;
   if(f[73]===p.clock)pose={...p,part1:a.toString('hex'),part2:b.toString('hex')};
   const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);
   a=step.part1;b=step.part2;f.set(step.motion.subarray(2),67);
@@ -248,6 +258,11 @@ export function sewerNpcPose(data,groups,p,prior,next){
  }
  if(post)return a.equals(unpack(next.part1))&&b.equals(unpack(next.part2))?pose:undefined;
  if(!a.equals(unpack(p.part1))||!b.equals(unpack(p.part2)))return;
+ if(pair){
+  // Both 192-byte tables must agree at both stops, not just the LCD.
+  const moved=npcOriginal(data,7,f,a,b);
+  if(!moved.part1.equals(unpack(next.part1))||!moved.part2.equals(unpack(next.part2)))return;
+ }
  if(lag===2){
   const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);
   if(!step.part1.equals(unpack(next.part1))||!step.part2.equals(unpack(next.part2)))return;

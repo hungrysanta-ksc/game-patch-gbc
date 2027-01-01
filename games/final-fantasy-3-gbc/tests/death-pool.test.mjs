@@ -641,3 +641,108 @@ int main(void){
   }
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+// Exercise the real foreground/IRQ handoff. A simulated blank can end after
+// any chunk, including the last tile, before the first map row is visible.
+test('BB13 chains CHR before map DMA and services audio at the existing deadlines',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-chain-'));
+ try{
+  const extract=async(file,name)=>{
+   const s=await fs.readFile('src/'+file+'.c','utf8');
+   return s.match(new RegExp('^(?:static )?(?:void|uint8_t|uint16_t) '+name+'\\([^;]*?\\)[^;{]*\\{[\\s\\S]*?^\\}','m'))[0];
+  };
+  const pump=(await extract('text-vblank','pump')).replace(/__asm[\s\S]*?__endasm;/g,'');
+  const batch=(await extract('text-vblank','ff3_wipe_batch')).replace('__asm halt __endasm;','irq();');
+  await fs.writeFile(path.join(dir,'chain.c'),`
+#include <assert.h>
+#include <stdint.h>
+#define FF3_PAIRED
+#define FF3_EFFECTS
+#define BANKED
+#define NONBANKED
+#define CRITICAL
+#define CURRENT_BANK 124
+#define SWITCH_ROM(n) assert(0)
+#define HIDE_WIN assert(0)
+#define FF3_VIDEO_BATTLE 2
+#define FF3_AUDIO_AHEAD 205
+static uint8_t pending,owner,transfer_bank,transfer_rom_bank,transfer_dma_length;
+static uint16_t transfer_source,transfer_address,transfer_count,prepare_due,now;
+static uint8_t cache_request,native_request,scene_video_owner=2,text_transfer_fault;
+static int VBK_REG,HDMA1_REG,HDMA2_REG,HDMA3_REG,HDMA4_REG,HDMA5_REG;
+static int BCPS_REG,OCPS_REG,BCPD_REG,WX_REG,WY_REG,LCDC_REG;
+static int text_transfer_chunks,text_transfer_bytes,frozen_bytes;
+static uint8_t text_staging[256],effect_palettes[128],cell_pool_error,active,base,used,batch;
+static int budget,quota,tiles,rows,first,dest,offset,calls,frozen;
+static void water_upload(void){assert(0);}
+static void restore_next(void){assert(0);}
+static void palette_batch(void){assert(frozen&&pending==5&&transfer_count==4);}
+static uint16_t ff3_clock_now(void){return now;}
+static int ready(void){return budget>0;}
+static void measured(void){
+ int src=HDMA1_REG*256+HDMA2_REG,addr=HDMA3_REG*256+HDMA4_REG,n=16*(HDMA5_REG+1);
+ assert(owner&&budget>0);budget--;
+ if(frozen){
+  if(pending==11)assert(!transfer_bank&&transfer_address==0x9800-transfer_count);
+  else if(pending==10)assert(!transfer_bank&&transfer_rom_bank==3&&transfer_address==0x9000);
+  else assert(pending==5&&transfer_bank);
+  return;
+ }
+ assert(n>0&&n<=128);
+ if(pending==11){
+  assert(transfer_bank==1&&src==0xd950+tiles&&addr==0x8000+16*first+tiles);
+  tiles+=n;
+ }else{
+  assert(pending==1&&!transfer_bank&&tiles==16*used);
+  assert(src==0xd200+offset+rows&&addr==dest+offset+rows);
+  rows+=n;
+ }
+}
+${await extract('audio-native','ff3_wipe_audio_due')}
+${await extract('battle-cell-pool','ff3_cell_pool_tail')}
+${await extract('text-vblank','wipe_continue')}
+${await extract('text-vblank','pattern_continue')}
+${pump}
+static void ff3_text_service(void){
+ assert(!owner&&pending&&ff3_wipe_audio_due());calls++;prepare_due+=34;
+}
+static void irq(void){assert(!owner&&pending);now++;budget=quota;pump();}
+${batch}
+int main(void){
+ for(int mode=1;mode<=3;mode++){
+  int lead=mode==1?136:mode==2?205:274;
+  cache_request=mode;now=65535;
+  for(int d=-1;d<=1;d++){prepare_due=now+lead+d;assert(!!ff3_wipe_audio_due()==(d<=0));}
+  native_request=7;assert(ff3_wipe_audio_due());native_request=0;
+ }
+ for(int page=0;page<2;page++)for(int y=0;y<11;y++)for(int end=y+1;end<=11;end++)
+ for(int n=0;n<=16;n++)for(quota=1;quota<=5;quota++){
+  dest=page?0x9c40:0x9840;offset=y*32;first=256-n;
+  base=first;active=1;used=batch=n;tiles=rows=calls=0;budget=quota;
+  now=65535;prepare_due=now+274;text_transfer_bytes=text_transfer_chunks=0;
+  uint16_t tail=ff3_cell_pool_tail();
+  assert(!active&&!batch&&!cell_pool_error);
+  ff3_wipe_batch(tail,page,y,end);
+  assert(!pending&&!owner&&!text_transfer_fault&&tiles==16*n&&rows==(end-y)*32);
+  assert(text_transfer_bytes==tiles+rows&&calls==(text_transfer_chunks>quota));
+ }
+ // The same command in VRAM bank 0 still restores the frozen layer
+ // followed by its palette, even with just one transfer per blank.
+ frozen=1;transfer_source=0xd950;transfer_address=0x9700;transfer_count=256;
+ transfer_bank=0;transfer_rom_bank=3;pending=11;frozen_bytes=128;
+ budget=1;pump();assert(pending==11&&transfer_count==128);
+ budget=1;pump();assert(pending==10&&transfer_source==0xdb00&&transfer_count==128);
+ budget=1;pump();assert(pending==5&&transfer_count==4);
+ budget=1;pump();assert(!pending&&!owner);frozen=0;
+ ff3_wipe_batch(0xff02,0,0,1);assert(text_transfer_fault&&!pending);
+ text_transfer_fault=0;scene_video_owner=1;
+ ff3_wipe_batch(0x8001,0,0,1);assert(text_transfer_fault&&!pending);
+ return 0;
+}`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'chain.exe':'chain';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','chain.c','/Fe:'+exe]:['-std=c11','chain.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

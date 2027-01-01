@@ -126,6 +126,29 @@ static void water_upload(void) NONBANKED __naked {
  __endasm;
 }
 #endif
+#ifdef FF3_PAIRED
+/* Command 11 starts in WRAM1. Bank 0 seeds frozen patterns, bank 1
+ * finishes a wipe. In the latter case these otherwise idle bytes
+ * carry the next map span until the final CHR chunk has completed.
+ * Keep pending set and recheck ready() before every 128-byte chunk. */
+static void wipe_continue(void){
+ uint16_t offset=(uint16_t)(transfer_rom_bank>>1)*32;
+ transfer_source=0xd200u+offset;
+ transfer_address=((transfer_rom_bank&1)?0x9c40u:0x9840u)+offset;
+ transfer_count=(uint16_t)transfer_dma_length*32;
+ transfer_bank=0;pending=1;
+}
+#endif
+#ifdef FF3_EFFECTS
+/* Keep the continuation out of the hot DMA loop. A longer loop
+ * promotes its common short branch to a slower absolute jump. */
+static void pattern_continue(void){
+#ifdef FF3_PAIRED
+ if(transfer_bank){wipe_continue();return;}
+#endif
+ transfer_source=0xdb00u;transfer_address=0x9000u;transfer_count=frozen_bytes;pending=10;
+}
+#endif
 static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
 #ifdef FF3_SCENE_LAYOUT
  /* No work can start while a visible line is scanned. Do not hold
@@ -203,7 +226,7 @@ static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
 
 #ifdef FF3_EFFECTS
    if(pending==8&&!transfer_count)restore_next();
-   if(pending==11&&!transfer_count){transfer_source=0xdb00u;transfer_address=0x9000u;transfer_count=frozen_bytes;pending=10;}
+   if(pending==11&&!transfer_count)pattern_continue();
 #endif
   }
   if(!transfer_count){
@@ -255,6 +278,22 @@ static void video_irq(void) NONBANKED {
 void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}
 static void finish(void){while(pending){pump();if(pending){ff3_text_service();if(pending){__asm halt __endasm;}}}}
 #ifdef FF3_PAIRED
+uint8_t ff3_wipe_audio_due(void) NONBANKED;
+void ff3_wipe_batch(uint16_t tail,uint8_t page,uint8_t y,uint8_t end) NONBANKED {
+ uint8_t first=tail>>8,n=(uint8_t)tail;
+ if(pending||page>1||y>=end||end>11||scene_video_owner!=FF3_VIDEO_BATTLE||
+    (tail&&(!n||n>16||first<128||n>256u-first))){text_transfer_fault=1;return;}
+ transfer_rom_bank=2*y+page;transfer_dma_length=end-y;
+ if(n){
+  transfer_source=0xd950u;transfer_address=0x8000u+(uint16_t)first*16;
+  transfer_count=(uint16_t)n*16;transfer_bank=1;pending=11;
+ }else wipe_continue();
+ while(pending){
+  pump();
+  if(pending&&ff3_wipe_audio_due())ff3_text_service();
+  if(pending){__asm halt __endasm;}
+ }
+}
 void ff3_water_copy(void) NONBANKED {
  if(pending||VBK_REG&1){text_transfer_fault=1;return;}
  pending=12;finish();
