@@ -1,4 +1,4 @@
-import {effectCosts,waitTickets,consumedWaits} from '../tools/battle-cadence.mjs';
+import {effectCosts,waitTickets,consumedWaits,castIntervals} from '../tools/battle-cadence.mjs';
 import {sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -174,5 +174,33 @@ test('sewer split in a quad requires the exact VBlank source, cursor and suffix'
  for(const k of [0,111,112,113,159]){
   const corrupted=Buffer.from(partial);corrupted[k]=3;
   assert.ok(!accepts(corrupted));
+ }
+});
+
+test('13 to 0A LCD boundary requires the old serial followed by every actual acknowledgement',()=>{
+ const rows=[[7,2,2,3,4,1,255,4,13],[9,1,2,3,4,1,255,2,10],[10,1,2,3,4,1,0,2,10],[11,1,2,3,4,1,1,2,10]];
+ const events=[[10,4,0,2,1],[11,4,1,1,2]];
+ assert.equal(consumedWaits(rows,2,events),2);
+ for(const [i,k]of [[0,8],[0,6],[1,1],[1,0],[2,6]]){
+  const bad=rows.map(r=>r.slice());bad[i][k]++;
+  assert.throws(()=>consumedWaits(bad,2,events));
+ }
+ assert.throws(()=>consumedWaits(rows,2,events.slice(1)));
+});
+
+test('B0E6 and B31B preserve every paired and locked page in both rows',()=>{
+ for(const advance of [8,16]){
+  const opt={advance,charge:44,flight:11,hold:10};
+  const hashes=Array.from({length:advance+66},(_,i)=>i<advance?i:
+   i<advance+44?advance+((i-advance)>>1):Math.min(i,advance+55));
+  const times=hashes.map((_,i)=>i*2);
+  assert.deepEqual(castIntervals(hashes,times,opt),{...opt,chargeLCD:88,launchLCD:24,holdLCD:20});
+  for(const i of [advance+1,advance+43,advance+56,advance+65]){
+   const bad=hashes.slice();bad[i]++;
+   assert.throws(()=>castIntervals(bad,times,opt));
+  }
+  assert.throws(()=>castIntervals(hashes.slice(1),times.slice(1),opt));
+  times[advance]=times[advance-1];
+  assert.throws(()=>castIntervals(hashes,times,opt));
  }
 });

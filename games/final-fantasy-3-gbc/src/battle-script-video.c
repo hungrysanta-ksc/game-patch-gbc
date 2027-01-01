@@ -88,7 +88,26 @@ void ff3_script_video(void) BANKED {Ff3ActionScript*s=&action_script;uint8_t op,
   action_cleanups++;
  }
 #ifdef FF3_EFFECTS
- else if(s->kind==FF3_SCRIPT_GRAPHICS){v=ff3_animation_video(op,s->effect,s->result);if(!v)return;if(v!=1){action_blocked=v==2?1:4;return;}}
+ else if(s->kind==FF3_SCRIPT_GRAPHICS){
+#ifdef FF3_PAIRED
+  extern volatile uint8_t party_request,party_step;
+  /* 34/8FF7 keeps control until the graphics call returns. Do not
+   * repoll the idle command/menu banks for every internal picture.
+   * Still service the foreground producer between steps and yield
+   * for probes, party transitions and the escape/input owners. */
+  for(;;){
+   v=ff3_animation_video(op,s->effect,s->result);
+   if(v)break;
+   if(action_probe||action_gate||animation_video_probe||animation_video_gate||
+      party_error||party_request||party_step||action_request||action_blocked||
+      !action_enabled||!live_ui_ready||animation_video_owner==33)return;
+   party_work=1;ff3_native_service();
+  }
+#else
+  v=ff3_animation_video(op,s->effect,s->result);if(!v)return;
+#endif
+  if(v!=1){action_blocked=v==2?1:4;return;}
+ }
 #endif
  else {action_blocked=1;return;} /* Unimplemented graphics remain held. */
  if(!ff3_script_ack(s,s->ticket,key)){action_blocked=3;return;}
