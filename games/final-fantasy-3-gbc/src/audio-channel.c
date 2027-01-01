@@ -97,7 +97,7 @@ static uint8_t command(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t effect)
             index=(uint8_t)((uint8_t)(octave<<3)+(uint8_t)(octave<<2)+((octave>>5)&1));
             index=(uint8_t)(index+(op>>4));
             if(format==1)C(0x7f6d)=TABLE(0x87bd+index);
-            else {index=(uint8_t)(index<<1);C(0x7f6d)=TABLE(0x872d+index);C(0x7f74)=TABLE(0x872e+index);}
+            else {index=(uint8_t)(index<<1);C(0x7f6d)=TABLE(0x872d+index);C(0x7f74)=TABLE(0x872e + index);}
             return 1;
         }
         if(op==0xe0){R(0x7f45)=next(READER_ARGS base,&y);continue;}
@@ -119,7 +119,7 @@ static uint8_t command(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t effect)
     }
     return 0;
 }
-uint8_t ff3_channel_script(FF3AudioState *s,const FF3ChannelOps *ops,uint8_t ch,uint8_t format,uint8_t effect) {
+static uint8_t script(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t effect) {
     if(ch>6||format>4)return 0;
     if(!(C(0x7f4a)&128))return 1;
     if(!C(0x7f5f)&&!command(CHANNEL_ARGS ch,format,effect))return 0;
@@ -182,9 +182,27 @@ static void pitch(CHANNEL_CONTEXT uint8_t ch) {
     }
     C(0x7ff9)--;
 }
-uint8_t ff3_channel_envelope(FF3AudioState *s,const FF3ChannelOps *ops,uint8_t ch,uint8_t effect) {
+static uint8_t envelope(CHANNEL_CONTEXT uint8_t ch,uint8_t effect) {
     if(ch>6)return 0;
     if(!(C(0x7f4a)&128))return 1;
     if(C(0x7f4a)&2){C(0x7f7b)=0;return 1;}
     volume(CHANNEL_ARGS ch,effect);pitch(CHANNEL_ARGS ch);return 1;
 }
+
+uint8_t ff3_channel_script(FF3AudioState *s,const FF3ChannelOps *ops,uint8_t ch,uint8_t format,uint8_t effect) {
+    return script(CHANNEL_ARGS ch,format,effect);
+}
+uint8_t ff3_channel_envelope(FF3AudioState *s,const FF3ChannelOps *ops,uint8_t ch,uint8_t effect) {
+    return envelope(CHANNEL_ARGS ch,effect);
+}
+#ifdef FF3_DIRECT_CHANNELS
+extern uint8_t ff3_error;
+/* 81E6 and 857D. D2 is FF only for the two effect channels.
+ * Decode failures must reach the same driver fault as the dispatcher. */
+void ff3_script_tick(uint8_t ch,uint8_t format) {
+    if(!script(ch,format,ch>=5?255:0))ff3_error=3;
+}
+void ff3_envelope_tick(uint8_t ch,uint8_t effect) {
+    if(!envelope(ch,effect))ff3_error=3;
+}
+#endif

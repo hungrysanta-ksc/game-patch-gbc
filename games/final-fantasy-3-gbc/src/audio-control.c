@@ -59,7 +59,7 @@ void ff3_audio_start_effect(FF3AudioState *s, const FF3AudioOps *ops) {
     ff3_audio_release_effect(s, ops);
     for (i = 1; i >= 0; i--) {
         R(0x7f4f+i) = R(0x7f64+i) = R(0x7f80+i) = 0;
-        R(0x7f87+i) = 8; R(0x7f8e+i) = 0x30; R(0x7f95+i) = 15;
+        R(0x7f87+i) = 8; R(0x7f8e + i) = 0x30; R(0x7f95+i) = 15;
         R(0x7fc6+i) = R(0x7ff0+i) = R(0x7faa+i) = R(0x7fbf+i) = 255;
     }
     table = 0x92c5 + (uint8_t)(R(0x7f49) << 1);
@@ -80,10 +80,10 @@ void ff3_audio_update_effect(FF3AudioState *s, const FF3AudioOps *ops) {
     if (request == 255) { R(0x7f49) = 0; ff3_audio_release_effect(s, ops); }
     else if (request & 0x80) ff3_audio_start_effect(s, ops);
     else {
-        FF3_ADVANCE(ops,FF3_SCRIPT, 5, 3, 255);
-        FF3_ADVANCE(ops,FF3_ENVELOPE, 5, 3, 255);
-        FF3_ADVANCE(ops,FF3_SCRIPT, 6, 1, 255);
-        FF3_ADVANCE(ops,FF3_ENVELOPE, 6, 1, 255);
+        FF3_STEP_SCRIPT(ops, 5, 3, 255);
+        FF3_STEP_ENVELOPE(ops, 5, 3, 255);
+        FF3_STEP_SCRIPT(ops, 6, 1, 255);
+        FF3_STEP_ENVELOPE(ops, 6, 1, 255);
     }
 }
 

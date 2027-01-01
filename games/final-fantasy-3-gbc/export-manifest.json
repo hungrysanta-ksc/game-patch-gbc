@@ -1804,8 +1804,8 @@
     },
     {
       "path": "tests/audio-refill-costs.test.mjs",
-      "bytes": 5891,
-      "sha256": "8696c5ca8f6d1d52a81a04c0ca1c3099a973a7357d32407bdfa13fdc77209f48",
+      "bytes": 7518,
+      "sha256": "ab7e66a89e47533fb1a74f8b84cd7c75d2980f19a4df4af8a943598af4a3fdae",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4018,14 +4018,14 @@
     },
     {
       "path": "src/audio-control.c",
-      "bytes": 5875,
-      "sha256": "9fb8847d35d04b1da76e672aa072496b357832cc6263bc9cd0b2db23354fb3d2",
+      "bytes": 5849,
+      "sha256": "ab6fd9c4282077c5b1d32a9f34e850234a61287868945481626437214c43cf5c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "src/audio-control.h",
-      "bytes": 2569,
-      "sha256": "0777c173b1e20b4f9b7db28174fd489573d72b1d98a208baccc21ae6698bbb73",
+      "bytes": 3271,
+      "sha256": "ae841b226e5e5d1813a5bc0f03d933eb598690359eaade2fc45d35e4b0333195",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4036,8 +4036,8 @@
     },
     {
       "path": "src/audio-channel.c",
-      "bytes": 8743,
-      "sha256": "4846e7f490e63f57b6d4088f8a7d341cdd896ebe3cf0d1010bdd92642d8a8c30",
+      "bytes": 9389,
+      "sha256": "8bca086f7cf2610002b1375485a41b265faecf37c0bcdb207f9ec256e3bd8601",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4276,8 +4276,8 @@
     },
     {
       "path": "src/audio-music.c",
-      "bytes": 3077,
-      "sha256": "e68bae6f1e4d4f1bed307885b5c32070cc7592d29deed0aea8f2df5958efe71f",
+      "bytes": 3065,
+      "sha256": "4746d361404009ae36fa000267958ef7371227b62ecccbb57766a45ab407421e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5920,8 +5920,8 @@
     },
     {
       "path": "tests/amur.test.mjs",
-      "bytes": 12643,
-      "sha256": "66a0eb075248f30d707a295bfe569902c46acd4679e598fee7617ac52a81ae79",
+      "bytes": 13597,
+      "sha256": "382aff7d60c440d9c653b0087fa4d59379f80c068341b4d26154c84ee7cf00b2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6730,8 +6730,8 @@
     },
     {
       "path": "tools/division-route.mjs",
-      "bytes": 24232,
-      "sha256": "7e71b4477bf8d49e5825add47ab8d10c0f591de9fe905e637af3a3aec3f7b4e2",
+      "bytes": 25973,
+      "sha256": "022b637974220505b7c192bc8465256b9ec5ac948631904ab5ae513375549e48",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 166900,
-      "sha256": "a4102b21c6c6b89353e9e624de90fdad2c5c15a6767bd7d1f422e0f8739f00fb",
+      "bytes": 172462,
+      "sha256": "7fe56bfa7a4b7b8343d4dd386a3453bc8de74c6d7276021b08b0af70acc582dc",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

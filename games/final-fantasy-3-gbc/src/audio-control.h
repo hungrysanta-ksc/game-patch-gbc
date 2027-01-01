@@ -32,6 +32,19 @@ void ff3_engine_advance(uint8_t routine, uint8_t channel, uint8_t format, uint8_
 #define FF3_RAM(s) ((s)->ram)
 #define FF3_APU(s) ((s)->apu)
 #endif
+/* 36/8B2D and 8C58 know the operation and format before the call.
+ * The paired driver shares one bank and one state. Pass just the two
+ * bytes consumed by the hot paths, keeping callback fixtures separate. */
+#if defined(FF3_PAIRED) && defined(FF3_SINGLE_ENGINE) && defined(FF3_AUDIO_FAST)
+#define FF3_DIRECT_CHANNELS
+void ff3_script_tick(uint8_t channel,uint8_t format);
+void ff3_envelope_tick(uint8_t channel,uint8_t effect);
+#define FF3_STEP_SCRIPT(ops,c,f,e) ff3_script_tick(c,f)
+#define FF3_STEP_ENVELOPE(ops,c,f,e) ff3_envelope_tick(c,e)
+#else
+#define FF3_STEP_SCRIPT(ops,c,f,e) FF3_ADVANCE(ops,FF3_SCRIPT,c,f,e)
+#define FF3_STEP_ENVELOPE(ops,c,f,e) FF3_ADVANCE(ops,FF3_ENVELOPE,c,f,e)
+#endif
 enum { FF3_SCRIPT = 0, FF3_ENVELOPE = 1, FF3_MUSIC = 2 };
 typedef struct {
     uint8_t (*read_bank36)(uint16_t address);

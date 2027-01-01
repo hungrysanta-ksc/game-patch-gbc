@@ -128,3 +128,32 @@ int main(void){
   assert.ok(outputs[0].length&&outputs[0].equals(outputs[1]));
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+import {input} from '../tools/source.mjs';
+import {makeEngineFixtures} from '../tools/engine-fixtures.mjs';
+
+// Compare the actual paired dispatch and the callback path against the same
+// 6502 execution, including each RAM byte, APU shadow and ordered write.
+test('81E6 and 857D direct channel calls retain the 8003 trace',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const {data,rom}=await input(),f=makeEngineFixtures(data);
+ const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-tick-'));
+ try{
+  assert.ok(f.cases.length>0&&f.cases.length<65536);
+  const fixture=path.join(dir,'ticks.bin');
+  await fs.writeFile(fixture,f.data);
+  const files=['engine-test','engine','control','channel','music'].map(x=>path.resolve('src/audio-'+x+'.c'));
+  for(const direct of [false,true]){
+   const stem=direct?'paired':'callbacks',exe=stem+(msvc?'.exe':'');
+   const defs=['ENGINE_HOST',...(direct?['FF3_PAIRED','FF3_SINGLE_ENGINE','FF3_EFFECTS','FF3_AUDIO_FAST']:[])];
+   const args=msvc?['/nologo','/std:c11',...defs.map(x=>'/D'+x),...files,'/Fe:'+exe]:
+    ['-std=c11',...defs.map(x=>'-D'+x),...files,'-o',exe];
+   const opts={cwd:dir,encoding:'utf8'};
+   const build=spawnSync(cc,args,opts);
+   assert.equal(build.status,0,build.stdout+build.stderr+(build.error??''));
+   const r=spawnSync(path.join(dir,exe),[path.resolve(rom),fixture,String(f.cases.length)],opts);
+   assert.equal(r.status,0,stem+' '+r.stdout+r.stderr);
+   assert.ok(r.stdout.startsWith('PASS '+f.cases.length+'/'));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
