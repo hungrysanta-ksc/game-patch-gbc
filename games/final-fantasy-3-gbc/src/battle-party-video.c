@@ -179,12 +179,24 @@ static void publish(void) NONBANKED {uint16_t gap;uint8_t ly=LY_REG;
 }
 #ifdef FF3_SCENE_LAYOUT
 static uint8_t menu_motion_oam(uint8_t*target){
- uint8_t i,mask=party_motion.frame==1?15:0,back=party_state.battle_type==0x88;
+ uint8_t i,j,dx,shift=0,mask=party_motion.frame==1?15:0,back=party_state.battle_type==0x88;
  if(status_stage!=2||party_motion.ticket<2)return 0;
  /* 33/BE89 -> 32/90D8 uses a persistent OAM shadow. Start each selection
   * with all actors, then retain the unchanged six-record groups. */
  for(i=0;i<4;i++){
-  if(party_state.x[i]!=party_motion.x[i]||party_state.y[i]!=party_motion.y[i]||party_state.pose[i]!=party_motion.pose[i])mask|=1<<i;
+  dx=party_motion.x[i]-party_state.x[i];
+  if(party_state.y[i]!=party_motion.y[i]||party_state.pose[i]!=party_motion.pose[i])mask|=1<<i;
+  else if(dx){
+   mask|=1<<i;
+   /* BE89 keeps the six shape records between pose changes. Translate
+    * only X, then project again so clipping and back attacks still work. */
+   if(mask!=15&&!stone_live){
+    uint8_t*p=party_source+i*24;
+    if(back)dx=-dx;
+    for(j=3;j<24;j+=4)p[j]+=dx;
+    shift|=1<<i;
+   }
+  }
   party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];
  }
  party_state.mirror=1; /* The command-selection owner is status stage 2. */
@@ -194,7 +206,7 @@ static uint8_t menu_motion_oam(uint8_t*target){
   * Icons/party own 0..31; retained enemy residuals own 32..39. */
  if(stone_live)for(i=0;i<32;i++)if(target[i*4+3]&16){mask=15;break;}
  if(mask==15){if(!ff3_party_oam(&party_state,party_source))return 0;}
- else for(i=0;i<4;i++)if(mask&(1<<i))if(!ff3_party_actor_oam(&party_state,i,party_source+i*24))return 0;
+ else for(i=0;i<4;i++)if((mask&~shift)&(1<<i))if(!ff3_party_actor_oam(&party_state,i,party_source+i*24))return 0;
  ff3_native_service();
  if(mask==15){if(!ff3_party_oam_v6(party_source,back,target+32))return 0;}
  else for(i=0;i<4;i++)if(mask&(1<<i))if(!ff3_party_actor_oam_v6(party_source+i*24,back,i,target+32+i*24))return 0;
@@ -247,6 +259,11 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
   if(!ff3_status_video_move_objects(target,0)){party_error=35;return;}
   ff3_native_service();goto oam_ready;
  }
+ /* 9A4E moves a hand between steps. The NES shadow at D060 belongs to
+  * the stationary party. Project it afresh: a previous hand or numeral
+  * may occupy transparent GBC slots. Keep status and residual draws. */
+ if(!dense_state&&!stone_live&&status_stage==2&&party_motion.ticket>=2&&
+    (menu_enabled==1||menu_enabled==2||menu_enabled==6||menu_enabled==7||menu_enabled==9))goto party_ready_oam;
  if(menu_enabled==4&&!dense_state){if(!menu_motion_oam(target)){party_error=35;return;}goto oam_ready;}
 #endif
  for(i=0;i<4;i++){party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];}

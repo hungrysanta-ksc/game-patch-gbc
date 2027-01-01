@@ -916,6 +916,12 @@ class Program {
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
      byte push=(byte)(!inject&&i%10<5?1:0);
+     // For paired 401 timings, release each physical button only after
+     // input_poll has latched it. A free-running pulse advances 9F11 a
+     // different number of times when the renderer gets faster.
+     if(sewerFight&&!meleeAudit&&Num("turn_phase")==1&&
+        c.TryGetProperty("syncSelection",out var syncSelection)&&syncSelection.GetBoolean())
+      push=(byte)(JobByte(1516)==0?1:0);
      // 34/8FF7 samples A during every 0A, including enemy attacks.
      // Release after menu collection for the entire action queue.
      // Otherwise the input pulse can shorten a different enemy hold

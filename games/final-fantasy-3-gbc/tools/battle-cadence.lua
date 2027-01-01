@@ -137,6 +137,54 @@ do
   for i=0x700,0xd3f do h=(h*33+emu.read(i,43))&0xffffffff end
   panels[#panels+1]=frame..','..h
  end,emu.callbackType.write,sym.live_ui_transfer,sym.live_ui_transfer,emu.cpuType.gameboy)
+ -- B352/B38E alternate forward and return. The final B58F pose
+ -- is a publication too. Observe *all* OAM bytes after the DMA.
+ local selection,orders={},{}
+ if selectionSites and not meleeAudit then
+  local start,ready,mode,slot,dispatch,sort,finish,order
+  local function hook(bank,pc,f)
+   emu.addMemoryCallback(function()
+    if read(sym._current_bank)==bank and sewer() and read(sym.turn_phase)==1 then f(emu.getState().masterClock) end
+   end,emu.callbackType.exec,pc,pc,emu.cpuType.gameboy)
+  end
+  hook(selectionSites.drawBank,selectionSites.draw,function(t)
+   start=t;mode=read(sym.menu_enabled);slot=read(sym.dense_state)
+  end)
+  emu.addMemoryCallback(function(_,v)
+   if not start then return end
+   if v==1 then ready=emu.getState().masterClock;return end
+   if not ready then return end
+   local h,actors=0,0
+   local hands,digits={},{}
+   for i=0,95 do actors=(actors*33+read(sym.party_source+i))&0xffffffff end
+   for i=0,159 do h=(h*33+emu.read(i,44))&0xffffffff end
+   for i=0,156,4 do
+    local y,x,id,a=emu.read(i,44),emu.read(i+1,44),emu.read(i+2,44),emu.read(i+3,44)
+    if y~=0 and (a&223)==3 then
+     if id>=89 and id<=93 then hands[#hands+1]=string.format('%02x%02x%02x%02x',y,x,id,a)
+     elseif id>=58 and id<=61 then digits[#digits+1]=string.format('%02x%02x%02x%02x',y,x,id,a) end
+    end
+   end
+   table.sort(hands);table.sort(digits)
+   local t=emu.getState()
+   selection[#selection+1]=table.concat({frame,mode,slot,read(sym.party_motion+34),read(sym.status_state+34),h,
+    ready-start,t.masterClock-ready,t.clockRate,hex(sym.party_motion+13,16),table.concat(hands),actors,table.concat(digits),hex(sym.status_state+12,4)},',')
+   start=nil;ready=nil
+  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
+  hook(selectionSites.bank,selectionSites.order,function(t)sort=t end)
+  hook(selectionSites.bank,selectionSites.order+3,function(t)
+   finish=t;order=hex(0xd200+445,17)..hex(0xd300,3)
+  end)
+  emu.addMemoryCallback(function(_,v)
+   if not sewer() then return end
+   if v==2 then dispatch=emu.getState().masterClock end
+   if v==0 and dispatch and sort and finish then
+    local t=emu.getState()
+    orders[#orders+1]=table.concat({frame,sort-dispatch,finish-sort,t.masterClock-finish,t.clockRate,order},',')
+    dispatch=nil;sort=nil;finish=nil
+   end
+  end,emu.callbackType.write,sym.turn_request,sym.turn_request,emu.cpuType.gameboy)
+ end
  local function finish()
   if last~='' then steps[#steps+1]=at..','..(frame-at)..','..last end
  end
@@ -230,6 +278,8 @@ do
    emu.log('pace-scope:'..table.concat({acquired,battle,leaving,restored},','))
    for i=1,#panels,24 do emu.log('pace-panel:'..table.concat(panels,';',i,math.min(i+23,#panels))) end
   end
+  if #orders>0 then emu.log('pace-order:'..table.concat(orders,';')) end
+  for i=1,#selection,3 do emu.log('pace-select:'..table.concat(selection,';',i,math.min(i+2,#selection))) end
   for i=1,#flips,15 do emu.log('pace-flip:'..table.concat(flips,';',i,math.min(i+14,#flips))) end
   for i=1,#shadows,24 do emu.log('pace-shadow:'..table.concat(shadows,';',i,math.min(i+23,#shadows))) end
   for i=1,#ahead,12 do emu.log('pace-ahead:'..table.concat(ahead,';',i,math.min(i+11,#ahead))) end

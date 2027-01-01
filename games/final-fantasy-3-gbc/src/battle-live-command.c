@@ -391,7 +391,12 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index=0,a,args
  if(op==4&&!transfer(1496,args,4,0))goto memory_error;
 #ifdef FF3_PAIRED
  manual=op==4&&args[0]!=7&&!(args[0]==4&&args[1]==11);
- if(manual){
+ /* 9777 reads just the twelve status bytes. Keep the same service
+  * points per record without staging all 828 bytes of action state. */
+ if(op==2){
+  if(!transfer(offsetof(Ff3BattleResult,result),&battle_result->result,3,0))goto memory_error;
+  for(i=0;i<12;i++)if(!transfer((uint16_t)i*64+1,battle_result->records[i]+1,1,0))goto memory_error;
+ }else if(manual){
   if(!selection_io(0))goto memory_error;
  }else
 #endif

@@ -202,8 +202,10 @@ void ff3_live_menu_objects(uint8_t*out) BANKED {uint8_t i,n=0,id,xy[2],delta,fir
  if(menu_enabled==3){if(dense_state)ff3_dense_stop();return;}
  if(!menu_enabled||menu_enabled>10)return;
  if(menu_enabled==8){if(!numerals(out,24))menu_error=14;return;}
- for(i=0;i<40;i++)if(out[i*4])n=i+1;
  for(i=0;i<8;i++)if(status_source[32+i*4]!=240)digits++;
+ /* No hand during BE89. A dense page still needs its release below. */
+ if(moving&&!dense_state&&!digits)return;
+ for(n=40;n&&!out[(n-1)*4];n--);
  if(menu_enabled==2||menu_enabled==6){
   if(!hand_x){menu_error=5;return;}
   for(i=0;i<8;i++)if(hand_x&(128>>i))count++;

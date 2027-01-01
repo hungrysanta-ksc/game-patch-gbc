@@ -142,9 +142,19 @@ static void sort(uint8_t*k,uint8_t*ids,int8_t lo,int8_t hi){int8_t a=lo,b=hi;uin
  if(b>lo)sort(k,ids,lo,b);if(a<hi)sort(k,ids,a,hi);
 }
 void ff3_turn_order(const Ff3BattleResult*s,FF3BattleRng*rng,Ff3Turn*t) FF3_STATE_BANKED {
- uint8_t keys[12],ids[12],i,j=0,a;
- for(i=0;i<12;i++){keys[i]=roll(rng,1,255);ids[i]=i;}sort(keys,ids,0,11);
- for(i=0;i<12;i++)t->order[i]=ids[i]|128;
+ uint8_t keys[12],ids[4],i,j=0,a;
+ /* FBEF with bounds 0..255 returns the table byte itself:
+  * round((r+0.5)*255/256) == r for every byte. Keep selector 1's
+  * wrap and producer cadence. Agility bounds below still use FBEF. */
+ for(i=0;i<12;i++){
+#ifdef FF3_SCENE_LAYOUT
+  extern void ff3_native_service(void) NONBANKED;ff3_native_service();
+#endif
+  keys[i]=rng->table[rng->counter[1]++];t->order[i]=i|128;
+ }
+ /* 9777 permutes identifiers, never compares them. Tag enemy positions
+  * on entry so both the tie swaps and the final tail remain identical. */
+ sort(keys,t->order,0,11);
  for(i=0;i<4;i++){keys[i]=roll(rng,1,(uint8_t)(t->agility[i]*2))+t->agility[i];ids[i]=i;}sort(keys,ids,0,3);
  for(i=0;i<12;i++)if(t->order[i]>=136)t->order[i]=ids[j++];
  for(i=0,j=0;i<12;i++){a=t->order[i];if(a&128){if(s->records[4+(a&7)][1]&232)continue;}else if(s->records[a][1]&192)continue;t->order[j++]=a;}

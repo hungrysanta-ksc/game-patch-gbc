@@ -6,6 +6,16 @@ import {input,check} from './source.mjs';
 import {initializedBattle} from './battle-transition-source.mjs';
 import {deathPictures,deathOwnership,deathSourceVisible,sourceCoordinate} from './battle-death-resources.mjs';
 
+// Bind the observers to the linked banked call, never to a ROM offset
+// inherited from a previous link. The CALL includes the bank trampoline.
+export function selectionProbe(rom,s){
+ const fn=s._ff3_turn_order,bank=s._ff3_live_turn_update>>>16,call=s.___sdcc_bcall_ehl;
+ const page=rom.subarray(bank*16384,(bank+1)*16384);
+ const bytes=Buffer.from([0x1e,fn>>>16,0x21,fn,fn>>8,0xcd,call,call>>8]);
+ const p=page.indexOf(bytes),draw=s._ff3_party_refresh_present;
+ check(p>=0&&page.lastIndexOf(bytes)===p&&draw>65535&&call<16384,'Selection probe sites');
+ return 'local selectionSites={bank='+bank+',order='+(0x4000+p+5)+',drawBank='+(draw>>>16)+',draw='+(draw&65535)+'}\n';
+}
 const buf=h=>Buffer.from(h,'hex');
 // Compare the ROM's BCB1 plane AFTER each PPU column write with every
 // resident GBC tile/attribute. Compare actual bitplanes, not tile IDs:
@@ -178,6 +188,69 @@ function traceRows(log,tag){
  return [...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
   .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')))
   .sort((a,b)=>tag==='input'?0:Number(a[0])-Number(b[0]));
+}
+
+// One round of the 401 replay. B352/B38E reset the movement counter.
+// B58F publishes the final standing pose without advancing it again.
+export function selectionTiming(rows,orders){
+ const groups={},motion=[],hands=[],digits=new Set(),pages=new Map();
+ let step=0,lastMode,lastCounter,direction,menu,lastHalf;
+ for(const row of rows){
+  const [,mode,,phase,counter,hash,prepare,publish,hz]=row.map(Number);
+  check(row.length===14&&hz>0&&prepare>0&&publish>0&&/^[a-f0-9]{32}$/.test(row[9]),'Invalid selection trace');
+  check(lastCounter===undefined||(lastCounter+1)%256===counter,'Missing selection status tick');
+  if(mode===4||mode===8){
+   if(phase===1){
+    step++;
+    direction=step%2?'advance':'return';
+   }
+   check(direction&&phase>0,'Missing movement start');
+   motion.push([step,phase,row[9],row[11],row[13]]);
+  }else direction=null;
+  const bucket=direction??(mode===3?'close':'cursor');
+  const group=groups[bucket]??={draws:0,prepareMs:0,publishMs:0};
+  group.draws++;
+  group.prepareMs+=prepare*1000/hz;
+  group.publishMs+=publish*1000/hz;
+  // A held button spans different numbers of refreshes. Keep the
+  // ordered positions in each menu, including both 9A93 hand halves.
+  const parts=row[10].match(/.{8}/g)??[];
+  check(row[10].length===parts.length*8&&
+    (bucket!=='cursor'||mode===7?parts.length===0:[4,16].includes(parts.length))&&
+    [89,90,91,92].every(id=>parts.filter(t=>parseInt(t.slice(4,6),16)===id).length===parts.length/4),
+    'Incomplete hand');
+  if(parts.length===16){
+   check(lastHalf!==row[10],'Repeated all-target hand half');
+   lastHalf=row[10];
+  }else lastHalf=null;
+  if(bucket==='cursor'){
+   if(mode!==lastMode){
+    menu=[step,mode,[],row[11]];hands.push(menu);
+   }
+   check(menu[3]===row[11],'Stationary party changed');
+   if(!menu[2].includes(row[10]))menu[2].push(row[10]);
+  }
+  const slot=((counter-1)&24)>>3;
+  const mask=parseInt(row[13].slice(slot*2,slot*2+2),16);
+  const tiles=row[12].match(/.{8}/g)??[];
+  check(row[12].length===tiles.length*8&&tiles.length===mask.toString(2).split('1').length-1&&
+    tiles.every(t=>parseInt(t.slice(4,6),16)===58+slot),'Missing or stale target numeral');
+  for(const tile of tiles)digits.add(tile);
+  const state=[step,mode,phase,row[9],row[10],row[12],row[13],(counter-1)&8].join('/');
+  if(!pages.has(state))pages.set(state,new Set());
+  pages.get(state).add(hash);
+  lastMode=mode;lastCounter=counter;
+ }
+ check(step===8&&groups.close?.draws===1&&groups.cursor&&orders.length===1,'Incomplete 401 selection');
+ for(const g of Object.values(groups)){
+  g.prepareMs=Math.round(g.prepareMs*10)/10;
+  g.publishMs=Math.round(g.publishMs*10)/10;
+ }
+ const [,setup,sort,save,hz]=orders[0].map(Number);
+ const order=orders[0][5];
+ check(setup>0&&sort>0&&save>0&&hz>0&&/^[a-f0-9]{40}$/.test(order),'Missing order calculation');
+ const [setupMs,orderMs,commitMs]=[setup,sort,save].map(t=>Math.round(t*100000/hz)/100);
+ return {groups,setupMs,orderMs,commitMs,order,motion,hands,digits:[...digits].sort(),pages};
 }
 
 // A second message may restart the countdown in the same action.
@@ -629,6 +702,12 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
   if(matched){summary.seed=entry.seed;summary.actionPages=traceRows(log,'action').length;}
   if(matched&&traceRows(log,'scope').length){
+   if(traceRows(log,'select').length){
+    const {motion,hands,order,digits,pages,...selection}=selectionTiming(traceRows(log,'select'),traceRows(log,'order'));
+    summary.selection=selection;
+    key.push(motion,hands,order,digits);
+    summary.selection.pages=pages;
+   }
    const lcd=splitSewerFrames(traceRows(log,'scope'),z.lcdSteps);
    const panels=traceRows(log,'panel').map(row=>row[1]);
    const waits=traceRows(log,'wait').map(row=>row.slice(1));
@@ -677,6 +756,20 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    check(JSON.stringify(runs[0].digits)===JSON.stringify(runs[1].digits),'Changed hardware damage OAM');
   }
   const [before,after]=runs.map(r=>r.summary);
+  if(after.selection){
+   let common=0;
+   for(const [state,hashes] of after.selection.pages){
+    const old=before.selection.pages.get(state);
+    if(!old)continue;
+    common++;
+    check(old.size===hashes.size&&[...hashes].every(hash=>old.has(hash)),'Selection hardware OAM mismatch '+state);
+   }
+   check(common>0,'No matching selection pages');
+   for(const s of [before,after]){
+    s.selection.common=common;
+    s.selection.pages=s.selection.pages.size;
+   }
+  }
   if(after.lcd)check(JSON.stringify(before.source)===JSON.stringify(after.source),'Source replay mismatch');
   check(after.transfers,'Missing post-change counters');
   const lcdDelta=after.lcd?Object.fromEntries([...Object.keys(after.lcd.totals).map(k=>[k,after.lcd.totals[k]-before.lcd.totals[k]]),
