@@ -107,6 +107,43 @@ void ff3_output(uint8_t reg,uint8_t value) __naked {
  jp _ff3_backend_write
  __endasm;
 }
+#ifdef FF3_SCENE_LAYOUT
+static uint8_t skipped;
+/* Preserve the position of each later trigger in mixed packets. An LDH
+ * to an owned HRAM byte costs exactly as much as the removed APU write. */
+void ff3_gb_repeat(void) __naked {
+ __asm
+ .area _HRAM
+_audio_pad::
+ .ds 1
+ .area _CODE
+ ld hl,#_emitted
+ ld a,(hl)
+ cp #23
+ jr c,93600$
+ ld a,#5
+ ld (#_ff3_error),a
+ ret
+93600$:
+ inc (hl)
+ add a,a
+ add a,#18
+ ld e,a
+ ld d,#0
+ ld hl,#_slot
+ ld a,(hl+)
+ ld h,(hl)
+ ld l,a
+ add hl,de
+ ld (hl),#<_audio_pad
+ inc hl
+ ld (hl),#0
+ ld hl,#_skipped
+ inc (hl)
+ ret
+ __endasm;
+}
+#endif
 /* A = output index, E = value. Append to the unpublished packet
  * in one pass. The timer sees FFxx offsets, diagnostics hash the
  * original index. Keep the 23-write guard before touching the slot. */
@@ -181,6 +218,54 @@ static void put32(uint8_t at,uint32_t value){put16(at,(uint16_t)value);put16(at+
 /* Keep all twelve metadata bytes, but copy their SM83 little-endian storage
  * directly. Only the foreground producer writes these counters/hashes; the
  * timer preserves registers and cannot observe the unpublished tail slot. */
+#if defined(FF3_PAIRED) && defined(FF3_SCENE_LAYOUT)
+static void packet_metadata(uint8_t end,uint8_t advanced) __naked {
+ end;advanced;
+ __asm
+ ld b,e
+ ld c,a
+ ; One producer, no competing writer. No 32-bit stack round trip.
+ ld hl,#_native_events
+ inc (hl)
+ jr nz,93710$
+ inc hl
+ inc (hl)
+ jr nz,93710$
+ inc hl
+ inc (hl)
+ jr nz,93710$
+ inc hl
+ inc (hl)
+93710$:
+ ld hl,#_slot
+ ld a,(hl+)
+ ld d,(hl)
+ ld e,a
+ inc de
+ inc de
+ ld a,(#_emitted)
+ ld hl,#_skipped
+ cp (hl)
+ jr nz,93711$
+ ; No hardware writes. VM ticks and delayed snapshots still require
+ ; the full record. A silent sweep/restore only advances the serial.
+ ld a,b
+#ifdef FF3_TEXT_AUDIO
+ ld hl,#_snapshot_due
+ or (hl)
+#else
+ or a
+#endif
+ jr nz,93712$
+ ld (de),a
+ inc de
+ ld a,#128
+ ld (de),a
+ ret
+93712$:
+ xor a
+93711$:
+#else
 static void packet_metadata(uint8_t end) __naked {
  end;
  __asm
@@ -192,6 +277,7 @@ static void packet_metadata(uint8_t end) __naked {
  inc de
  inc de
  ld a,(#_emitted)
+#endif
  ld (de),a
  inc de
  ld a,c
@@ -250,6 +336,9 @@ static void publish(void){uint8_t index=native_published^1;
  * The next packet may extend this bound by one event interval. */
 static uint8_t full(void){return ((native_tail+1)&15)==native_head||FF3_AUDIO_IS_AHEAD(prepare_due,ff3_clock_now());}
 static void prepare(void){uint8_t end=0,advanced=0;
+#if defined(FF3_PAIRED) && defined(FF3_SCENE_LAYOUT)
+ skipped=0;
+#endif
  slot=native_queue[native_tail];emitted=0;prepare_due=(int16_t)(next_vm-next_sweep)<=0?next_vm:next_sweep;
  if(pop_active&&(int16_t)(next_restore-prepare_due)<0)prepare_due=next_restore;
  put16(0,prepare_due);
@@ -276,7 +365,11 @@ static void prepare(void){uint8_t end=0,advanced=0;
   next_vm+=FF3_LOGIC_STEP;fraction+=FF3_LOGIC_FRACTION;if(fraction>=FF3_LOGIC_DENOMINATOR){fraction-=FF3_LOGIC_DENOMINATOR;next_vm++;}
   if(automatic&&native_ticks>=NATIVE_TEST_TICKS){end=1;preparing=0;}
  }
- ff3_backend_flush(pop_active);native_events++;
+ ff3_backend_flush(pop_active);
+#if defined(FF3_PAIRED) && defined(FF3_SCENE_LAYOUT)
+ packet_metadata(end,advanced);
+#else
+ native_events++;
  /* Write bytes 2..17 in order with a single destination cursor.
   * Leave scene shake/revision to their field owner. */
 #if defined(FF3_OPENING_VIDEO) || defined(FF3_AUDIO_FAST)
@@ -285,6 +378,7 @@ static void prepare(void){uint8_t end=0,advanced=0;
  slot[2]=emitted;slot[3]=end;
  put32(4,native_ticks);put32(8,native_events);put16(12,native_source_hash);put16(14,native_gb_hash);
  slot[16]=slot[17]=0;
+#endif
 #endif
  #ifdef FF3_SCENE
  slot[16]=field_event.shake;slot[17]=field_event.revision;

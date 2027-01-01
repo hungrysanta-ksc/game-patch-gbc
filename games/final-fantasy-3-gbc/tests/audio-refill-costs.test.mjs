@@ -75,8 +75,9 @@ test('paired pitch page restores the caller, preserves sweep clocks and all writ
   const backend=await fs.readFile('src/audio-output.c','utf8');
   const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc));
   const outputs=[];
-  for(const mapped of [false,true]){
-   const stem=mapped?'mapped':'scalar',exe=stem+(msvc?'.exe':'');
+  for(const mode of [0,1,2]){
+   const mapped=mode!==0,sparse=mode===2;
+   const stem=sparse?'sparse':mapped?'mapped':'scalar',exe=stem+(msvc?'.exe':'');
    await fs.writeFile(path.join(dir,stem+'.c'),`
 #include <assert.h>
 #include <stdio.h>
@@ -87,20 +88,29 @@ static unsigned bank,changes;
 #define CURRENT_BANK bank
 #define SWITCH_ROM(b) (changes++,bank=(b))
 ${mapped?'#define FF3_AUDIO_FAST\n#define FF3_PAIRED\n'+masks:''}
+${sparse?'#define FF3_SCENE_LAYOUT':''}
 FF3AudioState ff3_state;
 ${backend}
-const uint8_t text_audio_bank6[]={${Array.from({length:4128},(_,i)=>(i*57+(i>>3))&255)}};
+const uint8_t text_audio_bank6[]={${Array.from({length:4128},(_,i)=>(i*57+(i>>3))&(i<4096&&i%2?7:255))}};
 uint16_t ff3_pitch_lookup(uint16_t t){assert(t<2048);return text_audio_bank6[2*t]|(text_audio_bank6[2*t+1]<<8);}
 uint8_t ff3_noise_lookup(uint8_t p){assert(p<16);return text_audio_bank6[4096+p];}
-static uint32_t trace;
+static uint32_t trace,seen,repeats;
+static uint8_t last[20];
+void ff3_gb_repeat(void){
+ assert(bank==6);repeats++;trace=trace*65599u+65536u;
+}
 void ff3_gb_write(uint8_t r,uint8_t v){
- assert(bank==${mapped?6:93});trace=trace*65599u+r*256u+v;
+ assert(bank==${mapped?6:93});
+ if((r==3||r==8||r==12||r==13)&&(seen&(1u<<r))&&last[r]==v){
+  assert(!${Number(sparse)});trace=trace*65599u+65536u;
+ }else trace=trace*65599u+r*256u+v;
+ last[r]=v;seen|=1u<<r;
 }
 int main(void){
  uint32_t state=123;
  bank=93;ff3_backend_reset();
  for(unsigned i=0;i<65536;i++){
-  if(!(i&1023))ff3_backend_reset();
+  if(!(i&1023)){ff3_backend_reset();seen=0;}
   state=state*1664525u+1013904223u;
   if(i%3){
    unsigned r=(state>>16)%24;
@@ -116,6 +126,7 @@ int main(void){
   printf("%u %u %u %u %u %u %u %u\\n",trace,period_lo[0],period_hi[0],period_lo[1],period_hi[1],divider[0],divider[1],ff3_pop_seen);
   ff3_pop_seen=0;
  }
+ assert(${Number(sparse)} ? repeats>1000 : repeats==0);
  return 0;
 }`);
    const inc=path.resolve('src');
@@ -125,7 +136,7 @@ int main(void){
    assert.equal(r.status,0,String(r.stderr));
    outputs.push(r.stdout);
   }
-  assert.ok(outputs[0].length&&outputs[0].equals(outputs[1]));
+  assert.ok(outputs[0].length&&outputs[0].equals(outputs[1])&&outputs[0].equals(outputs[2]));
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 

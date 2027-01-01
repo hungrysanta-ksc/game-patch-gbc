@@ -15,7 +15,8 @@ export async function auditJourneyAudio(data,dir,actual,log){
  const base=Buffer.from(actual.audioBase,'hex'),last=Buffer.from(actual.audio.at(-1).consumed,'hex');
  check(requests.every((r,i)=>!i||r.tick>=requests[i-1].tick),'Monotonic audio request clock');
  let nextRequest=0;
- const audio=nativeReference(data,await fs.readFile(dir+'/conversion.bin'),{plan:[],ticks:last.readUInt32LE(0)+32,
+ const sparse=log.includes('roundtrip-sparse:1');
+ const audio=nativeReference(data,await fs.readFile(dir+'/conversion.bin'),{sparse,plan:[],ticks:last.readUInt32LE(0)+32,
   beforeTick(c,t){
    while(requests[nextRequest]?.tick===t){
     const r=requests[nextRequest++];sourceAction(c,r.op,r.arg);
@@ -34,5 +35,5 @@ export async function auditJourneyAudio(data,dir,actual,log){
  const bus=[...log.matchAll(/roundtrip-bus:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);
  check(bus&&[1,3,5,8].every(i=>bus[i]===0)&&bus[6]===end.gbWrites-initial&&bus[7]===end.gbHash,'Video and APU bus');
  check(max-min<0.0005&&[...log.matchAll(/roundtrip-timer-if:(\d+)/g)].at(-1)?.[1]==='0','Timer continuity');
- return {requests,bus,timerSpreadMs:(max-min)*1000};
+ return {sparse,requests,bus,timerSpreadMs:(max-min)*1000};
 }

@@ -251,7 +251,11 @@ test('sewer split in a quad requires the exact VBlank source, cursor and suffix'
   [prior,{...sample,physical:o.toString('hex'),...patch}]);
  for(let i=112;i<=160;i++)assert.ok(accepts(Buffer.concat([upper.subarray(0,i),lower.subarray(i-112)])));
  const partial=Buffer.concat([upper.subarray(0,113),lower.subarray(1)]);
- for(const bad of [{ly:143},{dma:192},{split:'30700228'},{physical:''}])assert.ok(!accepts(partial,bad));
+ const late={...sample,ly:145,physical:partial.toString('hex')};
+ assert.ok(accepts(partial,{ly:145},late));
+ for(const bad of [{dma:192},{ly:144},{physical:'00'+late.physical.slice(2)}])
+  assert.ok(!accepts(partial,{ly:145},{...late,...bad}));
+ for(const bad of [{ly:143},{ly:146},{dma:192},{split:'30700228'},{physical:''}])assert.ok(!accepts(partial,bad));
  assert.ok(!accepts(partial,{}, {...sample,second:''}));
  for(const k of [0,111,112,113,159]){
   const corrupted=Buffer.from(partial);corrupted[k]=3;

@@ -201,12 +201,12 @@ async function replay(dir){
  const rom=fs.readFileSync(b.rom),table=fs.readFileSync(base+'/conversion.bin');
  check(hash(rom)===b.romSha256&&hash(table)===JSON.parse(fs.readFileSync(base+'/audio.json')).conversionSha256,'Replay inputs');
  const mapping=conversion(table,rom);
- const {requests,bus,timerSpreadMs}=await auditJourneyAudio(data,base,actual,log);
+ const {sparse,requests,bus,timerSpreadMs}=await auditJourneyAudio(data,base,actual,log);
  const end=Buffer.from(actual.audio.at(-1).consumed,'hex');
  const c=counter(),volume={lookups:0,local:0,hits:0};
  let i=0;
  const ref=nativeReference(data,table,{
-  plan:[],ticks:end.readUInt32LE(0)+32,afterTick:c.afterTick,onWrite:c.onWrite,
+  sparse,plan:[],ticks:end.readUInt32LE(0)+32,afterTick:c.afterTick,onSlot:c.onWrite,
   beforeTick(cpu,t){
    if(t===0)observeVolume(cpu,volume);
    while(requests[i]?.tick===t){
@@ -218,8 +218,8 @@ async function replay(dir){
  let last;
  for(let j=1;j<=end.readUInt32LE(4);j++){last=ref.advanceToEvent(j);c.next();}
  check(i===requests.length&&last.gbHash===end.readUInt16LE(10)&&last.sourceHash===end.readUInt16LE(8)&&
-       last.gbWrites===c.stats.writes&&last.ticks===end.readUInt32LE(0),'Register replay');
- return {mapping,ticks:last.ticks,...c.stats,volume,busWrites:bus[6],timerSpreadMs};
+       last.gbWrites===c.stats.writes-(sparse?c.stats.repeat:0)&&last.ticks===end.readUInt32LE(0),'Register replay');
+ return {mapping,ticks:last.ticks,...c.stats,physicalWrites:last.gbWrites,volume,busWrites:bus[6],timerSpreadMs};
 }
 
 function prepare(dir,dest,save){

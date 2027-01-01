@@ -63,7 +63,14 @@ do
     local tick=read(sym.native_ticks)
     local j=tick~=call.tick and 1 or 4
     p[j]=p[j]+1;p[j+1]=p[j+1]+now-call.at
-    p[j+2]=p[j+2]+read(sym.native_queue+64*old+2)
+    local slot=sym.native_queue+64*old
+    local count=read(slot+2)
+    if sym.audio_pad then
+     for i=0,count-1 do
+      if read(slot+18+2*i)==sym.audio_pad-0xff00 then count=count-1 end
+     end
+    end
+    p[j+2]=p[j+2]+count
     call.at=now;call.n=call.n+1;call.tick=tick
    elseif k==1 and v==0 then
     local j=call.n==0 and 7 or 9
@@ -173,12 +180,15 @@ do
   if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
   for i=1,#ahead,12 do emu.log('pace-ahead:'..table.concat(ahead,';',i,math.min(i+11,#ahead))) end
   for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end
-  for i=1,#actions,6 do emu.log('pace-action:'..table.concat(actions,';',i,math.min(i+5,#actions))) end
+  -- Long melee runs also need the song, SFX and timer records to
+  -- survive Mesen's 500-message ring. Batch every recorded OAM hash.
+  local group=meleeAudit and 14 or 6
+  for i=1,#actions,group do emu.log('pace-action:'..table.concat(actions,';',i,math.min(i+group-1,#actions))) end
   for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
   for name,row in pairs(producer) do emu.log('pace-producer:'..name..','..rate..','..table.concat(row,',')) end
   for name,row in pairs(cost) do emu.log('pace-cost:'..name..','..rate..','..table.concat(row,',')) end
   if not meleeAudit then emu.log('pace-input:'..seed..','..dead) end
-  for i=1,#steps,20 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+19,#steps))) end
-  for i=1,#pictures,10 do emu.log('pace-page:'..table.concat(pictures,';',i,math.min(i+9,#pictures))) end
+  for i=1,#steps,32 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+31,#steps))) end
+  for i=1,#pictures,14 do emu.log('pace-page:'..table.concat(pictures,';',i,math.min(i+13,#pictures))) end
  end,emu.eventType.codeBreak)
 end

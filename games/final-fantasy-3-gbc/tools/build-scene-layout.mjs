@@ -278,7 +278,10 @@ if(paired){
 // The timed reader switches banks and uses a 16-bit offset from $4000.
 for(let n=0;n<24;n++)if(n<12||n>=15)check(s['_summon_program_'+n]===(205+n)*65536+0x4000,'Summon program address '+n);
 if(paired)check(s._summon_ur===34*65536+0x4000,'Ur Odin packed address');
-if(paired)checkVolumeLink(data,bytes,s._ff3_volume_pointers);
+if(paired){
+ checkVolumeLink(data,bytes,s._ff3_volume_pointers);
+ check(s._audio_pad===0xff93&&s.s__HRAM===0xff80&&s.l__HRAM===20,'Timing pad follows the 19-byte GBDK HRAM reservation');
+}
 // Every generated battle/audio array remains intact at its linked symbol.
 let arrays=0;for(const file of generated.filter(p=>!p.startsWith(gen+'/field-'))){const source=await fs.readFile(file,'utf8');for(const m of source.matchAll(/const uint8_t (\w+)\[\]=\{([0-9,]*)\}/g)){const data=Buffer.from(m[2].split(',').filter(Boolean).map(Number)),at=s['_'+m[1]],offset=(at>>>16)*16384+(at&0x3fff);check(Number.isInteger(at)&&bytes.subarray(offset,offset+data.length).equals(data),'Linked original asset '+m[1]);arrays++;}}
 for(const i of inputs)check(hash(await fs.readFile(ROOT+'/'+i.path))===i.sha256,'Source changed during build '+i.path);

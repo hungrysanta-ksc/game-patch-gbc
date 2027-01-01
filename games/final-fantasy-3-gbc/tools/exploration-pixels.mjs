@@ -4,12 +4,12 @@ import {convertTiles} from './map-assets.mjs';
 import {cgbPalette} from './field-source.mjs';
 const hasContinent=(s,f)=>s?.world&&(s.continent??!!s.worldFirstBank)&&(f[23]===2||f[23]===3);
 // After the last STAT slot, VBlank DMA rewrites the upper page byte
-// by byte. A debugger stop at LY 144 can split a four-byte entry.
+// by byte. A debugger stop at LY 144 or 145 can split a four-byte entry.
 // Accept only a prefix of that same DMA over the fully retired lower
 // band. Still compare the entire completed LCD against both source bands.
 export function sewerDmaPrefix(upper,lower,physical,samples){
  const p=samples?.at(-1),previous=samples?.at(-2);
- if(!p||!previous||p.ly!==144||![192,220].includes(p.dma)||
+ if(!p||!previous||![144,145].includes(p.ly)||![192,220].includes(p.dma)||
     p.physical!==physical.toString('hex')||p.first!==upper.toString('hex')||
     p.second!==lower.toString('hex')||p.first!==previous.first||p.second!==previous.second||
     p.dma!==Buffer.from(p.field,'hex')[46]||p.dma!==Buffer.from(previous.field,'hex')[46]||
@@ -18,6 +18,15 @@ export function sewerDmaPrefix(upper,lower,physical,samples){
  // and final 44-byte cursor. Find the longest exact leading prefix.
  let i=0;
  while(i<160&&physical[i]===upper[i])i++;
+ // A later stop also requires the preceding hardware sample to be
+ // inside the same stable split, on the same line and DMA source.
+ if(p.ly===145){
+  if(previous.ly!==145||previous.dma!==p.dma||!previous.physical)return false;
+  const prior=Buffer.from(previous.physical,'hex');
+  let j=0;
+  while(j<160&&prior[j]===upper[j])j++;
+  if(j<112||prior.length!==160||!prior.subarray(j).equals(lower.subarray(j-112)))return false;
+ }
  return i>=112&&physical.length===160&&physical.subarray(i).equals(lower.subarray(i-112));
 }
 

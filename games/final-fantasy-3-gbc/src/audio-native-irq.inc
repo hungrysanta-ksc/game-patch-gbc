@@ -64,8 +64,18 @@ static void dispatch_due(void) __naked {
  ld (_native_max_late+1),a
 90103$:
  ld a,(hl+)
+#if defined(FF3_PAIRED) && defined(FF3_SCENE_LAYOUT)
+ ; Retaining the count in B saves 24 clocks, exactly the cost of the
+ ; flag check on a live packet. No change in the first LDH offset.
+ ld b,a
+ ld a,(hl+)
+ bit 7,a
+ jp nz,90126$
+ nop
+#else
  ld (_irq_write_count),a
  ld a,(hl+)
+#endif
  ld (_irq_flags),a
  ld de,#_native_consumed
  __endasm;
@@ -105,7 +115,11 @@ static void dispatch_due(void) __naked {
  __endasm;
 #endif
  __asm
+#if defined(FF3_PAIRED) && defined(FF3_SCENE_LAYOUT)
+ ld a,b
+#else
  ld a,(_irq_write_count)
+#endif
  __endasm;
 #if defined(FF3_ITEM_WINDOW) || defined(FF3_SCENE_LAYOUT)
  /* Emit the remainder, then groups of four. Preserve APU order and values
@@ -202,6 +216,25 @@ static void dispatch_due(void) __naked {
  xor a
  ld (_native_irq_busy),a
  ret
+#if defined(FF3_PAIRED) && defined(FF3_SCENE_LAYOUT)
+90126$:
+ ; The ring is FIFO, including across timer and queue wrap.
+ ld hl,#_native_consumed+4
+ inc (hl)
+ jr nz,90127$
+ inc hl
+ inc (hl)
+ jr nz,90127$
+ inc hl
+ inc (hl)
+ jr nz,90127$
+ inc hl
+ inc (hl)
+90127$:
+ xor a
+ ld (_irq_flags),a
+ jp 90106$
+#endif
  __endasm;
 }
 #ifdef FF3_SCENE_LAYOUT
