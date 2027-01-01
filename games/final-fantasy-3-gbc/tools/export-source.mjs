@@ -320,6 +320,7 @@ files.push('tools/boss-timing.mjs','tools/boss-preparation.mjs','tests/boss-timi
 
 files.push('tools/audio-budget.mjs','tools/audio-budget.lua','tests/audio-budget.test.mjs','docs/audio-budget.md');
 files.push('tools/audio-volume.mjs','tests/audio-volume.test.mjs');
+files.push('tools/build-paired-channel.mjs','tools/build-battle-pair.mjs');
 const entries=[];for(const path of files){const b=await fs.readFile(ROOT+'/'+path);entries.push({path,bytes:b.length,sha256:hash(b),basis:'Project-authored code, specification or documentation; no extracted assets'});}
 const manifest=JSON.stringify({schema:1,scope:'Source-only development package; generated ROM/audio/private inputs excluded',files:entries},null,2)+'\n',target=ROOT+'/export-manifest.json';
 if(process.argv.includes('--check'))check(await fs.readFile(target,'utf8')===manifest,'Export manifest is stale');else await fs.writeFile(target,manifest);
