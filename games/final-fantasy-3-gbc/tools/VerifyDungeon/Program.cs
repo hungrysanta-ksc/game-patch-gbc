@@ -829,7 +829,7 @@ class Program {
      // A954 rejects Escape while any ally is confused. Do not
      // leave the other three on Run against the sewer ambush.
      bool ambush=amurJourney&&retreat&&Num("scene_formation",2)==286;
-     if(ambush)escaping=JobByte(1440)==1;
+     if(ambush)escaping=JobByte(1440)<2;
      // Mermen are weak to lightning. Fight the deep lake packs with
      // Thunder rather than repeatedly taking the Run defense penalty.
      bool lakeFight=dwarfJourney&&(Num("scene_formation",2) is 32 or 33 or 34);
@@ -901,6 +901,9 @@ class Program {
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
      byte push=(byte)(!inject&&i%10<5?1:0);
+     // 34/8FF7 is timed without the FBAA message-speed shortcut.
+     // A menu-confirm pulse must not shorten the measured 0A hold.
+     if(sewerFight&&Num("action_enabled")==1&&Core.GetMemoryValue(7,Addr("action_script")+1)==20)push=0;
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
      // Steal and Guard leave all eight targets for the two mages.
      if(sewerFight&&Num("turn_phase")==1&&Num("menu_enabled")==1&&
@@ -1186,13 +1189,8 @@ class Program {
        StoryShot("sewer-round-"+cycle+"-"+observedRounds++,new{records=Mem(39,0x5000,768)});
        waitingForRound=false;
       }
-      // A4F6 gives monster 83 weakness 04. Use Luneth's learned
-      // tier-two Thunder on one live target. Both dual wielders attack.
       uint mode=Num("menu_enabled");
-      if(actor==0&&JobByte(8)>0){
-       if(mode==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
-       if(mode==9&&JobByte(1504)-JobByte(1505)>1)keys=new Audit.Buttons{Down=push};
-      }else if(actor>=2&&mode==1&&(JobByte(51+64*actor)&1)!=0){
+      if(actor>=2&&mode==1&&(JobByte(51+64*actor)&1)!=0){
        // In an 88 back attack, the party faces right. A71C rejects
        // the opposite arrow because it would keep the same row.
        keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
@@ -2797,6 +2795,12 @@ class Program {
        Walk(86,"RDDRRRRUURRDDDD");
        }
        Snapshot("sewer4");
+       // The thief can be disabled before Escape fires. Once past the
+       // elders, use the ordinary field menus for a second trained thief.
+       if(amurJourney){
+        Tap("SDDAADDAABDDDAADDDDAAB");
+        Assert(PartyByte(256)==8,"Lower sewer thief "+Status());Snapshot("sewer-thief");
+       }
        Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
        Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");
        AltarEvent("shoes");Snapshot("shod");

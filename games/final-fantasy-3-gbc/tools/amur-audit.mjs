@@ -324,11 +324,23 @@ export async function auditAmurCampaign(data,q,sound,local){
   calls('delilah','shod')==='2/9,7/87,7/68,2/23,4/126,7/89,7/89,7/19,2/6',
   'F7 dialogue split and Delilah F8, D1 and return requests');
  const dialoguePixels=await dialogueWindows(data,q,local,pages);
+ // Current speed runs take a second Escape command into 286 after
+ // the measured rescue. Older traces retain the original continuous walk.
+ const secondThief=q.storyShots.some(t=>t.label==='sewer-thief');
+ if(secondThief){
+  const before=state('sewer4'),strip=sourceUnequip(data,before,0);
+  const job=sourceJobChange(data,strip.state,0,8),after=state('sewer-thief');
+  check(before[256]===4&&job.check===0x70&&sourceMenuClear(data,job.state).equals(after)&&
+   after[256]===8&&after[320]===8&&before[27]-after[27]===job.costs[8]&&
+   xy('sewer4').join()===xy('sewer-thief').join()&&f('sewer-thief')[24]===89&&
+   shot('sewer4').frames<shot('sewer-thief').frames,'Lower sewer second thief via field menu');
+ }
  const walks=[
   ['resumed','town-start','amur-items','amur-town','amur-spring','amur-raise-text-0','amur-inn-desk'],
   ['amur-rested','amur-armor','amur-weapons','amur-house','amur-gate-text-0'],
   ['amur-ready','sewer','sewer2','sewer3','rescue'],
-  ['rescued','rescue-repeat','sewer4','delilah'],
+  ...(secondThief?[['rescued','rescue-repeat','sewer4'],['sewer-thief','delilah']]:
+   [['rescued','rescue-repeat','sewer4','delilah']]),
   ['shod','rescue-shop','rescue-town','rescue-spring','rescue-raise-text-0'],
   ['rescue-raised','rescue-desk'],['rescue-rested','amur-out','save-before'],['save-closed','swamp','goldor']
  ].map(leg=>auditWalkingParty(data,q,leg,'Amur',()=>0));

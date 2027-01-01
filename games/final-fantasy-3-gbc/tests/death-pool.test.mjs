@@ -306,7 +306,7 @@ test('BB94 fast spans preserve all 37 pictures and both orientations',{skip:!pro
 #include <stdint.h>
 #include <assert.h>
 #define BANKED
-static uint8_t first[20],after[20],text_staging[256];
+static uint8_t first[20],after[20],tail_bits[20],text_staging[256];
 static struct {uint8_t map[704];} battle_workspace;
 void ff3_native_service(void){}
 void ff3_party_copy(uint8_t b,const void*s,void*d,uint16_t n){memcpy(d,s,n);}
@@ -328,7 +328,7 @@ int main(void){
    for(int t=0;t<37;t++)for(int j=0;j<8;j++)if(c[15+j]){
     int sy=c[7+j],v=edges[8*stamps[x[t][(sy-48)>>3]*20+c[0]]+(sy&7)];
     if(t<start){assert(v==255);kept++;}
-    if(span<224&&t>=start+(span>>5)){assert(v==0);cleared++;}
+    if(span<224&&t>=start+(span>>5)){assert(!(v&c[15+j]));cleared++;}
    }
   }
  }
@@ -338,6 +338,86 @@ int main(void){
   for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','spans.c','/Fe:'+exe]:['-std=c11','spans.c','-o',exe]],[path.join(dir,exe),[]]]){
    const r=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
    assert.equal(r.status,0,r.stdout+r.stderr+(r.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+// Execute the paired C code itself. Keep a separate physical map for
+// each page, including the frame skipped while the other page is live.
+test('BB94 intervals and alternating page updates preserve skipped edges',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-wipe-pages-'));
+ try{
+  const text=await fs.readFile('src/battle-death.c','utf8');
+  const fn=name=>text.match(new RegExp('^(?:static )?(?:void|uint8_t) '+name+'\\([\\s\\S]*?^\\}','m'))[0];
+  await fs.writeFile(path.join(dir,'wipe.c'),`
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#define BANKED
+static uint8_t redraw[37],edge_spans[156],cursor,live_head,low[2],high[2],text_staging[256];
+static struct {uint8_t map[704];} battle_workspace;
+#define heads (battle_workspace.map+352)
+#define links (heads+32)
+#define originals (links+156)
+static uint8_t pages[2][352],table[624],frame;
+void ff3_native_service(void){}
+void ff3_party_copy(uint8_t bank,const void*s,void*d,uint16_t n){memcpy(d,s,n);}
+void ff3_text_copy(uint8_t bank,uint16_t address,const void*s,uint16_t n){
+ int page=address>=0x9c40,at=address-(page?0x9c40:0x9840);
+ assert(!bank&&at>=0&&!(at%32)&&!(n%32)&&n<=192&&at+n<=352);
+ memcpy(pages[page]+at,s,n);
+}
+uint8_t ff3_wipe_edge(uint8_t i,uint8_t id,uint8_t clear){
+ int k=table[4*i];
+ assert(id==i+1);
+ battle_workspace.map[k/20*32+k%20]=clear?0:id+frame%3;
+ return k/20;
+}
+${fn('interval')}
+${fn('schedule')}
+${fn('update_edges')}
+${fn('send_rows')}
+int main(void){
+ for(int back=0;back<2;back++)for(int r=0;r<13;r++)
+ for(int lo=0;lo<32;lo++)for(int hi=lo;hi<32;hi++){
+  memset(redraw,0,37);interval(r,lo,hi,back);
+  int old=back?6:25;
+  for(int t=0;t<37;t++){
+   int cur=old+(t>r&&t<=r+25?(back?1:-1):0);
+   int dirty=t==0?(back?lo<=cur+3:hi+3>=cur):
+    cur!=old&&(back?(old<=hi&&cur+3>=lo):(old>=lo&&cur<=hi+3));
+   assert(redraw[t]==dirty);old=cur;
+  }
+ }
+ for(int n=1;n<=156;n+=5){
+  memset(pages,0xee,sizeof(pages));memset(battle_workspace.map,0,704);
+  for(int i=0;i<n;i++){
+   int k=i*37%220;
+   table[i*4]=k;table[i*4+1]=1<<(i%8);
+   battle_workspace.map[k/20*32+k%20]=i+1;
+   edge_spans[i]=i%17?i%32+32*(i%8):255;
+  }
+  schedule(1,table,n,0xb5);
+  int page=1;
+  for(frame=2;frame<37;frame++){
+   if(frame%6==3)continue;
+   update_edges(frame);
+   send_rows(page,0,low[page],high[page]);low[page]=11;high[page]=0;
+   for(int i=0;i<n;i++){
+    int k=table[i*4],span=edge_spans[i],v=i+1;
+    if((table[4*i+1]&0xb5)&&(span==255||frame>=(span&31)))
+     v=span<224&&frame>=(span&31)+(span>>5)?0:v+frame%3;
+    assert(pages[page][k/20*32+k%20]==v);
+   }
+   page^=1;
+  }
+ }
+ return 0;
+}`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'wipe.exe':'wipe';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','wipe.c','/Fe:'+exe]:['-std=c11','wipe.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
   }
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

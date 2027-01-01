@@ -46,22 +46,28 @@ void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
  * D740 is free until residual objects are unpacked. */
 #define first ((uint8_t*)0xd740)
 #define after ((uint8_t*)0xd754)
+#define tail_bits ((uint8_t*)0xd768)
 void ff3_death_bands(uint8_t bank,const uint8_t*stamps,const uint8_t*edges,uint8_t back) BANKED {
- uint8_t i,x,j,id,v,bits[8],*p=battle_workspace.map;
+ uint8_t i,x,j,id,v,bits[8],*p=battle_workspace.map,*seen=p+640,*white=seen+32,flag;
  for(i=0;i<4;i++){ff3_party_copy(bank,stamps+160u*i,p+160u*i,160);ff3_native_service();}
- memset(text_staging,0,256);memset(first,26,20);memset(after,0,20);
- for(i=0;i<=25;i++){
-  p=battle_workspace.map+20u*(back?6+i:25-i);
+ memset(seen,0,64);memset(first,26,20);memset(after,0,20);
+ /* At the final displacement the stamp may still expose the empty
+  * gap between slots. Walk backwards and include every earlier bit
+  * outside this final envelope, even if it reappears for one frame. */
+ for(i=26;i;){
+  i--;p=battle_workspace.map+20u*(back?6+i:25-i);
   for(x=0;x<20;x++){
-   id=p[x];v=text_staging[id];
-   if(!v){
+   id=p[x];flag=1u<<(id&7);
+   if(!(seen[id>>3]&flag)){
+    uint8_t all=255;
     ff3_party_copy(bank,edges+8u*id,bits,8);
-    v=bits[0]==255?1:bits[0]?3:2;
-    for(j=1;j<8;j++)if(bits[j]!=bits[0])v=3;
-    text_staging[id]=v;ff3_native_service();
+    v=0;for(j=0;j<8;j++){v|=bits[j];all&=bits[j];}
+    if(all==255)white[id>>3]|=flag;
+    seen[id>>3]|=flag;text_staging[id]=v;ff3_native_service();
    }
-   if(v!=1&&first[x]==26)first[x]=i;
-   if(v!=2)after[x]=i+1;
+   if(!(white[id>>3]&flag))first[x]=i;
+   if(i==25)tail_bits[x]=text_staging[id];
+   else if(!after[x]&&(text_staging[id]&~tail_bits[x]))after[x]=i+1;
   }
   ff3_native_service();
  }
@@ -78,17 +84,116 @@ void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED {
  * first picture and length. Keep mixed slots, clipped columns and long
  * intervals on the full mask path. */
 uint8_t ff3_death_span(const uint8_t*c) BANKED {
- uint8_t i,r,lo=13,hi=0,x=c[0],start,end;
+ uint8_t i,r,lo=13,hi=0,x=c[0],start,end,ink=0;
  if(c[23]||!first[x])return 255;
  for(i=0;i<8;i++)if(c[15+i]){
-  r=(c[7+i]-48)>>3;
+  ink|=c[15+i];r=(c[7+i]-48)>>3;
   if(r<lo)lo=r;if(r>hi)hi=r;
  }
  start=first[x]+lo;end=after[x]+hi;
  /* A column crossing a layout gap may never go fully black. Code
   * seven skips the intact prefix only, never the trailing edge. */
  if(start>31)return 255;
- if(after[x]>25||end<start||end-start>6)return start|224;
+ if((ink&tail_bits[x])||end<start||end-start>6)return start|224;
  return start|((end-start)<<5);
+}
+
+// BB94 shifts row r once on pictures r+1..r+25. BCB1 can only
+// touch [lo,hi] while the four-column stencil intersects that row.
+// Union the exact intervals once, including the initial static column.
+#define redraw ((uint8_t*)0xd780)
+extern const uint8_t death_limits[];
+static void interval(uint8_t r,uint8_t lo,uint8_t hi,uint8_t back){
+ int16_t a,b;
+ if(lo==255)return;
+ if(back){a=(int16_t)lo-9;b=hi-5;}
+ else{a=22-(int16_t)hi;b=26-(int16_t)lo;}
+ if(a<=0)redraw[0]=1;
+ if(a<1)a=1;if(b>25)b=25;
+ if(a<=b)memset(redraw+r+a,1,b-a+1);
+}
+void ff3_wipe_intervals(uint8_t bank,const uint8_t*bounds,uint8_t slots,uint8_t back) BANKED {
+ uint8_t i,j,limits[26];uint16_t key;
+ memset(redraw,0,37);
+ for(i=0;i<8;i++,slots<<=1)if(slots&128){
+  ff3_party_copy(bank,bounds+i*2,&key,2);
+  ff3_party_copy(46,death_limits+key*26,limits,26);
+  for(j=0;j<13;j++)interval(j,limits[2*j],limits[2*j+1],back);
+  ff3_native_service();
+ }
+}
+
+/* While BB0A owns the plane, the 352 attributes never change on a
+ * BG-only wipe. Seed each inactive page once, then use their released
+ * workspace for the cell directory. Each cell is scheduled at its first
+ * possible change. No finished cell re-enters the queue. */
+#include "battle-resident-bg.h"
+#include "battle-cell-pool.h"
+#include "battle-death-video.h"
+#define edge_spans ((uint8_t*)0xd860)
+#define phase (*(uint8_t*)0xd7a5)
+#define heads (battle_workspace.map+352)
+#define links (heads+32)
+#define originals (links+156)
+#define cursor (*(uint8_t*)0xd7a6)
+#define live_head (*(uint8_t*)0xd7a7)
+#define low ((uint8_t*)0xd7a8)
+#define high ((uint8_t*)0xd7aa)
+uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED;
+static void schedule(uint8_t bank,const uint8_t*entries,uint8_t count,uint8_t mask){
+ uint8_t i,k,start,*p;
+ cursor=0;live_head=255;memset(heads,255,32);
+ for(i=0;i<count;i++){
+  if(!(i&31)){
+   ff3_party_copy(bank,entries+4u*i,text_staging,count-i<32?(count-i)*4:128);
+   ff3_native_service();
+  }
+  p=text_staging+(i&31)*4;
+  if(!(p[1]&mask))continue;
+  k=p[0];originals[i]=battle_workspace.map[(k/20)*32u+k%20];
+  start=edge_spans[i]==255?0:edge_spans[i]&31;
+  links[i]=heads[start];heads[start]=i;
+ }
+ low[0]=low[1]=0;high[0]=high[1]=11;
+}
+static void update_edges(uint8_t frame){
+ uint8_t i,next,*link,v,y,clear;
+ while(cursor<=frame&&cursor<32){
+  i=heads[cursor++];
+  while(i!=255){next=links[i];links[i]=live_head;live_head=i;i=next;}
+ }
+ link=&live_head;
+ while((i=*link)!=255){
+  v=edge_spans[i];clear=v<224&&frame>=(v&31)+(v>>5);
+  y=ff3_wipe_edge(i,originals[i],clear);
+  if(y<low[0])low[0]=y;if(y<low[1])low[1]=y;
+  if(y>=high[0])high[0]=y+1;if(y>=high[1])high[1]=y+1;
+  if(clear)*link=links[i];else link=links+i;
+  ff3_native_service();
+ }
+}
+static void send_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end){
+ uint8_t n;uint16_t address=page?0x9c40:0x9840;
+ while(y<end){
+  n=end-y;if(n>6)n=6;
+  memcpy(text_staging,battle_workspace.map+(attr?352:0)+32u*y,32u*n);
+  ff3_text_copy(attr,address+32u*y,text_staging,32u*n);
+  ff3_native_service();y+=n;
+ }
+}
+/* The first page uses the common builder. On the second, restore A247
+ * once to pin pristine tile IDs. Never mask the previous frame's COW
+ * tile: edge dots can reappear, and the pools alternate with the page. */
+uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page) BANKED {
+ if(phase==1){
+  ff3_pool_map(battle_workspace.map,0);
+  send_rows(page,1,0,11);
+  schedule(bank,cells,count,mask);phase=2;
+ }
+ update_edges(((Ff3Death*)0xd800)->frame);
+ if(death_video_error||!ff3_cell_pool_finish())return 0;
+ send_rows(page,0,low[page],high[page]);
+ low[page]=11;high[page]=0;
+ return 1;
 }
 #endif
