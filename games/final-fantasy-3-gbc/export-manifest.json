@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 36494,
-      "sha256": "d6be0114e4cd19fb7988bf3a3fa406ef82e3c5cfffb6db2ea3c00ac8a2cb3d0f",
+      "bytes": 36610,
+      "sha256": "09eb264313edb4f27e9785f78221e8ab310229215fd6de95baff9f4ae3963420",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4354,8 +4354,8 @@
     },
     {
       "path": "tools/native-reference.mjs",
-      "bytes": 3837,
-      "sha256": "9575b9fac24c2ed3f07f12b9ade9da10568474fb77bc4ce12a31166d9d07580c",
+      "bytes": 3860,
+      "sha256": "67e1fcc5cc1b0232ca26474047b1183f2b0eff76f0e83bf5c33c19c8d598a842",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 193696,
-      "sha256": "98096375ff52844ab3f2ab0834dbca418b6d2df43c4d5b371da0f4bf18461706",
+      "bytes": 193922,
+      "sha256": "88450def6256912b793e6ece8e1d815fe6ce40f2a91999a0c01665e384c825e0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6972,6 +6972,30 @@
       "path": "tests/text-binding-lookup.test.mjs",
       "bytes": 4519,
       "sha256": "bf8cc9e789e2414a1fbbde01eed81a1609a6026b65da3e3d823f463beec9e1d9",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/audio-budget.mjs",
+      "bytes": 11049,
+      "sha256": "6e123b2aafc78578ad160495508d44f5c39dbdc77c116dfde3234a718e634f02",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/audio-budget.lua",
+      "bytes": 2733,
+      "sha256": "792855f35576c7c39a6e1f49c329178027b01630594fce1f54e6645301366cf6",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tests/audio-budget.test.mjs",
+      "bytes": 3195,
+      "sha256": "1450bbb3a41428d7ce060a9b084746ca2cede6ba9b0d84d23f93a2991cd52564",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "docs/audio-budget.md",
+      "bytes": 8761,
+      "sha256": "9a068b5af4b8bc96481ba3f5edf226f57ed911001a66f8b1e5208ae9c5c1c087",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     }
   ]
