@@ -3778,8 +3778,8 @@
     },
     {
       "path": "src/text-vblank.c",
-      "bytes": 14911,
-      "sha256": "6ec0fc9c14e175aef37a959152b5942e2b84c7386a47061a02a8a4904509332c",
+      "bytes": 15343,
+      "sha256": "6e8fb2174691e5d2d28493250f5b17165f0124fd1175c3e7e990ba5efb4353a1",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4408,8 +4408,8 @@
     },
     {
       "path": "src/battle-script.c",
-      "bytes": 3307,
-      "sha256": "9cde7cbf93fe818943b17066b6d8b0154b6f4d48549b121155513d55fa595677",
+      "bytes": 3442,
+      "sha256": "cebed3b8f70fe172ce438781a5a45949161c496d9f017464c9c7fe577f1dcdd0",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4828,8 +4828,8 @@
     },
     {
       "path": "spec/scene-resource-sources.json",
-      "bytes": 48658,
-      "sha256": "bdc60dc97cecc9822af9b8f8a2c629d099f774079128241af4246cd1906d875f",
+      "bytes": 48801,
+      "sha256": "720cf2c3506fc9ad04780d336cc6fc7ad5631632f1eccbaebb8e2f73ad766990",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 375480,
-      "sha256": "d0133af1bdc0cd0f0eda5cdf8d50dca0b089e141402fc7279465e8b43fcbf065",
+      "bytes": 375744,
+      "sha256": "7c31676b4b6241a4632e2e4c30d03adc18cd6a35bfb3edf6ffd6dc6c0d785e93",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5110,8 +5110,8 @@
     },
     {
       "path": "src/battle-death.c",
-      "bytes": 11006,
-      "sha256": "309248505f9c840edc2a84f5cabf2be31fba864b4eeffcbfffff6f33f87f607d",
+      "bytes": 11179,
+      "sha256": "45e95e58f1d52f12aed902413e2ca9b651667cfafbe673e7d4b132c2d9f422ea",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5170,8 +5170,8 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "bytes": 25777,
-      "sha256": "67335cb3d25c489d8058a83c4a1bcd86cb6b4a797fefd2c10709ce9ca045e659",
+      "bytes": 25917,
+      "sha256": "6b6d16a644044ff79a303fc9d32aa0101dbef1021231ef825db2bfe123a20934",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5908,8 +5908,8 @@
     },
     {
       "path": "tools/battle-cadence.mjs",
-      "bytes": 48728,
-      "sha256": "0dbf64cb0abd2e2b5e25ce46ee1fcf6a4330bdfe97bd0122b978f96b8112cad1",
+      "bytes": 51356,
+      "sha256": "843f1d448f66414384834be95d7d516e95ccf6f257038b39fb15afe10414105e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5920,8 +5920,8 @@
     },
     {
       "path": "tests/amur.test.mjs",
-      "bytes": 28853,
-      "sha256": "b88a8aba5633d232c4d3acacef2db8edb602edeff097a59a4f88851f184b9eb9",
+      "bytes": 29480,
+      "sha256": "6fbc5275643ca47e646686fa6f8bf1054b0a614d344aaf90d45e98c8e7aabbb2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6052,8 +6052,8 @@
     },
     {
       "path": "tests/death-pool.test.mjs",
-      "bytes": 36060,
-      "sha256": "d1f24b52db84aeddaab500c669ad6a05b8a38a597f9dc34360fa2b878022435b",
+      "bytes": 36548,
+      "sha256": "db0d0dab5cb2ed826581fdeb3af8a6c2bae717aeab6a3881973500098722c30f",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6466,8 +6466,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 44027,
-      "sha256": "e396e3d828d0d06ecfce90ed34d74620da7a0983321a8ebeca1443fc4b2da465",
+      "bytes": 44236,
+      "sha256": "1af009073e3db4e7bb57dee9df73feacf1dda51588281964350c6b30e4fe83a6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 245264,
-      "sha256": "ada8bc25cd6216d381a55c7bf056da234850a826a510e4608f2da9fa69710b4b",
+      "bytes": 250583,
+      "sha256": "bd22e7aa90fd9d23336ebaf53f77756b333c3ae5a4f6e652f54538a3c0b5ba3d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

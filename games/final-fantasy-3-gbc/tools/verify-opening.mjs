@@ -90,7 +90,9 @@ check(!bossRaise||bossRest&&kraken,'A test revival requires --shrine=kraken --bo
 check(!bossRest||bossLevel,'A test rest requires a separate --boss-level fixture');
 const melee=process.argv.includes('--amur-melee');
 check(!melee||amur,'--amur-melee requires the Amur continuation');
-const route=melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const sewerPause=process.argv.includes('--amur-pause');
+check(!sewerPause||amur&&!melee,'--amur-pause requires the full Amur continuation');
+const route=sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+(bossRaise?'-rest-raise':bossRest?'-rest':'')+(fire?'-ice':'')+'-runner'):
@@ -366,7 +368,7 @@ function bedsideRemedy(state){
  }
  throw Error('No stocked item for the wreck bedside event');
 }
-const spec={...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output,...(bossLevel?{preparation:checkpoint.preparation}:{}),...(bossRest?{bossRest}:{}),...(bossRaise?{bossRaise}:{})};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});

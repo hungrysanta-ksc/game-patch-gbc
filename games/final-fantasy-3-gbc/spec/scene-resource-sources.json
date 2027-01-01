@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "67335cb3d25c489d8058a83c4a1bcd86cb6b4a797fefd2c10709ce9ca045e659",
+      "sha256": "6b6d16a644044ff79a303fc9d32aa0101dbef1021231ef825db2bfe123a20934",
       "sites": [
         {
           "line": 47,
@@ -183,15 +183,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 439,
+          "line": 487,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 445,
+          "line": 498,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 572,
+          "line": 625,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -1495,7 +1495,7 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "6ec0fc9c14e175aef37a959152b5942e2b84c7386a47061a02a8a4904509332c",
+      "sha256": "6e8fb2174691e5d2d28493250f5b17165f0124fd1175c3e7e990ba5efb4353a1",
       "sites": [
         {
           "line": 8,
@@ -1522,24 +1522,28 @@
           "text": "extern uint8_t __at(0xd870) effect_palettes[128];"
         },
         {
-          "line": 174,
+          "line": 206,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 178,
+          "line": 210,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 255,
+          "line": 292,
           "text": "void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}"
         },
         {
-          "line": 303,
+          "line": 367,
           "text": "if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||cells>80){text_transfer_fault=1;return 0;}"
         },
         {
-          "line": 310,
+          "line": 374,
           "text": "if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||page>1||pairs>1){text_transfer_fault=1;return 0;}"
+        },
+        {
+          "line": 392,
+          "text": "if(pending||scene_video_owner!=FF3_VIDEO_BATTLE||!FF3_WRAM_IS_HOME(SVBK_REG)||"
         }
       ]
     },

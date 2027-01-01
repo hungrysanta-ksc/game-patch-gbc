@@ -137,8 +137,12 @@ static void wipe_continue(void){
  uint16_t offset=(uint16_t)(transfer_rom_bank>>1)*32;
  transfer_source=0xd200u+offset;
  transfer_address=((transfer_rom_bank&1)?0x9c40u:0x9840u)+offset;
- transfer_count=(uint16_t)transfer_dma_length*32;
- transfer_bank=0;pending=13;
+ /* 22 contiguous WRAM rows mean a full first page. Each plane
+  * has its own VRAM bank at the same address. Command 14 chains
+  * the second plane without releasing the descriptor or owner. */
+ transfer_bank=0;
+ if(transfer_dma_length==22){transfer_count=352;pending=14;}
+ else{transfer_count=(uint16_t)transfer_dma_length*32;pending=13;}
 }
 #endif
 #ifdef FF3_EFFECTS
@@ -163,7 +167,7 @@ static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
 #ifdef FF3_EFFECTS
  ||pending==8||pending==9||pending==10||pending==11
 #ifdef FF3_PAIRED
- ||pending==13
+ ||pending==13||pending==14
 #endif
 #endif
  ){
@@ -231,6 +235,11 @@ static void pump(void){uint8_t taken=0,i,saved;uint16_t n,limit;
 
 #ifdef FF3_EFFECTS
    if(pending==8&&!transfer_count)restore_next();
+#ifdef FF3_PAIRED
+   if(pending==14&&!transfer_count){
+    transfer_address-=352;transfer_count=352;transfer_bank=1;pending=13;
+   }
+#endif
    if(pending==11&&!transfer_count)pattern_continue();
 #endif
   }
@@ -286,7 +295,7 @@ static void finish(void){while(pending){pump();if(pending){ff3_text_service();if
 uint8_t ff3_wipe_audio_due(void) NONBANKED;
 void ff3_wipe_batch(uint16_t tail,uint8_t page,uint8_t y,uint8_t end) NONBANKED {
  uint8_t first=tail>>8,n=(uint8_t)tail;
- if(pending||page>1||y>=end||end>11||scene_video_owner!=FF3_VIDEO_BATTLE||
+ if(pending||page>1||y>=end||(end>11&&(y||end!=22))||scene_video_owner!=FF3_VIDEO_BATTLE||
     (tail&&(!n||n>16||first<128||n>256u-first))){text_transfer_fault=1;return;}
  transfer_rom_bank=2*y+page;transfer_dma_length=end-y;
  if(n){
@@ -312,7 +321,7 @@ void ff3_wipe_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end) NONBANKED {
  if(pending||page>1||attr>1||y>=end||end>11||scene_video_owner!=FF3_VIDEO_BATTLE){text_transfer_fault=1;return;}
  transfer_source=0xd200u+352u*attr+32u*y;
  transfer_address=(page?0x9c40u:0x9840u)+32u*y;
- transfer_count=32u*(end-y);transfer_bank=attr;pending=1;finish();
+ transfer_count=32u*(end-y);transfer_bank=attr;pending=13;finish();
 }
 #endif
 void ff3_text_drain(void) NONBANKED {finish();}
