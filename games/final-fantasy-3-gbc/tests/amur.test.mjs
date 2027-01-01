@@ -386,6 +386,9 @@ test('consecutive sewer stops confirm AF97 then B17C across clock wrap',()=>{
  assert.equal(run(busy,undefined),undefined);
  assert.equal(run(busy,at(0,1,1,8)),undefined);
  assert.equal(run(busy,at(0,2,1,7)),undefined);
+ assert.equal(Buffer.from(run(busy,at(1,2,1,8)).part1,'hex')[6],5);
+ assert.equal(run(busy,at(1,2,1,7)),undefined);
+ assert.equal(run(busy,at(2,3,1,9)),undefined);
  assert.equal(run(at(255,0,1,7),next),undefined);
  b[191]=1;
  assert.equal(run(busy,at(0,1,1,7)),undefined);

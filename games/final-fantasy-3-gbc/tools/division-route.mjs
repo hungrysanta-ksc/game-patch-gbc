@@ -234,8 +234,9 @@ export function sewerNpcPose(data,groups,p,prior,next){
  // clock through AF97, then verify the very next B17C before AF97.
  const follow=next?.field&&unpack(next.field);
  const pair=lag===1&&Number.isInteger(base.clock)&&((base.clock+1)&255)===f[73];
- if(pair&&(!follow||next.clock!==end[73]||follow[66]!==1||gap>=12||
-    follow[73]!==((end[73]+1)&255)||!follow.subarray(0,5).equals(end.subarray(0,5))||
+ const stride=follow?(follow[73]-end[73])&255:0;
+ if(pair&&(!follow||stride<1||stride>2||gap+stride>12||follow[66]!==1||
+    next.clock!==((follow[73]-1)&255)||!follow.subarray(0,5).equals(end.subarray(0,5))||
     !follow.subarray(23,25).equals(end.subarray(23,25))||
     !follow.subarray(40,44).equals(end.subarray(40,44))||
     !follow.subarray(70,72).equals(end.subarray(70,72))))return;
@@ -260,6 +261,12 @@ export function sewerNpcPose(data,groups,p,prior,next){
  if(!a.equals(unpack(p.part1))||!b.equals(unpack(p.part2)))return;
  if(pair){
   // Both 192-byte tables must agree at both stops, not just the LCD.
+  // The debugger occasionally spans two NPC ticks between stops.
+  if(stride===2){
+   const mid=npcOriginal(data,7,f,a,b);
+   const step=npcOriginal(data,8,f,mid.part1,mid.part2,layout,groups.collision[prop[0]>>5],prop[3]);
+   a=step.part1;b=step.part2;f.set(step.motion.subarray(2),67);f[73]++;
+  }
   const moved=npcOriginal(data,7,f,a,b);
   if(!moved.part1.equals(unpack(next.part1))||!moved.part2.equals(unpack(next.part2)))return;
  }

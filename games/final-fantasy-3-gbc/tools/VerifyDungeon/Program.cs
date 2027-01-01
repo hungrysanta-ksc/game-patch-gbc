@@ -1496,7 +1496,15 @@ class Program {
        for(int j=0;j<90;j++)JourneyFrame();Walk(52,"L");
        steps=F(28)|(F(29)<<8);before=Bytes("field",size);Keys("L");
       }
-      if(t>=(templeJourney&&(id is 52 or 160 or 161 or 163)?4800:southbound&&id is 185 or 44 or 46 or 47 or 50 or 51?3600:campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
+      // At the inn the leader can trap a villager at (4,19).
+      // Back out along the approach and let the villager leave before
+      // retrying the step. Both extra steps use the ordinary pad audit.
+      if(amurJourney&&id==0&&direction=='U'&&F(0)==61&&F(1)==13&&F(5)==0&&F(19)==0&&t>0&&t%480==0){
+       Keys("");JourneyFrame();Walk(0,"R");
+       for(int n=0;n<120;n++)JourneyFrame();
+       Walk(0,"L");steps=F(28)|(F(29)<<8);before=Bytes("field",size);Keys("U");
+      }
+      if(t>=(amurJourney&&id==0?3600:templeJourney&&(id is 52 or 160 or 161 or 163)?4800:southbound&&id is 185 or 44 or 46 or 47 or 50 or 51?3600:campaignResume&&id==25?1200:(id is 32 or 36 or 41 or 44)&&F(23)==3?3600:
          (id is 13 or 17 or 43 or 49 or 50 or 51 or 52 or 57 or 58 or 59 or 60 or 79 or 86 or 161)&&(southbound||c.TryGetProperty("tozus",out _))?1200:id==10&&c.TryGetProperty("canaan",out _)?500:
          campaignResume&&c.TryGetProperty("desch",out _)&&(id is 31 or 36 or 38 or 39 or 41)?1200:180))throw new Exception("Step "+direction+" "+Status()+" fields="+Bytes("field",80));JourneyFrame();
       if((opening||id is 85 or 86 or 125 or 128 or 129)&&F(19)==2&&Num("npc_active")!=0&&F(5)==0){
@@ -2779,7 +2787,9 @@ class Program {
        Assert(Num("scene_formation",2)==401,"Sewer F7");
        Battle(false);AltarEvent("rescue-end");Snapshot("rescued");
        Assert((PartyByte(40)&128)!=0,"Sewer rescue switch");
-       if(amurJourney&&meleeAudit)return; // Separate Fight-only test ends at field return.
+       // A paired timing comparison ends after the same field snapshot.
+       // All controls and gameplay through this marker remain unchanged.
+       if(amurJourney&&(meleeAudit||c.TryGetProperty("stopAtRescue",out var stopAtRescue)&&stopAtRescue.GetBoolean()))return;
        if(amurJourney)recover?.Invoke();
        else{
         SewerMedicine();recover=SewerMedicine;

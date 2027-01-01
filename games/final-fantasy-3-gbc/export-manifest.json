@@ -4036,8 +4036,8 @@
     },
     {
       "path": "src/audio-channel.c",
-      "bytes": 10431,
-      "sha256": "6d8a3891fdf56c1f7829d6403f0fa3936411c370f7c0b1d894a02a5ce20b6e73",
+      "bytes": 15112,
+      "sha256": "56003d80382b5995642bfe2f01cd1279b44c142094a1cb64653d3cd12eed9210",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4048,8 +4048,8 @@
     },
     {
       "path": "src/audio-channel-test.c",
-      "bytes": 3019,
-      "sha256": "64da60e015258258a5419bc456acb7f35c3e8a0b01d310df6f73c941671d8dd3",
+      "bytes": 3099,
+      "sha256": "ed508d5878ff2cfafb8e6daa68f2fb094dc1dd62deb790191d816900b3f9c097",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 36678,
-      "sha256": "aaaa600a06da6f22a280d53518059a7d5dae13134e3af18c49bacd0d2b72b296",
+      "bytes": 36754,
+      "sha256": "4762ac7a1faca13085e34421a04f08832210de9c78fc590a78a674c8b6d4d463",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 372408,
-      "sha256": "6af05bc04f2921bffbeb25757740d0a54ae264913f5ef2bdb15f86a60f3b82ef",
+      "bytes": 373096,
+      "sha256": "7edec752f8db0e430494b63e65e1073612e0922475ae7efba71abf31aa3aefe1",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5908,8 +5908,8 @@
     },
     {
       "path": "tools/battle-cadence.mjs",
-      "bytes": 25519,
-      "sha256": "55495244daf7216bdea0945b50253258fa1be320627336d7847353af5a3598d2",
+      "bytes": 26640,
+      "sha256": "dee973fb3f1430d23d4d71cc8ec2ae972522b322c394462d825c519cac5d39d8",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5920,8 +5920,8 @@
     },
     {
       "path": "tests/amur.test.mjs",
-      "bytes": 18891,
-      "sha256": "69ad61a62a44345cc703c3ba8ea3847a19dbd963fa90c5288c129af505fadf68",
+      "bytes": 19055,
+      "sha256": "73366afeca569b76416c3538091d225f559a642fa6239082628f359cf098ca7d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6730,8 +6730,8 @@
     },
     {
       "path": "tools/division-route.mjs",
-      "bytes": 28112,
-      "sha256": "e473594fe5afd53b3f64de8002778e4ed470acda0aed5ab30dc65b3be0eb6e40",
+      "bytes": 28469,
+      "sha256": "7b0ae0e05cc7d1bc95ac67e4ba2f74f7a323764fdb200bcc89431ae28f448f71",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 195196,
-      "sha256": "b14362ef21ce6a6f30df819867ab5b659bc143dc9364167e856be2c7764f7e04",
+      "bytes": 197003,
+      "sha256": "4a95fc1aa7d4e5fe7ba6714aa92c2afa8ee018f4af581fe948d0923fb5327e47",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6994,8 +6994,8 @@
     },
     {
       "path": "docs/audio-budget.md",
-      "bytes": 20687,
-      "sha256": "ef0deda72b21f8797d4ca4a264c4e7cfe36f411a71cbb1c3f8059ca4362b38d7",
+      "bytes": 25742,
+      "sha256": "ae7b7e17b7d05f20440a427aaf51f69523635e63e3cc6ac31f064201bf3751f7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -7008,6 +7008,18 @@
       "path": "tests/audio-volume.test.mjs",
       "bytes": 4289,
       "sha256": "9f41a3522cc080b692f269c450483f0fb44873e9aba9640c4d518c3638a16a47",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/build-paired-channel.mjs",
+      "bytes": 3259,
+      "sha256": "5f8475401a1b9ffb9121eda65188193176d22590d37da6c3e74a47b90440f515",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/build-battle-pair.mjs",
+      "bytes": 2770,
+      "sha256": "30d85960e871fa26a47c7617f962b789f97af738d2084ad26089a238300eb6fd",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     }
   ]

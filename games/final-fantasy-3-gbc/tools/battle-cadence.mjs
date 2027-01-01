@@ -415,9 +415,10 @@ export function timingDelta(before,after){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const dirs=process.argv.slice(2);
  const observed=dirs[0]==='--observed';if(observed)dirs.shift();
- const rescue=dirs[0]==='--through-rescue';
+ const matched=dirs[0]==='--matched';
+ const rescue=matched||dirs[0]==='--through-rescue';
  const audio=rescue||dirs[0]==='--audio';if(audio)dirs.shift();
- check(!(observed&&audio)&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio|--through-rescue] BEFORE_DIR AFTER_DIR');
+ check(!(observed&&audio)&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio|--through-rescue|--matched] BEFORE_DIR AFTER_DIR');
  const {data}=await input();
  const {auditSewerVolley}=await import('./shrine-audit.mjs');
  const {campaignBossTiming}=await import('./boss-timing.mjs');
@@ -432,8 +433,22 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   check(q.inputOnly&&q.boots===1&&flight&&first&&entry,'Single-boot controller trace');
   const volley=auditSewerVolley(data,q);
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
+  if(matched){
+   // Compare every published action, ignoring only its LCD timestamp.
+   // Check the actual party records again after rewards and field return.
+   const victory=q.victories.find(v=>v.label==='campaign-'+q.entries.indexOf(entry));
+   const returned=q.storyShots.find(s=>s.label==='rescued');
+   const pictures=traceRows(log,'action').map(row=>row.slice(1));
+   check(victory?.rng&&returned?.state&&pictures.length&&z.hardware?.length&&z.numberHashes?.length,'Incomplete matched capture');
+   key.push(entry.seed,entry.party,entry.leaderEntry,entry.monsters,pictures,
+    victory.records,victory.uses,victory.counts,victory.rng,victory.reward,returned.state);
+   const {auditJourneyAudio}=await import('./journey-audio.mjs');
+   const sound=await auditJourneyAudio(data,dir+'/..',q,log);
+   check(sound.sparse&&q.stack.untouched>32,'Paired audio bus and stack reserve');
+  }
   const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,victory:victoryTiming(z.lcdSteps),cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
+  if(matched){summary.seed=entry.seed;summary.actionPages=traceRows(log,'action').length;}
   if(audio){
    // A field song can enter the VM one tick either side of return.
    // Keep --audio strict. The extended comparison includes every call
@@ -465,6 +480,6 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   }
   const [before,after]=runs.map(r=>r.summary);
   check(after.transfers,'Missing post-change counters');
-  console.log(JSON.stringify({scope:rescue?'401 timing, request equality through rescued':'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
+  console.log(JSON.stringify({scope:matched?'401 matched commands, action pages, victory and requests through rescued':rescue?'401 timing, request equality through rescued':'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
  }
 }

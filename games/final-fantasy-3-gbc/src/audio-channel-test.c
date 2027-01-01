@@ -9,7 +9,10 @@ static uint8_t byte(void){int v=fgetc(fixture);if(v<0){fprintf(stderr,"Truncated
 #include <gb/gb.h>
 #include <gb/cgb.h>
 #include "channel-assets.h"
-static uint8_t bank=1;
+#ifndef CHANNEL_FIRST_BANK
+#define CHANNEL_FIRST_BANK 1
+#endif
+static uint8_t bank=CHANNEL_FIRST_BANK;
 static const uint8_t *position=(const uint8_t*)0x4000;
 static uint8_t byte(void){uint8_t v=*position++;if(position==(const uint8_t*)0x8000){bank++;SWITCH_ROM(bank);position=(const uint8_t*)0x4000;}return v;}
 static const palette_color_t palette[]={RGB(28,30,29),RGB(18,22,21),RGB(9,13,14),RGB(2,4,6)};
