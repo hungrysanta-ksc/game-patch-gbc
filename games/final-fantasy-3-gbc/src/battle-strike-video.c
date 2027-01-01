@@ -81,6 +81,13 @@ extern volatile uint8_t party_page,party_pending,party_work,native_request,nativ
 extern uint8_t next_page;
 void ff3_party_copy(uint8_t bank,const void*source,void*dest,uint16_t n) NONBANKED;
 void ff3_native_service(void) NONBANKED;
+#ifdef FF3_PAIRED
+/* All strike publications hold the normal three-tick producer lease. */
+void ff3_effect_wait(void) NONBANKED;
+#define strike_wait ff3_effect_wait
+#else
+static void strike_wait(void){while(party_pending){ff3_native_service();__asm halt __endasm;}}
+#endif
 /* 33/A389..A38B posts $B6 and immediately prepares the next picture.
  * Producer acknowledgement is not playback synchronization. Preserve an
  * occupied mailbox, but do not stall the caller after posting a new request;
@@ -148,7 +155,7 @@ static uint8_t publish(uint8_t weapon,uint8_t slice){uint8_t n=0,limit=22,page=p
   if(!movement(out)){strike_error=5;return 0;}
  }
  strike_picture=weapon!=255;last_weapon=weapon;last_slice=slice;last_x=party_state.x[actor];last_y=party_state.y[actor];last_pose=party_state.pose[actor];last_hand=hand;
- ready:next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
+ ready:next_page=page;party_pending=1;strike_wait();animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
 }
 void ff3_strike_reset(void) BANKED {phase=strike_error=strike_picture=0;strike_prepares=strike_reuses=0;}
 #ifdef FF3_SCENE_LAYOUT
@@ -270,6 +277,14 @@ static uint8_t precast(void){
  uint8_t white=animation_state.summon?0:pre_school[animation_state.spell],limit=animation_state.summon?81:white?64:44,*active=battle_workspace.map+72;
  uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88,i,j,n=6;
  if(!frame&&!pre_begin(white))return 0;
+#ifdef FF3_PAIRED
+ /* 33/B0D8..B0E6. Black bubbles change on bit 1 and the wand on bit 2.
+  * The second NMI still publishes the full checked shadow. Neither
+  * white stars nor summon particles share this period. */
+ if((frame&1)&&frame<44&&!white&&!animation_state.summon){
+  page=party_page;goto charge_ready;
+ }
+#endif
  if(animation_state.summon&&frame==81){ff3_dense_stop();return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;}
  if(frame>=limit){
   if(frame==limit){
@@ -285,6 +300,12 @@ static uint8_t precast(void){
    return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;
   }
  }
+#ifdef FF3_PAIRED
+ /* B31B holds the final projectile page for ten waits. B308's
+  * zero-distance page can merge several origins, so let t=1
+  * expand the slots even if they all locked on the first tick. */
+ if(frame>limit+2&&!*active){active[1]--;page=party_page;goto charge_ready;}
+#endif
  memset(out,0,128);memcpy(out+128,dense_initial,32);
  if(frame<=limit){
   memset(animation_source,240,160);
@@ -331,15 +352,19 @@ static uint8_t precast(void){
    * Do this after projection so stars and missiles retain their origin. */
   if(i<6&&!out[i*4+2]&&!(out[i*4+3]&8)){out[i*4]=0;continue;}
   if(!out[i*4])continue;
-  for(j=0;j<8;j++)if(++animation_linework[out[i*4]-16+j]>10)return 0;
+  {uint8_t *row=animation_linework+(out[i*4]-16);
+   if(++row[0]>10||++row[1]>10||++row[2]>10||++row[3]>10||
+      ++row[4]>10||++row[5]>10||++row[6]>10||++row[7]>10)return 0;
+  }
  }
 #ifdef FF3_PAIRED
  if(battle_workspace.map[152]){
   memcpy(out+56,battle_workspace.map+144,4);
   memcpy(out+72,battle_workspace.map+148,4);
  }
+ charge_ready:
 #endif
- next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
+ next_page=page;party_pending=1;strike_wait();
  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
  frame++;return 1;
 }
@@ -390,7 +415,7 @@ static uint8_t spiral_picture(void){
   return 0;
 #endif
  }
- next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
+ next_page=page;party_pending=1;strike_wait();
  animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
  return 1;
 }
@@ -542,7 +567,7 @@ uint8_t ff3_item_pose_video(uint8_t closing) BANKED {
    * and one final wait. The last draw is consumed but never displayed. */
   if(frame==16)sound(animation_state.sound);
   if(frame==80)quake_next=0;
-  frame++;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}
+  frame++;party_pending=1;strike_wait();
   animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
   if(frame>16&&frame<=80){
    i=battle_rng_cursor.counter[0]++;
@@ -597,8 +622,8 @@ uint8_t ff3_guard_video(void) BANKED {uint8_t page,*out,n;int16_t dx,dy;
   dy=-33-actor*4;if((int16_t)party_state.y[actor]+32+dy>106)dy=74-(int16_t)party_state.y[actor];
   n=project(out,n,6,10,dx,dy);if(n==255){strike_error=4;goto fault;}
   if(!ff3_action_oam_finish(out,0,n,1)){strike_error=5;goto fault;}
-  next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
- }else{next_page=party_page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
+  next_page=page;party_pending=1;strike_wait();animation_video_frames++;if(animation_video_probe)animation_video_gate=1;
+ }else{next_page=party_page;party_pending=1;strike_wait();animation_video_frames++;if(animation_video_probe)animation_video_gate=1;}
  frame++;party_work=0;return 0;
  fault:party_work=0;return 3;
 }
@@ -665,7 +690,7 @@ ff3_text_palette_range(0,3,1,text_staging);if(!publish(255,255))goto fault;phase
   if(!s){phase=4;goto pending;}if(s==255){strike_error=6;goto fault;}
   w=phase==7?bow_sound:thrown_sound;if(w)sound(w);page=party_page;
   if(s==1){page^=1;out=page?party_oam1:party_oam0;w=phase==7?ff3_bow_project(animation_source,out):ff3_thrown_project(animation_source,out);if(w==255){strike_error=4;goto fault;}if(!ff3_action_oam_finish(out,0,w,1)){strike_error=5;goto fault;}strike_prepares++;}else strike_reuses++;
-  strike_picture=phase==7?2:3;next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;goto pending;
+  strike_picture=phase==7?2:3;next_page=page;party_pending=1;strike_wait();animation_video_frames++;if(animation_video_probe)animation_video_gate=1;goto pending;
  }
  if(phase==3){
   if(kind[hand]==0||kind[hand]==9){if(!frame)sound(0x8a);pose=(party_motion.status[actor]&5)?((frame&2)?10:13):(hand?6:5);w=hand?13:4;s=hits[hand]?frame:255;}

@@ -76,7 +76,11 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
  if(number_active){memcpy(out,number_template,160);memcpy(animation_linework,animation_lines,144);
   for(i=0;i<numbers.count/4;i++)if(group_size[i]){dy=(int16_t)animation_source[i*16]+group_adjust[i];if(dy<0)dy=0;if(dy>136)dy=136;y=dy;
    p=out+group_first[i]*4;for(j=0;j<group_size[i];j++,p+=4)p[0]=y+16;
-   for(j=0;j<8;j++){animation_linework[y+j]+=group_size[i];if(animation_linework[y+j]>10)return 0;}
+   /* AD91 moves a whole group together. Charge all eight rows
+    * for every visible glyph, including a full four-digit value. */
+   p=animation_linework+y;t=group_size[i];
+   if((p[0]+=t)>10||(p[1]+=t)>10||(p[2]+=t)>10||(p[3]+=t)>10||
+      (p[4]+=t)>10||(p[5]+=t)>10||(p[6]+=t)>10||(p[7]+=t)>10)return 0;
    /* Raster-retained objects keep drawing while this source group is
     * prepared. Yield between groups, not after all eight targets. */
 #ifdef FF3_SCENE_LAYOUT
@@ -117,7 +121,13 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
  if(!commit)return 1;
  memcpy(number_template,out,160);
  publish:
- next_page=page;party_pending=1;while(party_pending){ff3_native_service();__asm halt __endasm;}animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
+ next_page=page;party_pending=1;
+#ifdef FF3_PAIRED
+ {extern void ff3_effect_wait(void) NONBANKED;ff3_effect_wait();}
+#else
+ while(party_pending){ff3_native_service();__asm halt __endasm;}
+#endif
+ animation_video_frames++;if(animation_video_probe)animation_video_gate=1;return 1;
 }
 #ifdef FF3_WORLD
 #include <gb/cgb.h>

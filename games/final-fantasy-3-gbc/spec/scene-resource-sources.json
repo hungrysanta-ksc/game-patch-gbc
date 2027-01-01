@@ -9,7 +9,7 @@
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "9f990f1fa3841044f3dbd5d50f898ad25f5855d84ef14c8758cc2e6bd88a194c",
+      "sha256": "a424923ee65c1dac8b43bad0919821cb7bf577f540ae27f50af06f29a5e0b601",
       "sites": [
         {
           "line": 147,
@@ -59,7 +59,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "a96ef27d0e6e64eca97685373d5b565eb3352b826ebad5ede575580178af059b",
+      "sha256": "61b4e98b9e9de19c38671557553fec2645961ee8016223a7ffca75221ead33a1",
       "sites": [
         {
           "line": 41,
@@ -630,7 +630,7 @@
     },
     {
       "path": "src/battle-script-video.c",
-      "sha256": "d9279ae7692f385142b0f180da3cd67a033dd73d2bdd15bff7fe19ce4499ae8c",
+      "sha256": "99412a7708400beaf4d3b388d29f9c3d98b3e54a686af21a9e72de27a5fd3edd",
       "sites": [
         {
           "line": 23,
@@ -668,7 +668,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "d0716529526b23eac93bb466213909ebc1a7f3d2af084ff4e3dea6ab7980dbc8",
+      "sha256": "4ff27ba1b045b1e03c2dbc403ee01dd7b91b237e6e8dde8b7b8b766f48acdc5a",
       "sites": [
         {
           "line": 74,

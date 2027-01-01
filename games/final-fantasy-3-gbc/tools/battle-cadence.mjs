@@ -65,7 +65,13 @@ function replay(data,q,seed,dead){
  // BB0A with the resident graphics-13 CHR and physical OAM latch:
  // the generic FB80 observer alone does not model CHR restoration.
  const ref=deathPictures(data,options,255),ops=[],pages=[],step=c.step;
+ const castWaits={charge:0,flight:0,hold:0,advance:rows[actor]?16:8};
  c.step=function(){
+  if(this.banks[1]===0x33){
+   if(this.pc===0xb0e6)castWaits.charge++;
+   if(this.pc===0xb308)castWaits.flight++;
+   if(this.pc===0xb31b)castWaits.hold++;
+  }
   // No early button skip. Player-held acceleration is separate on GBC.
   if(this.pc===0xfbaa){w[0x12]=0;this.pc=((this.pop()|(this.pop()<<8))+1)&65535;return;}
   if(this.banks[0]===0x34&&this.pc===0x9037){
@@ -81,7 +87,7 @@ function replay(data,q,seed,dead){
  };
  m.begin();m.call(0x8ff7);m.finish();
  check(pages.length===37&&!w[0x7dd2]&&pages.every((p,i)=>p.frame===pages[0].frame+i*2),'BB0A publication schedule');
- return {actor,values,ops,pages,frames:m.waits.length-1};
+ return {actor,values,ops,pages,castWaits,frames:m.waits.length-1};
 }
 
 // LCD-end attribution, matching pace-step. Intervals are exclusive.
@@ -129,7 +135,14 @@ export function consumedWaits(action,expected,events){
   Number.isSafeInteger(frame)&&frame>=action[0][0]&&frame<=action.at(-1)[0]+action.at(-1)[1]&&
   left===expected-i&&n===i+1&&(!i||frame>=events[i-1][0]&&id===((events[i-1][2]+1)&255))),
   'Incomplete 0A consumption trace');
- check(shown.every(s=>s[7]===2&&events.some(e=>e[2]===s[6])),'LCD wait without acknowledgement');
+ // Between script_ack and the next dispatcher entry the LCD can see
+ // the new opcode with the previous serial. Require the exact 13 -> 0A
+ // boundary, followed by the first acknowledged serial one frame later.
+ const i=action.indexOf(shown[0]),prev=action[i-1],edge=shown[0],next=action[i+1];
+ const boundary=prev?.[8]===13&&prev[7]===4&&prev[6]===edge[6]&&
+  prev[0]+prev[1]===edge[0]&&edge[1]===1&&next?.[8]===10&&next[0]===edge[0]+1&&
+  next[6]===((edge[6]+1)&255)&&events[0][2]===next[6]&&events[0][0]>=next[0];
+ check(shown.every(s=>s[7]===2&&((boundary&&s===edge)||events.some(e=>e[2]===s[6]))),'LCD wait without acknowledgement');
  return events.length;
 }
 
@@ -170,6 +183,21 @@ export function auditMelee(q,log){
   }),'Missing weapon casualty '+i);
  }
  return attacks;
+}
+
+// 401 Blizzard only. Use the party row and NES loop counts, never
+// discover intervals by searching for repeated hashes in the result.
+export function castIntervals(hardware,times,{advance,charge,flight,hold}){
+ const release=advance+charge,arrival=release+1+flight,end=arrival+hold;
+ check(charge===44&&hold===10&&flight>0&&advance>0&&hardware.length===times.length&&
+  times.length>=end&&times.every((t,i)=>Number.isInteger(t)&&(!i||t>times[i-1])),'Cast publication bounds');
+ for(let i=advance;i<release;i+=2)
+  check(hardware[i]===hardware[i+1],'B0E6 second black charge page');
+ for(let i=arrival;i<end;i++)
+  check(hardware[i]===hardware[arrival-1],'B31B locked projectile page');
+ const elapsed=(start,stop)=>times[stop-1]-times[start-1];
+ return {advance,charge,flight,hold,chargeLCD:elapsed(advance,release),
+  launchLCD:elapsed(release,arrival),holdLCD:elapsed(arrival,end)};
 }
 
 export function auditCadence(data,q,log){
@@ -220,6 +248,7 @@ export function auditCadence(data,q,log){
   check(digits.length===32&&digits.every(r=>r[5]==='28'&&r[6]===digits[0][6])&&
    nes.values.every((v,i)=>v===buf(digits[0][6]).readUInt16LE(i*2)),'All eight damage values and number pages');
   metrics.hardware=hardware.map(r=>Number(r[7]));
+  metrics.cast=castIntervals(metrics.hardware,hardware.map(r=>Number(r[0])),nes.castWaits);
   metrics.numberPages=digits.length;
   metrics.consumed=waits.length;
  }
@@ -249,7 +278,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   check(q.inputOnly&&q.boots===1&&flight&&first&&entry,'Single-boot controller trace');
   const volley=auditSewerVolley(data,q);
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
-  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,spellPages:z.spellHashes.length,
+  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
   runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,
    actor:z.actor,damage:z.damage,formation:[entry.formation,entry.counts,entry.type,entry.terrain]});

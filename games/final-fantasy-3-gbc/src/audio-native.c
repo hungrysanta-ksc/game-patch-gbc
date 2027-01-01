@@ -381,7 +381,7 @@ native_busy=0;native_ready=0xa5;
 #ifdef FF3_PAIRED
 /* B7A9 and BCB1 wait for the issued picture, while the independent
  * TIMA consumer drains the queue. Poll the producer at its next due
- * threshold, not after every timer IRQ. Only these two owners enter
+ * threshold, not after every timer IRQ. The effect owners enter
  * with work=2 (205 ticks) or work=3 (274). A request always wins.
  * No deadline survives a poll, a page flip or a change of owner. */
 extern volatile uint8_t party_pending;

@@ -1,3 +1,4 @@
+import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
 import {medusaRoom,sewerRescue} from './encounter-catalog.mjs';
@@ -339,20 +340,30 @@ export function auditSewerVolley(data,q){
  const won=q.victories.find(v=>v.label==='campaign-'+i);
  check(won&&before.length===256&&enemies.length===512&&start.frames<picture.frames&&
   picture.frames<won.frames&&picture.flight.mode===2,'Sewer magic with all eight slots');
+ const entry=q.entries[i],source=encounterEntryOriginal(data,formation,entry.seed,unpack(entry.party));
+ check(entry.type===source.type&&unpack(entry.counts).equals(Buffer.from(source.counts)),'401 entry rules');
+ // 34/8081 skips the entire enemy planner on a first strike.
+ // Both entry types look like 0 on screen. Derive the branch from
+ // 87BE rather than accepting either record based on observed bytes.
+ const first=!!(source.first&1);
  const cpu=battleCpu(data,0x18);
  cpu.m[0x7d6b]=monster;cpu.m.set(physicalRng(data),0x7be3);cpu.a=cpu.y=0;cpu.call(0xa4f6);
  const ref=Buffer.from(cpu.m.subarray(0x7675,0x76b5)),after=unpack(won.records);
  for(let k=0;k<8;k++){
   const enemy=enemies.subarray(k*64,k*64+64);
-  ref[44]=128+k;ref[46]=4;ref[47]=enemy[47];
-  check([16,32,64,128].includes(ref[47])&&enemy.equals(ref)&&
+  ref[44]=128+k;
+  if(!first){
+   ref[46]=4;ref[47]=enemy[47];
+   check([16,32,64,128].includes(ref[47]),'A732 party target '+k);
+  }
+  check(enemy.equals(ref)&&
    after.readUInt16LE(259+k*64)===0,'A4F6 / A732 goblin '+k);
  }
  const spent=[0,64,128,192].map(at=>before[at+7]-after[at+7]);
  const [cast]=auditVolleys(data,q,[formation]);
  check(cast.spell===50&&cast.handCells===32&&cast.values.every(n=>n>=ref.readUInt16LE(3))&&
   ['1,0,0,0','0,0,0,1'].includes(spent.join()),'One Blizzard before cancelling the other reservation');
- return {...cast,spent};
+ return {...cast,spent,first};
 }
 
 function auditVolleys(r,q,formations=[47,48]){
