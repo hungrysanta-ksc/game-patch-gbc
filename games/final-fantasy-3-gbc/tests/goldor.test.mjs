@@ -8,6 +8,7 @@ import {goldorRoom,goldorFloors} from '../tools/encounter-catalog.mjs';
 import {worldDoors} from '../tools/story-field-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {placement,sourceObjects} from '../tools/object-assets.mjs';
+import {auditVault,auditManorMagic} from '../tools/goldor-audit.mjs';
 import {originalTreasure} from '../tools/treasure-source.mjs';
 import {eventTextHeader} from '../tools/battle-victory-source.mjs';
 
@@ -199,4 +200,46 @@ test('Every door and Goldor dialogue has exactly one packed entry',async()=>{
  const header=await eventTextHeader(local.text,true,data,true);
  for(const id of [259,103,378,814,194,195,818,819,820])
   assert.equal(header.match(new RegExp('{'+id+',[0-9]+,[1-9][0-9]*}','g'))?.length,1,'Text '+id);
+});
+
+test('Campaign vault checks every captured reward, cue and final spent bit',()=>{
+ const q={storyShots:[]},sounds=new Map();
+ let state=sourceInitialState(data);
+ const save=label=>q.storyShots.push({label,state:state.toString('hex')});
+ for(let x=13;x<=24;x++){
+  save('box-'+x);
+  const take=originalTreasure(data,state,3,96,x,22,groups);
+  q.storyShots.push({label:'loot-'+x+'-text-0',text:take.text});
+  sounds.set('box-'+x,'7/'+take.sound);
+  state=take.state;save('opened-'+x);
+ }
+ save('vault-done');
+ const replay=()=>auditVault(data,q,key=>sounds.get(key));
+ assert.deepEqual(replay(),[...Array(11).fill(38),3]);
+ const final=q.storyShots.at(-1);
+ final.state=q.storyShots[0].state;
+ assert.throws(replay,/Spent chest 13/);
+ final.state=state.toString('hex');
+ sounds.set('box-24','');
+ assert.throws(replay,/EA3D chest 24/);
+});
+
+test('90D8 keeps both columns of a confused caster apart from the standing front rank in 291',()=>{
+ for(const back of [false,true]){
+  const options={formation:291,counts:[4,0,0,0],terrain:19,back,jobs:[8,8,1,5],rows:[0,0,0,0]};
+  const {m,p}=deathMachine(data,options);
+  assert.equal(residentEnemy(p).objects.length,6);
+  const pose=partyOamInput(m.c);
+  pose[2]=176;pose[3]=192;
+  const page=v6PartyOam(runPartyOam(m.c,pose),back);
+  const columns=actor=>[...page.subarray(24*actor,24*(actor+1))].filter((_,i)=>i%4===1);
+  assert.deepEqual(columns(2),back?[64,56,64,56,64,56]:[104,112,104,112,104,112]);
+  assert.deepEqual(columns(3),back?[48,40,48,40,48,40]:[120,128,120,128,120,128]);
+ }
+});
+
+test('Manor magic counts the physical 8x16 page, including transparent halves',()=>{
+ const trace='manor-magic:1:20:8\nmanor-magic:2:31:10';
+ assert.deepEqual(auditManorMagic(trace),{pages:2,advanced:1,objects:31,peak:10});
+ for(const bad of ['2:41:9','2:39:11'])assert.throws(()=>auditManorMagic(trace+'\nmanor-magic:'+bad),/hardware limits/);
 });

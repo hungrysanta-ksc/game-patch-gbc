@@ -18,7 +18,7 @@ import {restartSource,resumeSource} from './battle-restart-source.mjs';
 import {nativePartyTiles} from './battle-party-oam-source.mjs';
 import {pairedPages,worldRegion} from './world-source.mjs';
 import {fireRoom,storySites} from './story-field-source.mjs';
-import {krakenRoom,ratRoom,sewerRescue} from './encounter-catalog.mjs';
+import {goldorRoom,krakenRoom,ratRoom,sewerRescue} from './encounter-catalog.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {auditLandings} from './division-route.mjs';
 
@@ -279,6 +279,11 @@ function auditRewards(data,q){
     next.op===0xf8&&next.operand===127&&entry.type===source.type&&entry.terrain===room.background&&
     room.monster===source.ids[0]&&!initial[11]&&!actual[11],'Kraken F7 continuation before restoration');
   }
+  if(entry.formation===360){
+   const room=goldorRoom(data);
+   check(room.resumeOffset===snap.resume+0x58010&&entry.type===source.type&&entry.terrain===room.background&&
+    room.monster===source.ids[0]&&counts[0]===1&&actual[32]&32,'Goldor F7 continuation before key');
+  }
   if(entry.formation===401){
    // F7 91 is followed by 49 (hide object 4). The rescue flag
    // is written only after the elders speak at F1 2C.
@@ -391,6 +396,7 @@ export function auditCampaignBattles(data,q,training,djinn){
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
  if(!djinn&&surfaceRoute(q)){
+  if(goldorRoute(q))check(rewards.filter(r=>r.formation===360).length===1,'One Goldor victory');
   if(amurRoute(q))check(rewards.filter(r=>r.formation===401).length===1,'One sewer rescue victory');
   if(krakenRoute(q))check(rewards.filter(r=>r.formation===359).length===1,'One Kraken victory');
   return {rolls:auditCampaignRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result]),
@@ -577,6 +583,9 @@ export function amurScriptWalk(data,g,event,map,x,y,snap){
  return {x,y,steps,blocked,command:ops[stop]};
 }
 
+function goldorRoute(q){
+ return q.storyShots.some(s=>s.label==='manor-road');
+}
 function amurRoute(q){
  return q.storyShots.some(s=>s.label==='town-start');
 }
@@ -584,18 +593,20 @@ function krakenRoute(q){
  return q.storyShots.some(s=>s.label==='water-intro-0');
 }
 function surfaceRoute(q){
- return amurRoute(q)||krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
+ return goldorRoute(q)||amurRoute(q)||krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
 }
 // The flooded surface shares the high map/formation page with world 3.
 // BCD1 selects a single group ($9D42) on flooded land and uses
 // sectors on the restored map. Boarding transitions cost a step.
 function surfaceRolls(data,q,g){
  const field=label=>unpack(scene(q,label).field);
- const kraken=krakenRoute(q),amur=amurRoute(q),start=scene(q,kraken||amur?'resumed':'flood');
+ const kraken=krakenRoute(q),amur=amurRoute(q),goldor=goldorRoute(q),start=scene(q,kraken||amur||goldor?'resumed':'flood');
  let state=unpack(start.state);
  const [worldPage,ride,cx,cy]=fieldPosition(start);
  let page=worldPage;
- if(amur)check(page===3&&!ride&&cx===164&&cy===176&&!state[11]&&!(state[40]&132)&&!(state[37]&4),
+ if(goldor)check(page===3&&!ride&&cx===164&&cy===176&&state[37]&4&&state[32]&32&&!(state[40]&2),
+  'Goldor road with the shoes and chained Enterprise');
+ else if(amur)check(page===3&&!ride&&cx===164&&cy===176&&!state[11]&&!(state[40]&132)&&!(state[37]&4),
   'Amur before the sewer rescue and floating shoes');
  else if(kraken)check(page===2&&!ride&&cx===194&&cy===147&&state[11]===5&&(state[41]&192)===128,
   'Resume beside the Water Temple with Aria, shard and closed seal');
@@ -671,6 +682,25 @@ function surfaceRolls(data,q,g){
     arrival=[spawn[0]&31,spawn[1]&31];expected=map;previous=after;
    }
   }
+  if(goldor&&map===98&&count(previous)===count(field('approach'))){
+   // F7 takes the high-page battle directly. The escape item then
+   // discards the parent stack and returns to the manor gate.
+   const room=goldorRoom(data),e=q.entries[encounters.length];
+   const battle=field('mini-encounter-'+encounters.length);
+   check(previous[24]===room.map&&sameRoll(previous,field('approach'))&&sameRoll(previous,field('goldor-intro-0'))&&
+    e?.formation===room.formation&&battle[10]===32&&battle[77]===room.operand&&
+    [14,15,76].every(k=>battle[k]===previous[k])&&count(battle)===count(previous),'Goldor event without a BD4D roll');
+   check(['goldor-end-text-0','defeated'].every(l=>sameRoll(battle,field(l))&&count(battle)===count(field(l))),
+    'C7 before walking to the key');
+   encounters.push([room.map,e.formation]);previous=battle;
+  }
+  if(goldor&&world&&expected===98){
+   const exit=field('manor-exit');
+   check(['before-key','free','manor-exit'].every(l=>sameRoll(previous,field(l))&&count(previous)===count(field(l)))&&
+    fieldPosition(scene(q,'manor-exit')).join()===[page,0,x-7,y-7].join(),'Return to Goldor gate');
+   state=unpack(scene(q,'manor-exit').state);m.set(state,0x6000);
+   expected=255;parents.length=0;previous=exit;
+  }
   if(kraken&&map===218&&rooms.at(-1)!==map)sanctum();
   if(kraken&&page===2&&map===79){
    // 3B/B70F supplies F7's operand directly. Three scripted steps
@@ -716,16 +746,16 @@ function surfaceRolls(data,q,g){
   // to both walks so a battle cannot silently reset the next roll.
   // Amur also allows healing on a later floor without another fight.
   // Match the stationary cast to the exact walk boundary, even after F7.
-  if(amur||previous[10]===32){
+  if(amur||goldor||previous[10]===32){
    while(cures[healed]?.label.startsWith('cure-before-'+encounters.length+'-')){
-    if(amur&&count(unpack(cures[healed].field))!==count(a))break;
+    if((amur||goldor)&&count(unpack(cures[healed].field))!==count(a))break;
     const cast=cures[healed++],after=field(cast.label.replace('before','after'));
-    check((!amur||count(after)===count(a))&&sameRoll(previous,unpack(cast.field))&&after[76]===previous[76]&&after[77]===previous[77],
+    check((!(amur||goldor)||count(after)===count(a))&&sameRoll(previous,unpack(cast.field))&&after[76]===previous[76]&&after[77]===previous[77],
      'Cure and encounter cursors '+cast.label);
     previous=after;
    }
   }
-  check(sameRoll(previous,a)&&(!amur||count(previous)===count(a)),'Encounter cursor between steps '+where);
+  check(sameRoll(previous,a)&&(!(amur||goldor)||count(previous)===count(a)),'Encounter cursor between steps '+where);
   if(amur&&world&&rooms.length>1&&x===171&&y===183){
    check(['save-before','saved','save-closed'].every(l=>sameRoll(a,field(l))&&count(a)===count(field(l))),
     'Saving does not advance BC68');
@@ -744,22 +774,22 @@ function surfaceRolls(data,q,g){
   const col=world?w.collision:g.collision[props[0]>>5],flags=col[tile*2],code=col[tile*2+1];
   let trigger=0,roll=false;
   if(world&&(flags&w.travel[vehicle][0])){
-   if(amur&&!vehicle){
-    check((state[46]&1)&&!(flags&w.travel[2][0])&&x===171&&y===186,'Canoe access '+where);
+   if((amur||goldor&&x===171)&&!vehicle){
+    check((state[46]&1)&&!(flags&w.travel[2][0])&&x===171&&y===(goldor&&rooms.length>1?188:186),'Canoe access '+where);
     board++;vehicle=2;
    }else if(vehicle===3||vehicle===2){
     check(!(flags&w.travel[0][0]),'Walkable landing '+where);
     landings.push([x,y]);vehicle=0;
    }else{
-    const ship=unpack(scene(q,'outside').state);
-    check(!vehicle&&!(flags&w.travel[3][0])&&ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===2,
+    const ship=unpack(scene(q,goldor?'manor-exit':'outside').state);
+    check(!vehicle&&!(flags&w.travel[3][0])&&ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===page,
      'Board at the parked Enterprise '+where);
     board++;vehicle=3;
    }
   }else if(vehicle===4)flight++;
   else if(flags&128){
-   if(world&&amur&&code===143){
-    check((unpack(scene(q,'save-closed').state)[37]&4)&&x===185&&y===212&&
+   if(world&&(amur||goldor)&&code===143){
+    check((unpack(scene(q,goldor?'resumed':'save-closed').state)[37]&4)&&x===185&&y===212&&
      fieldPosition(scene(q,'swamp')).join()===[page,0,x-7,y-7].join(),'Switch 42 marsh crossing');
     marsh++;
    }else if(world){
@@ -824,7 +854,13 @@ function surfaceRolls(data,q,g){
    encounters.push([map,formation]);
   }
  }
- if(amur){
+ if(goldor){
+  check(rooms.join()==='255,91,96,91,93,99,97,98,255'&&gates.join()==='184,207,8'&&
+   x===169&&y===184&&vehicle===3&&foot&&!flight&&!sea&&marsh===2&&board===3&&canoe===4&&landings.join()==='171,189,171,185'&&
+   fieldPosition(scene(q,'save-before')).join()==='3,4,162,177'&&
+   ['ship','air','save-before','saved','save-closed'].every(l=>sameRoll(previous,field(l))),
+   'Goldor, marsh return and Enterprise takeoff');
+ }else if(amur){
   const final=field('goldor');
   check(expected===91&&arrival&&final[24]===expected&&((final[0]+7)&63)===arrival[0]&&
    ((final[1]+7)&63)===arrival[1]&&sameRoll(previous,final),'Mansion gate and encounter cursors');
@@ -844,8 +880,8 @@ function surfaceRolls(data,q,g){
    board===1&&flight&&foot&&sea&&seal===1,'Wreck, temple and Water Cave route');
  }
  check(healed===cures.length&&encounters.length===q.entries.length&&
-  (amur?[84,85,86,89]:[67,81,82,69,70,71]).every(k=>indoor[k]),'All surface encounters and indoor tables');
- return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters,...(amur?{canoe,marsh,repeat}:{})};
+  (goldor?[91,96,97]:amur?[84,85,86,89]:[67,81,82,69,70,71]).every(k=>indoor[k]),'All surface encounters and indoor tables');
+ return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters,...(amur||goldor?{canoe,marsh,repeat}:{})};
 }
 
 // Replay ordinary steps at Ur, in the cave and from Sasune through Kazus to Canaan.

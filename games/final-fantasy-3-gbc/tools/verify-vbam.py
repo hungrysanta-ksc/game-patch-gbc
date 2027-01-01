@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False):
+          amur=False, goldor=False, free=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -249,16 +249,22 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             else:
                 require(read('story_world')[0] and current[4] == 4 and location(current) == (171, 184),
                         'Wrong first step toward Goldor')
-        elif flood:
+        elif flood or free:
             # AE5C stores the camera corner. C859 restores the flying
             # Enterprise and the surface travel row without another lift.
             x, y = ((t + 7) & 255 for t in battery[9:11])
-            require(direction == 5 and destination == 255 and battery[32] & 16
-                    and battery[8] == before[23] == 2 and battery[15] == before[79] == 4
-                    and location(before) == (x, y), 'Expected flooded world in flight and Down')
-            row = (read('world_first_bank')[0] + 4) * 16384 + 0x2f40 + 7 * before[79]
+            if free:
+                require((x, y) == (169, 184) and battery[40] & 2 and not battery[32] & 32
+                        and not battery[164] & 64, "Expected defeated Goldor and released Enterprise")
+            require(direction == (4 if free else 5) and destination == 255 and battery[32] & 16
+                    and battery[8] == before[23] == (3 if free else 2) and battery[15] == before[79] == 4
+                    and location(before) == (x, y), 'Expected surface in flight and correct direction')
+            # The restored world uses its main travel table. Only the flood
+            # overlay uses the alternate row with a zero encounter rate.
+            travel = 5440 if free else 0x2f40
+            row = (read('world_first_bank')[0] + 4) * 16384 + travel + 7 * before[79]
             require(row + 7 <= len(image) and image[row + 4] == read('world_sound')[0]
-                    and image[row + 5] == before[25] == 0, 'Flooded travel row not restored')
+                    and image[row + 5] == before[25] and (free or not before[25]), 'Surface travel row not restored')
             # Flying is faster than walking. Release on the first accepted
             # step before polling can start a second one.
             for _ in range(10):
@@ -270,10 +276,12 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             run(10, direction)
             run(100)
         after = read('field', 80)
-        if flood:
-            require(after[23] == 2 and after[79] == 4 and location(after) == (x, (y + 1) & 255)
-                    and after[4] == 4 and not after[10] and not after[19] and not after[38],
-                    'Expected one southward flight step')
+        if flood or free:
+            # The mountain south of the parked ship blocks the Enterprise.
+            target = (x, (y - 1 if free else y + 1) & 255)
+            require(after[23] == before[23] and after[79] == 4 and location(after) == target
+                    and after[4] == (8 if free else 4) and not after[10] and not after[19] and not after[38],
+                    'Expected one flight step')
         require(read('native_clock', 2) != clock and screen != initial and
                 int.from_bytes(after[28:30], 'little') == int.from_bytes(before[28:30], 'little') + steps
                 and after[24] == destination and after[26] == 165 and not after[5]
@@ -292,6 +300,8 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
         if goldor:
             result.update(world=after[23], vehicle=after[79], start=start, end=location(after),
                           sewerOpen=True, rescued=True, marshShoes=True)
+        if free:
+            result.update(world=after[23], vehicle=after[79], start=(x, y), end=location(after), released=True)
         if flood:
             result.update(world=after[23], vehicle=after[79], start=(x, y), end=location(after))
             # C966 uses the camera saved in bytes 12/13, not the one
@@ -331,6 +341,7 @@ if __name__ == '__main__':
     route.add_argument('--flood-airship', action='store_true', help='Check flooded world flight with --direction down --map 255')
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
+    route.add_argument('--free-enterprise', action='store_true', help='Fly north after Goldor with --direction up --map 255')
     route.add_argument('--goldor-road', action='store_true', help='Leave Amur with marsh shoes using --direction down --map 255')
     args = parser.parse_args()
     config = json.loads(args.boot.read_text(encoding='utf-8'))
@@ -338,4 +349,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise)))

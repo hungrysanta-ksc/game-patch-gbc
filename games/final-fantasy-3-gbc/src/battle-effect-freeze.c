@@ -279,7 +279,14 @@ static uint8_t keep(const uint8_t*o){uint8_t i=(uint8_t)(o-animation_base)>>2;
 #ifdef FF3_SCENE_LAYOUT
  /* The advanced front row can reach the last enemy column. Never
   * flatten that actor into the enemy's four-color BG during B15E. */
- ||(effect_keep_head==2&&o[1]>=40&&o[1]<136)
+ ||(effect_keep_head==2&&o[1]>=40&&o[1]<136
+#ifdef FF3_PAIRED
+ /* Four manor enemies end before the ordinary front rank. Retain
+  * both halves of the advanced pose only (OAM X 104/112, mirrored
+  * 56/64). Six residuals leave 12 of the 18 tall pairs for allies. */
+ &&(scene_formation!=291||(o[1]>=56&&o[1]<120))
+#endif
+ )
  /* AD2B can need the same terrain-overlapping head after B25B.
   * Use the existing eight-slot raster lease for the excess rather
   * than consuming a second mixed BG palette on a terrain cell. */
