@@ -311,7 +311,12 @@ static uint8_t reverse_bits(uint8_t v){v=((v&0x55)<<1)|((v>>1)&0x55);v=((v&0x33)
  * runs between this cache's initialization and the last compose(). Palette,
  * map and pattern uploads reuse text_staging only after composition ends. */
 static void glyph(uint8_t bank,uint8_t tile){uint16_t key=((uint16_t)bank<<8)|tile,*tags=(uint16_t*)(text_staging+128);uint8_t slot=(tile^(tile>>3)^bank)&7,*p=text_staging+(uint16_t)slot*16;
- if(tags[slot]!=key){read_vram(bank,0x8000+(uint16_t)tile*16,p,16);tags[slot]=key;effect_glyph_reads++;}else effect_glyph_hits++;
+ /* The shared blank is frequently interleaved with OBJ pattern zero.
+  * Pin its actual bytes, not an inferred blank. 152..169 ends before
+  * the pending dependency records at 176. A hit was already recorded. */
+ if(!tile&&bank){tags=(uint16_t*)(text_staging+168);slot=0;p=text_staging+152;}
+ if(tags[slot]==key){effect_glyph_hits++;memcpy(effect_glyph,p,16);return;}
+ read_vram(bank,0x8000+(uint16_t)tile*16,p,16);tags[slot]=key;effect_glyph_reads++;
  memcpy(effect_glyph,p,16);cache_glyph(key);
 }
 /* The aligned, single-palette path needs only the intersecting rows. Keep
@@ -540,7 +545,7 @@ uint8_t ff3_effect_freeze(void) BANKED {uint8_t i;effect_freeze_error=0;if(effec
  /* OBJ color zero is transparent, not its stored RGB value. The borrowed
   * BG palette must encode the field's actual transparent backdrop. */
  for(i=0;i<3;i++){effect_palettes[32+i*8]=effect_palettes[0];effect_palettes[33+i*8]=effect_palettes[1];}
- memset(text_staging+128,255,16);memset(seen,0,64);cached_glyphs=0;map_group=65535;
+ memset(text_staging+128,255,16);text_staging[169]=255;memset(seen,0,64);cached_glyphs=0;map_group=65535;
  effect_freeze_stage=4;for(i=0;i<cells;i++){if(!compose(effect_keys[i]&1023,i)||effect_freeze_error)return 0;ff3_native_service();}
  cache_flush(cached_glyphs&3);if(effect_freeze_error)return 0;
  if(!cache_copy(448,effect_members,(uint16_t)cells*2,1)||!cache_copy(256,effect_keys,(uint16_t)cells*2,1)||!cache_copy(416,effect_palettes+32,32,1))return 0;

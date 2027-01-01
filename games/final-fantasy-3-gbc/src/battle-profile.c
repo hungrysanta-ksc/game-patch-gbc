@@ -37,6 +37,22 @@ void ff3_pool_tile(uint8_t id,uint8_t*out) BANKED {
  ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+1+2u*id,&key,2);
  ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),out,16);
 }
+#ifdef FF3_PAIRED
+/* BAA2 retains A247's CHR across the wipe. D7AF..D7EF is released
+ * line scratch until the last picture. Count first, so a short profile
+ * never reads into the next resource. 32 is a cache size, not a limit. */
+void ff3_pool_directory(uint8_t*dir) BANKED {
+ ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns,dir,1);
+ if(*dir>32)*dir=32;
+ if(*dir)ff3_party_copy(ff3_current_bg.bank,ff3_current_bg.patterns+1,dir+1,2u*(*dir));
+}
+void ff3_pool_source(uint8_t id,uint8_t*out,const uint8_t*dir) BANKED {
+ if(dir&&id<*dir){
+  uint16_t key=((const uint16_t*)(dir+1))[id];
+  ff3_party_copy(FF3_TILE_BANK(key>>10),tile_source(key),out,16);
+ }else ff3_pool_tile(id,out);
+}
+#endif
 /* Only the entry loader and the owner returning borrowed spell tiles
  * call this. Gather up to 16 tiles, merging adjacent reads within a bank.
  * The transfer completes before text_staging changes ownership. */

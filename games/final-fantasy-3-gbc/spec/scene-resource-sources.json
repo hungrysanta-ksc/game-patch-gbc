@@ -145,7 +145,7 @@
     },
     {
       "path": "src/battle-cell-pool.c",
-      "sha256": "c9baca50e88e17996f8f88da529195f8b2ffb6ef2159abc0fc0a11c0319bad77",
+      "sha256": "6eae559196a4cc59d2580ea2a193c6609903a99c615602ffd3d8e77609c9c7f9",
       "sites": [
         {
           "line": 47,
@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "ed82c96965728f690a846b3958dfd40003a54b0aef62e0cb0de94c3305b159bb",
+      "sha256": "ff3aaa70913929c55e68329b2f5f911a55eb7b2ee0a933e8567111ff3ca9c27b",
       "sites": [
         {
           "line": 48,
@@ -235,7 +235,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "53ad92e14308998368a57f4441593d3911247383cdf0f8085de480e9eae92e5b",
+      "sha256": "192e13e1d04cfc334dd48b58a2c4e2cc5e3bbb2cebf5ba6a9f3523b87edb4957",
       "sites": [
         {
           "line": 27,
@@ -610,7 +610,7 @@
     },
     {
       "path": "src/battle-profile.c",
-      "sha256": "44b2da0b7383fe029ad57263047e2aec03599333b7a9e773a7827bf321a5f3cb",
+      "sha256": "734c53791ddd9c195de2989b79f225c7151d7538e99b8b2770bd92e723ffe74d",
       "sites": []
     },
     {

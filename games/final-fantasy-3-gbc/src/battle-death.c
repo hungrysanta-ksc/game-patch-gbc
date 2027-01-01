@@ -137,12 +137,14 @@ void ff3_wipe_intervals(uint8_t bank,const uint8_t*bounds,uint8_t slots,uint8_t 
 #define originals (links+156)
 #define cursor (*(uint8_t*)0xd7a6)
 #define live_head (*(uint8_t*)0xd7a7)
+#define live_count (*(uint8_t*)0xd7ac)
+void ff3_cell_pool_bound(uint8_t count) BANKED;
 #define low ((uint8_t*)0xd7a8)
 #define high ((uint8_t*)0xd7aa)
 uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED;
 static void schedule(uint8_t bank,const uint8_t*entries,uint8_t count,uint8_t mask){
  uint8_t i,k,start,*p;
- cursor=0;live_head=255;memset(heads,255,32);
+ cursor=live_count=0;live_head=255;memset(heads,255,32);
  for(i=0;i<count;i++){
   if(!(i&31)){
    ff3_party_copy(bank,entries+4u*i,text_staging,count-i<32?(count-i)*4:128);
@@ -160,15 +162,17 @@ static void update_edges(uint8_t frame){
  uint8_t i,next,*link,v,y,clear;
  while(cursor<=frame&&cursor<32){
   i=heads[cursor++];
-  while(i!=255){next=links[i];links[i]=live_head;live_head=i;i=next;}
+  while(i!=255){next=links[i];links[i]=live_head;live_head=i;live_count++;i=next;}
  }
+ /* One BG tile at most per live edge, no residual OBJ or stone. */
+ ff3_cell_pool_bound(live_count);
  link=&live_head;
  while((i=*link)!=255){
   v=edge_spans[i];clear=v<224&&frame>=(v&31)+(v>>5);
   y=ff3_wipe_edge(i,originals[i],clear);
   if(y<low[0])low[0]=y;if(y<low[1])low[1]=y;
   if(y>=high[0])high[0]=y+1;if(y>=high[1])high[1]=y+1;
-  if(clear)*link=links[i];else link=links+i;
+  if(clear){*link=links[i];live_count--;}else link=links+i;
   ff3_native_service();
  }
 }
