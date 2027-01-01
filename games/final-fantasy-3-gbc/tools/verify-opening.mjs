@@ -393,7 +393,7 @@ if(melee){
  const {auditMelee,meleeWipes,producerCosts,sceneCosts}=await import('./battle-cadence.mjs');
  const timing=campaignBossTiming(q,401),combat=auditMelee(q,log,!reuse),producer=producerCosts(log);
  const costs=sceneCosts(log);
- if(!reuse)check(costs.phases?.reward&&costs.fadeColors===256,'Melee reward and FA5B capture');
+ if(!reuse)check(costs.palette&&costs.phases?.reward&&costs.fadeColors===256,'Melee reward and FA5B capture');
  if(!reuse)check(producer.wipe?.requests===8,"Eight melee wipe sound requests");
  const report={romSha256,frames:q.frames,stack:q.stack.untouched,timing,combat,producer,...costs,wipes:meleeWipes(data,log),
   requests:sound.requests.length,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
@@ -421,7 +421,7 @@ if(valleyResume){
    const {auditCadence,auditSewerConfusion}=await import('./battle-cadence.mjs');
    trip.confusion=auditSewerConfusion(data,q,log);
    trip.cadence=auditCadence(data,q,log);
-   if(!reuse)check(trip.cadence.phases?.reward&&trip.cadence.fadeColors===256,'401 reward and FA5B capture');
+   if(!reuse)check(trip.cadence.palette&&trip.cadence.phases?.reward&&trip.cadence.fadeColors===256,'401 reward and FA5B capture');
    if(!reuse)check(trip.cadence.costs?.numbers,'401 numeral clock coverage');
    if(!reuse)check(trip.cadence.producer.spell&&trip.cadence.producer.wipe,'401 audio producer coverage');
    if(!reuse)check(trip.cadence.transfers?.lookahead?.pending>0,'401 hidden wipe build during repeat');
@@ -442,7 +442,7 @@ if(valleyResume){
   const {readRegion}=await import('./cartridge-budget.mjs');
   const {verifyResidentViews}=await import('./verify-profile-pool.mjs');
   const link=await readRegion(ROOT,'paired'),{fixedRomFree,fixedWramFree,commonGap,suspensionFree}=link.stats;
-  const bankFree=Object.fromEntries((amur?[6,42,48,49,51,52,55,65,72,77,119,124,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
+  const bankFree=Object.fromEntries((amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
   check([fixedRomFree,fixedWramFree,commonGap,suspensionFree,...Object.values(bankFree)].every(n=>n>0),shrine+' cartridge budget');
   trip.layout={views:verifyResidentViews(link),fixedRomFree,fixedWramFree,commonGap,suspensionFree,bankFree};
  }

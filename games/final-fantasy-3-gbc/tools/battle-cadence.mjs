@@ -607,13 +607,20 @@ export function displaySerials(steps,scripts){
  return list;
 }
 
+export function paletteTiming(rows){
+ if(!rows.length)return;
+ const [first,last,ready]=rows[0].map(Number);
+ check(rows.length===1&&rows[0].length===3&&[first,last,ready].every(Number.isSafeInteger)&&
+  first>=0&&last>=first&&ready>=last,'Invalid palette capture interval');
+ return {readFrames:last-first,prepareFrames:ready-last};
+}
 export function sceneCosts(log){
  const rows=traceRows(log,'phase'),fade=traceRows(log,'fade');
  const steps=traceRows(log,'step').map(r=>{
   const [frame,length,turn,menu,command,active,ticket,kind,op]=r.map(Number);
   return {length,turn,menu,active,op};
  });
- return {phases:rows.length?phaseCosts(rows,steps):undefined,fadeColors:fade.length?verifyFade(fade):undefined};
+ return {palette:paletteTiming(traceRows(log,'palette')),phases:rows.length?phaseCosts(rows,steps):undefined,fadeColors:fade.length?verifyFade(fade):undefined};
 }
 
 // The first four counters partition wall time. Audio work performed
@@ -860,7 +867,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     key.push(shadows.map(row=>row[2]));
    }
    summary.source=sewerSourcePhases(data,q,scripts,z.lcdSteps);
-   summary.phases=z.phases;summary.fadeColors=z.fadeColors;
+   summary.palette=z.palette;summary.phases=z.phases;summary.fadeColors=z.fadeColors;
    if(z.fadeColors)key.push(traceRows(log,'fade'));
    summary.lcd=lcd;summary.panels=panels.length;
    check(summary.source.totals.hold===waits.length&&summary.source.actions.at(-1).length===z.nesWaits.script,'Final action replay duration');

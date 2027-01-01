@@ -222,3 +222,136 @@ static void mark_stack(void) __naked {
  __endasm;
 }
 void ff3_memory_init(void) NONBANKED {memory_busy=memory_fault=0;mark_stack();}
+#ifdef FF3_PAIRED
+/* The twelve 7575 records occupy WRAM5:0000..02ff. Stage one
+ * complete slot in the active D600 calculation window. Retain the
+ * same 16-byte leaf and IRQ boundaries as ff3_wram_copy. Only the
+ * home-side leg is unrolled. A = slot, E = write. */
+uint8_t ff3_wram_record(uint8_t slot,uint8_t write) NONBANKED __naked {
+ slot;write;
+ __asm
+ cp #12
+ jr nc,94709$
+ ld b,a
+ ld a,e
+ cp #2
+ jr nc,94709$
+ ld a,(_memory_busy)
+ or a
+ jr nz,94709$
+ ldh a,(_SVBK_REG)
+ and #6
+ jr z,94700$
+94709$:
+ xor a
+ ret
+94700$:
+ inc a
+ ld (_memory_busy),a
+ ld a,e
+ ld (_transfer_write),a
+ ld a,#5
+ ld (_transfer_bank),a
+ ld a,#16
+ ld (_transfer_count),a
+ ld hl,#_memory_bridge
+ ld a,l
+ ld (_transfer_buffer),a
+ ld a,h
+ ld (_transfer_buffer+1),a
+ ld a,b
+ rrca
+ rrca
+ ld b,a
+ and #3
+ ld (_transfer_offset+1),a
+ add #0xd6
+ ld h,a
+ ld a,b
+ and #0xc0
+ ld l,a
+ ld c,#4
+94701$:
+ ld a,l
+ ld (_transfer_offset),a
+ ld a,(_transfer_write)
+ or a
+ jr z,94702$
+ ld de,#_memory_bridge
+ call 94704$
+ push bc
+ push hl
+ call _ff3_wram_transfer
+ pop hl
+ pop bc
+ jr 94703$
+94702$:
+ push bc
+ push hl
+ call _ff3_wram_transfer
+ pop de
+ pop bc
+ ld hl,#_memory_bridge
+ call 94704$
+ ld h,d
+ ld l,e
+94703$:
+ dec c
+ jr nz,94701$
+ xor a
+ ld (_memory_busy),a
+ inc a
+ ret
+94704$:
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ld a,(hl+)
+ ld (de),a
+ inc de
+ ret
+ __endasm;
+}
+#endif

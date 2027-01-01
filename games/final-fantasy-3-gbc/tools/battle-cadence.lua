@@ -145,10 +145,19 @@ do
  local acquired,battle,leaving,restored,previous
  local panels,inputs={},{}
  -- FA5B publishes its timer only after all four palettes are ready.
- local fade
+ local fade,firstRead,lastRead,prepared
+ -- D840..D8BF belongs to the palette snapshot only under END_FADE.
+ local function paletteWatch(address,set)
+  emu.addMemoryCallback(function()
+   if sewer() and read(sym.turn_phase)==7 and read(0xd804)==8 then set(frame) end
+  end,emu.callbackType.write,address,address,emu.cpuType.gameboy)
+ end
+ paletteWatch(0xd840,function(f) firstRead=f end)
+ paletteWatch(0xd8bf,function(f) lastRead=f end)
  emu.addMemoryCallback(function(_,v)
   if v==4 and sewer() and read(sym.turn_phase)==7 then
    -- Mesen GameboySpritePaletteRam, GameboyBgPaletteRam (OBJ first).
+   prepared=frame
    fade=hex(0xd840,128)..','..hex(0xd600,512)..','..hex(0,64,46)..hex(0,64,45)
   end
  end,emu.callbackType.write,sym.defeat_phase,sym.defeat_phase,emu.cpuType.gameboy)
@@ -299,7 +308,10 @@ do
  emu.addEventCallback(function()
   if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
   if acquired and restored then
-   if fade then emu.log('pace-fade:'..fade) end
+   if fade then
+    emu.log('pace-fade:'..fade)
+    emu.log('pace-palette:'..table.concat({firstRead,lastRead,prepared},','))
+   end
    for _,v in pairs(inputs) do emu.log('pace-seed:'..v) end
    emu.log('pace-scope:'..table.concat({acquired,battle,leaving,restored},','))
    for i=1,#panels,24 do emu.log('pace-panel:'..table.concat(panels,';',i,math.min(i+23,#panels))) end

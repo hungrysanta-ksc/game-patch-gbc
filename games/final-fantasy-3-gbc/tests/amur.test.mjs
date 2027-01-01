@@ -1,7 +1,7 @@
 import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
 import {turnSeed,sourceTurn} from '../tools/battle-turn-source.mjs';
 import {motionRngTable} from '../tools/battle-motion-sprites.mjs';
-import {phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
+import {paletteTiming,phaseCosts,verifyFade,displaySerials,auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
 import {sewerBusyPose,sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -174,6 +174,10 @@ test('previous sewer LCD needs both complete DMA bands across a single flip',()=
  const flip=early(p,a.first,0),next=early(t,t.first,1);
  const before=(u,v)=>sewerPreviousFrame({flight:{samples:[older,upper,u,flip,v]},screen:{oam:t.first}});
  assert.equal(before(upper,next).oamClock,173);
+ const atomic=p=>sewerPreviousFrame({flight:{samples:[older,upper,upper,p,next]},screen:{oam:t.first}});
+ assert.equal(atomic(upper).oamClock,173);
+ assert.equal(atomic({...upper,second:next.second}),undefined);
+ assert.equal(atomic({...upper,field:flip.field}),undefined);
  assert.equal(before({...upper,ly:93},next),undefined);
  assert.equal(before({...upper,physical:t.first},next),undefined);
  assert.equal(before(upper,{...next,split:'00700204'}),undefined);
@@ -556,6 +560,11 @@ test('LCD owner costs separate reward computation, notices and transfer overlap'
  assert.throws(()=>phaseCosts(rows.concat([rows[0]]),steps),/Invalid/);
  rows[0][6]=13;
  assert.throws(()=>phaseCosts(rows,steps),/Invalid/);
+});
+test('palette timing separates snapshot stalls from fade preparation',()=>{
+ assert.deepEqual(paletteTiming([[61,65,68]]),{readFrames:4,prepareFrames:3});
+ assert.throws(()=>paletteTiming([[62,61,64]]),/interval/);
+ assert.throws(()=>paletteTiming([[61,62,60]]),/interval/);
 });
 test('FA5B keeps every quarter shade for all 65536 palette words including bit 15',()=>{
  const input=Buffer.alloc(128),out=Buffer.alloc(512);

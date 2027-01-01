@@ -97,6 +97,18 @@ static uint8_t cast_ready(uint8_t a){uint8_t id;const uint8_t*r=battle_result->r
  return 1;
 }
 static uint8_t transfer(uint16_t offset,void*p,uint16_t n,uint8_t write){uint8_t*b=p;uint16_t size;
+#ifdef FF3_PAIRED
+ /* Full action calculations share one record bridge in both directions.
+  * Each aligned 64-byte slot ends at or before the next page boundary. */
+ if(n==sizeof(*battle_result)&&!offset&&p==battle_result){
+  uint8_t i;
+  for(i=0;i<12;i++){
+   if(!ff3_wram_record(i,write)){command_error=1;return 0;}
+   ff3_native_service();
+  }
+  offset=768;b+=768;n-=768;
+ }
+#endif
  while(n){size=n>64?64:n;if(!ff3_wram_copy(5,offset,b,size,write)){command_error=1;return 0;}offset+=size;b+=size;n-=size;ff3_native_service();}return 1;
 }
 #ifdef FF3_WORLD
@@ -489,14 +501,32 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index=0,a,args
  memory_error:turn_error=7;
  done:party_work=0;
 }
+#ifdef FF3_PAIRED
+/* 34/9369..93B6 merges E0/F0 only into bytes 1,2. The near-fatal
+ * pass and 95E1 need the four HP pairs (3..6). Preserve every other
+ * byte in WRAM5, especially pending MP, reservations and AI state.
+ * No pointer into D600 survives the subsequent display handoff. */
+static uint8_t status_io(uint8_t write){
+ uint8_t i;
+ uint16_t off;
+ for(i=0,off=1;i<12;i++,off+=64)
+  if(!transfer(off,(uint8_t*)battle_result+off,(!write&&i<4)?6:2,write))return 0;
+ if(!write)return transfer(offsetof(Ff3BattleResult,actor_status),battle_result->actor_status,
+   offsetof(Ff3BattleResult,script)-offsetof(Ff3BattleResult,actor_status),0);
+ return transfer(offsetof(Ff3BattleResult,dead),battle_result->dead,8,1)&&
+        transfer(offsetof(Ff3BattleResult,near),&battle_result->near,1,1);
+}
+#else
+#define status_io(w) transfer(0,battle_result,sizeof(*battle_result),w)
+#endif
 uint8_t ff3_live_command_commit(uint8_t cannon) BANKED {
  /* Status is committed exactly at script 0D/0E after both numeral owners.
   * No outcome is published while a death-display barrier is outstanding. */
  if(command_phase!=1||!command_ready)return 0;
  if(effect_signed&&!ff3_effect_release(0)){command_error=7;return 0;}
- if(!transfer(0,battle_result,sizeof(*battle_result),0))return 0;
+ if(!status_io(0))return 0;
  if(!ff3_command_commit(battle_result,&animation_state,cannon)){command_error=6;return 0;}
- if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;
+ if(!status_io(1))return 0;
  ff3_live_ui_records((const uint8_t*)battle_result->records);
  command_phase=ff3_script_commits(&action_script)?1:2;return 1;
 }
