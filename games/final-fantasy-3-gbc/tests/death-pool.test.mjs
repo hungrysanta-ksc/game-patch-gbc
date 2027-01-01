@@ -232,8 +232,15 @@ typedef struct {uint8_t bank,*cells;} DeathAsset;
 static uint8_t cell[41],resident_dead,calls,banks[3],storage[2560],death_rows[16384];
 static uint8_t death_duals[16320],death_duals_extra[16320],death_duals_tail[16320];
 static uint8_t *death_masks[91],death_mask_banks[]={${maskBanks.join(',')}};
+static uint8_t selected=124,returns;
+#define CURRENT_BANK selected
+static void SWITCH_ROM(uint8_t bank){
+ selected=bank;
+ if(bank==124){returns++;return;}
+ assert(calls<3);banks[calls++]=bank;
+}
 static void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t size){
- assert(calls<3);banks[calls++]=bank;memcpy(dst,src,size);
+ assert(selected==124);SWITCH_ROM(bank);memcpy(dst,src,size);SWITCH_ROM(124);
 }
 ${reader}
 int main(void){
@@ -247,8 +254,9 @@ int main(void){
   storage[at]=row;storage[at+1]=row>>8;
   for(int j=0;j<8;j++){storage[at+2+j]=j+n;death_rows[row*8+j]=j+(n>>8);}
   for(int dead=0;dead<2;dead++){
-   calls=0;resident_dead=dead?8:0;memset(cell,0xaa,sizeof cell);read_cell(&a,1);
+   returns=calls=0;resident_dead=dead?8:0;memset(cell,0xaa,sizeof cell);read_cell(&a,1);
    assert(cell[0]==19&&cell[1]==10&&cell[6]==8&&cell[23]==0&&cell[40]==0xaa);
+   assert(selected==124&&returns==2);
    assert(calls==3-dead&&banks[0]==a.bank&&banks[1]==death_mask_banks[n>>8]);
    if(!dead)assert(banks[2]==163&&!memcmp(cell+7,death_rows+row*8,8));
    assert(!memcmp(cell+15,storage+at+2,8));
@@ -259,7 +267,8 @@ int main(void){
   uint8_t *pair=(n<480?death_duals:n<960?death_duals_extra:death_duals_tail)+(n%480)*34;
   for(int j=0;j<34;j++)pair[j]=j+n;
   pair[0]=8;pair[17]=4;entries[5]=12;entries[6]=key;entries[7]=key>>8;
-  calls=0;read_cell(&a,1);
+  returns=calls=0;read_cell(&a,1);
+  assert(selected==124&&returns==2);
   assert(calls==2&&banks[1]==(n<480?68:n<960?158:156));
   assert(!memcmp(cell+6,pair,34)&&cell[40]==0xaa);
  }

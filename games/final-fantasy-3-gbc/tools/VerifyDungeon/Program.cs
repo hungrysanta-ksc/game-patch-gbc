@@ -922,6 +922,12 @@ class Program {
      if(sewerFight&&Num("action_enabled")==1&&Num("turn_phase")==2&&
         (Core.GetMemoryValue(7,Addr("action_script"))==1||meleeAudit&&Core.GetMemoryValue(7,Addr("action_script"))==0)&&
         Core.GetMemoryValue(7,Addr("action_script")+23)!=3)push=0;
+     // In the 401 victory script, acknowledge explicit button prompts
+     // as soon as observed. Release A during the timed 0A messages.
+     // A free-running pulse train otherwise changes the measured reward
+     // duration whenever an earlier effect finishes on a different LCD.
+     if(sewerFight&&Num("turn_phase")==7)
+      push=(byte)(Num("action_enabled")==1&&Core.GetMemoryValue(7,Addr("action_script")+23)==3?1:0);
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
      // Steal and Guard leave all eight targets for the two mages.
      if(sewerFight&&!meleeAudit&&Num("turn_phase")==1&&Num("menu_enabled")==1&&

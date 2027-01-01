@@ -52,6 +52,7 @@ extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
 #ifdef FF3_PAIRED
 void ff3_effect_wait(void) NONBANKED;
+void ff3_wipe_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end) NONBANKED;
 #endif
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
@@ -284,14 +285,15 @@ static uint8_t next_cell(uint8_t bank,const uint8_t*p,uint8_t i,uint8_t count,ui
 #endif
  SWITCH_ROM(saved);return i;
 }
-/* Called with bank 124 selected. ff3_party_copy restores it before
- * the next directory lookup. Keep one fixed reader across all mask banks. */
+/* Resolve pointers in bank 124. After the mask lookup the row ID
+ * directly addresses bank 163, so return to 124 only after both reads. */
 static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
 #ifdef FF3_PAIRED
  /* Expand only a selected cell into the original D600 workspace. Keep
   * both slot masks together so the base tile is masked exactly once. */
- uint16_t key;uint8_t page;
- ff3_party_copy(a->bank,a->cells+(uint16_t)i*4,cell,4);
+ uint16_t key;uint8_t page,bank=a->bank,saved=CURRENT_BANK;
+ const uint8_t*src=a->cells+(uint16_t)i*4;
+ SWITCH_ROM(bank);memcpy(cell,src,4);SWITCH_ROM(saved);
  key=cell[2]|((uint16_t)cell[3]<<8);
  cell[6]=cell[1];
  /* Packed spatial indices are below 220. Resolve both coordinates
@@ -303,11 +305,13 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
   /* Read the row ID into the last two bytes of the destination it
    * describes. The following dots already occupy their final bytes.
    * BB13 needs the source rows only during the actual wipe. */
-  ff3_party_copy(death_mask_banks[page],death_masks[page]+(key&255u)*10u,cell+13,10);
+  bank=death_mask_banks[page];src=death_masks[page]+(key&255u)*10u;
+  SWITCH_ROM(bank);memcpy(cell+13,src,10);
   if(!(resident_dead&cell[6])){
    key=cell[13]|((uint16_t)cell[14]<<8);
-   ff3_party_copy(163,death_rows+key*8u,cell+7,8);
+   SWITCH_ROM(163);memcpy(cell+7,death_rows+key*8u,8);
   }
+  SWITCH_ROM(saved);
  }else if(key<12768u)ff3_party_copy(68,death_duals+(key-12288u)*34u,cell+6,34);
  else if(key<13248u)ff3_party_copy(158,death_duals_extra+(key-12768u)*34u,cell+6,34);
  else ff3_party_copy(156,death_duals_tail+(key-13248u)*34u,cell+6,34);
@@ -435,6 +439,15 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  }
  if(!ff3_live_stone_map(map,residual,page)){death_video_error=8;return 0;}
  if(!ff3_cell_pool_finish()){death_video_error=1;return 0;}address=page?0x9c40:0x9840;
+#ifdef FF3_PAIRED
+ /* First BG-only page still owns both contiguous planes. Use the
+  * same synchronous row DMA as the following BB13 updates. */
+ if(d&&wipe_phase==1){
+  ff3_wipe_rows(page,0,0,11);ff3_native_service();
+  ff3_wipe_rows(page,1,0,11);ff3_native_service();
+  goto prepared;
+ }
+#endif
  for(at=0;at<704;at+=176){memcpy(text_staging,map+at,176);ff3_text_copy(at>=352,address+at%352,text_staging,176);ff3_native_service();}
  if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}
 #ifdef FF3_PAIRED

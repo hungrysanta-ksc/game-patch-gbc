@@ -383,6 +383,20 @@ export function battleCalls(audio,log,start,end){
  return rows.map(r=>[r.op,r.arg]);
 }
 
+// Count LCD samples in the victory state. Its clock and the controller
+// runner's entry/return clock have different boundaries. Only compare
+// durations, never subtract their absolute timestamps.
+export function victoryTiming(steps){
+ let total=0,messageWait=0,button=0;
+ for(const {turn,active,kind,op,length} of steps){
+  if(turn!==7)continue;
+  total+=length;
+  if(active===1&&kind===3)button+=length;
+  else if(active===1&&op===10)messageWait+=length;
+ }
+ return {total,messageWait,button,other:total-messageWait-button};
+}
+
 // Do not count the wipe twice: it already runs inside the status commit.
 export function timingDelta(before,after){
  const split=({frames:f,battle})=>{
@@ -417,7 +431,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   check(q.inputOnly&&q.boots===1&&flight&&first&&entry,'Single-boot controller trace');
   const volley=auditSewerVolley(data,q);
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
-  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
+  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,victory:victoryTiming(z.lcdSteps),cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
   if(audio){
    const calls=battleCalls(q.audio,log,entry.frames,entry.frames+summary.battle);
