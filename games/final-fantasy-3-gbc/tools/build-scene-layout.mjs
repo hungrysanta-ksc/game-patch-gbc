@@ -1,3 +1,4 @@
+import {volumeHeader,checkVolumeLink} from './audio-volume.mjs';
 import {cannonHeader} from './battle-opening-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {selectionTables} from './battle-select-source.mjs';
@@ -173,6 +174,7 @@ async function compile(args,name){try{const r=await run(compiler,args,{cwd:out,m
 async function config(f,b){await fs.writeFile(gen+'/scene-layout-config.h','#define FF3_SCENE_ARENA '+overlayBase+'u\n#define FF3_FIELD_DATA_BYTES '+f+'u\n#define FF3_BATTLE_DATA_BYTES '+b+'u\n');}
 await config(1,1);
 const entries=[...(paired?[['field-text-bank',null],['field-storage','FF3_FIELD'],['nautilus','FF3_FIELD'],['underwater','FF3_FIELD'],['battle-white-grid',null],['boulder','FF3_FIELD'],['saronia','FF3_FIELD'],['town','FF3_FIELD'],['wind-prologue',null],['dark-epilogue',null],['staff-roll',null],['staff-roll-data',null],['battle-final-video',null],['battle-profile',null],['battle-directory',null],['battle-job-video','FF3_BATTLE'],['battle-landslide','FF3_BATTLE'],['battle-ordinary-video','FF3_BATTLE'],['battle-job','FF3_BATTLE'],['battle-terrain-job','FF3_BATTLE']]:[]),...commonModules.map(n=>[n,null]),...fieldModules.concat(world?worldModules:[]).map(n=>[n,'FF3_FIELD']),...battleModules.map(n=>[n,'FF3_BATTLE']),['scene-layout-probe',null]],objects=[];
+if(paired)await fs.writeFile(gen+'/volume-pointers.h',volumeHeader(data));
 const inputPaths=[...entries.map(([name])=>'src/'+name+'.c'),...(await fs.readdir(ROOT+'/src')).filter(n=>/\.(h|inc)$/.test(n)).map(n=>'src/'+n),...(await fs.readdir(gen)).filter(n=>n.endsWith('.h')&&n!=='scene-layout-config.h').map(n=>gen.slice(ROOT.length+1)+'/'+n),...generated.map(p=>p.slice(ROOT.length+1))];
 const inputs=[];for(const path of inputPaths)inputs.push({path,sha256:hash(await fs.readFile(ROOT+'/'+path))});
 async function object([name,segment]){const obj=out+'/'+name+'.o',extra=segment?['-Wf--dataseg','-Wf'+segment]:[];
@@ -276,6 +278,7 @@ if(paired){
 // The timed reader switches banks and uses a 16-bit offset from $4000.
 for(let n=0;n<24;n++)if(n<12||n>=15)check(s['_summon_program_'+n]===(205+n)*65536+0x4000,'Summon program address '+n);
 if(paired)check(s._summon_ur===34*65536+0x4000,'Ur Odin packed address');
+if(paired)checkVolumeLink(data,bytes,s._ff3_volume_pointers);
 // Every generated battle/audio array remains intact at its linked symbol.
 let arrays=0;for(const file of generated.filter(p=>!p.startsWith(gen+'/field-'))){const source=await fs.readFile(file,'utf8');for(const m of source.matchAll(/const uint8_t (\w+)\[\]=\{([0-9,]*)\}/g)){const data=Buffer.from(m[2].split(',').filter(Boolean).map(Number)),at=s['_'+m[1]],offset=(at>>>16)*16384+(at&0x3fff);check(Number.isInteger(at)&&bytes.subarray(offset,offset+data.length).equals(data),'Linked original asset '+m[1]);arrays++;}}
 for(const i of inputs)check(hash(await fs.readFile(ROOT+'/'+i.path))===i.sha256,'Source changed during build '+i.path);
