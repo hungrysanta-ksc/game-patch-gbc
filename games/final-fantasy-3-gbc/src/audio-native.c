@@ -181,14 +181,21 @@ static void put32(uint8_t at,uint32_t value){put16(at,(uint16_t)value);put16(at+
 /* Keep all twelve metadata bytes, but copy their SM83 little-endian storage
  * directly. Only the foreground producer writes these counters/hashes; the
  * timer preserves registers and cannot observe the unpublished tail slot. */
-static void packet_metadata(void) __naked {__asm
+static void packet_metadata(uint8_t end) __naked {
+ end;
+ __asm
+ ld c,a
  ld hl,#_slot
  ld a,(hl+)
  ld d,(hl)
  ld e,a
  inc de
  inc de
+ ld a,(#_emitted)
+ ld (de),a
  inc de
+ ld a,c
+ ld (de),a
  inc de
  ld hl,#_native_ticks
  .rept 4
@@ -214,6 +221,13 @@ static void packet_metadata(void) __naked {__asm
  inc de
  ld a,(hl)
  ld (de),a
+#ifndef FF3_SCENE
+ inc de
+ xor a
+ ld (de),a
+ inc de
+ ld (de),a
+#endif
  ret
  __endasm;
 }
@@ -263,13 +277,15 @@ static void prepare(void){uint8_t end=0,advanced=0;
   if(automatic&&native_ticks>=NATIVE_TEST_TICKS){end=1;preparing=0;}
  }
  ff3_backend_flush(pop_active);native_events++;
- slot[2]=emitted;slot[3]=end;
+ /* Write bytes 2..17 in order with a single destination cursor.
+  * Leave scene shake/revision to their field owner. */
 #if defined(FF3_OPENING_VIDEO) || defined(FF3_AUDIO_FAST)
- packet_metadata();
+ packet_metadata(end);
 #else
+ slot[2]=emitted;slot[3]=end;
  put32(4,native_ticks);put32(8,native_events);put16(12,native_source_hash);put16(14,native_gb_hash);
-#endif
  slot[16]=slot[17]=0;
+#endif
  #ifdef FF3_SCENE
  slot[16]=field_event.shake;slot[17]=field_event.revision;
  #endif
@@ -461,13 +477,17 @@ native_busy=0;native_ready=0xa5;
  * No deadline survives a poll, a page flip or a change of owner. */
 extern volatile uint8_t party_pending;
 void ff3_effect_wait(void) NONBANKED {
- uint16_t wake;
+ uint16_t wake;uint8_t waiting;
  while(party_pending){
   ff3_native_service();
   if(!party_pending)return;
+  /* A posted request still awaiting the next VM tick cannot be
+   * consumed by polling the same full queue on each timer IRQ.
+   * A new request or changed mailbox still wakes us immediately. */
+  waiting=native_request;
   wake=prepare_due-(cache_request==3?274u:FF3_AUDIO_AHEAD);
   do{__asm halt __endasm;}
-  while(party_pending&&!native_request&&(int16_t)(wake-ff3_clock_now())>0);
+  while(party_pending&&native_request==waiting&&(int16_t)(wake-ff3_clock_now())>0);
  }
 }
 #endif

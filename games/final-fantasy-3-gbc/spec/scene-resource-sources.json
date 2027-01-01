@@ -9,22 +9,22 @@
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "767102236f1deb59dcfd1a5fd99b76657299fab3b83ab2abf1feaa49e1022891",
+      "sha256": "e4da001a92112c101856a2ac88fec6b01307c28084afc3db22967ee2b8b75d48",
       "sites": [
         {
-          "line": 226,
+          "line": 240,
           "text": "if(!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset,&ff3_state,216,1)||"
         },
         {
-          "line": 227,
+          "line": 241,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+216,slot+4,12,1)||"
         },
         {
-          "line": 228,
+          "line": 242,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+228,(void*)&native_pops,2,1)||"
         },
         {
-          "line": 229,
+          "line": 243,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+230,&zero,2,1)){memory_fault=1;ff3_error=27;return;}"
         }
       ]
@@ -668,7 +668,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "7b226800e0cab0e72102bc3bd009d204a3948ccf7c4da925d25ebf73d2a82a36",
+      "sha256": "b1b22bd188ab839e93cd0737a58a54ceb0d679d54acbee52242a9306dfcd8e06",
       "sites": [
         {
           "line": 74,
@@ -691,7 +691,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 170,
+          "line": 177,
           "text": "extern uint8_t __at(0xd7d0) animation_linework[144];"
         }
       ]

@@ -56,10 +56,35 @@ function pixel(v,tile,attr,x,y){
  return (v[at]>>bit&1)+2*(v[at+1]>>bit&1);
 }
 
+// Slots 32..39 are reused in HBlank. A single OAM read during B0E6
+// can miss the stationary lower rows. Recover their expected positions
+// from the last command page, excluding the caster who stepped forward.
+// Keep charge VRAM and palettes. Check every sampled edge entry as well
+// as the LCD for any reconstruction, independently of the tall allocator.
+export function amurChargeEdges(command,charge){
+ const before=buf(command.oam),now=buf(charge.oam);
+ check(before.length===160&&now.length===160&&!(command.lcdc&4)&&
+  now[2]===67&&[26,50,74,98].includes(now[0]),'B0E6 caster pose');
+ function edges(o){
+  const rows=[];
+  for(let i=0;i<160;i+=4)if([32,136].includes(o[i+1])&&o[i]&&
+   o[i+2]&&o[i+2]<74&&(o[i+3]&7)<3)rows.push(o.subarray(i,i+4));
+  return rows;
+ }
+ const fixed=edges(before).filter(r=>r[0]<now[0]||r[0]>=now[0]+24);
+ for(const r of edges(now))check(fixed.some(f=>f.equals(r)),'Unexpected charge edge OBJ');
+ const oam=Buffer.alloc(160);
+ fixed.forEach((r,i)=>r.copy(oam,4*i));
+ // A full hardware sample already proves the 8x8 rows. Require
+ // independent LCD evidence if HBlank replaced any of them.
+ const recovered=fixed.some(r=>!edges(now).some(t=>t.equals(r)));
+ return {...charge,oam:oam.toString('hex'),recovered};
+}
+
 // Compare actual ink and transparency, independently of how the
 // 8x16 allocator placed each empty half. Portrait slots can be
 // reordered, so compare by LCD position, not by a fixed OAM index.
-export function amurColumnLease(charge,lease,lcd){
+export function amurColumnLease(charge,lease,lcd,chargeLcd){
  function plane(screen,tall){
   const v=buf(screen.vram),o=buf(screen.oam),obj=buf(screen.objPalette);
   const ink=new Map(),lines=Buffer.alloc(144),height=tall?16:8;
@@ -84,10 +109,11 @@ export function amurColumnLease(charge,lease,lcd){
  check(b.peak<=10&&b.objects<=40,'Sewer magic sprite limit');
  check(a.ink.size&&a.ink.size===b.ink.size&&[...a.ink].every(([i,c])=>b.ink.get(i)===c),
   'Front rank pixels changed during the 8x16 lease');
- if(lcd)for(const [i,c] of a.ink){
+ if(charge.recovered)check(chargeLcd?.length===160*144*3,'Missing HBlank charge LCD');
+ for(const image of [charge.recovered&&chargeLcd,lcd])if(image)for(const [i,c] of a.ink){
   const r=c&31,g=c>>5&31,v=c>>10&31;
-  check(lcd[3*i]===Math.min(240,(26*r+4*g+2*v)>>2)&&lcd[3*i+1]===Math.min(240,(24*g+8*v)>>2)&&
-   lcd[3*i+2]===Math.min(240,(6*r+4*g+22*v)>>2),'Sewer charge dot missing from LCD at '+[i%160,i/160|0]);
+  check(image[3*i]===Math.min(240,(26*r+4*g+2*v)>>2)&&image[3*i+1]===Math.min(240,(24*g+8*v)>>2)&&
+   image[3*i+2]===Math.min(240,(6*r+4*g+22*v)>>2),'Sewer charge dot missing from LCD at '+[i%160,i/160|0]);
  }
  return {dots:b.ink.size,before:a.retained,paired:b.retained,objects:b.objects,peak:b.peak};
 }
@@ -259,8 +285,11 @@ export async function auditAmurCampaign(data,q,sound,local){
  const charge=shot('charge-'+index),picture=shot('sewer-picture');
  check(charge.frames<picture.frames&&picture.frames<results[0]?.frames&&picture.flight.mode===2&&
   picture.flight.oam===picture.screen.oam,'Sewer physical 8x16 OAM during the cast');
- const freeze=amurFreezeBoundary(charge.screen);
- freeze.lease=amurColumnLease(charge.screen,picture.screen,await read(picture));
+ const hand=q.storyShots.filter(t=>t.label.startsWith('hand-'+index+'-')).at(-1);
+ check(hand?.frames<charge.frames,'Last command before B0E6');
+ const edges=amurChargeEdges(hand.screen,charge.screen);
+ const freeze=amurFreezeBoundary(edges);
+ freeze.lease=amurColumnLease(edges,picture.screen,await read(picture),await read(charge));
  check(q.entries.filter(t=>t.formation===site.formation).length===1&&results.length===1&&
   ops[site.index].operand===site.operand&&ops[site.index+1].offset===site.resumeOffset&&
   battle.terrain===site.background&&battle.counts==='08000000'&&

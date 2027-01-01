@@ -112,6 +112,27 @@ export function effectCosts(rows,serial,frames,names=['magic','wipe']){
  }));
 }
 
+// Whole service calls are attributed to the owner at entry. Unlike
+// effectCosts (LCD windows), these totals include the final call's tail.
+// Refill prefix and IRQ time are charged to the next published packet.
+export function producerCosts(log){
+ const rows=traceRows(log,'producer'),report={};
+ for(const [name,...raw] of rows){
+  const a=raw.map(Number);
+  const [hz,vm,vt,vw,other,ot,ow,idle,it,batches,tail,requests,peak]=a;
+  check(['wipe','spell'].includes(name)&&!report[name]&&raw.length===13&&
+   raw.every(x=>/^\d+$/.test(x))&&a.every(Number.isSafeInteger)&&hz===8388608&&
+   vm&&vt&&other&&ot&&batches&&tail&&!!idle===!!it&&requests<=idle+batches&&
+   peak>=1&&peak<=vm+other&&batches<=vm+other&&peak*batches>=vm+other&&
+   vw<=23*vm&&ow<=23*other,'Invalid audio producer trace');
+  const mean=(t,n)=>Math.round(t*1e6/hz/n)/1000;
+  report[name]={vm,vmMs:mean(vt,vm),vmWrites:vw,other,otherMs:mean(ot,other),
+   otherWrites:ow,idle,idlePerPacketMs:mean(it,vm+other),batches,requests,peak,
+   tailPerPacketMs:mean(tail,vm+other),packetMs:mean(vt+ot+it+tail,vm+other)};
+ }
+ return report;
+}
+
 // battle-script.c issues one new ticket per 0A wait, irrespective of
 // the LCD duration of a ticket. Count a held ticket once. Retain its
 // full elapsed time in gbcFrames.delay and reject gaps or early A.
@@ -321,7 +342,7 @@ export function auditCadence(data,q,log){
  }
  check(metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
  return {scope:'401 single action. ROM FB80 waits vs LCD samples, no NES CPU lag or user input time inferred.',
-  actor:nes.actor,damage:nes.values,...metrics,spellHashes:spell.map(s=>Number(s[2])),costs:effectCosts(rows("cost"),serial,metrics.gbcFrames),transfers,frames,nesOps:nes.ops,
+  actor:nes.actor,damage:nes.values,...metrics,producer:producerCosts(log),spellHashes:spell.map(s=>Number(s[2])),costs:effectCosts(rows("cost"),serial,metrics.gbcFrames),transfers,frames,nesOps:nes.ops,
   lcdSteps:steps.map(([frame,length,turn,menu,command,active,ticket,kind,op,owner,request])=>({frame,length,turn,menu,command,active,ticket,kind,op,owner,request}))};
 }
 
@@ -345,7 +366,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   check(q.inputOnly&&q.boots===1&&flight&&first&&entry,'Single-boot controller trace');
   const volley=auditSewerVolley(data,q);
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
-  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,spellPages:z.spellHashes.length,
+  const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
   runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,digits:z.numberHashes,
    actor:z.actor,damage:z.damage,formation:[entry.formation,entry.counts,entry.type,entry.terrain]});

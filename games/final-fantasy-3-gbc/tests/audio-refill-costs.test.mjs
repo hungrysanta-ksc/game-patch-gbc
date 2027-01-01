@@ -22,7 +22,7 @@ test('B7A9 and BCB1 stop polling only until refill, request or OAM publication',
 #define NONBANKED
 #define FF3_AUDIO_AHEAD 205
 static uint16_t now,prepare_due,lead,stop,request_at,elapsed,service_at[80];
-static uint8_t party_pending,native_request,cache_request,calls,flip;
+static uint8_t party_pending,native_request,cache_request,calls,flip,held;
 static uint16_t ff3_clock_now(void){return now;}
 static void irq(void){
  now++;elapsed++;assert(elapsed<=stop);
@@ -33,7 +33,7 @@ static void ff3_native_service(void){
  assert(calls<80);
  service_at[calls++]=elapsed;
  if((int16_t)(prepare_due-now)<=lead)prepare_due+=34;
- native_request=0;
+ if(!held)native_request=0;
  if(flip)party_pending=0;
 }
 ${fn}
@@ -49,6 +49,11 @@ int main(void){
    assert(calls==next&&elapsed==stop);
   }
  }
+ // A request already seen by the producer may remain posted through
+ // several sweep-only packets. Do not wake on every timer IRQ.
+ held=party_pending=native_request=1;calls=elapsed=0;request_at=0;
+ now=65522;stop=72;cache_request=2;lead=205;prepare_due=now+lead+4;
+ ff3_effect_wait();assert(calls==3&&service_at[1]==4&&service_at[2]==38);
  party_pending=flip=1;elapsed=calls=0;ff3_effect_wait();assert(calls==1&&!elapsed);
  return 0;
 }`);
