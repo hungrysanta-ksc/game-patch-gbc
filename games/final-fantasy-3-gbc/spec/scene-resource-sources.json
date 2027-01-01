@@ -391,7 +391,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "486040d1bf847ed0122530c62b272e58b99aa6f70a1dc75b3ac90d04de024f93",
+      "sha256": "af9337ea0efbc2f0aa2c3b71b152725b9d2d9fcdc36629352812d92b55ab7809",
       "sites": [
         {
           "line": 99,
@@ -439,7 +439,7 @@
     },
     {
       "path": "src/battle-live-menu.c",
-      "sha256": "b9a7c95a9950e309816b906179968350fa79f36d0f5660d81b1c06ed74d26c85",
+      "sha256": "85476f36b12b36b1acce3b0f44e5d7d1f563f3e30bc426ce8cb58b68f2c7a32c",
       "sites": [
         {
           "line": 17,
@@ -584,7 +584,7 @@
     },
     {
       "path": "src/battle-party-video.c",
-      "sha256": "9814209a796109579df777b1fea52a66bfdd98c824ee251ee5066b8828c0e73a",
+      "sha256": "a304eac5a69c33912fac1bd20f91182dc19a4a7c0186aace8153f213bea34a37",
       "sites": [
         {
           "line": 71,

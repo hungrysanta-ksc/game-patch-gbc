@@ -1,4 +1,4 @@
-import {wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
+import {selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -434,4 +434,42 @@ test('DMA to LCDC tracks both paths, page alternation and counter wrap',()=>{
   const bad=b.slice();bad[i]=value;assert.throws(()=>audit([a,bad]));
  }
  assert.throws(()=>audit([a,[...b.slice(0,6),0,0]]));
+});
+test('selection separates the hand from both movements, includes the final pose and checks every status tick',()=>{
+ const rows=[];
+ function draw(mode,phase){
+  const tick=rows.length;
+  rows.push([tick,mode,0,phase,(250+tick)%256,tick,10,5,1000,'00'.repeat(16),mode===1?'1010590310185a0318105b0318185c03':'',1,'','00000000']);
+ }
+ for(let i=0;i<4;i++){
+  for(const phase of [1,2,2])draw(4,phase);
+  draw(1,2);
+  for(const phase of [1,2,2])draw(4,phase);
+ }
+ draw(3,2);
+ const order=[[32,20,40,5,1000,'00'.repeat(20)]];
+ const s=selectionTiming(rows,order);
+ assert.deepEqual(s.groups.advance,{draws:12,prepareMs:120,publishMs:60});
+ assert.deepEqual(s.groups.return,s.groups.advance);
+ assert.equal(s.groups.cursor.draws,4);
+ assert.equal(s.motion.length,24);
+ assert.deepEqual([s.setupMs,s.orderMs,s.commitMs],[20,40,5]);
+ assert.throws(()=>selectionTiming(rows,[]),/Incomplete/);
+ const hand=rows[3][10];
+ rows[3][10]=hand.slice(8);
+ assert.throws(()=>selectionTiming(rows,order),/hand/);
+ rows[3][10]=hand;
+ rows[3][12]='1b123a03';
+ assert.throws(()=>selectionTiming(rows,order),/numeral/);
+ rows[3][12]='';
+ rows.splice(4,1);
+ assert.throws(()=>selectionTiming(rows,order),/tick/);
+});
+test('selection observer requires a unique linked order call in the command bank',()=>{
+ const rom=Buffer.alloc(0xc000),symbols={_ff3_turn_order:0x15678,_ff3_live_turn_update:0x24020,___sdcc_bcall_ehl:0x321,_ff3_party_refresh_present:0x34567};
+ const call=[0x1e,1,0x21,0x78,0x56,0xcd,0x21,3];
+ rom.set(call,0x8040);
+ assert.match(selectionProbe(rom,symbols),/bank=2,order=16453,drawBank=3,draw=17767/);
+ rom.set(call,0x8050);
+ assert.throws(()=>selectionProbe(rom,symbols),/probe sites/);
 });

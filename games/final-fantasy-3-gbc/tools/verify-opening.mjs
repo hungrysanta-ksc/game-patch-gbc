@@ -114,7 +114,7 @@ if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/Ver
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit=(melee?'local meleeAudit=true\n':'')+(kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
+const audit=(melee?'local meleeAudit=true\n':'')+(kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+(await import('./battle-cadence.mjs')).selectionProbe(bytes,all)+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
