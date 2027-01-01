@@ -1,0 +1,122 @@
+import {sewerPageClock} from '../tools/division-route.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {input} from '../tools/source.mjs';
+import {makeMapAssets} from '../tools/map-assets.mjs';
+import {sourceObjects} from '../tools/object-assets.mjs';
+import {ariaSelection} from '../tools/aria-audit.mjs';
+import {amurScriptWalk} from '../tools/campaign-resume.mjs';
+import {amurColumnLease,amurFreezeBoundary,amurLodging,amurTile,amurEvent} from '../tools/amur-audit.mjs';
+
+const {data}=await input(),maps=makeMapAssets(data,{verify:false}),g=maps.groups;
+function party(){
+ const p=Buffer.alloc(1024);
+ p[8]=3;p[40]=8;p.fill(255,160,192);p.writeUIntLE(400,28,3);
+ for(let n=0;n<4;n++){
+  const i=256+64*n;
+  p[i+2]=[2,128,64,0][n];p[i+12]=[50,0,44,100][n];p[i+14]=120;p[i+49]=10;
+ }
+ return p;
+}
+
+test('8E27 bills live Amur guests and D4/D5/E8 do not revive or unstone',()=>{
+ const p=party(),{fee,state:s}=amurLodging(data,p);
+ assert.equal(fee,100);
+ assert.equal(s.readUIntLE(28,3),300);
+ assert.deepEqual([256,320,384,448].map(i=>[s[i+2],s[i+12],s[i+48]]),
+  [[0,120,10],[128,0,10],[64,44,10],[0,120,10]]);
+ p[322]=p[386]=0;p[332]=1;
+ assert.equal(amurLodging(data,p).fee,200);
+ p.writeUIntLE(199,28,3);
+ assert.throws(()=>amurLodging(data,p),/funds/);
+});
+
+test('D219 retains the last direction at FE for the inn, Jill and Delilah',()=>{
+ for(const [id,map,x,y,expected] of [
+  [175,5,7,5,[7,11,20,0,255]],
+  [153,79,26,20,[28,12,20,0,255]],
+  [82,90,4,12,[6,9,7,1,250]]
+ ]){
+  const a=amurScriptWalk(data,g,id,map,x,y);
+  assert.deepEqual([a.x,a.y,a.steps,a.blocked,a.command.op],expected);
+ }
+});
+
+test('E3F1 blocks eleven of the 21 D219 attempts before the sewer F7',()=>{
+ const p=party(),field=Buffer.alloc(80);
+ field[6]=1;field[24]=86;
+ const actors=state=>sourceObjects(data,maps,3,86,state.subarray(128,192),0);
+ const before=actors(p);
+ const a=amurScriptWalk(data,g,81,86,9,3,{...before,field});
+ assert.deepEqual([a.x,a.y,a.steps,a.blocked,a.command.op,a.command.operand],[15,3,10,11,247,145]);
+ const after=actors(amurEvent(data,p,81));
+ const ids=t=>[...t.part1].filter((_,i)=>!(i%16));
+ assert.deepEqual(ids(before),[30,31,32,33,...Array(8).fill(34)]);
+ assert.deepEqual(ids(after),[30,31,32,33,...Array(8).fill(0)]);
+});
+
+test('918A and 9319 retire only the consumed trigger and grant shoes outside the bag',()=>{
+ const p=party(),jill=amurEvent(data,p,153),rescue=amurEvent(data,jill,81),shoes=amurEvent(data,rescue,82);
+ const a=amurTile(data,g,86,10,3),b=amurTile(data,g,90,4,11);
+ assert.deepEqual([a,b],[52,53]);
+ assert.throws(()=>amurTile(data,g,86,9,3),/event tile/);
+ assert.deepEqual([p,jill].map(s=>ariaSelection(data,s,'npc',23)),[153,4]);
+ const events=s=>[a,b,15].map(id=>ariaSelection(data,s,'tile',id));
+ assert.deepEqual([jill,rescue,shoes].map(events),[[81,82,35],[0,82,35],[0,0,0]]);
+ assert.equal(shoes[37]^rescue[37],4);
+ assert.deepEqual(shoes.subarray(192),p.subarray(192));
+});
+
+test('Charge boundary detects five distinct RGB values on either side and ignores FX and feet',()=>{
+ const vram=Buffer.alloc(16384),oam=Buffer.alloc(160),bgPalette=Buffer.alloc(64),objPalette=Buffer.alloc(64);
+ const screen={vram,oam,bgPalette,objPalette,lcdc:0x93};
+ // Background tile zero has all four colors on line zero. Party tile
+ // one covers only an outer pixel on line six, across the next BG cell.
+ vram.set([0x60,0x30]);vram[16+12]=0x80;
+ for(let n=0;n<4;n++)bgPalette.writeUInt16LE(n,n*2);
+ objPalette.writeUInt16LE(4,2);
+ for(const x of [24,128]){
+  oam.set([82,x+8,1,x===24?32:0]);
+  const a=amurFreezeBoundary(screen);
+  assert.deepEqual(a.conflicts,[{x,y:72,colors:5}]);
+  assert.equal(a.needsProtection,true);
+  objPalette.writeUInt16LE(3,2);
+  assert.equal(amurFreezeBoundary(screen).needsProtection,false);
+  objPalette.writeUInt16LE(4,2);
+  oam.set([82,x+8,1,3,90,x+8,1,0]);
+  assert.equal(amurFreezeBoundary(screen).cells,0);
+ }
+});
+
+test('8x16 edge lease preserves both rows through a vertical flip and rejects one lost dot',()=>{
+ const plane=lcdc=>({lcdc,vram:Buffer.alloc(16384),oam:Buffer.alloc(160),objPalette:Buffer.alloc(64)});
+ const a=plane(0x93),b=plane(0x87);
+ a.oam.set([74,136,29,0,82,136,31,0]);
+ a.vram[29*16]=128;a.vram[31*16+1]=64;
+ b.oam.set([74,136,74,64]);
+ b.vram[75*16+14]=128;b.vram[74*16+15]=64;
+ for(const s of [a,b])s.objPalette.set([0,0,2,0,3,0]);
+ assert.deepEqual(amurColumnLease(a,b),{dots:2,before:2,paired:1,objects:1,peak:1});
+ b.vram[74*16+15]=0;
+ assert.throws(()=>amurColumnLease(a,b),/Front rank pixels/);
+});
+
+test('sewer captures keep the measured publication clock across a busy page flip',()=>{
+ const f=Buffer.alloc(80);
+ f[23]=3;f[24]=86;f[46]=192;f[73]=112;f[64]=1;f.writeUInt16LE(6204,34);
+ const first=Buffer.alloc(160).toString('hex'),second=Buffer.alloc(48).toString('hex');
+ const samples=Array.from({length:39},(_,tick)=>{
+  const p=Buffer.from(f);
+  if(tick<37)p.writeUInt16LE(6202,34);
+  if(tick===37)p[64]=0;
+  return {tick,first,second,field:p.toString('hex'),clock:tick<37?108:tick===37?110:112};
+ });
+ const s={label:'rescue',oamClock:112,field:f.toString('hex'),flight:{first,second,samples}};
+ assert.equal(sewerPageClock(s),110);
+ samples[37].second='01'+second.slice(2);
+ assert.throws(()=>sewerPageClock(s),/Changed sewer publication/);
+ samples[37].field=samples[36].field;
+ assert.equal(sewerPageClock(s),112);
+ samples.pop();
+ assert.throws(()=>sewerPageClock(s),/Sewer capture sequence/);
+});

@@ -38,7 +38,16 @@ static uint8_t field_due(void){
 static void advance(void){field.frame++;field.deadline+=FF3_LOGIC_STEP;field.fraction+=FF3_LOGIC_FRACTION;if(field.fraction>=FF3_LOGIC_DENOMINATOR){field.fraction-=FF3_LOGIC_DENOMINATOR;field.deadline++;}}
 /* ECB5/ECC7/ECDB keep $F0 running while NPC movement is suspended. Account
  * for time spent inside the Korean window renderer without moving any NPC. */
-static void dialogue_clock(void){while((int16_t)(ff3_clock_now()-field.deadline)>=0)advance();}
+static void dialogue_clock(void){
+ /* Event 82 spins four actors before D1. A long catch-up can consume
+  * the audio lead. Keep every fractional advance and the original $F0
+  * wrap, and give the producer time between batches of clock updates. */
+ uint8_t batch=32;
+ while((int16_t)(ff3_clock_now()-field.deadline)>=0){
+  advance();
+  if(!--batch){batch=32;ff3_native_service();}
+ }
+}
 static void event_pixels(void){field.event_busy=2;ff3_npc_pixels();field.event_busy=0;}
 void main(void)
 #ifdef FF3_SCENE_LAYOUT
@@ -221,7 +230,12 @@ BANKED
     if(((npc_event==37||npc_event==40||npc_event==85||npc_event==86||npc_event==96||(npc_event>=17&&npc_event<=19))&&npc_execution[1]==239)||npc_execution[1]==0xdb||npc_event==115||npc_event==121)deadline();
 #endif
     if((npc_event==158||npc_event==84)&&(npc_execution[1]==0xd2||npc_execution[1]==0xd3))deadline();
-    if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2))dialogue_clock();
+    if(story_active&&(npc_execution[1]==0xd0||npc_execution[1]==0xd1||npc_execution[1]==0xe2)){
+     dialogue_clock();
+     /* On the second event step the ordinary between-step refill
+      * is skipped. Refill before the pending field render as well. */
+     ff3_native_service();
+    }
 #endif
 #ifdef FF3_PAIRED
     if(ff3_game_state[11])ff3_guest_tick();
