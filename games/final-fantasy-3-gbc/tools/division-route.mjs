@@ -169,16 +169,21 @@ export function sewerPageClock(s){
   samples.at(-1).field===s.field&&samples.at(-1).clock===s.oamClock&&
   samples.at(-1).first===first&&samples.at(-1).second===second&&
   [192,220].includes(f[46])&&f[23]===3&&f[24]===86,'Sewer capture sequence '+s.label);
- if(!f[64])return s.oamClock;
+ return sewerPublicationClock(samples,s.label);
+}
+
+function sewerPublicationClock(samples,label){
+ const {field,first,second,clock:latest}=samples.at(-1),f=unpack(field);
+ if(!f[64])return latest;
  // Follow one publication only. Do not try alternative clocks against
  // the PNG. Page reuse must not associate a different generation or
  // either half of a later upload with these stationary object records.
- let clock=s.oamClock;
+ let clock=latest;
  for(let i=samples.length-2;i>=0;i--){
   const p=samples[i],a=unpack(p.field);
   if(a[46]!==f[46]||a.readUInt16LE(34)!==f.readUInt16LE(34))break;
   check(p.first===first&&p.second===second&&a.subarray(0,4).equals(f.subarray(0,4))&&
-   a.subarray(40,44).equals(f.subarray(40,44)),'Changed sewer publication '+s.label);
+   a.subarray(40,44).equals(f.subarray(40,44)),'Changed sewer publication '+label);
   clock=p.clock;
   if(!a[64])break;
  }
@@ -190,18 +195,25 @@ export function sewerPageClock(s){
 // DMA address and both observed bands. Re-run DB58 for both generations.
 export function sewerPreviousFrame(s){
  const [a,b,p,t]=s.flight.samples.slice(-4),f=unpack(a.field),g=unpack(t.field);
- const full=r=>r.first.slice(0,224)+r.second;
+ // Map 86 reuses slots 28..39 below the top goblins. Before LYC
+ // the complete upper 160 bytes are still physical. Accept neither
+ // a partial band nor a sample straddling the first STAT interrupt.
+ const y=((64-f.readUInt16LE(42)+512)&1023)-515;
+ const early=y>-32&&y<104&&[a,b,p,t].every(r=>r.ly<Math.max(0,y)+16&&
+   r.split===(r.dma===220?'30700200':'00700200'));
+ const full=r=>early?r.first:r.first.slice(0,224)+r.second;
  if(p.dma===t.dma||a.dma!==f[46]||b.dma!==a.dma||p.dma!==a.dma||t.dma!==g[46]||
     ![a,b,p,t].every(r=>r.ly<144&&[192,220].includes(r.dma)&&
-      r.split===(r.dma===220?'3070022c':'0070022c'))||
+      (early||r.split===(r.dma===220?'3070022c':'0070022c')))||
     p.ly!==t.ly||t.physical!==s.screen.oam||t.physical!==full(t)||
     p.physical!==full(a)||a.physical!==p.physical||b.physical!==p.physical||
     b.first!==a.first||b.second!==a.second||p.first!==t.first||p.second!==t.second||
     ((g.readUInt16LE(34)-f.readUInt16LE(34))&65535)!==1||
     ![a,b,p].every(r=>r.field.slice(0,10)===t.field.slice(0,10)&&
       r.field.slice(46,50)===t.field.slice(46,50)&&r.field.slice(80,88)===t.field.slice(80,88)))return;
- f[73]=a.clock;
- return {field:f.toString('hex'),oamClock:a.clock,oam:p.physical,
+ const clock=early?sewerPublicationClock(s.flight.samples.slice(0,-3),s.label):a.clock;
+ f[73]=clock;
+ return {field:f.toString('hex'),oamClock:clock,oam:p.physical,
   screen:{...s.screen,oam:p.physical},flight:{...s.flight,first:a.first,second:a.second}};
 }
 

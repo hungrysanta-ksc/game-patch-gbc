@@ -32,6 +32,7 @@ do
  -- first, then the pending transfer, OAM publication, or foreground work.
  -- Compare using the same end-of-LCD owner as pace-step. No ROM counters.
  local cost,watch,flags={},nil,{}
+ local phases={}
  local flips,dma={}
  local pending=sym.text_transfer_max_frames+2
  local clock,rate,bin
@@ -109,6 +110,18 @@ do
    watch=nil
    return
   end
+  -- Use the same endFrame owner and exclusive bins as pace-step.
+  -- The first (entry) frame has no preceding clock sample.
+  local turn,op=read(sym.turn_phase),read(sym.action_script+24)
+  local key=turn==7 and (read(sym.action_enabled)==0 and 'reward' or 'notice') or
+   turn==2 and ((read(sym.action_enabled)==0 or op==255) and 'transition' or
+    op<10 and 'messages' or op==10 and 'hold' or op<13 and 'animation' or 'status') or
+   turn==1 and (read(sym.menu_enabled)==3 and 'transition' or 'commands')
+  if key then
+   local r=phases[key] or {0,0,0,0,0,0,0,0,0}
+   for i=1,8 do r[i]=r[i]+bin[i] end
+   r[9]=r[9]+1;phases[key]=r
+  end
   if read(sym.action_enabled)==1 and read(sym.turn_phase)==2 then
    local a=sym.action_script
    local name=read(a+24)==11 and 'magic' or read(a+24)==12 and 'numbers' or
@@ -122,15 +135,23 @@ do
   end
   bin=empty()
  end
- local function hex(a,n)
+ local function hex(a,n,region)
   local s=''
-  for i=0,n-1 do s=s..string.format('%02x',read(a+i)) end
+  for i=0,n-1 do s=s..string.format('%02x',region and emu.read(a+i,region) or read(a+i)) end
   return s
  end
  -- The controller may stop for IRQ/bank safety between calls. Use
  -- actual LCD ends from scene acquisition to field readiness instead.
  local acquired,battle,leaving,restored,previous
  local panels,inputs={},{}
+ -- FA5B publishes its timer only after all four palettes are ready.
+ local fade
+ emu.addMemoryCallback(function(_,v)
+  if v==4 and sewer() and read(sym.turn_phase)==7 then
+   -- Mesen GameboySpritePaletteRam, GameboyBgPaletteRam (OBJ first).
+   fade=hex(0xd840,128)..','..hex(0xd600,512)..','..hex(0,64,46)..hex(0,64,45)
+  end
+ end,emu.callbackType.write,sym.defeat_phase,sym.defeat_phase,emu.cpuType.gameboy)
  emu.addMemoryCallback(function(_,v)
   if v~=0 or read(sym.live_ui_transfer)==0 or not sewer() then return end
   local h=0
@@ -278,6 +299,7 @@ do
  emu.addEventCallback(function()
   if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
   if acquired and restored then
+   if fade then emu.log('pace-fade:'..fade) end
    for _,v in pairs(inputs) do emu.log('pace-seed:'..v) end
    emu.log('pace-scope:'..table.concat({acquired,battle,leaving,restored},','))
    for i=1,#panels,24 do emu.log('pace-panel:'..table.concat(panels,';',i,math.min(i+23,#panels))) end
@@ -294,6 +316,7 @@ do
   for i=1,#actions,group do emu.log('pace-action:'..table.concat(actions,';',i,math.min(i+group-1,#actions))) end
   for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
   for name,row in pairs(producer) do emu.log('pace-producer:'..name..','..rate..','..table.concat(row,',')) end
+  for name,row in pairs(phases) do emu.log('pace-phase:'..name..','..rate..','..table.concat(row,',')) end
   for name,row in pairs(cost) do emu.log('pace-cost:'..name..','..rate..','..table.concat(row,',')) end
   if not meleeAudit then emu.log('pace-input:'..seed..','..dead) end
   for i=1,#steps,32 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+31,#steps))) end

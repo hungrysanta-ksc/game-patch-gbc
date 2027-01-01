@@ -228,17 +228,22 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
 #if defined(FF3_PAIRED) && defined(__SDCC)
 /* Each 8px strip has a pair of planes in the ROM row. Scatter into
  * D200 + 16*column + 2*line without a C address product per tile.
- * A = offset in pairs (0..159), E = number of tiles (1..14). */
+ * A = offset in pairs (0..159), E = (lines-1)*16 + tiles (1..14). */
 static void strip(uint8_t offset,uint8_t tiles) __naked {
  offset;tiles;
  __asm
- ld b,e
+ ld c,e
  add a,a
  ld l,a
  ld a,#0xd2
  adc #0
  ld h,a
  ld de,#0xd360
+94203$:
+ push hl
+ ld a,c
+ and #15
+ ld b,a
 94201$:
  ld a,(de)
  inc de
@@ -254,6 +259,13 @@ static void strip(uint8_t offset,uint8_t tiles) __naked {
 94202$:
  dec b
  jr nz,94201$
+ pop hl
+ inc hl
+ inc hl
+ ld a,c
+ sub #16
+ ld c,a
+ jr nc,94203$
  ret
  __endasm;
 }
@@ -275,13 +287,22 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
    if(r[0]>=last*8||r[0]+r[2]<=first*8)continue;
 #endif
    top=row*8;if(top<r[1])top=r[1];bottom=row*8+8;if(bottom>r[1]+r[3])bottom=r[1]+r[3];
-   for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);
+   if(top>=bottom)continue;
 #if defined(FF3_PAIRED) && defined(__SDCC)
-    strip(r[0]+(yy&7),r[2]/8);
+   /* 34/8E83 visits a clipped rectangle in row order. Fetch one
+    * contiguous slice per layer, then scatter both planes. At most
+    * 8*28 bytes at map+352. glyph aliases the slice only after strip
+    * returns. Preserve every overlapping border and publication. */
+   n=r[2]/4;
+   offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(top-r[1])*n;
+   ff3_party_copy(43,live_ui_boxes+offset,line,(bottom-top)*n);
+   strip(r[0]+(top&7),((bottom-top-1)<<4)+(r[2]/8));
+   ff3_native_service();
 #else
+   for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);
     dest=(uint16_t)(r[0]/8)*16+(yy-row*8)*2;for(x=0;x<r[2]/4;x+=2){rowdata[dest]=line[x];rowdata[dest+1]=line[x+1];dest+=16;}
-#endif
     ff3_native_service();}
+#endif
    if(!l){for(i=0;i<4;i++){if(first<13&&last>6)text(hp+i*15,6,
 #ifdef FF3_SCENE_LAYOUT
     menu_open?57:
@@ -306,13 +327,15 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
    ff3_native_service();
   }
 #ifdef FF3_SCENE_LAYOUT
-  if(menu_open&&first<7){for(yy=0;yy<8;yy++){ff3_party_copy(43,live_ui_menu_box+(uint16_t)(row*8+yy)*14,line,14);
+  if(menu_open&&first<7){
 #if defined(FF3_PAIRED) && defined(__SDCC)
-   strip(yy,7);
+   ff3_party_copy(43,live_ui_menu_box+(uint16_t)row*112,line,112);
+   strip(0,0x77);
 #else
+   for(yy=0;yy<8;yy++){ff3_party_copy(43,live_ui_menu_box+(uint16_t)(row*8+yy)*14,line,14);
    for(x=0;x<7;x++){rowdata[x*16+yy*2]=line[x*2];rowdata[x*16+yy*2+1]=line[x*2+1];}
-#endif
    }
+#endif
    /* Job-specific command labels share the regional name tile page.
     * Other builds use their ordinary dictionary only. */
 #ifdef FF3_WORLD

@@ -560,6 +560,7 @@ export function auditCadence(data,q,log){
  }
  check(metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
  return {scope:'401 single action. ROM FB80 waits vs LCD samples, no NES CPU lag or user input time inferred.',
+  ...sceneCosts(log),
   actor:nes.actor,damage:nes.values,...metrics,producer:producerCosts(log),spellHashes:spell.map(s=>Number(s[2])),costs:effectCosts(rows("cost"),serial,metrics.gbcFrames),transfers,frames,nesOps:nes.ops,
   lcdSteps:steps.map(([frame,length,turn,menu,command,active,ticket,kind,op,owner,request])=>({frame,length,turn,menu,command,active,ticket,kind,op,owner,request}))};
 }
@@ -579,7 +580,8 @@ export function battleCalls(audio,log,start,end){
   check(!calls.has(id)||calls.get(id).raw===raw,'Conflicting audio serial');
   calls.set(id,{raw,id,t,op,arg});
  }
- const rows=[...calls.values()].filter(r=>lo<=r.t&&r.t<hi);
+ // A bounded debugger flush can begin with the tail of a later batch.
+ const rows=[...calls.values()].filter(r=>lo<=r.t&&r.t<hi).sort((a,b)=>a.id-b.id);
  check(rows.length&&rows.every((r,i)=>Number.isInteger(r.arg)&&
   (!i||r.id===rows[i-1].id+1&&r.t>=rows[i-1].t)),'Contiguous battle requests');
  return rows.map(r=>[r.op,r.arg]);
@@ -591,7 +593,68 @@ export function battleCalls(audio,log,start,end){
 // Source-side presentation boundaries for the two-mage sewer route.
 // The original reads the pad at FBAA. Supply accepted presses only,
 // without player think time, and acknowledge each BB49 notice once.
-export function sewerSourcePhases(data,q,scripts){
+// 9056 can retire a command without entering 8FF7. Its serial still
+// advances. Validate against the LCD owners, not a synthetic 1..N.
+export function displaySerials(steps,scripts){
+ const ids=new Set(),observed=new Set();
+ for(const s of steps)if(s.turn===2){
+  if(s.command)observed.add(s.command);
+  if(s.active)ids.add(s.command);
+ }
+ const list=[...ids];
+ check(list.length===scripts.length&&list.every((id,i)=>id>0&&id===+scripts[i][0])&&
+  [...observed].every((id,i)=>id===i+1),'Missing or reordered command interval');
+ return list;
+}
+
+export function sceneCosts(log){
+ const rows=traceRows(log,'phase'),fade=traceRows(log,'fade');
+ const steps=traceRows(log,'step').map(r=>{
+  const [frame,length,turn,menu,command,active,ticket,kind,op]=r.map(Number);
+  return {length,turn,menu,active,op};
+ });
+ return {phases:rows.length?phaseCosts(rows,steps):undefined,fadeColors:fade.length?verifyFade(fade):undefined};
+}
+
+// The first four counters partition wall time. Audio work performed
+// during DMA or a pending OAM page is recorded once, under audio.
+export function phaseCosts(rows,steps){
+ const report={},counts={};
+ for(const {turn,menu,active,op,length} of steps){
+  const k=turn===7?(active?'notice':'reward'):turn===2?
+   (!active||op===255?'transition':op<10?'messages':op===10?'hold':op<13?'animation':'status'):
+   turn===1?(menu===3?'transition':'commands'):null;
+  if(k)counts[k]=(counts[k]??0)+length;
+ }
+ for(const [name,...v] of rows){
+  const [hz,work,audio,dma,oam,overlap,calls,packets,transfers,frames]=v.map(Number);
+  check(v.length===10&&hz>0&&v.every(x=>Number.isSafeInteger(+x)&&+x>=0)&&
+   !Object.hasOwn(report,name)&&frames===counts[name]&&overlap<=audio,'Invalid phase cost '+name);
+  const ms=n=>Math.round(10000*n/hz)/10;
+  report[name]={frames,foregroundMs:ms(work),audioMs:ms(audio),dmaMs:ms(dma),oamMs:ms(oam),
+   overlappedAudioMs:ms(overlap),calls,packets,transfers};
+ }
+ check(Object.keys(report).length===Object.keys(counts).length,'Incomplete phase costs');
+ return report;
+}
+
+// Check all four images before the FA5B timer starts, independently
+// of the packed RGB555 runtime implementation.
+export function verifyFade(rows){
+ check(rows.length===1&&rows[0].length===3,'Missing fade capture');
+ const [before,pages,hardware]=rows[0].map(buf);
+ check(before.equals(hardware),'Fade snapshot differs from hardware palette');
+ check(before.length===128&&pages.length===512,'Fade page size');
+ for(let i=0;i<128;i+=2)for(let j=0;j<4;j++){
+  const v=before.readUInt16LE(i);
+  const channel=shift=>((((v>>shift)&31)*(3-j))>>2)<<shift;
+  check(pages.readUInt16LE(j*128+i)===(channel(0)|channel(5)|channel(10)),'Fade color mismatch');
+ }
+ return 256;
+}
+
+export function sewerSourcePhases(data,q,scripts,steps){
+ const ids=displaySerials(steps,scripts);
  const entry=q.entries.find(e=>e.formation===401);
  const v=q.victories.find(v=>v.label==='campaign-'+q.entries.indexOf(entry));
  const set=q.storyShots.find(s=>s.label==='sewer-all'),partyState=buf(set.state);
@@ -643,7 +706,7 @@ export function sewerSourcePhases(data,q,scripts){
  w[0x7cf3]=1;w[0x7ce8]=255;
  for(const [id,raw,anim]of scripts){
   const seed=buf(raw),a=buf(anim);
-  check(+id===actions.length+1&&seed.length===19&&a.length===103&&a[0]===seed[1]&&
+  check(+id===ids[actions.length]&&seed.length===19&&a.length===103&&a[0]===seed[1]&&
    seed[2]===(partyState[16]&7),'Ordered NES display boundaries');
   w[0x78d3]=seed[3];w.fill(255,0x78d6,0x78ee);w.fill(0,0xe0,0x100);
   w[0x78d5]=seed[0];w.set(seed.subarray(5),0x78d6);w[0x72]=seed[4];
@@ -796,7 +859,9 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     summary.wipeTimeline=wipeTimeline(z.frames,first.frame,z.gbcFrames.wipeOwner,shadows);
     key.push(shadows.map(row=>row[2]));
    }
-   summary.source=sewerSourcePhases(data,q,scripts);
+   summary.source=sewerSourcePhases(data,q,scripts,z.lcdSteps);
+   summary.phases=z.phases;summary.fadeColors=z.fadeColors;
+   if(z.fadeColors)key.push(traceRows(log,'fade'));
    summary.lcd=lcd;summary.panels=panels.length;
    check(summary.source.totals.hold===waits.length&&summary.source.actions.at(-1).length===z.nesWaits.script,'Final action replay duration');
    summary.nesWaits=z.nesWaits;

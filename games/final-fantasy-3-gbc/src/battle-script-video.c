@@ -69,6 +69,9 @@ void ff3_script_video(void) BANKED {Ff3ActionScript*s=&action_script;uint8_t op,
   if(!ff3_script_start(s)){action_blocked=2;return;}action_enabled=1;
  }
  if(!action_enabled||action_blocked)return;
+#ifdef FF3_PAIRED
+ next_op:
+#endif
  if(s->error){action_blocked=10+s->error;return;}
  if(s->done){action_enabled=0;return;}
  if(s->ticket!=seen){seen=s->ticket;action_serial++;if(action_probe){action_gate=1;return;}}
@@ -112,4 +115,14 @@ void ff3_script_video(void) BANKED {Ff3ActionScript*s=&action_script;uint8_t op,
  else {action_blocked=1;return;} /* Unimplemented graphics remain held. */
  if(!ff3_script_ack(s,s->ticket,key)){action_blocked=3;return;}
  if(s->kind!=FF3_SCRIPT_WAIT)waiting=0;if(s->done)action_enabled=0;
+#ifdef FF3_PAIRED
+ /* 34/8FF7 keeps the script until the next owner. A message never
+  * waits on input. Retain the acknowledgement and every UI transfer,
+  * then yield audio here instead of dispatching through the menu. */
+ if(action_enabled&&s->kind==FF3_SCRIPT_MESSAGE&&!action_probe&&!action_gate&&
+    !action_request&&!party_error&&!action_blocked&&live_ui_ready){
+  extern volatile uint8_t party_request,party_step;
+  if(!party_request&&!party_step){party_work=1;ff3_native_service();goto next_op;}
+ }
+#endif
 }

@@ -61,6 +61,65 @@ static void consolidate(void){uint8_t i,id,n;uint16_t k;
  memset(ff3_game_state+192,0,64);i=0;
  for(k=255;k;k--)if(battle_workspace.map[k]){ff3_game_state[192+i]=k;ff3_game_state[224+i++]=battle_workspace.map[k];}
 }
+#ifdef FF3_PAIRED
+/* Foreground only, IRQs enabled on entry. Test LY and take one palette
+ * atomically. An IRQ between the test and a C byte loop used to allow
+ * mode 3 reads (FF). Even at normal speed this burst fits before LY 153.
+ * D840 is the OBJ snapshot, D880 the BG snapshot. */
+static uint8_t snapshot_one(uint8_t offset) __naked {
+ offset;
+ __asm
+ ld c,#0x6a
+ cp #64
+ jr c,94601$
+ ld c,#0x68
+94601$:
+ ld b,a
+ add a,#0x40
+ ld l,a
+ ld h,#0xd8
+ di
+ ldh a,(#0x44)
+ cp #144
+ jr c,94603$
+ cp #150
+ jr nc,94603$
+94602$:
+ ld a,b
+ and #63
+ ldh (c),a
+ inc c
+ ldh a,(c)
+ dec c
+ ld (hl+),a
+ inc b
+ ld a,b
+ and #7
+ jr nz,94602$
+ inc a
+ ei
+ ret
+94603$:
+ xor a
+ ei
+ ret
+ __endasm;
+}
+static void palette_snapshot(void){uint8_t offset;
+ /* Use the open slot first, including immediately after HALT. A full
+  * producer pass on every wake could consume the slot it woke for.
+  * Timer interrupts remain enabled between bursts. */
+ ff3_native_service();
+ for(offset=0;offset<128;offset+=8){
+  while(!snapshot_one(offset)){
+   __asm halt __endasm;
+   if(snapshot_one(offset))break;
+   ff3_native_service();
+  }
+ }
+ ff3_native_service();
+}
+#else
 static void palette_snapshot(void){uint8_t bg,i,j;
  /* A long timer ISR can miss the five-line read slot. Refill on
   * each retry, then check LY again before touching palette RAM. */
@@ -69,6 +128,26 @@ static void palette_snapshot(void){uint8_t bg,i,j;
  }if(bg)BCPS_REG=i*8;else OCPS_REG=i*8;
   for(j=0;j<8;j++){if(bg){BCPS_REG=i*8+j;colors[64+i*8+j]=BCPD_REG;}else{OCPS_REG=i*8+j;colors[i*8+j]=OCPD_REG;}}}
 }
+#endif
+#ifdef FF3_PAIRED
+/* FA5B consumes four complete fades. Derive the three RGB555 planes
+ * in parallel, before starting the 20-frame clock. For each channel
+ * floor(3*x/4) = (x>>1)+(x>>2)+((x & (x>>1)) & 1).
+ * Neither masked sum can overflow into the adjacent channel. */
+static void fade_prepare(void){
+ uint8_t i;uint16_t v,h,q,t;
+ for(i=0;i<128;i+=2){
+  v=colors[i]|((uint16_t)colors[i+1]<<8);
+  h=(v>>1)&0x3defu;q=(h>>1)&0x1ce7u;
+  t=h+q+(v&h&0x0421u);
+  fade_palettes[i]=t;fade_palettes[i+1]=t>>8;
+  fade_palettes[128+i]=h;fade_palettes[129+i]=h>>8;
+  fade_palettes[256+i]=q;fade_palettes[257+i]=q>>8;
+  if(!(i&7))ff3_native_service();
+ }
+ memset(fade_palettes+384,0,128);
+}
+#else
 static void fade_prepare(void){uint8_t step,i,n,*p;uint16_t v,out;
  /* Palette preparation dies before the timed fade. No variable-shift loop
   * or color arithmetic competes with the four-frame publication cadence. */
@@ -79,6 +158,7 @@ static void fade_prepare(void){uint8_t step,i,n,*p;uint16_t v,out;
   }
  }
 }
+#endif
 static void fade_step(uint8_t step){uint8_t bg;
  for(bg=0;bg<2;bg++){memcpy(text_staging,fade_palettes+(uint16_t)(step-1)*128+bg*64,64);ff3_text_palette_range(bg,0,8,text_staging);ff3_native_service();}
 }
