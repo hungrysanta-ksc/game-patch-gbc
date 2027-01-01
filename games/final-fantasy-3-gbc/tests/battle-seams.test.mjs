@@ -144,7 +144,7 @@ async function checkBorrow(cases){
  const remap=freeze.match(/^static uint8_t remap_seams\([\s\S]*?^\}/m)[0];
  const policy=magic.match(/^static uint8_t seam_policy\([\s\S]*?^\}/m)[0];
  const single=magic.match(/^static uint8_t single_policy\([\s\S]*?^\}/m)[0];
- const select=magic.match(/^ \{extern volatile uint16_t scene_formation;\r?\n  if\(scene_formation==340\)[\s\S]*?^ \}/m)[0];
+ const select=magic.match(/^ \{extern volatile uint16_t scene_formation;\r?\n  \/\* A confused actor[\s\S]*?^ \}/m)[0];
  const capacity=magic.match(/^static uint8_t capacity\([\s\S]*?^\}/m)[0];
  const pack=magic.slice(magic.indexOf(' retained=paired=0;'),magic.indexOf(' /* B589 ownership:'));
  assert.ok(pack.includes('retained==18'));
@@ -192,7 +192,7 @@ ${pack}
  return 1;
 }
 static int one(int colors,int residual,int prone){
- uint8_t original[160],mapped[576],used=0;
+ uint8_t original[160],mapped[576],used=0,i,*q;
  unsigned n=0;cells=0;
  memset(animation_base,0,128);
  memset(effect_palettes,0xAA,64);

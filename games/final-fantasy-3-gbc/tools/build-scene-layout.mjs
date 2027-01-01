@@ -213,7 +213,7 @@ if(paired){
 // Keep storage after the native audio page in 4. The B129 star grid
 // and field display restore share bank 59 after its aligned job CHR.
 // Move the object by name so the entries array keeps its compile order.
-if(paired)for(const module of ['world-chart','staff-roll','staff-roll-data','dark-epilogue','battle-final-video','field-storage','battle-white-grid','field-restore','nautilus','underwater']){
+if(paired)for(const module of ['world-chart','battle-death','staff-roll','staff-roll-data','dark-epilogue','battle-final-video','field-storage','battle-white-grid','field-restore','nautilus','underwater']){
  const index=objects.indexOf(out+'/'+module+'.o');
  check(index>=0,'Missing tail module '+module);
  assetObjects.push(...objects.splice(index,1));
