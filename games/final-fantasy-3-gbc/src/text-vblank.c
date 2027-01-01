@@ -368,3 +368,17 @@ uint8_t ff3_text_restore_map(uint8_t page,const uint8_t *dirty,uint8_t pairs) NO
 }
 
 #endif
+
+#ifdef FF3_PAIRED
+#include "battle-workspace.h"
+/* The live panel owns this aligned row until finish returns. Bank 0
+ * UI tiles 112..211 do not invalidate the bank 1 effect clone.
+ * Keep the shared 128-byte pump and its per-chunk LY/audio guards. */
+void ff3_text_panel(uint8_t row,uint8_t first,uint8_t last) NONBANKED {
+ if(pending||scene_video_owner!=FF3_VIDEO_BATTLE||!FF3_WRAM_IS_HOME(SVBK_REG)||
+    row>=5||first>=last||last>20){text_transfer_fault=1;return;}
+ transfer_source=(uint16_t)battle_workspace.map+16u*first;
+ transfer_address=0x8700u+320u*row+16u*first;
+ transfer_count=16u*(last-first);transfer_bank=0;pending=1;finish();
+}
+#endif

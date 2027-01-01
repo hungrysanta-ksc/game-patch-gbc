@@ -1,5 +1,9 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';import assert from 'node:assert/strict';
-import {input} from '../tools/source.mjs';import {collectionSeed,sourceCollection,COLLECTION as K} from '../tools/battle-collection-source.mjs';
+import {input} from '../tools/source.mjs';import {collectionCases,collectionSeed,sourceCollection,COLLECTION as K} from '../tools/battle-collection-source.mjs';
 import {sourceCommand} from '../tools/battle-command-source.mjs';
 import {sourceCommandCast,commandCastSeed,Q} from '../tools/battle-command-cast-source.mjs';
 import {R} from '../tools/battle-result-source.mjs';
@@ -52,4 +56,68 @@ test('turn entry restores skipped suffix unlike local collector reentry and reje
 test('failed turn entry leaves all saved defenses and records atomic',async()=>{
  const {data}=await input(),b=collectionSeed();b[K.op]=6;b[63]=199;b[K.fight+133]=42;b[227]=99;for(let i=0;i<32;i++){b[K.bag+i]=i+1;b[K.bag+32+i]=1;}
  const r=sourceCollection(data,b);assert.equal(r.ok,0);assert.deepEqual(r.state,b);
+});
+
+test('986F manual selection keeps enemies and hit scratch resident in WRAM5',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const {data}=await input(),cases=collectionCases(data);
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-selection-'));
+ try{
+  const extract=async(file,name)=>(await fs.readFile('src/'+file+'.c','utf8')).match(
+   new RegExp('^(?:static )?(?:void|uint8_t) '+name+'\\([\\s\\S]*?^\\}','m'))[0];
+  const fixture=[];
+  for(const {state} of cases){
+   const {ok,state:expected}=sourceCollection(data,state);
+   fixture.push(state,Buffer.from([ok]),expected);
+  }
+  await fs.writeFile(path.join(dir,'cases.bin'),Buffer.concat(fixture));
+  await fs.writeFile(path.join(dir,'manual.c'),`
+#include <assert.h>
+#include <stdio.h>
+#include <stddef.h>
+#include <string.h>
+#define STATE_HOST
+#define FF3_PAIRED
+#define NONBANKED
+#include "battle-collection.c"
+#include "battle-party.c"
+#include "inventory.c"
+${await extract('battle-ailment','ff3_status_normalize')}
+${await extract('battle-command-cast','ff3_command_reservations')}
+static Ff3BattleResult work;
+static Ff3Fight hit;
+#define battle_result (&work)
+#define fight (&hit)
+static uint8_t ram[1024];
+static uint8_t transfer(uint16_t at,void*p,uint16_t n,uint8_t write){
+ assert(at+n<=sizeof ram);
+ if(write)memcpy(ram+at,p,n);else memcpy(p,ram+at,n);
+ return 1;
+}
+${await extract('battle-live-command','selection_io')}
+int main(void){
+ FILE*f=fopen("cases.bin","rb");
+ uint8_t b[1126],expected[1126],ok;
+ assert(f&&sizeof(work)==828&&sizeof(hit)==175&&sizeof(Ff3Party)==55);
+ for(int i=0;i<${cases.length};i++){
+  assert(fread(b,1,1126,f)==1126);
+  int want=fgetc(f);assert(fread(expected,1,1126,f)==1126);
+  memcpy(ram,b,828);memcpy(ram+832,b+828,175);
+  memset(&work,0xa5,sizeof work);memset(&hit,0xa5,sizeof hit);
+  assert(selection_io(0));
+  assert(work.records[4][0]==0xa5&&hit.target[0]==0xa5);
+  ok=ff3_collection(&work,&hit,b+1058,(Ff3Party*)(b+1003),b[1122],b+1123);
+  assert(ok==want);
+  if(ok&&b[1122]!=3)assert(selection_io(1));
+  memcpy(b,ram,828);memcpy(b+828,ram+832,175);
+  assert(!memcmp(b,expected,sizeof b));
+ }
+ fclose(f);return 0;
+}
+`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'manual.exe':'manual';
+  const src=path.resolve('src');
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','/I'+src,'manual.c','/Fe:'+exe]:['-std=c11','-I'+src,'manual.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const r=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

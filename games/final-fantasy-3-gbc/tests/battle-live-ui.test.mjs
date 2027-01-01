@@ -1,3 +1,7 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';import {liveUiAssets} from '../tools/battle-live-ui.mjs';
 import {hash} from '../tools/source.mjs';
@@ -194,4 +198,50 @@ test('unformatted message probes retain original routing, unsupported branches a
  assert.ok(c.some(c=>c.error===2));assert.ok(c.filter(c=>c.error).every(c=>!c.draw));
  assert.equal(a.message_types.length,72);assert.equal(a.message_index.length,a.messageCount*5);
  for(const row of c.filter(c=>c.kind==='hp'))assert.equal(row.request.length,18);
+});
+
+test('battle panel DMA only publishes aligned owned runs inside the 100 UI tiles',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const source=await fs.readFile('src/text-vblank.c','utf8');
+ const panel=source.match(/^void ff3_text_panel\([\s\S]*?^\}/m)[0];
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-panel-'));
+ try{
+  await fs.writeFile(path.join(dir,'panel.c'),`
+#include <assert.h>
+#include <stdint.h>
+#define NONBANKED
+#define FF3_VIDEO_BATTLE 1
+#define FF3_WRAM_IS_HOME(x) (((x)&6)==0)
+static struct {uint16_t map;} battle_workspace={0xd200};
+static uint8_t pending,scene_video_owner,SVBK_REG,text_transfer_fault,transfer_bank;
+static uint16_t transfer_source,transfer_address,transfer_count;
+static unsigned publications;
+void finish(void){
+ assert(pending==1&&!transfer_bank);
+ assert(!((transfer_address|transfer_source|transfer_count)&15));
+ assert(transfer_address>=0x8700&&transfer_address+transfer_count<=0x8d40);
+ assert(transfer_source>=0xd200&&transfer_source+transfer_count<=0xd340);
+ ++publications;pending=0;
+}
+${panel}
+int main(void){
+ for(int row=0;row<=5;row++)for(int first=0;first<=20;first++)for(int end=0;end<=21;end++)
+ for(int bank=0;bank<8;bank++)for(int owner=0;owner<2;owner++)for(int busy=0;busy<2;busy++){
+  int allowed=row<5&&first<end&&end<=20&&bank<=1&&owner&&!busy;
+  pending=busy;scene_video_owner=owner;SVBK_REG=bank;transfer_bank=7;
+  text_transfer_fault=0;publications=0;
+  ff3_text_panel(row,first,end);
+  assert(publications==allowed&&text_transfer_fault==!allowed&&pending==busy);
+  if(allowed){
+   assert(transfer_address==0x8700+320*row+16*first);
+   assert(transfer_source==0xd200+16*first&&transfer_count==16*(end-first));
+  }else assert(transfer_bank==7);
+ }
+ return 0;
+}
+`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'panel.exe':'panel';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','panel.c','/Fe:'+exe]:['-std=c11','panel.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const r=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

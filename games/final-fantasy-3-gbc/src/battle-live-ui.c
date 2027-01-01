@@ -225,6 +225,39 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
   }x+=advance-tight;ff3_native_service();
  }
 }
+#if defined(FF3_PAIRED) && defined(__SDCC)
+/* Each 8px strip has a pair of planes in the ROM row. Scatter into
+ * D200 + 16*column + 2*line without a C address product per tile.
+ * A = offset in pairs (0..159), E = number of tiles (1..14). */
+static void strip(uint8_t offset,uint8_t tiles) __naked {
+ offset;tiles;
+ __asm
+ ld b,e
+ add a,a
+ ld l,a
+ ld a,#0xd2
+ adc #0
+ ld h,a
+ ld de,#0xd360
+94201$:
+ ld a,(de)
+ inc de
+ ld (hl+),a
+ ld a,(de)
+ inc de
+ ld (hl),a
+ ld a,l
+ add #15
+ ld l,a
+ jr nc,94202$
+ inc h
+94202$:
+ dec b
+ jr nz,94201$
+ ret
+ __endasm;
+}
+#endif
 static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6],yy,x,top,bottom,i;uint16_t offset,dest,n;
  for(row=0;row<5;row++)if(dirty&(1<<row)){
   memset(rowdata,0,320);
@@ -236,8 +269,19 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
    ff3_party_copy(43,live_ui_rect+(uint16_t)i*6,r,6);
    /* Reuse the 72px action frame for a long actor or target. */
    if(i==6&&l!=2){r[0]=0;if(l==3)r[1]=14;}
+#ifdef FF3_PAIRED
+   /* 8E83 clips to the window being replaced. Retain every layer
+    * that intersects a shared border tile, including wide names. */
+   if(r[0]>=last*8||r[0]+r[2]<=first*8)continue;
+#endif
    top=row*8;if(top<r[1])top=r[1];bottom=row*8+8;if(bottom>r[1]+r[3])bottom=r[1]+r[3];
-   for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);dest=(uint16_t)(r[0]/8)*16+(yy-row*8)*2;for(x=0;x<r[2]/4;x+=2){rowdata[dest]=line[x];rowdata[dest+1]=line[x+1];dest+=16;}ff3_native_service();}
+   for(yy=top;yy<bottom;yy++){offset=r[4]+((uint16_t)r[5]<<8)+(uint16_t)(yy-r[1])*(r[2]/4);ff3_party_copy(43,live_ui_boxes+offset,line,r[2]/4);
+#if defined(FF3_PAIRED) && defined(__SDCC)
+    strip(r[0]+(yy&7),r[2]/8);
+#else
+    dest=(uint16_t)(r[0]/8)*16+(yy-row*8)*2;for(x=0;x<r[2]/4;x+=2){rowdata[dest]=line[x];rowdata[dest+1]=line[x+1];dest+=16;}
+#endif
+    ff3_native_service();}
    if(!l){for(i=0;i<4;i++){if(first<13&&last>6)text(hp+i*15,6,
 #ifdef FF3_SCENE_LAYOUT
     menu_open?57:
@@ -262,7 +306,13 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
    ff3_native_service();
   }
 #ifdef FF3_SCENE_LAYOUT
-  if(menu_open&&first<7){for(yy=0;yy<8;yy++){ff3_party_copy(43,live_ui_menu_box+(uint16_t)(row*8+yy)*14,line,14);for(x=0;x<7;x++){rowdata[x*16+yy*2]=line[x*2];rowdata[x*16+yy*2+1]=line[x*2+1];}}
+  if(menu_open&&first<7){for(yy=0;yy<8;yy++){ff3_party_copy(43,live_ui_menu_box+(uint16_t)(row*8+yy)*14,line,14);
+#if defined(FF3_PAIRED) && defined(__SDCC)
+   strip(yy,7);
+#else
+   for(x=0;x<7;x++){rowdata[x*16+yy*2]=line[x*2];rowdata[x*16+yy*2+1]=line[x*2+1];}
+#endif
+   }
    /* Job-specific command labels share the regional name tile page.
     * Other builds use their ordinary dictionary only. */
 #ifdef FF3_WORLD
@@ -274,6 +324,15 @@ static void compose(uint8_t dirty,uint8_t first,uint8_t last){uint8_t row,l,r[6]
 #endif
 #ifdef FF3_SCENE_LAYOUT
   if(!row)ff3_live_stone_footer(rowdata);
+#endif
+#ifdef FF3_PAIRED
+  /* The signed/stone mirror still needs its clipped second upload. */
+  if(row||(!effect_signed&&!stone_live)){
+   live_ui_transfer=1;ff3_text_panel(row,first,last);
+   ff3_native_service();live_ui_transfer=0;
+   live_ui_pattern_bytes+=(uint16_t)(last-first)*16;
+   continue;
+  }
 #endif
   dest=0x8700+(uint16_t)row*320;
   live_ui_transfer=1;for(offset=(uint16_t)first*16;offset<(uint16_t)last*16;offset+=n){n=(uint16_t)last*16-offset;if(n>160)n=160;memcpy(text_staging,rowdata+offset,n);ff3_text_copy(0,dest+offset,text_staging,n);

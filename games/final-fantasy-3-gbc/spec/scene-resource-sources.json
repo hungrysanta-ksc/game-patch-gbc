@@ -391,7 +391,7 @@
     },
     {
       "path": "src/battle-live-command.c",
-      "sha256": "fa7edcfd05b88fce47d6b585ac54ab0974936f11b33e34dfc60a485a2f39f258",
+      "sha256": "486040d1bf847ed0122530c62b272e58b99aa6f70a1dc75b3ac90d04de024f93",
       "sites": [
         {
           "line": 99,
@@ -490,7 +490,7 @@
     },
     {
       "path": "src/battle-live-ui.c",
-      "sha256": "4938e734d14dd8d9cf22514ce02dba840d39ef37d31b1e21071148f1e46aae64",
+      "sha256": "b8cc55751d566c7ae787115e3de20f6b127d98adf75df14030821985357a5a7d",
       "sites": [
         {
           "line": 29,
@@ -1495,7 +1495,7 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "42b85285c61cf681b53f2fe98639b0b55a43e385f1c131a37233e26953c103d8",
+      "sha256": "f1ef430ad97fb1301827499fab63d9f058da1286ce7c523c8b56c97374183f55",
       "sites": [
         {
           "line": 8,
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "src/text-vblank.h",
-      "sha256": "27a569bb60325eab002e57fad22f0e8936058bb3f7a68a161a8851a1b373d1ec",
+      "sha256": "64d9d357619021a208db03af1d873899b2a8e40e87d74d8cd5f9ff123ceb063a",
       "sites": [
         {
           "line": 27,
