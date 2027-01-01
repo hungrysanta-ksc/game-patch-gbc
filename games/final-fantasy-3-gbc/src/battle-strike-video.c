@@ -248,12 +248,25 @@ static uint8_t pre_charge(uint8_t white,uint8_t back){
 static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
  uint8_t *active=battle_workspace.map+72,i,bit,a,x,y,*q=animation_source+24;
  uint16_t sy;
+#ifdef FF3_PAIRED
+ /* B295 keeps one angle and destination per target until B31B.
+  * Map bytes 74..113 are private between the active bits and pins.
+  * Bind both current profiles at t=0, including the back-attack view. */
+ if(!t){
+  ff3_party_copy(ANGLE_BANK,strike_angles+(uint16_t)ANGLE_PROFILE*32+actor*8,active+2,8);
+  ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32,active+10,32);
+ }
+#endif
  for(i=0,bit=128;i<8;i++,bit>>=1,q+=4){
   if(!(animation_state.magic_targets&bit))continue;
-  ff3_native_service();
+  if(!(i&1))ff3_native_service();
   if(*active&bit){
+#ifdef FF3_PAIRED
+   a=active[2+i];center[0]=active[10+4*i];
+#else
    ff3_party_copy(ANGLE_BANK,strike_angles+(uint16_t)ANGLE_PROFILE*32+actor*8+i,&a,1);
    ff3_party_copy(FF3_CENTER_BANK,strike_centers+(uint16_t)FF3_CENTER_PROFILE*32+i*4,center,4);
+#endif
    sy=(uint16_t)party_state.y[actor]+component(a,t*16);
    q[0]=sy+8+(sy>>8);q[3]=party_state.x[actor]+component(a+64,t*16)-16;
    q[1]=88;q[2]=3|((t&1)<<7);
@@ -277,14 +290,14 @@ static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
 /* B1F8 at tick 4k+2 keeps the cast pose, wand and all 16 bubble
  * positions. Update the tile and flips of the checked grid, including
  * the raw source shadow. Reproject and check every new wand at 4k. */
-static void black_grid(uint8_t*out,uint8_t back){
+static void black_grid(uint8_t*out,uint8_t back,uint8_t offset){
  uint8_t *src=animation_source+40,*dst=out+40,i,b;
  /* Explicit copies keep SDCC from reusing the selected source
   * register for the destination in memcpy. */
  if(party_page)memcpy(out,party_oam1,160);
  else memcpy(out,party_oam0,160);
  for(i=0;i<16;i++,src+=4,dst+=4){
-  b=pre_bubbles[16+i];
+  b=pre_bubbles[offset+i];
   dst[2]=src[1]=73+(b&15);src[2]=(3|(b&192))^(back?64:0);
   dst[3]=3|((src[2]&192)>>1);
  }
@@ -299,9 +312,17 @@ static uint8_t precast(void){
  /* 33/B0D8..B0E6. Black bubbles change on bit 1 and the wand on bit 2.
   * The second NMI still publishes the full checked shadow. Neither
   * white stars nor summon particles share this period. */
- if((frame&3)&&frame<44&&!white&&!animation_state.summon){
+ if(frame&&frame<44&&!white&&!animation_state.summon){
   if(frame&1){page=party_page;goto charge_ready;}
-  black_grid(out,back);
+  /* B1F8 fixes all bubble positions and the caster for 44 waits.
+   * On wand steps replace just entries 6..9 before validating the
+   * complete line census. Keep both original and hardware shadows. */
+  black_grid(out,back,(frame&2)?16:0);
+  if(!(frame&2)){
+   if(!ff3_motion_sprite(pre_wands[frame>>2],party_state.x[actor],party_state.y[actor],!!(party_motion.status[actor]&8),back,3,animation_source+24))return 0;
+   if(project(out,6,6,10,back?-16:-80,-33-actor*4)!=10)return 0;
+   n=26;goto check_charge;
+  }
   if(battle_workspace.map[152])ff3_charge_pairs(out,frame,pre_wands[frame>>2],back);
   goto pins;
  }
@@ -362,6 +383,7 @@ static uint8_t precast(void){
   n=pre_shot(out,back,frame-limit-1,n);if(!n)return 0;
  }
 #ifdef FF3_PAIRED
+ check_charge:
  if(frame<44&&battle_workspace.map[152])ff3_charge_pairs(out,frame,pre_wands[frame>>2],back);
 #endif
  memcpy(out+104,battle_workspace.map+160,24);

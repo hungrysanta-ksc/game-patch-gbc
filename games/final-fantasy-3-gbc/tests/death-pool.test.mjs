@@ -549,6 +549,7 @@ test('B1F8 bubble update matches full raw and projected shadows in both directio
  try{
   const {data}=await input(),at=16+0x33*8192+(0xaeb2&8191);
   const code=await fs.readFile('src/battle-strike-video.c','utf8');
+  const shot=code.match(/^static uint8_t pre_shot\([\s\S]*?^}/m)[0];
   const grid=code.match(/^static void black_grid\([\s\S]*?^}/m)[0];
   const project=code.match(/^static uint8_t project\([\s\S]*?^}/m)[0];
   await fs.writeFile(path.join(dir,'grid.c'),`
@@ -560,27 +561,66 @@ static uint8_t party_page,animation_source[160],party_oam0[160],party_oam1[160];
 void ff3_native_service(void){}
 ${project}
 ${grid}
+// Compare the paired reader with per-slot reads through arrival.
+static struct {uint8_t map[704];} battle_workspace;
+static struct {uint8_t magic_targets;} animation_state;
+static struct {uint8_t x[4],y[4];} party_state;
+static uint8_t actor,center[4],strike_angles[64],strike_centers[64];
+static unsigned reads;
+#define ANGLE_BANK 29
+#define FF3_CENTER_BANK 54
+#define ANGLE_PROFILE 1
+#define FF3_CENTER_PROFILE 0
+void ff3_party_copy(uint8_t bank,const void*p,void*q,uint16_t n){reads++;memcpy(q,p,n);}
+uint8_t component(uint8_t a,uint8_t d){return (a&64)?-(d/2+(a&7)):d/8;}
+void mirror(uint8_t*q){q[3]=247-q[3];q[2]^=64;}
+${shot.replace('pre_shot','scalar_shot')}
+#define FF3_PAIRED
+${shot}
+static void missiles(void){
+ uint8_t out[2][160],src[2][160],active[2],n[2];
+ for(int i=0;i<32;i++)strike_angles[32+i]=i;
+ for(int i=0;i<8;i++)strike_centers[4*i]=86+12*i;
+ for(actor=0;actor<4;actor++)for(int back=0;back<2;back++)for(int mask=1;mask<256;mask++){
+  party_state.x[actor]=200;party_state.y[actor]=44+actor*22;
+  animation_state.magic_targets=active[0]=active[1]=mask;
+  memset(src,240,sizeof(src));
+  for(int t=0;t<15;t++){
+   memset(out,0,sizeof(out));
+   for(int j=0;j<2;j++){
+    memcpy(animation_source,src[j],160);battle_workspace.map[72]=active[j];reads=0;
+    n[j]=j?pre_shot(out[j],back,t,6):scalar_shot(out[j],back,t,6);
+    active[j]=battle_workspace.map[72];memcpy(src[j],animation_source,160);
+   }
+   assert(n[0]&&n[0]==n[1]&&reads==(t?0:2)&&active[0]==active[1]);
+   assert(!memcmp(out[0],out[1],160)&&!memcmp(src[0],src[1],160));
+  }
+ }
+}
 int main(void){
+ missiles();
  uint8_t expected[160],out[160],raw[160];
  for(int back=0;back<2;back++)for(int actor=0;actor<4;actor++)for(party_page=0;party_page<2;party_page++){
   uint8_t*front=party_page?party_oam1:party_oam0;
   memset(front,0xa5,160);memset(animation_source,0xe2,160);
-  for(int step=0;step<2;step++){
+  for(int step=0;step<3;step++){
    for(int i=0;i<16;i++){
-    uint8_t *q=animation_source+40+4*i,b=pre_bubbles[step*16+i];
+    uint8_t *q=animation_source+40+4*i,b=pre_bubbles[(step&1)*16+i];
     q[0]=40+actor*28+8*(i>>2);q[3]=170+8*(i&3);
     q[1]=73+(b&15);q[2]=3|(b&192);
     if(back){q[3]=247-q[3];q[2]^=64;}
    }
    if(!step){
     assert(project(front,10,10,26,back?-16:-80,-33-actor*4)==26);
-    black_grid(out,back);memcpy(raw,animation_source,160);
+
    }else{
     assert(!memcmp(raw,animation_source,160));
     memcpy(expected,front,160);
     assert(project(expected,10,10,26,back?-16:-80,-33-actor*4)==26);
     assert(!memcmp(out,expected,160));
+    memcpy(front,out,160);
    }
+   black_grid(out,back,step?0:16);memcpy(raw,animation_source,160);
   }
  }
  return 0;

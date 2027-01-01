@@ -2802,7 +2802,13 @@ class Program {
         // from the west, before committing to the one-cell passage.
         for(uint cell=2;cell<=4;cell+=2){
          int x=Core.GetMemoryValue(7,at+cell),y=Core.GetMemoryValue(7,at+cell+1);
-         if(x>=16||x==15&&y<=6)return true;
+         // The south route crosses y=5 before turning at (21,5).
+         // Waiting for the entire room east of x=15 to empty can
+         // deadlock the controller even with the path already clear.
+         if(amurJourney){
+          if((x>=15&&x<=21&&y==5)||(x==21&&y>=3&&y<=4)||
+             (x==22&&y==3)||(x==23&&y>=3&&y<=7))return true;
+         }else if(x>=16||x==15&&y<=6)return true;
         }
         return false;
        }
@@ -2819,7 +2825,9 @@ class Program {
         Assert(PartyByte(256)==8,"Lower sewer thief "+Status());Snapshot("sewer-thief");
         // Enter the confusion packs with the wounded party restored using
         // the learned Cure command. Leave the measured rescue input intact.
-        Tend(100);
+        // Reserve Cure charges for later packs rather than spending
+        // another cast to top off the last few HP before the first.
+        Tend(90);
         // A second 286 can disable both thieves. Use the same learned
         // Cure between lower-floor encounters, while MP remains.
         recover=()=>Tend(100);

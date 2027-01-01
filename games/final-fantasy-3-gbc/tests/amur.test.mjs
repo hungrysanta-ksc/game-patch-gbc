@@ -1,5 +1,5 @@
-import {effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
-import {sewerPageClock} from '../tools/division-route.mjs';
+import {producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
@@ -7,7 +7,7 @@ import {makeMapAssets} from '../tools/map-assets.mjs';
 import {sourceObjects} from '../tools/object-assets.mjs';
 import {ariaSelection} from '../tools/aria-audit.mjs';
 import {amurScriptWalk} from '../tools/campaign-resume.mjs';
-import {amurColumnLease,amurFreezeBoundary,amurLodging,amurTile,amurEvent} from '../tools/amur-audit.mjs';
+import {amurChargeEdges,amurColumnLease,amurFreezeBoundary,amurLodging,amurTile,amurEvent} from '../tools/amur-audit.mjs';
 
 const {data}=await input(),maps=makeMapAssets(data,{verify:false}),g=maps.groups;
 function party(){
@@ -89,6 +89,28 @@ test('Charge boundary detects five distinct RGB values on either side and ignore
  }
 });
 
+test('B0E6 edge rows replaced in HBlank must survive on both LCD frames',()=>{
+ const page=lcdc=>({lcdc,vram:Buffer.alloc(16384),oam:Buffer.alloc(160),objPalette:Buffer.alloc(64)});
+ const hand=page(0x93),charge=page(0x93),lease=page(0x87);
+ hand.oam.set([74,136,29,0,82,136,31,0,98,136,43,0]);
+ charge.oam.set([98,120,67,0,74,136,29,0]);
+ lease.oam.set([74,136,74,0]);
+ const lcd=Buffer.alloc(160*144*3);
+ for(const s of [charge,lease])s.objPalette.writeUInt16LE(2,2);
+ for(let i=0;i<2;i++){
+  charge.vram[(29+i*2)*16]=lease.vram[(74+i)*16]=128;
+  lcd.set([13,0,3],3*((58+8*i)*160+128));
+ }
+ const edges=amurChargeEdges(hand,charge);
+ assert.throws(()=>amurColumnLease(edges,lease,lcd),/HBlank charge LCD/);
+ assert.equal(amurColumnLease(edges,lease,lcd,lcd).dots,2);
+ const missing=Buffer.from(lcd);missing[3*(66*160+128)]=0;
+ for(const pair of [[lcd,missing],[missing,lcd]])
+  assert.throws(()=>amurColumnLease(edges,lease,...pair),/dot missing/);
+ charge.oam[6]=30;
+ assert.throws(()=>amurChargeEdges(hand,charge),/Unexpected charge/);
+});
+
 test('8x16 edge lease preserves both rows through a vertical flip and rejects one lost dot',()=>{
  const plane=lcdc=>({lcdc,vram:Buffer.alloc(16384),oam:Buffer.alloc(160),objPalette:Buffer.alloc(64)});
  const a=plane(0x93),b=plane(0x87);
@@ -120,6 +142,24 @@ test('sewer captures keep the measured publication clock across a busy page flip
  assert.equal(sewerPageClock(s),112);
  samples.pop();
  assert.throws(()=>sewerPageClock(s),/Sewer capture sequence/);
+});
+
+test('previous sewer LCD needs both complete DMA bands across a single flip',()=>{
+ function frame(page,dma){
+  const field=Buffer.alloc(80);field[46]=page;field[34]=page===192?71:70;
+  const first=Buffer.alloc(160,page).toString('hex'),second=Buffer.alloc(48,page+1).toString('hex');
+  return {first,second,field:field.toString('hex'),clock:page===192?178:174,dma,ly:127,
+   physical:Buffer.concat([Buffer.alloc(112,dma),Buffer.alloc(48,dma+1)]).toString('hex'),
+   split:dma===220?'3070022c':'0070022c'};
+ }
+ const a=frame(220,220),p=frame(192,220),t=frame(192,192);
+ const run=(b,last)=>sewerPreviousFrame({flight:{samples:[a,b,p,last]},screen:{oam:t.physical}});
+ assert.equal(run(a,t).oamClock,174);
+ assert.equal(run(a,t).oam,p.physical);
+ assert.equal(run({...a,second:t.second},t),undefined);
+ assert.equal(run(a,{...t,split:a.split}),undefined);
+ assert.equal(run(a,{...t,ly:144}),undefined);
+ assert.equal(run({...a,physical:t.physical},t),undefined);
 });
 
 test('401 cost attribution isolates the caster and counts overlapping audio once',()=>{
@@ -215,4 +255,14 @@ test('BCB1 private cursor is built behind the second presentation, never the dis
   assert.throws(()=>wipeLookahead(bad,pages,3));
  }
  assert.throws(()=>wipeLookahead(log.slice(1),pages,3));
+});
+
+test('Complete producer calls separate VM, sweep, idle and return costs',()=>{
+ const row='pace-producer:wipe,8388608,1,4194304,2,3,2097152,1,4,1048576,2,1048576,1,3';
+ assert.deepEqual(producerCosts(row+'\n'+row).wipe,{vm:1,vmMs:500,vmWrites:2,
+  other:3,otherMs:83.333,otherWrites:1,idle:4,idlePerPacketMs:31.25,batches:2,
+  requests:1,peak:3,tailPerPacketMs:31.25,packetMs:250});
+ for(const bad of [row.slice(0,-1),row.replace(',4194304,2,',',4194304,24,'),
+  row.replace('8388608','0'),row.slice(0,-1)+'1',row+'\n'+row.slice(0,-1)+'2'])
+  assert.throws(()=>producerCosts(bad));
 });

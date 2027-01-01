@@ -185,6 +185,26 @@ export function sewerPageClock(s){
  return clock;
 }
 
+// During active drawing the PNG still holds the previous completed LCD frame.
+// A page flip between the last two stops is usable only with a matching
+// DMA address and both observed bands. Re-run DB58 for both generations.
+export function sewerPreviousFrame(s){
+ const [a,b,p,t]=s.flight.samples.slice(-4),f=unpack(a.field),g=unpack(t.field);
+ const full=r=>r.first.slice(0,224)+r.second;
+ if(p.dma===t.dma||a.dma!==f[46]||b.dma!==a.dma||p.dma!==a.dma||t.dma!==g[46]||
+    ![a,b,p,t].every(r=>r.ly<144&&[192,220].includes(r.dma)&&
+      r.split===(r.dma===220?'3070022c':'0070022c'))||
+    p.ly!==t.ly||t.physical!==s.screen.oam||t.physical!==full(t)||
+    p.physical!==full(a)||a.physical!==p.physical||b.physical!==p.physical||
+    b.first!==a.first||b.second!==a.second||p.first!==t.first||p.second!==t.second||
+    ((g.readUInt16LE(34)-f.readUInt16LE(34))&65535)!==1||
+    ![a,b,p].every(r=>r.field.slice(0,10)===t.field.slice(0,10)&&
+      r.field.slice(46,50)===t.field.slice(46,50)&&r.field.slice(80,88)===t.field.slice(80,88)))return;
+ f[73]=a.clock;
+ return {field:f.toString('hex'),oamClock:a.clock,oam:p.physical,
+  screen:{...s.screen,oam:p.physical},flight:{...s.flight,first:a.first,second:a.second}};
+}
+
 export async function auditLandings(data,r,q,projectLayout){
  const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),dir=q.home+'/Screenshots/';
  const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -217,6 +237,10 @@ export async function auditLandings(data,r,q,projectLayout){
   if((map===67||map===342)&&s.flight?.first){
    const f=unpack(s.field),clock=map===342&&s.flight.sewer&&s.flight.samples?sewerPageClock(s):s.oamClock;
    f[73]=clock;sample={field:f.toString('hex'),oamClock:clock};
+   if(map===342&&s.flight.sewer&&s.flight.samples){
+    const previous=sewerPreviousFrame(s);
+    if(previous)visible.push(previous);
+   }
   }
   if(s.flight?.submitted){
    // The physical OAM still belongs to the last completed DMA, while

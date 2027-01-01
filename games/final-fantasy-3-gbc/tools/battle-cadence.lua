@@ -43,6 +43,37 @@ do
   bin[k]=bin[k]+n
   if k==2 and (flags[2]~=0 or flags[3]~=0) then bin[5]=bin[5]+n end
  end
+ -- Attribute complete service calls at entry, independent of LCD
+ -- boundaries. A packet ends when the timer can see the new tail.
+ -- Separate sweep/restore-only packets, VM ticks and no-work polls.
+ local producer,call={},nil
+ local function profile(k,v,old,now)
+  if k==1 and v~=0 then
+   local owner=read(sym.animation_video_owner)
+   local name=owner==10 and read(sym.animation_state+102)==10 and 'wipe' or
+    owner==29 and 'spell'
+   if name and read(sym.turn_phase)==2 and read(sym.action_enabled)==1 then
+    local p=producer[name] or {0,0,0,0,0,0,0,0,0,0,0,0}
+    producer[name]=p
+    call={p=p,at=now,tick=read(sym.native_ticks),serial=read(sym.native_external_serial),n=0}
+   end
+  elseif call then
+   local p=call.p
+   if k==4 and v~=old then
+    local tick=read(sym.native_ticks)
+    local j=tick~=call.tick and 1 or 4
+    p[j]=p[j]+1;p[j+1]=p[j+1]+now-call.at
+    p[j+2]=p[j+2]+read(sym.native_queue+64*old+2)
+    call.at=now;call.n=call.n+1;call.tick=tick
+   elseif k==1 and v==0 then
+    local j=call.n==0 and 7 or 9
+    p[j]=p[j]+1;p[j+1]=p[j+1]+now-call.at
+    if read(sym.native_external_serial)~=call.serial then p[11]=p[11]+1 end
+    if call.n>p[12] then p[12]=call.n end
+    call=nil
+   end
+  end
+ end
  local function sample()
   if not watch then
    if not sewer() then return end
@@ -53,6 +84,7 @@ do
     flags[k]=read(p)
     watch[k]={p,emu.addMemoryCallback(function(_,v)
      charge()
+     if k==1 or k==4 then profile(k,v,flags[k],clock) end
      if k==1 and v~=0 then bin[6]=bin[6]+1 end
      if k==4 and v~=flags[k] then bin[7]=bin[7]+1 end
      if k==2 and v~=0 and flags[k]==0 then bin[8]=bin[8]+1 end
@@ -143,6 +175,7 @@ do
   for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end
   for i=1,#actions,6 do emu.log('pace-action:'..table.concat(actions,';',i,math.min(i+5,#actions))) end
   for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
+  for name,row in pairs(producer) do emu.log('pace-producer:'..name..','..rate..','..table.concat(row,',')) end
   for name,row in pairs(cost) do emu.log('pace-cost:'..name..','..rate..','..table.concat(row,',')) end
   if not meleeAudit then emu.log('pace-input:'..seed..','..dead) end
   for i=1,#steps,20 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+19,#steps))) end
