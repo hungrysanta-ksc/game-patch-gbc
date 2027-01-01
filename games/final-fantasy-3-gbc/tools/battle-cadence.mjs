@@ -243,6 +243,27 @@ export function castIntervals(hardware,times,{advance,charge,flight,hold}){
 // The first dirty page establishes the BG-only lease. Each subsequent
 // build must start after picture N's first presentation, with that
 // picture still latched, and alternate the inactive page exactly once.
+// Correlate the final transfer with the *first* LCDC publication of each
+// rebuilt picture. LY briefly reads 0 at the end of the blanking interval.
+export function wipeDmaLatency(flips,pages,builds){
+ let n=0,sameBlank=0,frames=0,slowest=0,previous;
+ for(let i=2;i<pages.length;i+=2){
+  const change=(+pages[i][4]-pages[i-2][4])&65535;
+  if(!change)continue;
+  const row=flips[n++];
+  check(change===1&&row?.length===8&&row.every(Number.isInteger),'Wipe DMA record');
+  const [t,k,dma,y,p,fast,display,page]=row;
+  check(k===i/2&&k<=36&&t===+pages[i][0]&&dma>=+pages[i-2][0]&&dma<=t&&
+   y>=0&&y<=153&&((p>=144&&p<=153)||p===0)&&
+   (fast===0||(fast===1&&t===dma&&dma>+pages[i-1][0]))&&
+   (page===0||page===1)&&page===display&&page!==previous,'Wipe DMA publication');
+  previous=page;
+  sameBlank+=Number(t===dma);frames+=t-dma;slowest=Math.max(slowest,t-dma);
+ }
+ check(n===builds&&n===flips.length,'Wipe DMA coverage');
+ return {sameBlank,frames,slowest};
+}
+
 export function wipeLookahead(events,pages,builds){
  const changed=[];
  for(let i=2;i<pages.length;i+=2){
@@ -355,6 +376,8 @@ export function auditCadence(data,q,log){
   transfers={builds,tiles,bytes,mapBytes,fullBytes};
   const ahead=rows('ahead').map(row=>row.map(Number));
   if(ahead.length)transfers.lookahead=wipeLookahead(ahead,pages,builds);
+  const flips=rows('flip').map(row=>row.map(Number));
+  if(flips.length)transfers.publication=wipeDmaLatency(flips,pages,builds);
  }
  // Serial persists through the victory script. Count only this command.
  const serial=steps.find(s=>s[9]===10&&s[10]===10)?.[4];

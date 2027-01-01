@@ -15,6 +15,38 @@ export function maskDirectory(names){
  check(pages.length&&pages.length===names.length,'Missing death mask page');
  return 'static const uint8_t*const death_masks[]={'+pages.join(',')+'};';
 }
+// BB94 advances a row through 26 positions. The end stamp can
+// still expose a gap, so preserve the last excursion beyond its ink.
+// Intern each column independently of the formation and the victim.
+export function deathBandTable(sets){
+ const ids=[],bands=[],lookup=new Map();
+ for(const {source} of sets){
+  check(source.length===10240,'Death stamp pair length');
+  for(const back of [0,1])for(let x=0;x<20;x++){
+   let first=26,after=0,tail=0;
+   for(let i=25;i>=0;i--){
+    const offset=back*5120+(back?6+i:25-i)*160+x;
+    let all=255,any=0;
+    for(let y=0;y<8;y++){
+     const mask=source[offset+20*y];
+     all&=mask;any|=mask;
+    }
+    if(all!==255)first=i;
+    if(i===25)tail=any;
+    else if(!after&&(any&~tail))after=i+1;
+   }
+   const key=first<<16|after<<8|tail;
+   if(!lookup.has(key)){
+    check(lookup.size<256,'BB94 column dictionary full');
+    lookup.set(key,lookup.size);bands.push(first,after,tail);
+   }
+   ids.push(lookup.get(key));
+  }
+ }
+ return 'static const uint8_t wipe_indices[]={'+ids.join(',')+'};\n'+
+  'static const uint8_t wipe_bands[]={'+bands.join(',')+'};\n';
+}
+
 export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=false,paired=false){
  const shared=paired?new DeathPool():null;
  const generated=[],rows=[],decl=[],proof=[],banks=[],traces=[false,true].map(back=>sourceDeath(rom,back).trace.filter((_,i)=>!(i&1)).slice(0,37)),stampSets=new Map();
@@ -121,6 +153,8 @@ export async function deathAssets(rom,gen,profiles,journey=false,worldRoute=fals
  }
  const fields=paired?'const uint8_t*cells;uint8_t stamp,bank,count,present;':
   'const uint8_t*cells,*bounds,*stamps;uint8_t bank,count,pool,half,back,present,stamp_bank,second_mask;';
- await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n#define DEATH_PROFILES '+views.length+'\n'+decl.join('\n')+'\ntypedef struct {'+fields+'} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n');
+ const assets='#define DEATH_PROFILES '+views.length+'\n'+decl.join('\n')+'\ntypedef struct {'+fields+'} DeathAsset;\nstatic const DeathAsset death_assets[]={'+rows.join(',')+'};\n';
+ await fs.writeFile(gen+'/death-assets.h','#include <stdint.h>\n'+(paired?
+  '#ifdef FF3_DEATH_BANDS\n'+deathBandTable(shared.stampSets.values())+'#else\n'+assets+'#endif\n':assets));
  await fs.writeFile(gen+'/../death-resources.json',JSON.stringify({source:'2F/B33E,BB0A..BDB9; 33/BF1E resource 13; no timed frame assets',profiles:proof,pooledPages:paired?pooledPages:undefined},null,2));return generated;
 }

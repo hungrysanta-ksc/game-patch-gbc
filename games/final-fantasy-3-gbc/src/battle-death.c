@@ -89,38 +89,21 @@ uint8_t ff3_death_slots(uint8_t*types,uint8_t mask,uint8_t reward,uint8_t*counts
 #include "text-vblank.h"
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
-/* BB94..BCCB advances row r by clamp(frame-r,0,25). Index the
- * resident graphics-13 stamps by that displacement once per wipe.
- * The edge is NOT monotone. Only a fully white prefix and a fully
- * black suffix can bypass the original bitplane compositor.
+/* The stamp envelope is immutable per projection and direction.
  * D740 is free until residual objects are unpacked. */
+#define FF3_DEATH_BANDS
+#include "death-assets.h"
 #define first ((uint8_t*)0xd740)
 #define after ((uint8_t*)0xd754)
 #define tail_bits ((uint8_t*)0xd768)
-void ff3_death_bands(uint8_t bank,const uint8_t*stamps,const uint8_t*edges,uint8_t back) BANKED {
- uint8_t i,x,j,id,v,bits[8],*p=battle_workspace.map,*seen=p+640,*white=seen+32,flag;
- for(i=0;i<4;i++){ff3_party_copy(bank,stamps+160u*i,p+160u*i,160);ff3_native_service();}
- memset(seen,0,64);memset(first,26,20);memset(after,0,20);
- /* At the final displacement the stamp may still expose the empty
-  * gap between slots. Walk backwards and include every earlier bit
-  * outside this final envelope, even if it reappears for one frame. */
- for(i=26;i;){
-  i--;p=battle_workspace.map+20u*(back?6+i:25-i);
-  for(x=0;x<20;x++){
-   id=p[x];flag=1u<<(id&7);
-   if(!(seen[id>>3]&flag)){
-    uint8_t all=255;
-    ff3_party_copy(bank,edges+8u*id,bits,8);
-    v=0;for(j=0;j<8;j++){v|=bits[j];all&=bits[j];}
-    if(all==255)white[id>>3]|=flag;
-    seen[id>>3]|=flag;text_staging[id]=v;ff3_native_service();
-   }
-   if(!(white[id>>3]&flag))first[x]=i;
-   if(i==25)tail_bits[x]=text_staging[id];
-   else if(!after[x]&&(text_staging[id]&~tail_bits[x]))after[x]=i+1;
-  }
-  ff3_native_service();
+void ff3_death_bands(uint8_t stamp,uint8_t back) BANKED {
+ const uint8_t*p=wipe_indices+40u*stamp+(back?20:0);
+ uint8_t x;
+ for(x=0;x<20;x++){
+  const uint8_t*b=wipe_bands+3u*(*p++);
+  first[x]=b[0];after[x]=b[1];tail_bits[x]=b[2];
  }
+ ff3_native_service();
 }
 /* A fully erased cell has no remaining BG or residual OBJ ink. */
 void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED {
@@ -181,7 +164,7 @@ void ff3_wipe_intervals(uint8_t bank,const uint8_t*bounds,uint8_t slots,uint8_t 
 #include "battle-cell-pool.h"
 #include "battle-death-video.h"
 #define edge_spans ((uint8_t*)0xd860)
-#define phase (*(uint8_t*)0xd7a5)
+#define phase (*(volatile uint8_t*)0xd7a5)
 #define heads (battle_workspace.map+352)
 #define links (heads+32)
 #define originals (links+156)
@@ -238,10 +221,42 @@ void ff3_wipe_batch(uint16_t tail,uint8_t page,uint8_t y,uint8_t end) NONBANKED;
 static void send_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end){
  if(y<end){ff3_wipe_rows(page,attr,y,end);ff3_native_service();}
 }
+/* BCB1 publishes after the column write. At the third changed page
+ * both terrain pages have been published and the shared OAM is final.
+ * A previous repeat must have completed BEFORE a visible scanline.
+ * This excludes both a same-blank double acknowledgement and LY 153's
+ * short reset to zero. Synchronous builds still use the normal IRQ. */
+extern volatile uint8_t party_pending,death_video_picture;
+extern volatile uint16_t party_serial,death_preparations;
+static uint8_t can_latch(uint8_t seeded){
+ uint8_t ly;
+ if(!seeded||party_pending||((Ff3Death*)0xd800)->wait!=1)return 0;
+ ly=LY_REG;return ly>0&&ly<144;
+}
+static void latch_map(uint8_t page,uint8_t frame){
+ uint8_t ly;
+ if(text_transfer_fault||resident_page==page)return;
+ /* Only the LCDC bit write needs the short interrupt guard. The OAM
+  * shadow, terrain banks and line program remain unchanged. */
+ CRITICAL {
+  ly=LY_REG;
+  if(ly>=144&&ly<=151&&(STAT_REG&3)==1){
+   LCDC_REG=(LCDC_REG&0xf7)|(page<<3);
+   resident_page=page;
+  }
+ }
+ if(resident_page==page){
+  death_video_picture=frame;
+  death_preparations++;
+  party_serial++;
+  phase=3;
+ }
+}
 /* The first page uses the common builder. On the second, restore A247
  * once to pin pristine tile IDs. Never mask the previous frame's COW
  * tile: edge dots can reappear, and the pools alternate with the page. */
 uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page,uint8_t frame) BANKED {
+ uint8_t seeded=phase==2;
  if(phase==1){
   ff3_pool_map(battle_workspace.map,0);
   send_rows(page,1,0,11);
@@ -251,8 +266,10 @@ uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mas
  if(death_video_error)return 0;
  if(low[page]<high[page]){
   uint16_t tail=ff3_cell_pool_tail();
+  uint8_t latch=can_latch(seeded);
   if(cell_pool_error)return 0;
   ff3_wipe_batch(tail,page,low[page],high[page]);
+  if(latch)latch_map(page,frame);
   ff3_native_service();
  }else if(!ff3_cell_pool_finish())return 0;
  low[page]=11;high[page]=0;

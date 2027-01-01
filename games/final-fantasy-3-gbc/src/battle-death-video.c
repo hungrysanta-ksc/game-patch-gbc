@@ -324,7 +324,7 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
 /* D800..D853 is the live shift register. D860..D93B borrows the
  * released effect workspace until the next owner, below D950 DMA. */
 #define spans ((uint8_t*)0xd860)
-void ff3_death_bands(uint8_t bank,const uint8_t*stamps,const uint8_t*edges,uint8_t back) BANKED;
+void ff3_death_bands(uint8_t stamp,uint8_t back) BANKED;
 uint8_t ff3_death_span(const uint8_t*c) BANKED;
 void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED;
 /* Only a sole BG owner is guaranteed to cover all the ink in the
@@ -385,13 +385,12 @@ uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
 }
 static void prepare_wipe(void){
  const DeathAsset*a=death_assets+resident_profile-4;
- const DeathStamp*s=death_stamp_pages+a->stamp;
- uint8_t i,bank=s->bank;
+ uint8_t i;
  wipe_phase=0;ff3_pool_directory(wipe_directory);
  ff3_wipe_intervals(a->bank,a->cells+4u*a->count,a->present&animation_state.mask&~resident_dead,DEATH_BACK);
  memset(spans,255,a->count);
  if(scene_formation==348)return; /* independent lower projection */
- ff3_death_bands(bank,s->stamps+(DEATH_BACK?640u:0u),death_edge_pages[bank==255?4:bank-17],DEATH_BACK);
+ ff3_death_bands(a->stamp,DEATH_BACK);
  for(i=next_cell(a->bank,a->cells,0,a->count,animation_state.mask&~resident_dead);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,animation_state.mask&~resident_dead)){
   read_cell(a,i);spans[i]=ff3_death_span(cell);ff3_native_service();
  }
@@ -486,7 +485,12 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
 #ifdef FF3_PAIRED
  prepared:
 #endif
- elapsed=ff3_clock_now()-begin;death_prepare_ticks+=elapsed;if(elapsed>death_prepare_max)death_prepare_max=elapsed;death_preparations++;return 1;
+ elapsed=ff3_clock_now()-begin;death_prepare_ticks+=elapsed;if(elapsed>death_prepare_max)death_prepare_max=elapsed;
+#ifdef FF3_PAIRED
+ if(!d||wipe_phase!=3)
+#endif
+  death_preparations++;
+ return 1;
 }
 void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}
 void ff3_death_video_reset(void) BANKED {
@@ -635,7 +639,14 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   if(ok)ok=ff3_enemy_build(resident_page^1,0,preview,animation_state.mask);
   party_work=2;ff3_effect_wait();animation_video_frames++;
   if(!ok){if(!death_video_error)death_video_error=7;goto fault;}
-  memcpy(death,preview,sizeof(*death));active=2;party_work=0;return 0;
+  memcpy(death,preview,sizeof(*death));
+  if(wipe_phase==3){
+   /* The DMA tail already switched LCDC on a distinct VBlank. Only
+    * the first publication is consumed. Keep the second wait intact. */
+   wipe_phase=2;animation_video_frames++;
+   if(!ff3_death_ack(death,death->ticket)){death_video_error=7;goto fault;}
+  }else active=2;
+  party_work=0;return 0;
  }
 #endif
  if(death->wait==2&&changed()){
