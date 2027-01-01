@@ -1,4 +1,4 @@
-import {wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -422,4 +422,16 @@ test('BCB1 separates setup, first publication, repeat and release across 37 stag
  assert.throws(audit,/OAM sample/);
  shadows.pop();
  assert.throws(audit,/Complete BCB1/);
+});
+
+test('DMA to LCDC tracks both paths, page alternation and counter wrap',()=>{
+ const pages=[65535,0,0,1].flatMap((n,i)=>[0,1].map(j=>[10*i+j,i,'',0,n]));
+ const a=[10,1,9,152,147,0,0,0],b=[30,3,30,148,151,1,1,1];
+ const audit=rows=>wipeDmaLatency(rows,pages,2);
+ assert.deepEqual(audit([a,b]),{sameBlank:1,frames:1,slowest:1});
+ for(const rows of [[a],[a,b,b],[a,a],[b,a]])assert.throws(()=>audit(rows));
+ for(const [i,value] of [31,2,29,154,23,2,0,0].entries()){
+  const bad=b.slice();bad[i]=value;assert.throws(()=>audit([a,bad]));
+ }
+ assert.throws(()=>audit([a,[...b.slice(0,6),0,0]]));
 });

@@ -32,6 +32,7 @@ do
  -- first, then the pending transfer, OAM publication, or foreground work.
  -- Compare using the same end-of-LCD owner as pace-step. No ROM counters.
  local cost,watch,flags={},nil,{}
+ local flips,dma={}
  local pending=sym.text_transfer_max_frames+2
  local clock,rate,bin
  local function empty() return {0,0,0,0,0,0,0,0} end
@@ -95,6 +96,8 @@ do
      if k==1 and v~=0 then bin[6]=bin[6]+1 end
      if k==4 and v~=flags[k] then bin[7]=bin[7]+1 end
      if k==2 and v~=0 and flags[k]==0 then bin[8]=bin[8]+1 end
+     if k==2 and v==0 and flags[k]~=0 and read(sym.animation_video_owner)==10 and
+        read(sym.animation_state+102)==10 then dma={frame,read(0xff44)} end
      flags[k]=v
     end,emu.callbackType.write,p,p,emu.cpuType.gameboy)}
    end
@@ -164,6 +167,40 @@ do
   end
   if s~=last then finish();at=frame;last=s end
  end,emu.eventType.endFrame)
+ local function publication(direct)
+  local baseCursor=direct and 0xd93d or 0xd841
+  local picture=read(sym.death_video_picture)
+  local display=(read(0xff40)>>3)&1
+  if (not meleeAudit) and #pictures%2==0 and dma then
+   flips[#flips+1]=table.concat({frame,picture,dma[1],dma[2],read(0xff44),direct and 1 or 0,display,read(sym.resident_page)},',')
+   dma=nil
+  end
+  -- Actual BG tile bitplanes, excluding the unrelated terrain and UI.
+  dead=hex(sym.animation_state+32,8)
+  local oam=0
+  for i=0,159 do oam=(oam*33+emu.read(i,44))&0xffffffff end
+  shadows[#shadows+1]=table.concat({frame,read(sym.party_page),oam},',')
+  local base=0x1840+display*1024
+  local h=0
+  for y=0,10 do for x=0,19 do
+   local p=base+y*32+x
+   local tile=emu.read(p,43)
+   local attr=emu.read(p+0x2000,43)
+   h=(h*33+attr)&0xffffffff
+   for j=0,15 do h=(h*33+emu.read(0x2000+tile*16+j,43))&0xffffffff end
+  end end
+  local function word(p) return read(p)+256*read(p+1) end
+  pictures[#pictures+1]=table.concat({frame,read(sym.death_video_picture),hex(baseCursor,13),h,
+   word(sym.death_preparations),word(sym.text_transfer_bytes),word(sym.cell_pool_written)},',')
+ end
+ -- A completed map latch can retain the settled hardware OAM. Its
+ -- BB94 cursor still lives in the preview until the caller resumes.
+ emu.addMemoryCallback(function(_,v)
+  if v==3 and read(0xd7a5)==2 and sewer() and read(sym.action_enabled)==1 and
+     read(sym.animation_video_owner)==10 and read(sym.animation_state+102)==10 then
+   publication(true)
+  end
+ end,emu.callbackType.write,0xd7a5,0xd7a5,emu.cpuType.gameboy)
  emu.addMemoryCallback(function(_,v)
   if v~=0 or read(sym.party_pending)==0 or not sewer() or read(sym.action_enabled)~=1 then return end
   -- Include weapon swings, contact and damage numbers as well as spells.
@@ -184,23 +221,7 @@ do
    spells[#spells+1]=table.concat({frame,read(sym.command_serial),h},',')
   end
   if read(sym.animation_video_owner)~=10 or read(sym.animation_state+102)~=10 then return end
-  -- Actual BG tile bitplanes, excluding the unrelated terrain and UI.
-  dead=hex(sym.animation_state+32,8)
-  local oam=0
-  for i=0,159 do oam=(oam*33+emu.read(i,44))&0xffffffff end
-  shadows[#shadows+1]=table.concat({frame,read(sym.party_page),oam},',')
-  local base=0x1840+read(sym.resident_page)*1024
-  local h=0
-  for y=0,10 do for x=0,19 do
-   local p=base+y*32+x
-   local tile=emu.read(p,43)
-   local attr=emu.read(p+0x2000,43)
-   h=(h*33+attr)&0xffffffff
-   for j=0,15 do h=(h*33+emu.read(0x2000+tile*16+j,43))&0xffffffff end
-  end end
-  local function word(p) return read(p)+256*read(p+1) end
-  pictures[#pictures+1]=table.concat({frame,read(sym.death_video_picture),hex(0xd841,13),h,
-   word(sym.death_preparations),word(sym.text_transfer_bytes),word(sym.cell_pool_written)},',')
+  publication(false)
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addEventCallback(function()
   if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
@@ -209,6 +230,7 @@ do
    emu.log('pace-scope:'..table.concat({acquired,battle,leaving,restored},','))
    for i=1,#panels,24 do emu.log('pace-panel:'..table.concat(panels,';',i,math.min(i+23,#panels))) end
   end
+  for i=1,#flips,15 do emu.log('pace-flip:'..table.concat(flips,';',i,math.min(i+14,#flips))) end
   for i=1,#shadows,24 do emu.log('pace-shadow:'..table.concat(shadows,';',i,math.min(i+23,#shadows))) end
   for i=1,#ahead,12 do emu.log('pace-ahead:'..table.concat(ahead,';',i,math.min(i+11,#ahead))) end
   for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end

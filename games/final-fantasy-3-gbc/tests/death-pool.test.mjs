@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {maskDirectory} from '../tools/death-assets.mjs';
+import {deathBandTable,maskDirectory} from '../tools/death-assets.mjs';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -284,11 +284,13 @@ int main(void){
 // Run the actual paired bounds builder. A false "untouched" or "cleared"
 // classification loses dots, even if the next frame happens to look right.
 test('BB94 fast spans preserve all 37 pictures and both orientations',{skip:!process.env.FF3_HOST_CC},async()=>{
- const {data}=await input(),chunks=[];
+ const {data}=await input(),chunks=[],sets=[];
  for(const back of [false,true])for(const formation of [0,401]){
   const a=deathOwnership(data,{formation,back,counts:[formation?8:4,0,0,0]});
   const cells=deathCells(a),p=a.p;
   const stamps=deathStamps(back,a.glyphs,p.enemyXOffset,p.gap,p.columns);
+  const unused=Buffer.alloc(stamps.length,255);
+  sets.push({source:Buffer.concat(back?[unused,stamps]:[stamps,unused])});
   // A complete owner mask is a proof of an empty BG glyph only for a
   // sole owner. Test both planes, not the rectangle of the source sprite.
   for(const {tile,parts} of cells)if(parts.length===1){
@@ -326,6 +328,7 @@ static uint8_t first[20],after[20],tail_bits[20],text_staging[256];
 static struct {uint8_t map[704];} battle_workspace;
 void ff3_native_service(void){}
 void ff3_party_copy(uint8_t b,const void*s,void*d,uint16_t n){memcpy(d,s,n);}
+${deathBandTable(sets)}
 ${fn('ff3_death_bands')}
 ${fn('ff3_death_span')}
 int main(void){
@@ -335,7 +338,7 @@ int main(void){
  for(int n=0;n<4;n++){
   int back=fgetc(f),cells=fgetc(f),count=fgetc(f);
   assert(fread(stamps,1,640,f)==640&&fread(edges,8,count,f)==count&&fread(x,13,37,f)==37);
-  ff3_death_bands(1,stamps,edges,back);
+  ff3_death_bands(n,back);
   for(int k=0;k<cells;k++){
    assert(fread(c,1,40,f)==40);
    int span=ff3_death_span(c),start=span&31;
@@ -407,7 +410,30 @@ ${fn('interval')}
 ${fn('schedule')}
 ${fn('update_edges')}
 ${fn('send_rows')}
+#define CRITICAL if(1)
+static uint8_t LY_REG,STAT_REG,LCDC_REG,party_pending,resident_page,death_video_picture,phase;
+static uint16_t party_serial,death_preparations;
+static struct {uint8_t wait;} preview_source;
+${fn('can_latch').replace('((Ff3Death*)0xd800)->wait','preview_source.wait')}
+${fn('latch_map')}
 int main(void){
+ for(int page=0;page<=1;page++)for(int line=0;line<154;line++){
+  LY_REG=line;preview_source.wait=1;
+  assert(can_latch(1)==(line>0&&line<144));
+  assert(!can_latch(0));party_pending=1;assert(!can_latch(1));party_pending=0;
+  preview_source.wait=2;assert(!can_latch(1));
+  for(int mode=0;mode<4;mode++)for(int fault=0;fault<2;fault++){
+   int ok=line>=144&&line<=151&&mode==1&&!fault;
+   STAT_REG=mode;text_transfer_fault=fault;phase=2;resident_page=1-page;
+   LCDC_REG=0xf7|(resident_page<<3);death_video_picture=11;
+   party_serial=death_preparations=0;
+   latch_map(page,12);latch_map(page,12);
+   assert(resident_page==(ok?page:1-page)&&phase==2+ok);
+   assert(LCDC_REG==(0xf7|(resident_page<<3))&&death_video_picture==11+ok);
+   assert(party_serial==ok&&death_preparations==ok);
+  }
+ }
+ text_transfer_fault=0;
  for(int back=0;back<2;back++)for(int r=0;r<13;r++)
  for(int lo=0;lo<32;lo++)for(int hi=lo;hi<32;hi++){
   memset(redraw,0,37);interval(r,lo,hi,back);
