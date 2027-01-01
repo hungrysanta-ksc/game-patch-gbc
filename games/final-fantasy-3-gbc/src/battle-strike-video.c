@@ -273,6 +273,24 @@ static uint8_t pre_shot(uint8_t*out,uint8_t back,uint8_t t,uint8_t n){
  }
  return n;
 }
+#ifdef FF3_PAIRED
+/* B1F8 at tick 4k+2 keeps the cast pose, wand and all 16 bubble
+ * positions. Update the tile and flips of the checked grid, including
+ * the raw source shadow. Reproject and check every new wand at 4k. */
+static void black_grid(uint8_t*out,uint8_t back){
+ uint8_t *src=animation_source+40,*dst=out+40,i,b;
+ /* Explicit copies keep SDCC from reusing the selected source
+  * register for the destination in memcpy. */
+ if(party_page)memcpy(out,party_oam1,160);
+ else memcpy(out,party_oam0,160);
+ for(i=0;i<16;i++,src+=4,dst+=4){
+  b=pre_bubbles[16+i];
+  dst[2]=src[1]=73+(b&15);src[2]=(3|(b&192))^(back?64:0);
+  dst[3]=3|((src[2]&192)>>1);
+ }
+ ff3_native_service();
+}
+#endif
 static uint8_t precast(void){
  uint8_t white=animation_state.summon?0:pre_school[animation_state.spell],limit=animation_state.summon?81:white?64:44,*active=battle_workspace.map+72;
  uint8_t page=party_page^1,*out=page?party_oam1:party_oam0,back=party_state.battle_type==0x88,i,j,n=6;
@@ -281,8 +299,11 @@ static uint8_t precast(void){
  /* 33/B0D8..B0E6. Black bubbles change on bit 1 and the wand on bit 2.
   * The second NMI still publishes the full checked shadow. Neither
   * white stars nor summon particles share this period. */
- if((frame&1)&&frame<44&&!white&&!animation_state.summon){
-  page=party_page;goto charge_ready;
+ if((frame&3)&&frame<44&&!white&&!animation_state.summon){
+  if(frame&1){page=party_page;goto charge_ready;}
+  black_grid(out,back);
+  if(battle_workspace.map[152])ff3_charge_pairs(out,frame,pre_wands[frame>>2],back);
+  goto pins;
  }
 #endif
  if(animation_state.summon&&frame==81){ff3_dense_stop();return ff3_action_oam_begin(animation_base,8+actor*6,6)?2:0;}
@@ -358,6 +379,7 @@ static uint8_t precast(void){
   }
  }
 #ifdef FF3_PAIRED
+ pins:
  if(battle_workspace.map[152]){
   memcpy(out+56,battle_workspace.map+144,4);
   memcpy(out+72,battle_workspace.map+148,4);

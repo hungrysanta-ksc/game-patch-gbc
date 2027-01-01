@@ -538,3 +538,52 @@ int main(void){
   }
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('B1F8 bubble update matches full raw and projected shadows in both directions',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-bubbles-'));
+ try{
+  const {data}=await input(),at=16+0x33*8192+(0xaeb2&8191);
+  const code=await fs.readFile('src/battle-strike-video.c','utf8');
+  const grid=code.match(/^static void black_grid\([\s\S]*?^}/m)[0];
+  const project=code.match(/^static uint8_t project\([\s\S]*?^}/m)[0];
+  await fs.writeFile(path.join(dir,'grid.c'),`
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+static const uint8_t pre_bubbles[]={${[...data.subarray(at,at+32)]}};
+static uint8_t party_page,animation_source[160],party_oam0[160],party_oam1[160];
+void ff3_native_service(void){}
+${project}
+${grid}
+int main(void){
+ uint8_t expected[160],out[160],raw[160];
+ for(int back=0;back<2;back++)for(int actor=0;actor<4;actor++)for(party_page=0;party_page<2;party_page++){
+  uint8_t*front=party_page?party_oam1:party_oam0;
+  memset(front,0xa5,160);memset(animation_source,0xe2,160);
+  for(int step=0;step<2;step++){
+   for(int i=0;i<16;i++){
+    uint8_t *q=animation_source+40+4*i,b=pre_bubbles[step*16+i];
+    q[0]=40+actor*28+8*(i>>2);q[3]=170+8*(i&3);
+    q[1]=73+(b&15);q[2]=3|(b&192);
+    if(back){q[3]=247-q[3];q[2]^=64;}
+   }
+   if(!step){
+    assert(project(front,10,10,26,back?-16:-80,-33-actor*4)==26);
+    black_grid(out,back);memcpy(raw,animation_source,160);
+   }else{
+    assert(!memcmp(raw,animation_source,160));
+    memcpy(expected,front,160);
+    assert(project(expected,10,10,26,back?-16:-80,-33-actor*4)==26);
+    assert(!memcmp(out,expected,160));
+   }
+  }
+ }
+ return 0;
+}`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'grid.exe':'grid';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','grid.c','/Fe:'+exe]:['-std=c11','grid.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

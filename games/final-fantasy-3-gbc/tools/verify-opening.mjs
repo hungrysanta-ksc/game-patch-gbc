@@ -417,6 +417,7 @@ if(valleyResume){
    trip.volley=auditSewerVolley(data,q);
    const {auditCadence}=await import('./battle-cadence.mjs');
    trip.cadence=auditCadence(data,q,log);
+   if(!reuse)check(trip.cadence.transfers?.lookahead?.pending>0,'401 hidden wipe build during repeat');
    if(!reuse||trip.cadence.hardware)check(trip.cadence.costs&&trip.cadence.hardware?.length&&
     trip.cadence.consumed===trip.cadence.delayTickets,'401 effect clock, waits and published OAM');
   }else if(kraken){

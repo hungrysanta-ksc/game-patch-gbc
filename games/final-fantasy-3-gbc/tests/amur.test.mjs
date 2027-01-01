@@ -1,4 +1,4 @@
-import {effectCosts,waitTickets,consumedWaits,castIntervals} from '../tools/battle-cadence.mjs';
+import {effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
 import {sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -203,4 +203,16 @@ test('B0E6 and B31B preserve every paired and locked page in both rows',()=>{
   times[advance]=times[advance-1];
   assert.throws(()=>castIntervals(hashes,times,opt));
  }
+});
+
+test('BCB1 private cursor is built behind the second presentation, never the displayed page',()=>{
+ // First full build at 1, then two hidden builds at 2 and 4, across counter wrap.
+ const pages=[65534,65535,0,0,1].flatMap((n,i)=>[0,1].map(j=>[10*i+j,i,'',0,n]));
+ const log=[[10,1,1,0,1,3],[31,3,3,1,0,8]];
+ assert.deepEqual(wipeLookahead(log,pages,3),{prepared:2,pending:1});
+ for(const k of [0,1,2,3,4,5]){
+  const bad=log.map(e=>e.slice());bad[1][k]++;
+  assert.throws(()=>wipeLookahead(bad,pages,3));
+ }
+ assert.throws(()=>wipeLookahead(log.slice(1),pages,3));
 });

@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "c202c3d46d26e974d6150ee8dcce51af642be9b35120ca0bf0a7c3305b850276",
+      "sha256": "13368fdfff07e0f42961b262e940ecf164e95112f76b51ff35d8ce0073245f5e",
       "sites": [
         {
           "line": 48,
@@ -668,7 +668,7 @@
     },
     {
       "path": "src/battle-strike-video.c",
-      "sha256": "4ff27ba1b045b1e03c2dbc403ee01dd7b91b237e6e8dde8b7b8b766f48acdc5a",
+      "sha256": "7b226800e0cab0e72102bc3bd009d204a3948ccf7c4da925d25ebf73d2a82a36",
       "sites": [
         {
           "line": 74,

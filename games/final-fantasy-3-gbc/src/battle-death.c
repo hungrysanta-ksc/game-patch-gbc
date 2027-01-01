@@ -183,13 +183,13 @@ static void send_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end){
 /* The first page uses the common builder. On the second, restore A247
  * once to pin pristine tile IDs. Never mask the previous frame's COW
  * tile: edge dots can reappear, and the pools alternate with the page. */
-uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page) BANKED {
+uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page,uint8_t frame) BANKED {
  if(phase==1){
   ff3_pool_map(battle_workspace.map,0);
   send_rows(page,1,0,11);
   schedule(bank,cells,count,mask);phase=2;
  }
- update_edges(((Ff3Death*)0xd800)->frame);
+ update_edges(frame);
  if(death_video_error||!ff3_cell_pool_finish())return 0;
  send_rows(page,0,low[page],high[page]);
  low[page]=11;high[page]=0;

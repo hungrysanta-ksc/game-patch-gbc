@@ -3,10 +3,22 @@
 do
  local frame,last,at,steps,pictures=0,'',0,{},{}
  local seed,dead
+ local ahead={}
  local spells,actions,waits={},{},{}
  local function sewer()
   return read(sym.scene_phase)==3 and read(sym.scene_formation)==145 and read(sym.scene_formation+1)==1
  end
+ -- D94B is the frame byte of the private BB94 copy. Watch the
+ -- copy only, not the subsequent advance to the next frame.
+ -- Record the page and pending repeat before the new mask is built.
+ emu.addMemoryCallback(function(_,v)
+  if not meleeAudit and v==read(0xd84f) and sewer() and read(sym.action_enabled)==1 and
+     read(sym.animation_video_owner)==10 and read(sym.animation_state+102)==10 and
+     read(0xd850)==1 and read(0xd7a5)~=0 then
+   ahead[#ahead+1]=table.concat({frame,read(0xd84f),read(sym.death_video_picture),
+    read(sym.resident_page),read(sym.party_pending),#pictures},',')
+  end
+ end,emu.callbackType.write,0xd94b,0xd94b,emu.cpuType.gameboy)
  -- A long producer tick can span an LCD boundary, followed by two
  -- deadlines before the next endFrame. Count actual 0A consumptions.
  emu.addMemoryCallback(function(_,v)
@@ -127,6 +139,7 @@ do
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addEventCallback(function()
   if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
+  for i=1,#ahead,12 do emu.log('pace-ahead:'..table.concat(ahead,';',i,math.min(i+11,#ahead))) end
   for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end
   for i=1,#actions,6 do emu.log('pace-action:'..table.concat(actions,';',i,math.min(i+5,#actions))) end
   for i=1,#spells,15 do emu.log('pace-spell:'..table.concat(spells,';',i,math.min(i+14,#spells))) end
