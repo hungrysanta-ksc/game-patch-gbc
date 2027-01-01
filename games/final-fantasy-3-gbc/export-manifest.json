@@ -4492,8 +4492,8 @@
     },
     {
       "path": "src/battle-numerals.c",
-      "bytes": 2098,
-      "sha256": "9e57f584796ffa562b87d13b7c635cc781a3de064b75a7b5fc1627c21c1f764e",
+      "bytes": 2421,
+      "sha256": "891cc04b1e6723c43dae9dddbcf176d436afd06b3ae75c3529ef93c78c5e7de6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4829,7 +4829,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 48658,
-      "sha256": "903b24e872090e5f5292075bd8607a32f77c01d07ee2f47dec8191dda9ebb5f1",
+      "sha256": "9931261a4b6c47f7ef90abcf74987274c9a72cb1a56ccd2734dcd8cc32cecc97",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 371583,
-      "sha256": "17ba8f8b27e573ce3d64b833cb367e5b339da9bc31e1a0362f3d46df7cdf2359",
+      "bytes": 371719,
+      "sha256": "c27a6cb6a82a9145c25a8a6cdcced9f6938439c2120cf9128833d28521503919",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5170,8 +5170,8 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "bytes": 23699,
-      "sha256": "cc80d414f318e26d051ebd232ddfc22115977eed0e21d99c6816917cb16c7f98",
+      "bytes": 24084,
+      "sha256": "7a4fa641e2cbaeb6ae08aaec7f314af192e0aad0f6c467099b9caaf467e33ceb",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5902,14 +5902,14 @@
     },
     {
       "path": "tools/battle-cadence.lua",
-      "bytes": 8425,
-      "sha256": "4944918d88fd4a29f7c683454961abaf312643c6e49a7e518bfe93194f18b92e",
+      "bytes": 8457,
+      "sha256": "15781020c76de8611fab43b85b6e18fd0aebfe3e1f3cdc7835394e62a15b6aac",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/battle-cadence.mjs",
-      "bytes": 22909,
-      "sha256": "e61750840234f5abcb9efe3f05de155dbee027d275c326405e1e42ff958b55b8",
+      "bytes": 24437,
+      "sha256": "0f97f053574f28da2c83d77f96d71c5613c9eea570016d02a010283079a3a262",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5920,8 +5920,8 @@
     },
     {
       "path": "tests/amur.test.mjs",
-      "bytes": 15318,
-      "sha256": "873a4668a1ca3d6c4cd8ec281dab54ca9b290f8b29cbff7ca9391d1ecfb89115",
+      "bytes": 17417,
+      "sha256": "c0b62c2fabe654583bfbde5cd6e595030da2b45fc8e229beeabd1749a9febc4c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6466,8 +6466,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 43505,
-      "sha256": "0c1c5fcdad8c92674943d224a5da897984f3adde3212eaed81e240cf662bd1bf",
+      "bytes": 43590,
+      "sha256": "ddec693933676181757f2cae6d17c4220aff8be5dee5922fa7d40ea866710c07",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6730,8 +6730,8 @@
     },
     {
       "path": "tools/division-route.mjs",
-      "bytes": 26691,
-      "sha256": "719257b5633b3fc927ee4cbdf7c34d7b66ad68daf76fc8e48b25190da6b8cefc",
+      "bytes": 27209,
+      "sha256": "7b9355f5fcd17c5b7641e8879307f3679e76a73f8fe864719c23fc7146f4b1cb",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 177319,
-      "sha256": "4c91623aae32768a73542a8d39564ffa07693efd83aa70450b80c3f8ceb19262",
+      "bytes": 182951,
+      "sha256": "59a1aff63658e02007e74a1a0d55c94c39414f5da5391b765e61ab3d413c498a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

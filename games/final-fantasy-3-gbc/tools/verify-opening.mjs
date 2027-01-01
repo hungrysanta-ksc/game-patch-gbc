@@ -391,7 +391,7 @@ const rest=bossRest?auditBossRest(q,kraken?'altar':hein?'approach':fire?'fire':d
 const sound=await auditJourneyAudio(data,dir,q,log);
 if(melee){
  const {auditMelee,meleeWipes,producerCosts}=await import('./battle-cadence.mjs');
- const timing=campaignBossTiming(q,401),combat=auditMelee(q,log),producer=producerCosts(log);
+ const timing=campaignBossTiming(q,401),combat=auditMelee(q,log,!reuse),producer=producerCosts(log);
  if(!reuse)check(producer.wipe?.requests===8,"Eight melee wipe sound requests");
  const report={romSha256,frames:q.frames,stack:q.stack.untouched,timing,combat,producer,wipes:meleeWipes(data,log),
   requests:sound.requests.length,writes:sound.bus[6],spread:sound.timerSpreadMs,sfx:sound.requests.filter(r=>r.op===7).length};
@@ -418,6 +418,7 @@ if(valleyResume){
    trip.volley=auditSewerVolley(data,q);
    const {auditCadence}=await import('./battle-cadence.mjs');
    trip.cadence=auditCadence(data,q,log);
+   if(!reuse)check(trip.cadence.costs?.numbers,'401 numeral clock coverage');
    if(!reuse)check(trip.cadence.producer.spell&&trip.cadence.producer.wipe,'401 audio producer coverage');
    if(!reuse)check(trip.cadence.transfers?.lookahead?.pending>0,'401 hidden wipe build during repeat');
    if(!reuse||trip.cadence.hardware)check(trip.cadence.costs&&trip.cadence.hardware?.length&&
