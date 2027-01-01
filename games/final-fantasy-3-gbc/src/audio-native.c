@@ -82,12 +82,87 @@ const uint8_t ff3_output_masks[24]={1,1,1,1,2,2,2,2,4,0,4,4,8,0,8,8,0,8,0,0,0,0,
 uint16_t ff3_pitch_lookup(uint16_t t){uint16_t value;uint8_t saved,lo,hi;const uint8_t *p;if(t>=2048){if(!ff3_resource_copy(&value,6,t*2,2))return 0;return value;}saved=CURRENT_BANK;p=(const uint8_t*)(0x4000u+t*2);SWITCH_ROM(6);lo=*p++;hi=*p;SWITCH_ROM(saved);return lo|((uint16_t)hi<<8);}
 uint8_t ff3_noise_lookup(uint8_t p){if(p>=16)return ff3_resource_byte(6,4096u+p);return audio_byte(6,4096u+p);}
 #endif
+#if defined(FF3_PAIRED) && defined(__SDCC)
+/* Rotate the old pair in registers. Pass A and E unchanged to the
+ * channel sink, including repeated writes to the same register. */
+void ff3_output(uint8_t reg,uint8_t value) __naked {
+ reg;value;
+ __asm
+ ld d,a
+ ld hl,#_native_source_hash+1
+ ld a,(hl-)
+ rla
+ ld a,(hl)
+ rla
+ ld c,a
+ inc hl
+ ld a,(hl)
+ rla
+ xor d
+ ld (hl-),a
+ ld a,c
+ xor e
+ ld (hl),a
+ ld a,d
+ jp _ff3_backend_write
+ __endasm;
+}
+/* A = output index, E = value. Append to the unpublished packet
+ * in one pass. The timer sees FFxx offsets, diagnostics hash the
+ * original index. Keep the 23-write guard before touching the slot. */
+void ff3_gb_write(uint8_t reg,uint8_t value) __naked {
+ reg;value;
+ __asm
+ ld d,a
+ ld hl,#_emitted
+ ld a,(hl)
+ cp #23
+ jr c,93701$
+ ld a,#5
+ ld (#_ff3_error),a
+ ret
+93701$:
+ inc (hl)
+ add a,a
+ add a,#18
+ ld hl,#_slot
+ add a,(hl)
+ ld c,a
+ inc hl
+ ld a,(hl)
+ adc a,#0
+ ld b,a
+ ld a,d
+ add a,#16
+ ld (bc),a
+ inc bc
+ ld a,e
+ ld (bc),a
+ ld hl,#_native_gb_hash+1
+ ld a,(hl-)
+ rla
+ ld a,(hl)
+ rla
+ ld c,a
+ inc hl
+ ld a,(hl)
+ rla
+ xor d
+ ld (hl-),a
+ ld a,c
+ xor e
+ ld (hl),a
+ ret
+ __endasm;
+}
+#else
 void ff3_output(uint8_t reg,uint8_t value){native_source_hash=(native_source_hash<<1)|(native_source_hash>>15);native_source_hash^=((uint16_t)reg<<8)|value;ff3_backend_write(reg,value);}
 void ff3_gb_write(uint8_t reg,uint8_t value){if(emitted>=23){ff3_error=5;return;}{uint8_t *pair=slot+18+emitted*2; *pair++=reg
 #if defined(FF3_ITEM_WINDOW) || defined(FF3_SCENE_LAYOUT)
  +0x10 /* Resolve the FFxx register address outside the timer IRQ. */
 #endif
  ;*pair=value;}emitted++;native_gb_hash=(native_gb_hash<<1)|(native_gb_hash>>15);native_gb_hash^=((uint16_t)reg<<8)|value;}
+#endif
 static void silence(void){NR12_REG=NR22_REG=NR32_REG=NR42_REG=0;}
 #if !defined(FF3_ITEM_WINDOW) && !defined(FF3_SCENE_LAYOUT)
 /* The item build owns STAT. Even an unused putchar helper pulls GBDK's

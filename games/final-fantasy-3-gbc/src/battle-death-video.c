@@ -71,6 +71,120 @@ static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
  kind=ff3_cell_mask_local(glyph,erase);if(!kind)return id;if(kind==1)return 0;
  id=ff3_cell_pool_tile_local(glyph);if(cell_pool_error)death_video_error=1;return id;
 }
+#if defined(FF3_PAIRED) && defined(__SDCC)
+/* Single-owner BB94. DE is the selected stamp column and BC the
+ * edge table. The second owner is absent, so D618..19 can hold the
+ * live (or preview) cursor pointer. B caches the aligned source row,
+ * DE its eight masks. Only rows with ink have valid coordinates.
+ * D602..03 are the consumed directory key, now removed/surviving ink. */
+static void single_edge(const uint8_t*stamps,const uint8_t*edges) NONBANKED __naked {
+ stamps;edges;
+ __asm
+ push bc
+ push de
+ xor a
+ ld (#0xd602),a
+ ld (#0xd603),a
+ ld bc,#0xff07
+93801$:
+ ld h,#0xd6
+ ld a,c
+ add a,#8
+ ld l,a
+ ld a,(hl)
+ or a
+ jr z,93803$
+ ld l,c
+ ld a,(hl)
+ and #0xf8
+ cp b
+ jr z,93802$
+ ld b,a
+ sub #48
+ rrca
+ rrca
+ rrca
+ ld hl,#0xd618
+ add a,(hl)
+ ld e,a
+ inc hl
+ ld a,(hl)
+ adc a,#0
+ ld d,a
+ ld a,(de)
+ ld l,a
+ ld h,#0
+ ld d,h
+ ld e,l
+ add hl,hl
+ add hl,hl
+ add hl,de
+ add hl,hl
+ add hl,hl
+ ld d,h
+ ld e,l
+ ldhl sp,#0
+ ld a,(hl+)
+ ld h,(hl)
+ ld l,a
+ add hl,de
+ ld l,(hl)
+ ld h,#0
+ add hl,hl
+ add hl,hl
+ add hl,hl
+ ld d,h
+ ld e,l
+ ldhl sp,#2
+ ld a,(hl+)
+ ld h,(hl)
+ ld l,a
+ add hl,de
+ ld d,h
+ ld e,l
+93802$:
+ ld h,#0xd6
+ ld l,c
+ ld a,(hl)
+ and #7
+ ld l,a
+ ld h,#0
+ add hl,de
+ ld a,(hl)
+ cpl
+ ld h,#0xd6
+ push af
+ ld a,c
+ add a,#8
+ ld l,a
+ pop af
+ and (hl)
+ push af
+ xor (hl)
+ ld l,#3
+ or (hl)
+ ld (hl-),a
+ pop af
+ push af
+ or (hl)
+ ld (hl),a
+ pop af
+93803$:
+ push af
+ ld a,c
+ add a,#33
+ ld l,a
+ pop af
+ ld (hl),a
+ inc c
+ ld a,c
+ cp #15
+ jp nz,93801$
+ add sp,#4
+ ret
+ __endasm;
+}
+#endif
 /* Like the existing terrain stamp kernel: stay in fixed ROM while selecting
  * the immutable lookup bank once, rather than switching for every byte. */
 static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKED {uint8_t saved=CURRENT_BANK,p,k,owner,y,bits,j;uint16_t at;
@@ -94,9 +208,14 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
  if(!cell[23]){
   if(resident_dead&owner){memcpy(erase,cell+15,8);return;}
   if(d&&(mask&owner)){
-   uint8_t last=255,r;const uint8_t*edge=edges;
    stamps+=cell[0]+((owner&second)?640u:0u);
    SWITCH_ROM(bank);
+#ifdef __SDCC
+   *(const uint8_t**)(cell+24)=d->x;
+   single_edge(stamps,edges);
+#else
+   uint8_t last=255,r;const uint8_t*edge=edges;
+   cell[2]=cell[3]=0;
    for(y=0;y<8;y++){
     bits=cell[15+y];
     if(bits){
@@ -104,8 +223,9 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
      if(last!=r){last=r;edge=edges+8u*stamps[20u*d->x[r]];}
      bits&=~edge[j&7];
     }
-    erase[y]=bits;
+    erase[y]=bits;cell[2]|=bits;cell[3]|=cell[15+y]^bits;
    }
+#endif
    SWITCH_ROM(saved);return;
   }
  }
@@ -203,6 +323,16 @@ static void read_cell(const DeathAsset*a,uint8_t i) NONBANKED {
 void ff3_death_bands(uint8_t bank,const uint8_t*stamps,const uint8_t*edges,uint8_t back) BANKED;
 uint8_t ff3_death_span(const uint8_t*c) BANKED;
 void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED;
+/* Only a sole BG owner is guaranteed to cover all the ink in the
+ * original pattern. Bypass CHR entirely for the two trivial masks.
+ * Mixed ownership always goes through the two-plane compositor. */
+static uint8_t edge_pattern(uint8_t tile) NONBANKED {
+ if(!cell[23]){
+  if(!cell[2])return tile;
+  if(!cell[3])return 0;
+ }
+ return pattern(FF3_CURRENT_BG,tile);
+}
 uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
  const DeathAsset*a=death_assets+resident_profile-4;
  if(clear){
@@ -211,7 +341,7 @@ uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
   {uint8_t y=0;while(k>=20){k-=20;y++;}cell[0]=k;cell[1]=y;tile=0;}
  }else{
   read_cell(a,i);mask_cell(death->wait==1?preview:death,animation_state.mask,a);
-  tile=pattern(FF3_CURRENT_BG,tile);
+  tile=edge_pattern(tile);
  }
  map[32u*cell[1]+cell[0]]=tile;
  return cell[1];
@@ -256,7 +386,7 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
   * wiping slots; unrelated actors need no glyph or mask work. */
 #ifdef FF3_PAIRED
  use_directory=d!=0;
- if(d&&!flash&&a->count<=156&&!stone_live&&!b->count&&!(resident_dead&a->present)&&scene_formation!=348){
+ if(d&&!flash&&a->count<=156&&!stone_live&&!b->count&&scene_formation!=348){
   if(wipe_phase){
    if(!ff3_wipe_page(a->bank,a->cells,a->count,mask,page,d->frame)){death_video_error=1;return 0;}
    goto prepared;

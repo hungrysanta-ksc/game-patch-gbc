@@ -367,7 +367,7 @@ static struct {uint8_t map[704];} battle_workspace;
 #define heads (battle_workspace.map+352)
 #define links (heads+32)
 #define originals (links+156)
-static uint8_t pages[2][352],table[624],frame;
+static uint8_t pages[2][352],table[624],frame,resident_dead;
 void ff3_native_service(void){}
 void ff3_party_copy(uint8_t bank,const void*s,void*d,uint16_t n){memcpy(d,s,n);}
 #define NONBANKED
@@ -410,13 +410,14 @@ int main(void){
    assert(redraw[t]==dirty);old=cur;
   }
  }
- for(int n=1;n<=156;n+=5){
+ for(int old=0;old<=255;old++)for(int n=1;n<=156;n+=5){
+  resident_dead=old;
   memset(pages,0xee,sizeof(pages));memset(battle_workspace.map,0,704);
   for(int i=0;i<n;i++){
    int k=i*37%220;
-   table[i*4]=k;table[i*4+1]=1<<(i%8);
+   table[i*4]=k;table[i*4+1]=i%5?1<<(i%8):i%10?3:10;
    battle_workspace.map[k/20*32+k%20]=i+1;
-   edge_spans[i]=i%17?i%32+32*(i%8):255;
+   edge_spans[i]=i%17&&i%5?i%32+32*(i%8):255;
   }
   schedule(1,table,n,0xb5);
   int page=1;
@@ -426,7 +427,8 @@ int main(void){
    send_rows(page,0,low[page],high[page]);low[page]=11;high[page]=0;
    for(int i=0;i<n;i++){
     int k=table[i*4],span=edge_spans[i],v=i+1;
-    if((table[4*i+1]&0xb5)&&(span==255||frame>=(span&31)))
+    if(!(table[4*i+1]&~old))v=0;
+    else if((table[4*i+1]&(0xb5|old))&&(span==255||frame>=(span&31)))
      v=span<224&&frame>=(span&31)+(span>>5)?0:v+frame%3;
     assert(pages[page][k/20*32+k%20]==v);
    }
@@ -523,11 +525,14 @@ int main(void){
   for(int i=0;i<13;i++)d.x[i]=(k+3*i)%32;
   for(int i=0;i<8;i++){cell[15+i]=(k+i)%5?k*9+i:0;cell[7+i]=cell[15+i]?48+(k+i*3)%104:0;}
   mask_cell(&d,2,&a);assert(bank_id==124);
+  uint8_t removed=0,surviving=0;
   for(int i=0;i<8;i++){
    int y=cell[7+i],v=cell[15+i];
    if(v&&!resident_dead)v&=~edges[8*stamps[back*640+20*d.x[(y-48)/8]+cell[0]]+y%8];
    assert(erase[i]==v);
+   removed|=v;surviving|=cell[15+i]^v;
   }
+  if(!resident_dead)assert(cell[2]==removed&&cell[3]==surviving);
  }
  return 0;
 }`);

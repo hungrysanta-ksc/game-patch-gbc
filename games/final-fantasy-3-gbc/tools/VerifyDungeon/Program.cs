@@ -2789,9 +2789,8 @@ class Program {
         // At (11,3), use the open south row. The northern approach
         // shares the elder patrol and can push a villager down the
         // single-file east passage, trapping them at the stair.
-        Walk(86,"DDRRRRRRRRRRUURRDDDD");
-       }else{
-       Walk(86,new string('R',16-((F(0)+7)&63)));
+        Walk(86,"DDRRR");
+       }else Walk(86,new string('R',16-((F(0)+7)&63)));
        // Leave both the north approach and the one-cell passage free.
        // Walking into an elder changes their AF97 movement and can
        // push them all the way to the stair where they cannot turn.
@@ -2811,8 +2810,7 @@ class Program {
         if(wait==3600)throw new Exception("Sewer aisle "+Status()+" actors="+Bytes("object_part1",64));
         JourneyFrame();
        }
-       Walk(86,"RDDRRRRUURRDDDD");
-       }
+       Walk(86,amurJourney?"RRRRRRRUURRDDDD":"RDDRRRRUURRDDDD");
        Snapshot("sewer4");
        // The thief can be disabled before Escape fires. Once past the
        // elders, use the ordinary field menus for a second trained thief.
