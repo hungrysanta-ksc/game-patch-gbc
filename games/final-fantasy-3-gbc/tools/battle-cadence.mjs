@@ -8,7 +8,7 @@ const buf=h=>Buffer.from(h,'hex');
 // Compare the ROM's BCB1 plane AFTER each PPU column write with every
 // resident GBC tile/attribute. Compare actual bitplanes, not tile IDs:
 // the same ink may have different COW addresses on alternating pages.
-function plane(a,frame){
+function plane(a,frame,mask=255,dead=0){
  let h=0;
  const add=v=>{h=(h*33+v)>>>0;};
  for(let y=0;y<11;y++)for(let x=0;x<20;x++){
@@ -18,7 +18,8 @@ function plane(a,frame){
    let keep=0;
    for(let j=0;j<8;j++){
     const px=x*8+j,py=y*8+row,i=py*160+px;
-    if(!a.owner[i])continue;
+    if(!a.owner[i]||(a.owner[i]&dead))continue;
+    if(!(a.owner[i]&mask)){keep|=128>>j;continue;}
     const [sx]=sourceCoordinate(a.p,px,py);
     if(deathSourceVisible(frame,sx,a.sourceY[i]))keep|=128>>j;
    }
@@ -220,6 +221,47 @@ export function wipeLookahead(events,pages,builds){
   pending+=queued;
  }
  return {prepared:events.length,pending};
+}
+
+// The number stream identifies the actual victim, independent of
+// the wipe renderer. Replay BAA2 with all earlier casualties hidden.
+export function meleeWipes(data,log){
+ const actions=traceRows(log,'action'),pages=traceRows(log,'page');
+ const ahead=traceRows(log,'ahead').map(row=>row.map(Number)),result=[];
+ const options={formation:401,counts:[8,0,0,0],back:false};
+ const a=deathOwnership(data,options);
+ let dead=0;
+ check(pages.length===8*74,'Eight complete melee wipes');
+ for(let at=0;at<pages.length;at+=74){
+  const group=pages.slice(at,at+74);
+  const hit=actions.filter(r=>+r[0]<+group[0][0]).at(-1);
+  check(hit?.[4]==='12','Missing KO damage');
+  const damage=buf(hit[6]);
+  let mask=0;
+  for(let i=0;i<8;i++){
+   const n=damage.readUInt16LE(2*i);
+   if(n>0&&n<0x4000)mask|=128>>i;
+  }
+  check(mask&&!(mask&(mask-1))&&!(mask&dead),'Distinct melee casualty');
+  const {frames}=deathPictures(data,options,mask);
+  for(const [i,row] of group.entries()){
+   const picture=i>>1,f=frames[picture];
+   check(+row[1]===picture&&row[2]===f.x.toString('hex')&&
+    +row[3]===plane(a,f,mask,dead)&&(!i||+row[0]>+group[i-1][0]),
+    'Melee cursor / survivor dots at publication '+(at+i));
+  }
+  const events=ahead.filter(e=>e[5]>at&&e[5]<=at+74);
+  for(const e of events)e[5]-=at;
+  const diff=k=>(group.at(-1)[k]-group[0][k])&65535;
+  const builds=diff(4),mapBytes=diff(5)-16*diff(6);
+  const lookahead=wipeLookahead(events,group,builds);
+  check(lookahead.pending>0&&mapBytes>=1408&&mapBytes%32===0&&mapBytes<704*builds,
+   'Missing incremental survivor pages');
+  result.push({mask,dead,frames:diff(0),builds,mapBytes,...lookahead});
+  dead|=mask;
+ }
+ check(dead===255&&result.reduce((n,g)=>n+g.prepared,0)===ahead.length,'Complete removal and preview trace');
+ return result;
 }
 
 export function auditCadence(data,q,log){

@@ -12,7 +12,7 @@ do
  -- copy only, not the subsequent advance to the next frame.
  -- Record the page and pending repeat before the new mask is built.
  emu.addMemoryCallback(function(_,v)
-  if not meleeAudit and v==read(0xd84f) and sewer() and read(sym.action_enabled)==1 and
+  if v==read(0xd84f) and sewer() and read(sym.action_enabled)==1 and
      read(sym.animation_video_owner)==10 and read(sym.animation_state+102)==10 and
      read(0xd850)==1 and read(0xd7a5)~=0 then
    ahead[#ahead+1]=table.concat({frame,read(0xd84f),read(sym.death_video_picture),

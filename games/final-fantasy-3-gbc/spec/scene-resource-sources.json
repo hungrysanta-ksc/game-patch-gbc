@@ -9,22 +9,22 @@
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "a424923ee65c1dac8b43bad0919821cb7bf577f540ae27f50af06f29a5e0b601",
+      "sha256": "767102236f1deb59dcfd1a5fd99b76657299fab3b83ab2abf1feaa49e1022891",
       "sites": [
         {
-          "line": 147,
+          "line": 226,
           "text": "if(!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset,&ff3_state,216,1)||"
         },
         {
-          "line": 148,
+          "line": 227,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+216,slot+4,12,1)||"
         },
         {
-          "line": 149,
+          "line": 228,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+228,(void*)&native_pops,2,1)||"
         },
         {
-          "line": 150,
+          "line": 229,
           "text": "!ff3_wram_copy(FF3_WRAM_DIAGNOSTICS,offset+230,&zero,2,1)){memory_fault=1;ff3_error=27;return;}"
         }
       ]
@@ -168,30 +168,30 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "13368fdfff07e0f42961b262e940ecf164e95112f76b51ff35d8ce0073245f5e",
+      "sha256": "cc80d414f318e26d051ebd232ddfc22115977eed0e21d99c6816917cb16c7f98",
       "sites": [
         {
-          "line": 48,
+          "line": 47,
           "text": "extern uint8_t __at(0xd6a0) animation_base[160];"
         },
         {
-          "line": 49,
+          "line": 48,
           "text": "extern uint8_t __at(0xdc00) party_oam0[160];"
         },
         {
-          "line": 50,
+          "line": 49,
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 214,
+          "line": 439,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 217,
+          "line": 445,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 352,
+          "line": 572,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
