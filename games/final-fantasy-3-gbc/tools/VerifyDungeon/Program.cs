@@ -917,9 +917,10 @@ class Program {
      // 34/8FF7 is timed without the FBAA message-speed shortcut.
      // A menu-confirm pulse must not shorten the measured 0A hold.
      // Opcode 12 replaces the spell effect with 23 for the numbers.
-     // Keep A released through commit and every wait of script 1.
+     // Include script 0 on the Fight-only route: controller pulses
+     // otherwise skip different numbers of 0A ticks as timing changes.
      if(sewerFight&&Num("action_enabled")==1&&Num("turn_phase")==2&&
-        Core.GetMemoryValue(7,Addr("action_script"))==1&&
+        (Core.GetMemoryValue(7,Addr("action_script"))==1||meleeAudit&&Core.GetMemoryValue(7,Addr("action_script"))==0)&&
         Core.GetMemoryValue(7,Addr("action_script")+23)!=3)push=0;
      var keys=run?new Audit.Buttons{Down=push}:new Audit.Buttons{A=push};
      // Steal and Guard leave all eight targets for the two mages.

@@ -582,23 +582,30 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   next_page=party_page;party_pending=1;
   memcpy(preview,death,sizeof(*death));
   ok=ff3_death_ack(preview,preview->ticket);
-  party_work=3;ff3_native_service();
+  /* BB94 advances the inactive edge during the second BCB1 wait.
+   * Keep the long reserve for directory setup. Incremental pages
+   * yield at every cell and replenish while the transfer is pending. */
+  party_work=wipe_phase==1?3:1;ff3_native_service();
   if(ok)ok=ff3_enemy_build(resident_page^1,0,preview,animation_state.mask);
-  ff3_effect_wait();animation_video_frames++;
+  party_work=2;ff3_effect_wait();animation_video_frames++;
   if(!ok){if(!death_video_error)death_video_error=7;goto fault;}
   memcpy(death,preview,sizeof(*death));active=2;party_work=0;return 0;
  }
 #endif
  if(death->wait==2&&changed()){
-#ifdef FF3_ROUTE
-  party_work=3;ff3_native_service();
-#endif
   bg=resident_page^1;
 #ifdef FF3_PAIRED
+  /* A completed preview already owns the other map. Publish with
+   * the normal OAM reserve; only a synchronous build needs four ticks. */
   if(active==2)active=1;
   else
 #endif
-  if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
+  {
+#ifdef FF3_ROUTE
+   party_work=3;ff3_native_service();
+#endif
+   if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
+  }
   page=party_page^1;out=page?party_oam1:party_oam0;memcpy(out,animation_base,160);memset(out,0,32);memcpy(out+128,residual,32);resident_page=bg;ff3_live_stone_objects(out,1);ff3_terrain_prepare(bg);death_video_picture=death->frame;publish(page);
  }else {death_video_picture=death->frame;
   /* BB31 removes temporary numeral objects even before the stencil reaches

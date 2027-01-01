@@ -209,7 +209,7 @@ export function sewerPreviousFrame(s){
 // samples. B17C alone cannot reproduce that change. Start from the
 // clean stop just before NPC work and replay at most one cursor cycle.
 // The published pose precedes AF97. The busy stop must match both
-// 192-byte tables after B17C, before the next decision.
+// 192-byte tables. A stop after AF97 also needs a clean successor.
 export function sewerNpcPose(data,groups,p,prior,next){
  const end=unpack(p.field),lag=(end[73]-p.clock)&255;
  if(end[23]!==3||end[24]!==86||end[2]||end[3]||end[19]||!end[66]||
@@ -226,20 +226,27 @@ export function sewerNpcPose(data,groups,p,prior,next){
  // Two catch-up ticks can leave the preceding OAM selected. Only
  // resume from a completed publication (advance precedes B17C).
  // Require the following clean stop to confirm the AF97 decision.
- if(lag===2){
-  if(gap<=lag||base.clock!==f[73]||!next?.field||next.clock!==end[73])return;
+ // A busy stop after AF97 can precede a clean stop on the next tick.
+ // In that case replay from the prior publication through both stops.
+ const post=lag===1&&next?.clock===((end[73]+1)&255)&&base.clock===f[73];
+ const published=lag===2||post;
+ if(published){
+  if(gap<=lag||gap+Number(post)>12||base.clock!==f[73]||!next?.field||
+     next.clock!==((end[73]+Number(post))&255))return;
   const clean=unpack(next.field);
-  if(clean[66]||clean[73]!==end[73]||!clean.subarray(0,5).equals(end.subarray(0,5))||
+  if(clean[66]||clean[73]!==next.clock||!clean.subarray(0,5).equals(end.subarray(0,5))||
      !clean.subarray(23,25).equals(end.subarray(23,25)))return;
   f[73]++;
  }
- for(let tick=lag-1;tick<=gap;tick++,f[73]++){
+ for(let tick=published?1:0;tick<=gap+Number(post);tick++,f[73]++){
   ({part1:a,part2:b}=npcOriginal(data,7,f,a,b));
-  if(tick===gap)break;
+  if(tick===gap&&!post)break;
   if(f[73]===p.clock)pose={...p,part1:a.toString('hex'),part2:b.toString('hex')};
   const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);
   a=step.part1;b=step.part2;f.set(step.motion.subarray(2),67);
+  if(post&&tick===gap&&(!a.equals(unpack(p.part1))||!b.equals(unpack(p.part2))))return;
  }
+ if(post)return a.equals(unpack(next.part1))&&b.equals(unpack(next.part2))?pose:undefined;
  if(!a.equals(unpack(p.part1))||!b.equals(unpack(p.part2)))return;
  if(lag===2){
   const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);

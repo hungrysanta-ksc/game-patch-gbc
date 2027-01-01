@@ -1,4 +1,4 @@
-import {battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {meleeHolds,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -171,10 +171,33 @@ test('401 audio comparison ignores duplicate flushes but retains repeated target
  assert.throws(()=>battleCalls(audio,calls,1,5));
 });
 
+test('melee holds require complete countdowns even across two messages',()=>{
+ const events=Array.from({length:32},(_,i)=>[100+i,2,7+i,16-i%16,i+1]);
+ assert.equal(meleeHolds(events,16),32);
+ assert.throws(()=>meleeHolds(events.slice(1),16));
+ events[10][3]=16;
+ assert.throws(()=>meleeHolds(events,16));
+ events[10][3]=6;events[16][4]=1;
+ assert.throws(()=>meleeHolds(events,16));
+});
+
+test('401 stage deltas expose shifted time without double counting the wipe',()=>{
+ const frames={magic:330,numbers:48,commit:317,wipeOwner:310,delay:17,script:806};
+ const after={...frames,magic:316,numbers:50,commit:324,wipeOwner:317,script:801};
+ assert.deepEqual(timingDelta({frames,battle:2600},{frames:after,battle:2599}),
+  {magic:-14,numbers:2,wipe:7,status:0,delay:0,remaining:0,script:-5,outsideScript:4,battle:-1});
+ assert.throws(()=>timingDelta({frames,battle:2600},{frames:{...after,commit:300},battle:2599}));
+});
+
 test('401 cost attribution isolates the caster and counts overlapping audio once',()=>{
  const frame=140448,frames={magic:1,wipeOwner:1};
  const row=name=>[name,6,8388608,frame/4,frame/4,frame/4,frame/4,2000,9,2,1,1];
  const good=[row('magic'),row('wipe')];
+ const instrumented=[...good,row('numbers')];
+ assert.equal(effectCosts(instrumented,6,{...frames,numbers:1}).numbers.frames,1);
+ assert.throws(()=>effectCosts(instrumented,6,{...frames,numbers:2}));
+ instrumented[2][1]=5;
+ assert.throws(()=>effectCosts(instrumented,6,{...frames,numbers:1}));
  const r=effectCosts([...good,['magic',1]],6,frames);
  assert.equal(r.magic.audioMs,r.magic.transferMs);
  assert.equal(r.wipe.audioDuringWaitMs,0.2);
@@ -317,4 +340,24 @@ test('two-tick sewer catch-up requires complete publications on both sides',()=>
  assert.equal(sewerNpcPose(data,g,p,[base],sample(1,1,0,7)),undefined);
  b[2]=1;
  assert.equal(sewerNpcPose(data,g,p,[base],sample(1,1,0,6)),undefined);
+});
+
+test('a busy post-AF97 sample needs both the busy and following clean object arrays',()=>{
+ const field=Buffer.alloc(80),a=Buffer.alloc(192),b=Buffer.alloc(192);
+ field[23]=3;field[24]=86;
+ a[0]=30;a[8]=1;a[12]=1;
+ function at(clock,tick,busy,x){
+  field[73]=tick;field[66]=busy;a[6]=x;
+  return {clock,field:field.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')};
+ }
+ const base=at(254,254,0,3),busy=at(255,0,1,5),next=at(1,1,0,6);
+ const run=(p,n)=>sewerNpcPose(data,g,p,[base],n);
+ assert.equal(Buffer.from(run(busy,next).part1,'hex')[6],4);
+ assert.equal(run(busy,undefined),undefined);
+ assert.equal(run(at(255,0,1,4),next),undefined);
+ assert.equal(run(busy,at(1,1,1,6)),undefined);
+ assert.equal(run(busy,at(1,1,0,5)),undefined);
+ b[8]=1;
+ assert.equal(run(busy,at(1,1,0,6)),undefined);
+ assert.equal(run(at(255,0,1,5),next),undefined);
 });

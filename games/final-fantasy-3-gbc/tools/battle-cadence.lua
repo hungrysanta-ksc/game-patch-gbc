@@ -101,7 +101,7 @@ do
   end
   if read(sym.action_enabled)==1 and read(sym.turn_phase)==2 then
    local a=sym.action_script
-   local name=read(a+24)==11 and 'magic' or
+   local name=read(a+24)==11 and 'magic' or read(a+24)==12 and 'numbers' or
     (read(sym.animation_video_owner)==10 and read(sym.animation_state+102)==10) and 'wipe'
    if name then
     name=name..','..read(sym.command_serial)

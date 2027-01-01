@@ -22,7 +22,17 @@ static void draw(Ff3Numerals*s,uint8_t*out){uint8_t i,j,x,y,amplitude=s->frame<1
  dy=((uint16_t)ff3_number_sine[((s->frame+1)*8)&127]*amplitude)>>8;
  s->count=0;
  for(i=0;i<(s->enemy?8:4);i++){
-  if(s->enemy){if(s->types[i]==255)continue;x=s->center[i]-16;y=s->bottom[i]-(uint8_t)(ff3_number_stagger[i]+dy);}
+  if(s->enemy){if(s->types[i]==255)continue;
+   y=s->bottom[i]-(uint8_t)(ff3_number_stagger[i]+dy);
+   /* AD59..ADA5: the same four source slots move together. Keep
+    * their original CHR, palette and mirrored X in the owned shadow.
+    * ADF4's hidden group has palette zero, even for flagged 3FFF. */
+   if(s->frame){
+    if(!s->palettes[i])y=240;
+    o[0]=o[4]=o[8]=o[12]=y;o+=16;s->count+=4;continue;
+   }
+   x=s->center[i]-16;
+  }
   else{x=s->x[i]-16;y=s->y[i]-dy+16;}
   if(s->back)x=(uint8_t)(~x)+0xdf;
   d=s->digits+i*4;any=d[0]|d[1]|d[2]|d[3];

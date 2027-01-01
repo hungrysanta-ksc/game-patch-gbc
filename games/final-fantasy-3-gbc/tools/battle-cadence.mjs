@@ -94,8 +94,11 @@ function replay(data,q,seed,dead){
 // LCD-end attribution, matching pace-step. Intervals are exclusive.
 // overlap is part of audio time, never a fifth addend. Audio includes
 // empty polls. A descriptor includes both the wait and the DMA itself.
-export function effectCosts(rows,serial,frames,names=['magic','wipe']){
+export function effectCosts(rows,serial,frames,names){
  if(!rows.length)return undefined; // Before the observer was installed.
+ // Older runs lack the numeral counter. Once enabled it must cover
+ // the same caster as the other two windows, even on a mixed turn.
+ names??=rows.some(r=>r[0]==='numbers')?['magic','numbers','wipe']:['magic','wipe'];
  return Object.fromEntries(names.map(name=>{
   const sample=rows.filter(r=>r[0]===name&&Number(r[1])===serial);
   check(sample.length===1&&sample[0].length===12,'Unique cost record for '+name);
@@ -103,7 +106,7 @@ export function effectCosts(rows,serial,frames,names=['magic','wipe']){
   const [hz,foreground,audio,transfer,display,overlap,services,packets,descriptors,lcd]=values;
   const total=foreground+audio+transfer+display;
   check(values.every(v=>Number.isSafeInteger(v)&&v>=0)&&hz===8388608&&
-   lcd===(name==='magic'?frames.magic:frames.wipeOwner)&&total===lcd*140448&&
+   lcd===(name==='wipe'?frames.wipeOwner:frames[name])&&total===lcd*140448&&
    overlap<=audio&&services&&packets&&descriptors,'Exclusive LCD clock coverage for '+name);
   const ms=t=>Math.round(t*10000/hz)/10;
   return [name,{frames:lcd,foregroundMs:ms(foreground),audioMs:ms(audio),
@@ -175,9 +178,19 @@ function traceRows(log,tag){
   .sort((a,b)=>tag==='input'?0:Number(a[0])-Number(b[0]));
 }
 
+// A second message may restart the countdown in the same action.
+// The cumulative counter must not restart until the next command.
+export function meleeHolds(rows,duration){
+ check(Number.isInteger(duration)&&duration>0&&rows.length>0&&rows.length%duration===0&&
+  rows.every((r,i)=>Number(r[3])===duration-(i%duration)&&Number(r[4])===i+1),
+  'Incomplete physical attack message waits');
+ return rows.length;
+}
+
 // 34/8411 dispatches script 0 to weapon owner 18 or enemy flash 31.
 // Opcode 12 reuses the action for number owner 28. Keep misses too.
-export function auditMelee(q,log){
+export function auditMelee(q,log,fullWait=false){
+ const waits=traceRows(log,'wait');
  const rows=traceRows(log,'action'),costs=traceRows(log,'cost'),steps=traceRows(log,'step');
  const victory=q.victories.find(v=>v.label==='campaign-'+q.entries.findIndex(e=>e.formation===401));
  check(q.done&&q.inputOnly&&victory&&q.storyShots.some(s=>s.label==='rescued'&&s.frames>victory.frames),
@@ -193,7 +206,9 @@ export function auditMelee(q,log){
    'Weapon and number publications');
   const frames=steps.filter(s=>s[2]==='2'&&s[4]===id&&s[5]==='1'&&s[8]==='11').reduce((n,s)=>n+Number(s[1]),0);
   const cost=effectCosts(costs,+id,{magic:frames},['magic']).magic;
-  attacks.push({id:+id,player,pictures:strike.length,numbers:digits.length,values:digits[0][6],cost});
+  const duration=fullWait?(8-(buf(q.shots.find(s=>s.label==='random'&&s.formation===401).party)[16]&7))*8:0;
+  const holds=duration?meleeHolds(waits.filter(r=>r[1]===id),duration):undefined;
+  attacks.push({id:+id,player,pictures:strike.length,numbers:digits.length,values:digits[0][6],cost,holds});
  }
  // All eight goblins must have both a real damage publication and
  // a matching KO. A MISS (4000) and a blank (FFFF) cannot count.
@@ -368,6 +383,19 @@ export function battleCalls(audio,log,start,end){
  return rows.map(r=>[r.op,r.arg]);
 }
 
+// Do not count the wipe twice: it already runs inside the status commit.
+export function timingDelta(before,after){
+ const split=({frames:f,battle})=>{
+  const rows={magic:f.magic,numbers:f.numbers,wipe:f.wipeOwner,
+   status:f.commit-f.wipeOwner,delay:f.delay,
+   remaining:f.script-f.magic-f.numbers-f.commit-f.delay};
+  check(Object.values(rows).every(n=>Number.isSafeInteger(n)&&n>=0)&&battle>=f.script,'Overlapping action windows');
+  return {...rows,script:f.script,outsideScript:battle-f.script,battle};
+ };
+ const a=split(before),b=split(after);
+ return Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
+}
+
 // Recheck the same spell independently of the outcome of later encounters.
 // The full campaign verifier still requires all its own completion gates.
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
@@ -416,6 +444,6 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   }
   const [before,after]=runs.map(r=>r.summary);
   check(after.transfers,'Missing post-change counters');
-  console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after},null,2));
+  console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
  }
 }
