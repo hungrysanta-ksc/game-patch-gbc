@@ -415,8 +415,9 @@ export function timingDelta(before,after){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const dirs=process.argv.slice(2);
  const observed=dirs[0]==='--observed';if(observed)dirs.shift();
- const audio=dirs[0]==='--audio';if(audio)dirs.shift();
- check(!(observed&&audio)&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio] BEFORE_DIR AFTER_DIR');
+ const rescue=dirs[0]==='--through-rescue';
+ const audio=rescue||dirs[0]==='--audio';if(audio)dirs.shift();
+ check(!(observed&&audio)&&dirs.length===2,'Usage: node tools/battle-cadence.mjs [--observed|--audio|--through-rescue] BEFORE_DIR AFTER_DIR');
  const {data}=await input();
  const {auditSewerVolley}=await import('./shrine-audit.mjs');
  const {campaignBossTiming}=await import('./boss-timing.mjs');
@@ -434,7 +435,13 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,victory:victoryTiming(z.lcdSteps),cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
   if(audio){
-   const calls=battleCalls(q.audio,log,entry.frames,entry.frames+summary.battle);
+   // A field song can enter the VM one tick either side of return.
+   // Keep --audio strict. The extended comparison includes every call
+   // through the same story marker without changing the battle timer.
+   const returned=entry.frames+summary.battle;
+   const end=rescue?q.storyShots.find(s=>s.label==='rescued'&&s.frames>returned)?.frames:returned;
+   check(Number.isSafeInteger(end),'Missing rescue marker');
+   const calls=battleCalls(q.audio,log,entry.frames,end);
    summary.requests=calls.length;
    key.push(calls);
   }
@@ -458,6 +465,6 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   }
   const [before,after]=runs.map(r=>r.summary);
   check(after.transfers,'Missing post-change counters');
-  console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
+  console.log(JSON.stringify({scope:rescue?'401 timing, request equality through rescued':'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
  }
 }

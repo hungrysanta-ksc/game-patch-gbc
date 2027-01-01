@@ -367,3 +367,23 @@ test('a busy post-AF97 sample needs both the busy and following clean object arr
  assert.equal(run(busy,at(1,1,0,6)),undefined);
  assert.equal(run(at(255,0,1,5),next),undefined);
 });
+
+test('consecutive sewer stops confirm AF97 then B17C across clock wrap',()=>{
+ const f=Buffer.alloc(80),a=Buffer.alloc(192),b=Buffer.alloc(192);
+ f[23]=3;f[24]=86;
+ a[0]=30;a[8]=1;a[12]=1;
+ const at=(clock,tick,busy,x)=>{
+  f[73]=tick;f[66]=busy;a[6]=x;
+  return {clock,field:f.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')};
+ };
+ const base=at(253,254,0,3),busy=at(255,0,1,6),next=at(0,1,1,7);
+ const run=(p,n)=>sewerNpcPose(data,g,p,[base],n);
+ assert.equal(Buffer.from(run(busy,next).part1,'hex')[6],5);
+ assert.equal(run(busy,undefined),undefined);
+ assert.equal(run(busy,at(0,1,1,8)),undefined);
+ assert.equal(run(busy,at(0,2,1,7)),undefined);
+ assert.equal(run(at(255,0,1,7),next),undefined);
+ b[191]=1;
+ assert.equal(run(busy,at(0,1,1,7)),undefined);
+ assert.equal(run(at(255,0,1,6),next),undefined);
+});

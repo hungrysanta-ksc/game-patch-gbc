@@ -183,6 +183,8 @@ static void update_edges(uint8_t frame){
  }
 }
 void ff3_wipe_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end) NONBANKED;
+uint16_t ff3_cell_pool_tail(void) BANKED;
+void ff3_wipe_batch(uint16_t tail,uint8_t page,uint8_t y,uint8_t end) NONBANKED;
 static void send_rows(uint8_t page,uint8_t attr,uint8_t y,uint8_t end){
  if(y<end){ff3_wipe_rows(page,attr,y,end);ff3_native_service();}
 }
@@ -196,8 +198,13 @@ uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mas
   schedule(bank,cells,count,mask);phase=2;
  }
  update_edges(frame);
- if(death_video_error||!ff3_cell_pool_finish())return 0;
- send_rows(page,0,low[page],high[page]);
+ if(death_video_error)return 0;
+ if(low[page]<high[page]){
+  uint16_t tail=ff3_cell_pool_tail();
+  if(cell_pool_error)return 0;
+  ff3_wipe_batch(tail,page,low[page],high[page]);
+  ff3_native_service();
+ }else if(!ff3_cell_pool_finish())return 0;
  low[page]=11;high[page]=0;
  return 1;
 }

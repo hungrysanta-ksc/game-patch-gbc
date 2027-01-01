@@ -491,3 +491,12 @@ void ff3_effect_wait(void) NONBANKED {
  }
 }
 #endif
+
+#ifdef FF3_PAIRED
+/* Only called from incremental BB13 while the battle owns cache_request.
+ * Match service() exactly. Never postpone a mailbox or a due refill. */
+uint8_t ff3_wipe_audio_due(void) NONBANKED {
+ return native_request||(int16_t)(prepare_due-ff3_clock_now())<=
+  (cache_request==1?136:cache_request==3?274:(int16_t)FF3_AUDIO_AHEAD);
+}
+#endif

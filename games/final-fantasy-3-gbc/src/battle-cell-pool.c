@@ -132,3 +132,15 @@ uint8_t ff3_cell_pool_read_local(uint8_t id,uint8_t*g){
  if(!ff3_wram_copy(6,FF3_CELL_POOL_STORAGE+(uint16_t)(id-base)*16,g,16,0)){cell_pool_error=3;return 0;}return 1;
 }
 uint8_t ff3_cell_pool_finish(void) BANKED {if(cell_pool_error||!active){cell_pool_error=5;return 0;}flush();active=0;return 1;}
+
+#ifdef FF3_PAIRED
+/* Last, possibly empty, bank-1 batch. The caller owns text_staging
+ * until the synchronous BB13 transfer returns. No OBJ/stone readers. */
+uint16_t ff3_cell_pool_tail(void) BANKED {
+ uint16_t tail;
+ if(cell_pool_error||!active){cell_pool_error=5;return 0;}
+ tail=batch?((uint16_t)(base+used-batch)<<8)|batch:0;
+ batch=active=0;
+ return tail;
+}
+#endif

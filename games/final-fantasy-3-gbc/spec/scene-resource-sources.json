@@ -9,7 +9,7 @@
     },
     {
       "path": "src/audio-native.c",
-      "sha256": "e4da001a92112c101856a2ac88fec6b01307c28084afc3db22967ee2b8b75d48",
+      "sha256": "7fdd8e0b463834f607eeadcb1ea61a13f6193c2a4aac68998d607cc26027de64",
       "sites": [
         {
           "line": 240,
@@ -145,7 +145,7 @@
     },
     {
       "path": "src/battle-cell-pool.c",
-      "sha256": "6eae559196a4cc59d2580ea2a193c6609903a99c615602ffd3d8e77609c9c7f9",
+      "sha256": "48979be417ce4adc58fb96a97bca58a53d0c6ef9b30259b54a1ffd6346d1b2ff",
       "sites": [
         {
           "line": 47,
@@ -1495,7 +1495,7 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "7fb667d1b08de91e66e32ee527e5f1113b25b9e79b01fe0558bcabeb06e24b30",
+      "sha256": "42b85285c61cf681b53f2fe98639b0b55a43e385f1c131a37233e26953c103d8",
       "sites": [
         {
           "line": 8,
