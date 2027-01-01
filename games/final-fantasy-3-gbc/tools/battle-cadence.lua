@@ -124,14 +124,37 @@ do
   for i=0,n-1 do s=s..string.format('%02x',read(a+i)) end
   return s
  end
+ -- The controller may stop for IRQ/bank safety between calls. Use
+ -- actual LCD ends from scene acquisition to field readiness instead.
+ local acquired,battle,leaving,restored,previous
+ local panels,inputs={},{}
+ emu.addMemoryCallback(function(_,v)
+  if v~=0 or read(sym.live_ui_transfer)==0 or not sewer() then return end
+  local h=0
+  for i=0x700,0xd3f do h=(h*33+emu.read(i,43))&0xffffffff end
+  panels[#panels+1]=frame..','..h
+ end,emu.callbackType.write,sym.live_ui_transfer,sym.live_ui_transfer,emu.cpuType.gameboy)
  local function finish()
   if last~='' then steps[#steps+1]=at..','..(frame-at)..','..last end
  end
  emu.addEventCallback(function()
   frame=frame+1;sample()
+  local phase=read(sym.scene_phase)
+  if phase~=previous then
+   if phase==2 and not battle then acquired=frame end
+   if phase==3 and sewer() then battle=frame end
+   if phase==4 and battle and not leaving then leaving=frame end
+   if phase==1 and leaving and not restored then restored=frame end
+   previous=phase
+  end
   local s=''
   if sewer() then
    local a=sym.action_script
+   local id=read(sym.command_serial)
+   if not meleeAudit and read(sym.action_enabled)==1 and read(sym.turn_phase)==2 and
+      read(a+24)==11 and not inputs[id] then
+    inputs[id]=table.concat({id,hex(a,19),hex(sym.animation_state,103)},',')
+   end
    if read(sym.action_enabled)==1 and read(a+1)==20 and read(sym.animation_state+3)==50 then
     seed=hex(a,19)
    end
@@ -178,6 +201,11 @@ do
  end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
  emu.addEventCallback(function()
   if #actions==0 or sewer() or (not meleeAudit and #pictures~=74) then return end
+  if acquired and restored then
+   for _,v in pairs(inputs) do emu.log('pace-seed:'..v) end
+   emu.log('pace-scope:'..table.concat({acquired,battle,leaving,restored},','))
+   for i=1,#panels,24 do emu.log('pace-panel:'..table.concat(panels,';',i,math.min(i+23,#panels))) end
+  end
   for i=1,#ahead,12 do emu.log('pace-ahead:'..table.concat(ahead,';',i,math.min(i+11,#ahead))) end
   for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end
   -- Long melee runs also need the song, SFX and timer records to

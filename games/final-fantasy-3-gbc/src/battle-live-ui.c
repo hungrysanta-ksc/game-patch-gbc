@@ -46,6 +46,123 @@ uint16_t live_ui_updates,live_ui_pattern_bytes;
 #ifdef FF3_PAIRED
 extern const uint8_t job_glyphs[];
 #endif
+#if defined(FF3_PAIRED) && defined(__SDCC)
+/* 34/8D1B,8E14: replay the same ordered window layers. Unlike an NES
+ * tile id, an unaligned Korean glyph touches two GBC patterns. Clip
+ * once per glyph and accumulate both planes in the existing row.
+ * A = pixel x, E = y - row top + 8 (bit 7 selects 7-line HP).
+ * Icons replace both planes separately and stay on the masked path. */
+static void ink(uint8_t x,uint8_t pos) __naked {
+ x;pos;
+ __asm
+ ld d,a
+ and #7
+ ld c,a
+ ld a,d
+ cp #152
+ jr c,94101$
+ set 7,c
+94101$:
+ ld a,d
+ and #0xf8
+ add a,a
+ ld l,a
+ ld a,#0
+ rla
+ ld h,a
+ ld b,#8
+ bit 7,e
+ jr z,94102$
+ dec b
+ res 7,e
+94102$:
+ ld a,e
+ sub #8
+ jr nc,94103$
+ ; Bottom fragment. Skip the source lines in the preceding tile row.
+ add a,b
+ ld b,a
+ ld a,#8
+ sub e
+ add a,a
+ add a,#0xe0
+ ld e,a
+ ld d,#0xd3
+ jr 94104$
+94103$:
+ ; Top fragment. Offset destination and limit to the lines left.
+ ld d,#0
+ ld e,a
+ add hl,de
+ add hl,de
+ ld a,#8
+ sub e
+ cp b
+ jr nc,94105$
+ ld b,a
+94105$:
+ ld de,#0xd3e0
+94104$:
+ push de
+ ld de,#0xd200
+ add hl,de
+ pop de
+94106$:
+ ld a,(de)
+ inc de
+ push hl
+ ld h,a
+ ld a,(de)
+ and h
+ pop hl
+ inc de
+ or a
+ jr z,94110$
+ push bc
+ ld b,a
+ ld a,c
+ and #7
+ ld c,#0
+ jr z,94108$
+94107$:
+ srl b
+ rr c
+ dec a
+ jr nz,94107$
+94108$:
+ ld a,(hl)
+ or b
+ ld (hl+),a
+ ld a,(hl)
+ or b
+ ld (hl-),a
+ ld a,c
+ pop bc
+ bit 7,c
+ jr nz,94110$
+ or a
+ jr z,94110$
+ push de
+ ld de,#16
+ add hl,de
+ ld d,a
+ or (hl)
+ ld (hl+),a
+ ld a,d
+ or (hl)
+ ld (hl-),a
+ ld de,#-16
+ add hl,de
+ pop de
+94110$:
+ inc hl
+ inc hl
+ dec b
+ jr nz,94106$
+ ret
+ __endasm;
+}
+#endif
 static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t compact,uint8_t row){uint8_t i,id,advance,yy,top=row*8,bits,v,shift;uint16_t at;
 #ifdef FF3_SCENE_LAYOUT
  uint8_t book=compact==5;
@@ -83,6 +200,10 @@ static void text(const uint8_t*ids,uint8_t count,uint8_t x,uint8_t y,uint8_t com
 #endif
 #endif
    ff3_party_copy(43,live_ui_glyphs+(uint16_t)id*16,glyph,16);ff3_party_copy(43,live_ui_advances+id,&advance,1);}
+#if defined(FF3_PAIRED) && defined(__SDCC)
+  if(!book||id>5)ink(x,(y+8-top)|(compact?128:0));
+  else
+#endif
   for(yy=0;yy<(compact?7:8);yy++)if(y+yy>=top&&y+yy<top+8){
    /* HP is native 5x7 ink with one blank column, never resampled NES ink. */
    at=(uint16_t)(x>>3)*16+(y+yy-top)*2;shift=x&7;

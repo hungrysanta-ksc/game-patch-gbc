@@ -1,4 +1,4 @@
-import {meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -393,4 +393,16 @@ test('consecutive sewer stops confirm AF97 then B17C across clock wrap',()=>{
  b[191]=1;
  assert.equal(run(busy,at(0,1,1,7)),undefined);
  assert.equal(run(at(255,0,1,6),next),undefined);
+});
+
+test('401 LCD boundaries include acquisition and field handoff without counting victory twice',()=>{
+ const steps=[[0,0,0],[1,1,0],[1,3,0],[2,3,5],[2,3,11],[2,3,12],[2,3,13],[2,3,10],[7,3,9]]
+  .map(([turn,menu,op],i)=>({turn,menu,op,frame:102+i*2,length:2,active:1}));
+ const scope=[[100,102,120,125]];
+ const {total,totals}=splitSewerFrames(scope,steps);
+ assert.equal(total,25);
+ assert.deepEqual(totals,{entrance:4,commands:2,transition:2,messages:2,animation:4,hold:2,status:2,result:2,handoff:5});
+ assert.throws(()=>splitSewerFrames(scope,steps.slice(0,-1)));
+ assert.throws(()=>splitSewerFrames(scope,steps.filter(s=>s.op!==12)));
+ assert.throws(()=>splitSewerFrames([[100,102,119,125]],steps));
 });

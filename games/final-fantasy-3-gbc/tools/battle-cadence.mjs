@@ -1,3 +1,5 @@
+import {motionRngTable} from './battle-motion-sprites.mjs';
+import {victoryReference} from './battle-victory-source.mjs';
 import fs from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {input,check} from './source.mjs';
@@ -386,6 +388,131 @@ export function battleCalls(audio,log,start,end){
 // Count LCD samples in the victory state. Its clock and the controller
 // runner's entry/return clock have different boundaries. Only compare
 // durations, never subtract their absolute timestamps.
+// Source-side presentation boundaries for the two-mage sewer route.
+// The original reads the pad at FBAA. Supply accepted presses only,
+// without player think time, and acknowledge each BB49 notice once.
+export function sewerSourcePhases(data,q,scripts){
+ const entry=q.entries.find(e=>e.formation===401);
+ const v=q.victories.find(v=>v.label==='campaign-'+q.entries.indexOf(entry));
+ const set=q.storyShots.find(s=>s.label==='sewer-all'),partyState=buf(set.state);
+ const rows=[0,1,2,3].map(i=>partyState[527+i*64]&1);
+ const {m}=initializedBattle(data,{formation:401,back:false,counts:[...buf(entry.counts)],rows,terrain:entry.terrain,partyState});
+ const c=m.c,w=c.m,select=p=>{c.banks=[p*2,p*2+1,62,63];};
+ const measure=pc=>{const start=m.waits.length;m.call(pc);return m.waits.length-start;};
+ const step=c.step,buttons=[],events=[];
+ // Down into Magic, level 5 through 1, first spell, then four left
+ // gestures to all enemies. Steal on enemy 0 and Guard in between.
+ const magic=[32,1,32,32,32,32,1,64,64,64,64,1];
+ const keys=[...magic,32,1,1,32,1,...magic];
+ let mode='commands',acks=0;
+ m.begin();
+ const entrance=measure(0xb469);
+ select(0x1a);
+ w.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
+ w[0x7cf3]=1;w[0x7ce8]=w[0x7ceb]=w[0x52]=0;
+ w.set(buf(set.flight.party),0x7575);w.set(buf(set.flight.enemies),0x7675);
+ measure(0x9d06);
+ const actions=[];
+ c.step=function(){
+  if(mode==='action'&&this.banks[0]===0x34&&this.pc===0x9037){
+   actions.at(-1).ops.push({at:m.waits.length,op:w[0x4b]});
+   if(w[0x4b]===13&&actions.length===scripts.length){w.set(buf(v.records).subarray(256,768),0x7675);for(let i=0;i<8;i++)w[0x7ec4+i]=w[0x7676+i*64];}
+  }
+  if(this.pc===0xfbaa){
+   let key=0;
+   if(mode==='commands'){
+    key=keys[buttons.length];
+    check(key!==undefined,'Unexpected 401 source pad read');
+    buttons.push({at:m.waits.length,actor:w[0x52],key});
+   }else if(this.banks[0]===0x34&&w[0x4b]===9){key=1;acks++;}
+   w[0x12]=w[0x13]=key;
+   this.pc=((this.pop()|this.pop()<<8)+1)&65535;return;
+  }
+  if(mode==='result'&&this.banks[0]===0x34){
+   if(this.pc===0x8ff7)events.push({id:w[0x78da],open:m.waits.length});
+   if(this.pc===0x9056)events.at(-1).end=m.waits.length;
+  }
+  step.call(this);
+ };
+ const commands=measure(0x986f);
+ check(buttons.length===keys.length&&w[0x52]===4&&[250,14,5,250].every((cmd,i)=>w[0x78cf+i]===cmd)&&
+  [0,3].every(i=>w[0x7575+64*i+47]===255&&w[0x7575+64*i+48]===192),'NES four decisions and two all casts');
+ select(0x17);
+ const transition=measure(0xb2eb);
+ mode='action';select(0x1a);
+ w[0x7cf3]=1;w[0x7ce8]=255;
+ for(const [id,raw,anim]of scripts){
+  const seed=buf(raw),a=buf(anim);
+  check(+id===actions.length+1&&seed.length===19&&a.length===103&&a[0]===seed[1]&&
+   seed[2]===(partyState[16]&7),'Ordered NES display boundaries');
+  w[0x78d3]=seed[3];w.fill(255,0x78d6,0x78ee);w.fill(0,0xe0,0x100);
+  w[0x78d5]=seed[0];w.set(seed.subarray(5),0x78d6);w[0x72]=seed[4];
+  w[0x95]=seed[5];w[0x7e89]=a[11];
+  for(const [src,at,n]of [[0,0x7ec2,2],[2,0x7e9a,1],[3,0x7e88,1],[4,0x7e9d,1],
+   [7,0x7ee1,1],[10,0x7e98,2],[12,0x7e9b,1],[13,0xbb,2],[15,0xcc,1],
+   [24,0x78bb,8],[40,0x7da7,8],[48,0x7e4f,32],[80,0x7e26,8],[96,0xca,1]])w.set(a.subarray(src,src+n),at);
+  actions.push({id:+id,script:seed[0],effect:seed[1],ops:[]});
+  actions.at(-1).length=measure(0x8ff7);
+ }
+ // Rejoin at the actual result boundary. The cast itself uses replay()
+ // and BB0A. Do not invent CPU cost for intervening enemy AI.
+ mode='result';select(0x1a);
+ const state=buf(v.state),rng=buf(v.rng),records=buf(v.records);
+ const params={state,records,ids:buf(entry.monsters).subarray(8),counts:buf(v.counts),uses:buf(v.uses),
+  rng:Buffer.concat([motionRngTable(data,rng[0]*2),rng.subarray(1)])};
+ const ref=victoryReference(data,params);
+ w.set(state,0x6000);
+ for(let i=0;i<32;i++){w[0x60c0+i*2]=state[192+i];w[0x60c1+i*2]=state[224+i];}
+ w.set(records.subarray(0,768),0x7575);w.set(params.ids,0x7d6b);
+ w.set(params.counts,0x7dd3);w.set(params.uses,0x78f0);
+ w.set(params.rng.subarray(0,256),0x7be3);w.set(rng.subarray(1),0x15);
+ w.set([0,0x61,0,0x62,0x75,0x75,0x75,0x76],0x57);
+ w[0x78d3]=records[816];w[0x78ba]=records[818];w[0x7cf3]=1;w[0x7ce8]=255;
+ const result=measure(0x811c);
+ check(events[0].id===29&&events.length===1+ref.messages.length&&acks===ref.messages.length&&
+  ref.messages.every(([id],i)=>events[i+1].id===id)&&events.every(e=>e.end>e.open),'NES reward notice order');
+ // FA34 returns from battle code at FA5B. Complete the palette fade,
+ // context restore and carry/result handoff to the field caller.
+ mode='return';
+ const handoff=measure(0xfa5b);
+ const totals={entrance,commands,transition,messages:0,animation:0,hold:0,status:0,result,handoff};
+ for(const {ops,length}of actions){
+  check(ops.length>0,'No source commands');
+  for(const [i,{at,op}]of ops.entries()){
+   const end=ops[i+1]?.at??ops[0].at+length;
+   totals[op<10?'messages':op===10?'hold':op<13?'animation':'status']+=end-at;
+  }
+ }
+ const total=Object.values(totals).reduce((a,b)=>a+b,0);
+ check(total===m.waits.length,'Source wait accounting');
+ return {totals,total,buttons,actions,events,acks,handoff};
+
+}
+
+// Exclusive LCD ownership. Include phase 2 acquisition and the field
+// loader (4). VerifyDungeon's input counter starts later and can skip
+// IRQ cleanup frames. Never subtract that counter from LCD timestamps.
+export function splitSewerFrames(scope,steps){
+ check(scope.length===1&&scope[0].length===4,'One sewer round trip');
+ const [start,battle,exit,field]=scope[0].map(Number);
+ check(start<=battle&&battle===steps[0]?.frame&&exit<field,'Scene acquisition order');
+ const totals={entrance:battle-start,commands:0,transition:0,messages:0,animation:0,
+  hold:0,status:0,result:0,handoff:field-exit};
+ const timeline=[];
+ let cursor=battle,lastTurn=0;
+ for(const s of steps){
+  check(s.frame===cursor&&s.length>0&&[0,1,2,7].includes(s.turn)&&s.turn>=lastTurn,'Phase timeline hole');
+  cursor+=s.length;lastTurn=s.turn;
+  const phase=s.turn===0?'entrance':s.turn===1?(s.menu===3?'transition':'commands'):
+   s.turn===7?'result':!s.active||s.op===255?'transition':s.op<10?'messages':
+   s.op===10?'hold':s.op<13?'animation':'status';
+  totals[phase]+=s.length;
+  timeline.push({at:s.frame-start,length:s.length,phase,command:s.command,op:s.op,owner:s.owner});
+ }
+ check(lastTurn===7&&cursor===exit&&Object.values(totals).reduce((a,b)=>a+b,0)===field-start,'Unaccounted LCD interval');
+ return {totals,total:field-start,timeline};
+}
+
 export function victoryTiming(steps){
  let total=0,messageWait=0,button=0;
  for(const {turn,active,kind,op,length} of steps){
@@ -449,6 +576,20 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,victory:victoryTiming(z.lcdSteps),cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,producer:z.producer,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
   if(matched){summary.seed=entry.seed;summary.actionPages=traceRows(log,'action').length;}
+  if(matched&&traceRows(log,'scope').length){
+   const lcd=splitSewerFrames(traceRows(log,'scope'),z.lcdSteps);
+   const panels=traceRows(log,'panel').map(row=>row[1]);
+   const waits=traceRows(log,'wait').map(row=>row.slice(1));
+   const scripts=traceRows(log,'seed');
+   check(panels.length&&scripts.length&&waits.length,'Missing UI or command trace');
+   check(waits.length===scripts.length*z.nesWaits.delay,'Unaccelerated action holds');
+   for(const [id]of scripts)meleeHolds(waits.filter(r=>r[0]===id).map(r=>[0,...r.map(Number)]),z.nesWaits.delay);
+   key.push(panels,waits,scripts,traceRows(log,'page').map(row=>row.slice(1,4)));
+   summary.source=sewerSourcePhases(data,q,scripts);
+   summary.lcd=lcd;summary.panels=panels.length;
+   check(summary.source.totals.hold===waits.length&&summary.source.actions.at(-1).length===z.nesWaits.script,'Final action replay duration');
+   summary.nesWaits=z.nesWaits;
+  }
   if(audio){
    // A field song can enter the VM one tick either side of return.
    // Keep --audio strict. The extended comparison includes every call
@@ -479,7 +620,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    check(JSON.stringify(runs[0].digits)===JSON.stringify(runs[1].digits),'Changed hardware damage OAM');
   }
   const [before,after]=runs.map(r=>r.summary);
+  if(after.lcd)check(JSON.stringify(before.source)===JSON.stringify(after.source),'Source replay mismatch');
   check(after.transfers,'Missing post-change counters');
-  console.log(JSON.stringify({scope:matched?'401 matched commands, action pages, victory and requests through rescued':rescue?'401 timing, request equality through rescued':'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
+  const lcdDelta=after.lcd?Object.fromEntries([...Object.keys(after.lcd.totals).map(k=>[k,after.lcd.totals[k]-before.lcd.totals[k]]),
+   ['total',after.lcd.total-before.lcd.total]]):undefined;
+  console.log(JSON.stringify({lcdDelta,scope:matched?'401 matched commands, action pages, victory and requests through rescued':rescue?'401 timing, request equality through rescued':'401 only, excludes subsequent field and audio checks',before,after,deltaFrames:timingDelta(before,after)},null,2));
  }
 }

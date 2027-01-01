@@ -914,13 +914,15 @@ class Program {
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
      byte push=(byte)(!inject&&i%10<5?1:0);
-     // 34/8FF7 is timed without the FBAA message-speed shortcut.
-     // A menu-confirm pulse must not shorten the measured 0A hold.
-     // Opcode 12 replaces the spell effect with 23 for the numbers.
-     // Include script 0 on the Fight-only route: controller pulses
-     // otherwise skip different numbers of 0A ticks as timing changes.
-     if(sewerFight&&Num("action_enabled")==1&&Num("turn_phase")==2&&
-        (Core.GetMemoryValue(7,Addr("action_script"))==1||meleeAudit&&Core.GetMemoryValue(7,Addr("action_script"))==0)&&
+     // 34/8FF7 samples A during every 0A, including enemy attacks.
+     // Release after menu collection for the entire action queue.
+     // Otherwise the input pulse can shorten a different enemy hold
+     // whenever UI rendering crosses a controller sample boundary.
+     // Keep the regular through-campaign button policy for historical
+     // runs. Only paired measurements and melee suppress all shortcuts.
+     if(sewerFight&&Num("turn_phase")==2&&
+        (meleeAudit||c.TryGetProperty("stopAtRescue",out var pairedTiming)&&pairedTiming.GetBoolean()||
+         Num("action_enabled")==1&&Core.GetMemoryValue(7,Addr("action_script"))==1)&&
         Core.GetMemoryValue(7,Addr("action_script")+23)!=3)push=0;
      // In the 401 victory script, acknowledge explicit button prompts
      // as soon as observed. Release A during the timed 0A messages.
