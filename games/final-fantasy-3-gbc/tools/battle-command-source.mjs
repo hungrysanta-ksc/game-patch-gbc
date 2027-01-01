@@ -42,7 +42,11 @@ export function sourceCommand(rom,row,table=physicalRng(rom)){
  c.m.fill(255,0x78da,0x78ee);c.m.set(s.subarray(R.types,R.types+8),0x7da7);c.m.set(s.subarray(R.dead,R.dead+8),0x7ec4);
  c.m[0x78d5]=s[R.script];c.m[0x78d3]=s[R.result];c.m[0x78ba]=s[R.first];c.m[0x7cec]=s[R.near];c.m[0x7ed8]=s[R.flags];c.m[0x7573]=f[160];c.m[0x74]=f[134];c.m.set(f.subarray(130,134),0x7ce4);
  c.m[0x6203+(sid(a)&7)*64]=f[128];c.m[0x6205+(sid(a)&7)*64]=f[129];
- c.m[0x7ceb]=0;c.m[0x7ac2]=0;c.m[0x7acb]=sid(a);c.m.set(table,0x7be3);c.m.set(row.counters,0x15);c.call(0x9de4);const cmd=c.m[0x7ec2];
+ c.m[0x7ceb]=0;c.m[0x7ac2]=0;c.m[0x7acb]=sid(a);
+ // 9DE4 inherits the multi-target spell iterator. A repeated status
+ // can clear a bit in 7E9B through this slot even on a physical hit.
+ if(row.statusSlot!==undefined)c.m[0x7ec1]=row.statusSlot;
+ c.m.set(table,0x7be3);c.m.set(row.counters,0x15);c.call(0x9de4);const cmd=c.m[0x7ec2];
  // A300 changes the calculation pointer. Keep 7E99 and 7E9B independent.
  if(cmd===4){t=((c.m[0x70]|c.m[0x71]<<8)-0x7575)/64;check(Number.isInteger(t)&&t>=0&&t<12,'Final physical target pointer');ti=t<4?t:t-4;}
  s.set(c.m.subarray(0x7ec4,0x7ecc),R.dead);s.set(c.m.subarray(0x7575,0x7875));s.set(c.m.subarray(0xf0,0x100),R.actorStatus);s.set(c.m.subarray(0xe0,0xf0),R.targetStatus);s[R.result]=c.m[0x78d3];s[R.escape]=c.m[0x78d4];s[R.script]=c.m[0x78d5];s[R.target]=s[a*64+48];

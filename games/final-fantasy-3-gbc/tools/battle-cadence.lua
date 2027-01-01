@@ -147,12 +147,16 @@ do
     if read(sym._current_bank)==bank and sewer() and read(sym.turn_phase)==1 then f(emu.getState().masterClock) end
    end,emu.callbackType.exec,pc,pc,emu.cpuType.gameboy)
   end
+  local services
+  emu.addMemoryCallback(function()
+   if ready then services=services+1 end
+  end,emu.callbackType.exec,selectionSites.service,selectionSites.service,emu.cpuType.gameboy)
   hook(selectionSites.drawBank,selectionSites.draw,function(t)
    start=t;mode=read(sym.menu_enabled);slot=read(sym.dense_state)
   end)
   emu.addMemoryCallback(function(_,v)
    if not start then return end
-   if v==1 then ready=emu.getState().masterClock;return end
+   if v==1 then services=0;ready=emu.getState().masterClock;return end
    if not ready then return end
    local h,actors=0,0
    local hands,digits={},{}
@@ -168,7 +172,7 @@ do
    table.sort(hands);table.sort(digits)
    local t=emu.getState()
    selection[#selection+1]=table.concat({frame,mode,slot,read(sym.party_motion+34),read(sym.status_state+34),h,
-    ready-start,t.masterClock-ready,t.clockRate,hex(sym.party_motion+13,16),table.concat(hands),actors,table.concat(digits),hex(sym.status_state+12,4)},',')
+    ready-start,t.masterClock-ready,t.clockRate,hex(sym.party_motion+13,16),table.concat(hands),actors,table.concat(digits),hex(sym.status_state+12,4),services},',')
    start=nil;ready=nil
   end,emu.callbackType.write,sym.party_pending,sym.party_pending,emu.cpuType.gameboy)
   hook(selectionSites.bank,selectionSites.order,function(t)sort=t end)
@@ -294,5 +298,51 @@ do
   if not meleeAudit then emu.log('pace-input:'..seed..','..dead) end
   for i=1,#steps,32 do emu.log('pace-step:'..table.concat(steps,';',i,math.min(i+31,#steps))) end
   for i=1,#pictures,14 do emu.log('pace-page:'..table.concat(pictures,';',i,math.min(i+13,#pictures))) end
+ end,emu.eventType.codeBreak)
+end
+
+-- Read the canonical WRAM5 records only at completed transfers.
+do
+ local function active()
+  return read(sym.scene_phase)==3 and read(sym.scene_formation)==30 and read(sym.scene_formation+1)==1
+ end
+ local function get(i)return emu.read(0x5000+i,39)end
+ local function bytes(i,n)
+  local s={}
+  for j=i,i+n-1 do s[#s+1]=string.format('%02x',get(j)) end
+  return table.concat(s)
+ end
+ local function counters()
+  local s=''
+  for j=0,3 do s=s..string.format('%02x',read(sym.battle_rng_cursor+j)) end
+  return s
+ end
+ local function snap(kind,a)
+  local p=sym.ff3_game_state+512+(a%4)*64
+  local gear=string.format('%02x%02x',read(p+3),read(p+5))
+  return table.concat({kind,read(sym.scene_cycles),read(sym.command_serial),a,counters(),bytes(0,828),gear,bytes(962,5),get(992)},',')
+ end
+ local rows={}
+ local auto,actor
+ emu.addMemoryCallback(function(_,v)
+  if not active() then return end
+  if v==4 and get(1496)==7 then actor=get(1440);auto=snap('auto',actor)
+  elseif v==0 and auto then
+   rows[#rows+1]=auto..','..counters()..','..bytes(actor*64+44,5);auto=nil
+  end
+ end,emu.callbackType.write,sym.turn_request,sym.turn_request,emu.cpuType.gameboy)
+ local entry
+ emu.addMemoryCallback(function(_,v)
+  if not active() then return end
+  if v>0 then
+   local cmd=get((v-1)*64+46)
+   if cmd==4 or cmd==6 or cmd==7 then entry=snap('act',v-1) end
+  elseif entry then
+   rows[#rows+1]=entry..','..counters()..','..bytes(816,12)..','..bytes(1008,11)..','..bytes(768,32)..','..bytes(1001,4)
+   entry=nil
+  end
+ end,emu.callbackType.write,sym.command_request,sym.command_request,emu.cpuType.gameboy)
+ emu.addEventCallback(function()
+  for i=1,#rows,3 do emu.log('pace-gaze:'..table.concat(rows,';',i,math.min(i+2,#rows))) end
  end,emu.eventType.codeBreak)
 end

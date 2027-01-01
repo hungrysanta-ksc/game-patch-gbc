@@ -1,3 +1,6 @@
+import {sourceTurn,turnSeed} from './battle-turn-source.mjs';
+import {R} from './battle-result-source.mjs';
+import {sourceCommand} from './battle-command-source.mjs';
 import {motionRngTable} from './battle-motion-sprites.mjs';
 import {victoryReference} from './battle-victory-source.mjs';
 import fs from 'node:fs/promises';
@@ -13,8 +16,9 @@ export function selectionProbe(rom,s){
  const page=rom.subarray(bank*16384,(bank+1)*16384);
  const bytes=Buffer.from([0x1e,fn>>>16,0x21,fn,fn>>8,0xcd,call,call>>8]);
  const p=page.indexOf(bytes),draw=s._ff3_party_refresh_present;
- check(p>=0&&page.lastIndexOf(bytes)===p&&draw>65535&&call<16384,'Selection probe sites');
- return 'local selectionSites={bank='+bank+',order='+(0x4000+p+5)+',drawBank='+(draw>>>16)+',draw='+(draw&65535)+'}\n';
+ const service=s._ff3_native_service;
+ check(service>0&&service<0x4000&&p>=0&&page.lastIndexOf(bytes)===p&&draw>65535&&call<16384,'Selection probe sites');
+ return 'local selectionSites={bank='+bank+',order='+(0x4000+p+5)+',drawBank='+(draw>>>16)+',draw='+(draw&65535)+',service='+service+'}\n';
 }
 const buf=h=>Buffer.from(h,'hex');
 // Compare the ROM's BCB1 plane AFTER each PPU column write with every
@@ -187,7 +191,7 @@ export function consumedWaits(action,expected,events){
 function traceRows(log,tag){
  return [...new Set(log.split(/\r?\n/).filter(s=>s.startsWith('pace-'+tag+':')))]
   .flatMap(s=>s.split(':')[1].split(';').map(v=>v.split(',')))
-  .sort((a,b)=>tag==='input'?0:Number(a[0])-Number(b[0]));
+  .sort((a,b)=>tag==='input'||tag==='gaze'?0:Number(a[0])-Number(b[0]));
 }
 
 // One round of the 401 replay. B352/B38E reset the movement counter.
@@ -197,7 +201,7 @@ export function selectionTiming(rows,orders){
  let step=0,lastMode,lastCounter,direction,menu,lastHalf;
  for(const row of rows){
   const [,mode,,phase,counter,hash,prepare,publish,hz]=row.map(Number);
-  check(row.length===14&&hz>0&&prepare>0&&publish>0&&/^[a-f0-9]{32}$/.test(row[9]),'Invalid selection trace');
+  check((row.length===14||row.length===15)&&hz>0&&prepare>0&&publish>0&&/^[a-f0-9]{32}$/.test(row[9]),'Invalid selection trace');
   check(lastCounter===undefined||(lastCounter+1)%256===counter,'Missing selection status tick');
   if(mode===4||mode===8){
    if(phase===1){
@@ -210,6 +214,11 @@ export function selectionTiming(rows,orders){
   const bucket=direction??(mode===3?'close':'cursor');
   const group=groups[bucket]??={draws:0,prepareMs:0,publishMs:0};
   group.draws++;
+  // Older captures have no service counter. Never report them as zero.
+  if(row.length===15){
+   check(/^\d+$/.test(row[14]),'Invalid DMA service count');
+   group.services=(group.services??0)+Number(row[14]);
+  }
   group.prepareMs+=prepare*1000/hz;
   group.publishMs+=publish*1000/hz;
   // A held button spans different numbers of refreshes. Keep the
@@ -424,6 +433,72 @@ export function wipeTimeline(frames,start,length,shadows){
  }
  check(setup+74+firstExtra+repeatExtra+release===length,'Wipe frame accounting');
  return {setup,firstExtra,repeatExtra,release,changes,stages};
+}
+
+// Replay automatic, physical and escape commands in formation 286 at its dispatch boundary. The renderer also
+// consumes RNG between commands, so never chain the arithmetic cursors.
+export function auditSewerConfusion(data,q,log){
+ const rows=traceRows(log,'gaze'),seen=new Set();
+ const stats={automatic:0,confused:0,cancelled:0,physical:0,allies:0,cleared:0,run:0,escape:0,failedWhileConfused:0,escaped:0,magicMaskDifferences:0};
+ for(const row of rows){
+  const [kind,cycle,serial,id]=row,actor=Number(id),entry=q.entries[cycle];
+  const label='286 '+kind+' '+cycle+'/'+serial+'/'+id;
+  check(entry?.formation===286&&actor>=0&&actor<12&&['auto','act'].includes(kind),label+' dispatch');
+  seen.add(+cycle);
+  const cursor=buf(row[4]),s=buf(row[5]),after=buf(row[10]);
+  check(cursor.length===4&&cursor[0]<2&&s.length===828&&after.length===(kind==='auto'?5:12),label+' snapshot');
+  const counters=cursor.subarray(1),table=motionRngTable(data,cursor[0]*2),p=actor*64;
+  s[R.actor]=actor;
+  function compare(r){
+   check(r.ok&&Buffer.concat([cursor.subarray(0,1),r.counters]).equals(buf(row[9])),label+' RNG');
+  }
+  if(kind==='auto'){
+   const b=turnSeed(2);b.set(s);
+   const r=sourceTurn(data,b,counters,table);
+   compare(r);
+   check(r.state.subarray(p+44,p+49).equals(after),label+' BF17 target');
+   stats.automatic++;
+   if(s[p+2]&32)stats.confused++;
+   continue;
+  }
+  const f=Buffer.alloc(175),party=buf(entry.party);
+  f.set(buf(row[6]),128);f.set(buf(row[7]),130);f[135]=s[R.flags];f[160]=Number(row[8]);
+  const jobs=[0,1,2,3].map(i=>party[256+64*i]);
+  const r=sourceCommand(data,{s,f,counters,jobs},table);
+  compare(r);
+  // Physical impacts use 7E99 and the hit counts. 7E9B is a spell
+  // mask. Compare the cold NES scratch byte with a second full 9DE4
+  // replay using the GBC fight ABI's target slot. Require all other
+  // results (including the post-hit A229 wakeup) to be unchanged.
+  const call=Buffer.from(r.call);
+  if(call[0]===4&&actor>=4&&call[2]<4&&s[p+47]===(128>>call[2])){
+   const slot=sourceCommand(data,{s,f,counters,jobs,statusSlot:call[2]},table);
+   compare(slot);
+   call[5]=slot.call[5];
+   check(call.equals(slot.call)&&r.s.equals(slot.s)&&r.f.subarray(169,173).equals(slot.f.subarray(169,173)),
+    label+' physical status replay');
+   if(call[5]!==r.call[5])stats.magicMaskDifferences++;
+  }
+  check(call.equals(buf(row[11]))&&r.s.subarray(816,818).equals(after.subarray(0,2)),label+' 9DE4 action/result');
+  const cmd=r.call[0];
+  if(cmd===4){
+   const status=r.s.subarray(768,800);
+   check(status.equals(buf(row[12]))&&r.f.subarray(169,173).equals(buf(row[13])),label+' A229 damage/status');
+   stats.physical++;
+   if(actor<4&&r.call[2]<4){
+    stats.allies++;
+    const target=r.call[2];
+    if((s[target*64+2]&32)&&!(status[17+target*2]&32))stats.cleared++;
+   }
+  }else if(cmd===6||cmd===7){
+   check(r.s[R.message]===after[10],label+' A954 message');
+   if(cmd===6)stats.run++;else stats.escape++;
+   if(after[0]&2)stats.escaped++;
+   else if([2,66,130,194].some(i=>s[i]&32))stats.failedWhileConfused++;
+  }else stats.cancelled++;
+ }
+ for(const [i,entry] of q.entries.entries())if(entry.formation===286)check(seen.has(i),'Missing 286 replay '+i);
+ return stats;
 }
 
 export function auditCadence(data,q,log){
