@@ -431,6 +431,7 @@ class Program {
    void Battle(bool boss,bool retreat=false){
     bool selectedAll=false,castAll=false,damageAll=false;
     int handWait=0,castWait=0,damageWait=0;
+    uint firstHandPage=0;
     bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&(summitRoute.TryGetProperty("xande",out _)||summitRoute.TryGetProperty("finale",out _));
     bool finale=lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
     bool guardian=lastTower&&summitRoute.TryGetProperty("guardians",out _)&&Num("scene_formation",2) is >=372 and <=375;
@@ -481,6 +482,7 @@ class Program {
     // An ordinary encounter can still expose the previous F7 formation
     // until the encounter resources and command menu are ready.
     bool sewerFight=amurJourney&&Num("scene_formation",2)==401,sewerCast=false,sewerPicture=false;
+    bool syncHands=sewerFight&&!meleeAudit;
     if(mounted){
      Assert(shot==3&&Num("action_enabled")==0&&Num("command_phase")==0,"A50B graphics before input");
      Note("salvo-menu-"+cycle);
@@ -850,7 +852,10 @@ class Program {
        // Let both 9A93 hand pages reach the LCD before pressing A.
        if(++handWait==1)StoryShot("all-target-"+cycle,new{menu=Mem(39,0x5000+1504,12)});
        if(handWait>=28&&handWait<=40)StoryShot("hand-"+cycle+"-"+handWait,new{oam=Mem(44,0,160)});
-       selectedAll=handWait>=42;
+       // Keep the same number of published 9A93 halves in paired
+       // comparisons, independent of how many polls one DMA takes.
+       if(syncHands&&handWait==1)firstHandPage=Num("party_serial",2);
+       selectedAll=syncHands?((Num("party_serial",2)-firstHandPage)&65535)>=16:handWait>=42;
       }
       if(selectedAll&&Num("command_phase")==1&&JobByte(1009)<4&&Num("animation_video_frames",2)>=3){
        uint owner=Num("animation_video_owner");
@@ -916,11 +921,10 @@ class Program {
      // Controlled status rounds use JobButton for every selection. A pulse
      // carried into the next menu can open Fight before the first Guard.
      byte push=(byte)(!inject&&i%10<5?1:0);
-     // For paired 401 timings, release each physical button only after
+     // For all 401 casts, release each physical button only after
      // input_poll has latched it. A free-running pulse advances 9F11 a
      // different number of times when the renderer gets faster.
-     if(sewerFight&&!meleeAudit&&Num("turn_phase")==1&&
-        c.TryGetProperty("syncSelection",out var syncSelection)&&syncSelection.GetBoolean())
+     if(syncHands&&Num("turn_phase")==1)
       push=(byte)(JobByte(1516)==0?1:0);
      // 34/8FF7 samples A during every 0A, including enemy attacks.
      // Release after menu collection for the entire action queue.
@@ -1222,7 +1226,34 @@ class Program {
        waitingForRound=false;
       }
       uint mode=Num("menu_enabled");
-      if(actor>=2&&mode==1&&(JobByte(51+64*actor)&1)!=0){
+      // A954 tests the raw confusion bit even on a fallen companion.
+      // While it blocks Escape, use an unarmed hit to remove the last
+      // confusion counter (A229). Never target a KO, stone, jumper or
+      // a critically wounded ally. Use the actual party target cursor.
+      uint MemberByte(int offset)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)offset);
+      int wake=-1;
+      if(!escaping&&actor<2&&MemberByte(256+actor*64)==8&&
+         MemberByte(515+actor*64)==0&&MemberByte(517+actor*64)==0){
+       for(int ally=0;ally<4;ally++){
+        int p=ally*64;
+        // Two thieves should not both strike the same ally.
+        if(actor==1&&JobByte(46)==4&&JobByte(48)==0&&JobByte(47)==(128>>ally))continue;
+        if(ally!=actor&&(JobByte(p+1)&193)==0&&(JobByte(p+2)&57)==40){wake=ally;break;}
+       }
+      }
+      if(wake>=0&&mode==2){
+       if(JobByte(1508)!=4)keys=Num("encounter_type")==136?new Audit.Buttons{Left=push}:new Audit.Buttons{Right=push};
+       else if(JobByte(1509)!=wake)keys=new Audit.Buttons{Down=push};
+      }else if(actor==1&&!escaping&&wake<0&&mode==1&&JobByte(46)==4&&JobByte(48)==0){
+       // The first thief may clear the final stack before Escape resolves.
+       if(JobByte(1515)<2)keys=new Audit.Buttons{Down=push};
+      }else if(!escaping&&actor==3&&MemberByte(448)==5&&
+        (MemberByte(711)&3)==2&&JobByte(199)>0&&(JobByte(193)&16)==0){
+       // This Red Mage has Blizzard in column zero, no Thunder.
+       // Spend real MP on a single monster rather than splitting damage.
+       if(mode==1&&JobByte(1515)==0)keys=new Audit.Buttons{Down=push};
+       if(mode==9&&JobByte(1504)>JobByte(1505))keys=new Audit.Buttons{Down=push};
+      }else if(actor>=2&&mode==1&&(JobByte(51+64*actor)&1)!=0){
        // In an 88 back attack, the party faces right. A71C rejects
        // the opposite arrow because it would keep the same row.
        keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};

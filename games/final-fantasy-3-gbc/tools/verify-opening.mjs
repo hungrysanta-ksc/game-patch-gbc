@@ -416,7 +416,8 @@ if(valleyResume){
    trip=await auditAmurCampaign(data,q,sound,local);
    trip.timing=campaignBossTiming(q,401);
    trip.volley=auditSewerVolley(data,q);
-   const {auditCadence}=await import('./battle-cadence.mjs');
+   const {auditCadence,auditSewerConfusion}=await import('./battle-cadence.mjs');
+   trip.confusion=auditSewerConfusion(data,q,log);
    trip.cadence=auditCadence(data,q,log);
    if(!reuse)check(trip.cadence.costs?.numbers,'401 numeral clock coverage');
    if(!reuse)check(trip.cadence.producer.spell&&trip.cadence.producer.wipe,'401 audio producer coverage');

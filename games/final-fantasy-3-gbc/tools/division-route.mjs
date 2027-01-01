@@ -277,6 +277,30 @@ export function sewerNpcPose(data,groups,p,prior,next){
  return pose;
 }
 
+// After rescue, stops in the sewer or Amur can bracket a whole walk.
+// Replay from the previous completed AF97 through the busy stop one
+// tick beyond its OAM. Keep the intermediate pre-AF97 pose at
+// publication. The caller still checks the entire OAM and physical LCD.
+export function sewerBusyPose(data,groups,p,base){
+ if(!base?.field||!p.field)return;
+ const f=unpack(base.field),end=unpack(p.field),gap=(end[73]-f[73])&255;
+ if(!gap||gap>12||f[23]!==3||![79,86].includes(f[24])||f[2]||f[3]||f[19]||end[19]||
+    f[66]>1||end[66]!==1||((base.clock+f[66])&255)!==f[73]||((p.clock+1)&255)!==end[73]||
+    !f.subarray(0,5).equals(end.subarray(0,5))||!f.subarray(23,25).equals(end.subarray(23,25))||
+    !f.subarray(40,44).equals(end.subarray(40,44))||!f.subarray(70,72).equals(end.subarray(70,72)))return;
+ const map=256+f[24],prop=groups.properties[map],layout=groups.layout[groups.selection[map][0]];
+ let a=unpack(base.part1),b=unpack(base.part2),pose;
+ for(let i=0;i<gap;i++){
+  f[73]++;
+  ({part1:a,part2:b}=npcOriginal(data,7,f,a,b));
+  if(f[73]===p.clock)pose={...p,part1:a.toString('hex'),part2:b.toString('hex')};
+  const step=npcOriginal(data,8,f,a,b,layout,groups.collision[prop[0]>>5],prop[3]);
+  a=step.part1;b=step.part2;f.set(step.motion.subarray(2),67);
+ }
+ if(a.equals(unpack(p.part1))&&b.equals(unpack(p.part2))&&
+    f.subarray(67,73).equals(end.subarray(67,73)))return pose;
+}
+
 export async function auditLandings(data,r,q,projectLayout){
  const {groups:g}=makeObjectAssets(data,makeMapAssets(data,{verify:false}),{verify:false}),dir=q.home+'/Screenshots/';
  const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -408,7 +432,7 @@ export async function auditLandings(data,r,q,projectLayout){
      }
     }
     if(!s.world&&!party[11]&&s.flight.visible?.includes(p.oam)){
-     const pose=sewerNpcPose(data,groups,p,pages.slice(0,index),pages[index+1]);
+     const pose=sewerNpcPose(data,groups,p,pages.slice(0,index),pages[index+1])??sewerBusyPose(data,groups,p,prev);
      if(pose&&fieldOam(data,{groups,world},f,unpack(pose.part1),unpack(pose.part2),
        {...s,oamClock:p.clock}).oam.equals(unpack(p.oam)))return [pose];
     }

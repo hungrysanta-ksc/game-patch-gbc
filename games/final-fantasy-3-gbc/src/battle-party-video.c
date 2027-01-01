@@ -221,6 +221,9 @@ static uint8_t menu_motion_oam(uint8_t*target){
 #ifdef FF3_SCENE_LAYOUT
 void ff3_dense_replace(void) BANKED;
 extern uint8_t menu_step_actor(void) BANKED;
+#ifdef FF3_PAIRED
+void ff3_effect_wait(void) NONBANKED;
+#endif
 #endif
 static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8_t *target;
 #if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
@@ -263,7 +266,20 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
   * the stationary party. Project it afresh: a previous hand or numeral
   * may occupy transparent GBC slots. Keep status and residual draws. */
  if(!dense_state&&!stone_live&&status_stage==2&&party_motion.ticket>=2&&
-    (menu_enabled==1||menu_enabled==2||menu_enabled==6||menu_enabled==7||menu_enabled==9))goto party_ready_oam;
+    (menu_enabled==1||menu_enabled==2||menu_enabled==6||menu_enabled==7||menu_enabled==9)){
+#ifdef FF3_PAIRED
+  /* 9A4E retains actor slots while 9F11 replaces the icon prefix.
+   * Single-page borrowing uses 0..7 or appends after the last occupied
+   * slot. Copy only when slot 31 still terminates the actor range.
+   * Clipped tails, confirmation digits and hands fall back to D060. */
+  const uint8_t*prev=party_page?party_oam1:party_oam0;
+  if(prev[124]&&prev[126]<58){
+   memcpy(target,prev+32,96);
+   goto projected;
+  }
+#endif
+  goto party_ready_oam;
+ }
  if(menu_enabled==4&&!dense_state){if(!menu_motion_oam(target)){party_error=35;return;}goto oam_ready;}
 #endif
  for(i=0;i<4;i++){party_state.x[i]=party_motion.x[i];party_state.y[i]=party_motion.y[i];party_state.pose[i]=party_motion.pose[i];}
@@ -287,6 +303,9 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
  ff3_native_service();
 #endif
  if(!ff3_party_oam_v6(party_source,party_state.battle_type==0x88,target)){party_error=1;return;}
+#ifdef FF3_PAIRED
+ projected:
+#endif
 #if defined(FF3_BOSS) || defined(FF3_SCENE_LAYOUT)
  ff3_native_service();
 #endif
@@ -316,10 +335,20 @@ static void present(void){uint8_t i;uint16_t begin=ff3_clock_now(),elapsed;uint8
 
 #ifdef FF3_SCENE_LAYOUT
  oam_ready:
+#ifdef FF3_PAIRED
+ /* The bounded hand loop yields at each anchor. Finish the normal
+  * third audio tick while the submitted page awaits VBlank. */
+ if(menu_enabled&&menu_enabled!=3)party_work=1;
+#endif
  ff3_live_menu_objects(target);
  if(dense_state==5)ff3_dense_replace();
 #endif
  elapsed=ff3_clock_now()-begin;if(elapsed>party_max_prepare)party_max_prepare=elapsed;party_prepared++;party_work=0;party_pending=1;
+#ifdef FF3_PAIRED
+ /* The published page owns the DMA. Sleep only until it is consumed,
+  * a sound request changes, or the producer needs another tick. */
+ if(menu_enabled){ff3_effect_wait();return;}
+#endif
  while(party_pending){ff3_native_service();__asm halt __endasm;}
 }
 #ifdef FF3_SCENE_LAYOUT

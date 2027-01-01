@@ -1,5 +1,8 @@
-import {selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
-import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
+import {R,resultSeed,sourceResult} from '../tools/battle-result-source.mjs';
+import {turnSeed,sourceTurn} from '../tools/battle-turn-source.mjs';
+import {motionRngTable} from '../tools/battle-motion-sprites.mjs';
+import {auditSewerConfusion,selectionTiming,selectionProbe,wipeTimeline,splitSewerFrames,meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead,wipeDmaLatency} from '../tools/battle-cadence.mjs';
+import {sewerBusyPose,sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
@@ -452,6 +455,7 @@ test('selection separates the hand from both movements, includes the final pose 
  assert.deepEqual(s.groups.advance,{draws:12,prepareMs:120,publishMs:60});
  assert.deepEqual(s.groups.return,s.groups.advance);
  assert.equal(s.groups.cursor.draws,4);
+ assert.equal(selectionTiming(rows.map(row=>[...row,'2']),order).groups.cursor.services,8);
  assert.equal(s.motion.length,24);
  assert.deepEqual([s.setupMs,s.orderMs,s.commitMs],[20,40,5]);
  assert.throws(()=>selectionTiming(rows,[]),/Incomplete/);
@@ -466,10 +470,55 @@ test('selection separates the hand from both movements, includes the final pose 
  assert.throws(()=>selectionTiming(rows,order),/tick/);
 });
 test('selection observer requires a unique linked order call in the command bank',()=>{
- const rom=Buffer.alloc(0xc000),symbols={_ff3_turn_order:0x15678,_ff3_live_turn_update:0x24020,___sdcc_bcall_ehl:0x321,_ff3_party_refresh_present:0x34567};
+ const rom=Buffer.alloc(0xc000),symbols={_ff3_native_service:0x1234,_ff3_turn_order:0x15678,_ff3_live_turn_update:0x24020,___sdcc_bcall_ehl:0x321,_ff3_party_refresh_present:0x34567};
  const call=[0x1e,1,0x21,0x78,0x56,0xcd,0x21,3];
  rom.set(call,0x8040);
- assert.match(selectionProbe(rom,symbols),/bank=2,order=16453,drawBank=3,draw=17767/);
+ assert.match(selectionProbe(rom,symbols),/bank=2,order=16453,drawBank=3,draw=17767,service=4660/);
  rom.set(call,0x8050);
  assert.throws(()=>selectionProbe(rom,symbols),/probe sites/);
+});
+test('A954 scans all party slots after the Run roll, including incapacitated members',()=>{
+ for(const op of [2,3])for(const flags of [0,1])for(const slot of [0,1,2,3])
+ for(const condition of [0,64,128])for(const effect of [0,1,32,40,64,128]){
+  const s=resultSeed();
+  s[R.flags]=flags;
+  s[slot*64+1]=condition;
+  s[slot*64+2]=effect;
+  const r=sourceResult(data,s,op);
+  const blocked=flags||effect&32;
+  assert.deepEqual([r.ok,r.state[R.result],r.state[R.escape],r.state[R.message],...r.counters],
+   [1,blocked?0:2,blocked?0:240,blocked?31:30,17,op===2?1:0,239]);
+ }
+});
+test('286 replay detects missing dispatch, stale automatic target and RNG drift',()=>{
+ const b=turnSeed(2),counters=Buffer.from([17,73,239]);
+ b[2]=40;b[65]=128;b[129]=64;b[194]=1;
+ const r=sourceTurn(data,b,counters,motionRngTable(data,0));
+ assert.equal(r.ok,1);
+ assert.deepEqual([...r.state.subarray(46,49)],[4,128,0]); // only self is eligible
+ const entry={formation:286,party:party().toString('hex')},q={entries:[entry]};
+ const snap=['auto',0,1,0,'00'+counters.toString('hex'),b.subarray(0,828).toString('hex'),'0000','0000000000',0,
+  '00'+r.counters.toString('hex'),r.state.subarray(44,49).toString('hex')];
+ const trace=()=>'pace-gaze:'+snap.join(',');
+ assert.equal(auditSewerConfusion(data,q,trace()).confused,1);
+ assert.throws(()=>auditSewerConfusion(data,q,''),/Missing 286/);
+ snap[10]='0000044000';
+ assert.throws(()=>auditSewerConfusion(data,q,trace()),/BF17/);
+ snap[9]='00ffffff';
+ assert.throws(()=>auditSewerConfusion(data,q,trace()),/RNG/);
+});
+
+test('busy sewer pages require both object tables and AF97 motion across wrap',()=>{
+ const f=Buffer.alloc(80),a=Buffer.alloc(192),b=Buffer.alloc(192);
+ f[23]=3;f[24]=86;f[66]=1;a[0]=30;a[8]=1;a[12]=1;
+ const at=(clock,phase,x)=>{
+  f[73]=clock+1;f[67]=phase;a[6]=x;
+  return {clock,field:f.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')};
+ };
+ const base=at(253,0,3),run=p=>sewerBusyPose(data,g,p,base);
+ assert.equal(Buffer.from(run(at(0,48,6)).part1,'hex')[6],5);
+ assert.equal(run(at(0,32,6)),undefined);
+ assert.equal(run(at(0,48,7)),undefined);
+ b[191]=1;
+ assert.equal(run(at(0,48,6)),undefined);
 });
