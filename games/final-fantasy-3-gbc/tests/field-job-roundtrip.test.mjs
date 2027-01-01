@@ -117,6 +117,10 @@ test('BB49 growth survives open, refusal, cancel, actual change, second victory 
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-job-cycle-'));
  try{
   const assets=livePartyAssets(data),exit=await fs.readFile(ROOT+'/src/battle-defeat-video.c','utf8');
+  // Limit the host fixture to complete settlement helpers. The next
+  // block can contain paired-only SM83 assembly and an open #ifdef.
+  const settlement=exit.match(/^static void (?:settle_party|consolidate)\([^)]*\)\{[\s\S]*?^\}/gm)??[];
+  assert.equal(settlement.length,2);
   const menu=await fs.readFile(ROOT+'/src/field-menu.c','utf8');
   const menuFns=menu.match(/^static (?:uint8_t \*member|void clear_pose)\([^)]*\)\s*\{[^}]*\}/gm)??[];
   assert.equal(menuFns.length,2);
@@ -137,7 +141,7 @@ ${menuFns.join('\n')}
 #undef state
 static struct {uint8_t map[256];} battle_workspace;
 static void ff3_native_service(void){}
-${exit.slice(exit.indexOf('static void settle_party('),exit.indexOf('static void palette_snapshot('))}
+${settlement.join('\n')}
 int main(void){
  FILE*in=fopen("steps.bin","rb"),*out=fopen("result.bin","wb");
  uint8_t *s=ff3_game_state,op[2],actor=0,opened=0;

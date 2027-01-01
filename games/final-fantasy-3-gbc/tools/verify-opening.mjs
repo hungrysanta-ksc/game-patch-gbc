@@ -48,21 +48,21 @@ check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passag
 const expedition=process.argv.includes('--nepto');
 check(!expedition||vikings&&passage==='stock','--nepto needs the stock --vikings party');
 const trainingLegs=['coast','drill','study'];
-const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus','aria','kraken','amur'];
+const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus','aria','kraken','amur','goldor'];
 const fleetAt=process.argv.indexOf('--fleet-from'),fleet=fleetAt<0?null:process.argv[fleetAt+1];
 const plan=process.argv.find(a=>a.startsWith('--shrine='))?.slice(9);
 check(plan===undefined||expedition&&phases.includes(plan),'Choose the Nepto journey');
 // Keep the old CLI spelling without overwriting the original long-run evidence.
 const shrine=plan==='owen'?'medusa':plan??'coast';
 const reached=leg=>phases.indexOf(shrine)>=phases.indexOf(leg);
-const amur=shrine==='amur',kraken=shrine==='kraken',aria=shrine==='aria',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
+const goldor=shrine==='goldor',amur=shrine==='amur',kraken=shrine==='kraken',aria=shrine==='aria',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
 check(fleetAt<0||reached('volley')&&/^[a-f0-9]{12}$/.test(fleet),'Choose previous fleet build');
 const lakeAt=process.argv.indexOf('--lake-from'),lakeId=lakeAt<0?null:process.argv[lakeAt+1];
 check(lakeAt<0||reached('fire')&&lakeAt===process.argv.lastIndexOf('--lake-from')&&/^[a-f0-9]{12}$/.test(lakeId),
- '--lake-from requires one prior cartridge ID and --shrine=fire, hein, argus, aria, kraken or amur');
+ '--lake-from requires one prior cartridge ID and --shrine=fire, hein, argus, aria, kraken, amur or goldor');
 const fireAt=process.argv.indexOf('--fire-from'),fireId=fireAt<0?null:process.argv[fireAt+1];
 check(fireAt<0||reached('hein')&&fireAt===process.argv.lastIndexOf('--fire-from')&&/^[a-f0-9]{12}$/.test(fireId),
- '--fire-from requires one prior cartridge ID and --shrine=hein, argus, aria, kraken or amur');
+ '--fire-from requires one prior cartridge ID and --shrine=hein, argus, aria, kraken, amur or goldor');
 const heinAt=process.argv.indexOf('--hein-from'),heinId=heinAt<0?null:process.argv[heinAt+1];
 check(reached('argus')?heinAt>=0&&heinAt===process.argv.lastIndexOf('--hein-from')&&/^[a-f0-9]{12}$/.test(heinId):heinAt<0,
  'Argus and later require --hein-from and the prior Hein cartridge ID');
@@ -73,8 +73,11 @@ const ariaAt=process.argv.indexOf('--aria-from'),ariaId=ariaAt<0?null:process.ar
 check(reached('kraken')?ariaAt>=0&&ariaAt===process.argv.lastIndexOf('--aria-from')&&/^[a-f0-9]{12}$/.test(ariaId):ariaAt<0,
  'Kraken and later require --aria-from and the prior Aria cartridge ID');
 const krakenAt=process.argv.indexOf('--kraken-from'),krakenId=krakenAt<0?null:process.argv[krakenAt+1];
-check(amur?krakenAt>=0&&krakenAt===process.argv.lastIndexOf('--kraken-from')&&/^[a-f0-9]{12}$/.test(krakenId):krakenAt<0,
- '--shrine=amur requires --kraken-from and the prior Kraken cartridge ID');
+check(reached('amur')?krakenAt>=0&&krakenAt===process.argv.lastIndexOf('--kraken-from')&&/^[a-f0-9]{12}$/.test(krakenId):krakenAt<0,
+ 'Amur and later require --kraken-from and the prior Kraken cartridge ID');
+const amurAt=process.argv.indexOf('--amur-from'),amurId=amurAt<0?null:process.argv[amurAt+1];
+check(goldor?amurAt>=0&&amurAt===process.argv.lastIndexOf('--amur-from')&&/^[a-f0-9]{12}$/.test(amurId):amurAt<0,
+ '--shrine=goldor requires --amur-from and the prior Amur cartridge ID');
 const valleySave=process.argv.includes('--valley-save'),via=process.argv.indexOf('--valley-from');
 const valleyResume=via>=0?process.argv[via+1]:null;
 check(!valleySave||vikings&&!expedition&&passage==='stock','Valley save follows the stock tunnel');
@@ -82,7 +85,7 @@ check(via<0||expedition&&/^[a-f0-9]{12}$/.test(valleyResume),'Valley resume need
 check(!expedition||valleyResume,'--nepto requires --valley-from');
 const setup=process.argv.filter(a=>a.startsWith('--boss-level='));
 const bossLevel=setup.length?Number(setup[0].slice('--boss-level='.length)):0;
-check(!setup.length||setup.length===1&&valleyResume&&(owen||dwarf||fire||hein||kraken)&&
+check(!setup.length||setup.length===1&&valleyResume&&(owen||dwarf||fire||hein||kraken||goldor)&&
  Number.isInteger(bossLevel)&&bossLevel>=1&&bossLevel<=99,'Use one --boss-level=1..99 for a supported campaign boss');
 const bossRest=process.argv.includes('--boss-rest');
 const bossRaise=process.argv.includes('--boss-raise');
@@ -92,7 +95,7 @@ const melee=process.argv.includes('--amur-melee');
 check(!melee||amur,'--amur-melee requires the Amur continuation');
 const sewerPause=process.argv.includes('--amur-pause');
 check(!sewerPause||amur&&!melee,'--amur-pause requires the full Amur continuation');
-const route=sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const route=goldor?'valley-goldor-vault':sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+(bossRaise?'-rest-raise':bossRest?'-rest':'')+(fire?'-ice':'')+'-runner'):
@@ -107,7 +110,7 @@ if(amur){
 }
 const symbols=Object.fromEntries(symbolEntries.map(([k,v])=>[k.slice(1),v]));
 const reuse=process.argv.includes('--reuse'),read=async p=>JSON.parse(await fs.readFile(p,'utf8')),buf=h=>Buffer.from(h,'hex');
-const env={...process.env,APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
+const env={...process.env,DOTNET_ADD_GLOBAL_TOOLS_TO_PATH:'false',APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'};
 const run=async args=>{
  try{const x=await promisify(execFile)(local.dotnet,args,{cwd:ROOT,env,maxBuffer:8e6,timeout:(process.argv.includes('--sasune')||process.argv.includes('--kazus')||process.argv.includes('--spring-probe')||process.argv.includes('--altar')||process.argv.includes('--ur')||process.argv.includes('--wind'))?expedition?5400000:1800000:300000});console.log(x.stdout);}
  catch(e){console.error(e.stdout,e.stderr);throw e;}
@@ -116,7 +119,7 @@ if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/Ver
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit=(melee?'local meleeAudit=true\n':'')+(kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+(await import('./battle-cadence.mjs')).selectionProbe(bytes,all)+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
+const audit=(melee?'local meleeAudit=true\n':'')+(goldor?'local bossFormation=360\n':kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+(await import('./battle-cadence.mjs')).selectionProbe(bytes,all)+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
@@ -338,7 +341,7 @@ if(campaignResume){
    transfer.ariaBattery=hash(checkpoint.battery);
    checkpoint={...checkpoint,romSha256};
   }
-  if(amur){
+  if(reached('amur')){
    const cart=dir+'/ff3-campaign-'+krakenId+'.gbc',digest=hash(await fs.readFile(cart));
    check(digest.startsWith(krakenId),'Prior Kraken cartridge ID');
    checkpoint=prepareBossTest(data,{...checkpoint,romSha256:digest},19);
@@ -348,6 +351,17 @@ if(campaignResume){
     'Restored surface before Amur');
    transfer.krakenCartridge=digest;
    transfer.krakenBattery=hash(checkpoint.battery);
+   checkpoint={...checkpoint,romSha256};
+  }
+  if(goldor){
+   const cart=dir+'/ff3-campaign-'+amurId+'.gbc',digest=hash(await fs.readFile(cart));
+   check(digest.startsWith(amurId),'Prior Amur cartridge ID');
+   checkpoint={...checkpoint,romSha256:digest};
+   await continueLeg('amur-pause','amur','kraken',401,cart,digest);
+   check(checkpoint.position.join()==='3,0,164,176'&&checkpoint.state[37]&4&&
+    checkpoint.state[32]&32&&(checkpoint.state[40]&132)===132,'Marsh shoes, rescue and chained Enterprise');
+   transfer.amurCartridge=digest;
+   transfer.amurBattery=hash(checkpoint.battery);
    checkpoint={...checkpoint,romSha256};
   }
  }
@@ -368,7 +382,7 @@ function bedsideRemedy(state){
  }
  throw Error('No stocked item for the wreck bedside event');
 }
-const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(goldor?{aria:true,goldor:true}:amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
  symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output,...(bossLevel?{preparation:checkpoint.preparation}:{}),...(bossRest?{bossRest}:{}),...(bossRaise?{bossRaise}:{})};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
@@ -389,7 +403,7 @@ function beforeHein(state){
  check(site.event===142&&trace.before[0].op===0xf6&&trace.before[0].operand===158,'Hein reservation before text');
  return scriptState(data,site,state,trace.before);
 }
-const rest=bossRest?auditBossRest(q,kraken?'altar':hein?'approach':fire?'fire':dwarf?'boss':'summit',hein?beforeHein:undefined,bossRaise):null;
+const rest=bossRest?auditBossRest(q,goldor?'manor-jobs':kraken?'altar':hein?'approach':fire?'fire':dwarf?'boss':'summit',hein?beforeHein:undefined,bossRaise):null;
 const sound=await auditJourneyAudio(data,dir,q,log);
 if(melee){
  const {auditMelee,meleeWipes,producerCosts,sceneCosts}=await import('./battle-cadence.mjs');
@@ -407,6 +421,7 @@ if(valleyResume){
  const prior=firstLeg?(await valleyTransfer(transfer.boot,transfer.run,valleyResume,transfer.previous)).report:
   {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,seaResult:transfer.sea,towerResult:transfer.tower,lakeResult:transfer.lake,
    lakeCartridge:transfer.lakeCartridge,lakeBattery:transfer.lakeBattery,inheritedPreparation:transfer.assisted,fireCartridge:transfer.fireCartridge,fireResult:transfer.fire,fireBattery:transfer.fireBattery,firePreparation:transfer.firePreparation,heinPreparation:transfer.heinPreparation,
+   amurResult:transfer.amur,amurCartridge:transfer.amurCartridge,amurBattery:transfer.amurBattery,
    krakenResult:transfer.kraken,krakenCartridge:transfer.krakenCartridge,krakenBattery:transfer.krakenBattery,krakenPreparation:transfer.krakenPreparation,
    ariaResult:transfer.aria,ariaCartridge:transfer.ariaCartridge,ariaBattery:transfer.ariaBattery,
    argusResult:transfer.argus,argusCartridge:transfer.argusCartridge,argusBattery:transfer.argusBattery,
@@ -415,7 +430,11 @@ if(valleyResume){
  const campaign=auditCampaignBattles(data,q,false,false);
  let trip;
  if(reached('argus')){
-  if(amur){
+  if(goldor){
+   const {auditGoldorCampaign}=await import('./goldor-audit.mjs');
+   trip=await auditGoldorCampaign(data,q,sound,local,log,(await read(dir+'/encounter-resources.json')).profiles,spec.preparation);
+   trip.timing=campaignBossTiming(q,360);
+  }else if(amur){
    const {auditAmurCampaign}=await import('./amur-audit.mjs');
    trip=await auditAmurCampaign(data,q,sound,local);
    trip.timing=campaignBossTiming(q,401);
@@ -444,7 +463,7 @@ if(valleyResume){
   const {readRegion}=await import('./cartridge-budget.mjs');
   const {verifyResidentViews}=await import('./verify-profile-pool.mjs');
   const link=await readRegion(ROOT,'paired'),{fixedRomFree,fixedWramFree,commonGap,suspensionFree}=link.stats;
-  const bankFree=Object.fromEntries((amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
+  const bankFree=Object.fromEntries((goldor?[6,24,51,65,73,119,120,124,151,195,204]:amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
   check([fixedRomFree,fixedWramFree,commonGap,suspensionFree,...Object.values(bankFree)].every(n=>n>0),shrine+' cartridge budget');
   trip.layout={views:verifyResidentViews(link),fixedRomFree,fixedWramFree,commonGap,suspensionFree,bankFree};
  }

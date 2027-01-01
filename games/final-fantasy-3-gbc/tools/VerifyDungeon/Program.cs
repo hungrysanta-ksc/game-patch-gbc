@@ -214,7 +214,8 @@ class Program {
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
    bool meleeAudit=c.TryGetProperty("amurMelee",out var meleeFlag)&&meleeFlag.GetBoolean();
-   bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur";
+   bool goldorJourney=shrinePlan=="goldor";
+   bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur"||goldorJourney;
    bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
    bool volley=shrinePlan=="volley";
    int volleyFights=0;
@@ -832,7 +833,7 @@ class Program {
      // A954 rejects even Thief Escape while any ally is confused.
      // Fight until that clears. Otherwise both Thieves try Escape
      // and the Red Mage can Run if they are disabled before acting.
-     bool ambush=amurJourney&&retreat&&Num("scene_formation",2)==286;
+     bool ambush=retreat&&(amurJourney&&Num("scene_formation",2)==286||goldorJourney&&Num("scene_formation",2)==291);
      if(ambush)escaping=JobByte(1440)!=2&&
       ((JobByte(2)|JobByte(66)|JobByte(130)|JobByte(194))&32)==0;
      // Mermen are weak to lightning. Fight the deep lake packs with
@@ -1222,7 +1223,7 @@ class Program {
      if(ambush&&Num("turn_phase")==1&&JobByte(1440)<4){
       int actor=JobByte(1440);
       if(waitingForRound){
-       StoryShot("sewer-round-"+cycle+"-"+observedRounds++,new{records=Mem(39,0x5000,768)});
+       StoryShot((goldorJourney?"manor-round-":"sewer-round-")+cycle+"-"+observedRounds++,new{records=Mem(39,0x5000,768)});
        waitingForRound=false;
       }
       uint mode=Num("menu_enabled");
@@ -1259,6 +1260,16 @@ class Program {
        keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
       }
      }else if(ambush)waitingForRound=true;
+     if(goldorJourney&&Num("scene_formation",2)==360){
+      if(Num("turn_phase")!=1)waitingForRound=true;
+      else if(JobByte(1440)<4){
+       if(waitingForRound){
+        StoryShot("goldor-round-"+observedRounds++,new{plan=Mem(39,0x5000+1426,6),enemy=Mem(39,0x5100,64),party=Mem(39,0x5000,256)});
+        waitingForRound=false;
+       }
+       if(Num("menu_enabled")==1&&(JobByte(51+64*JobByte(1440))&1)!=0)keys=new Audit.Buttons{Left=push};
+      }
+     }
      if(waterBoss){
       if(Num("turn_phase")!=1)waitingForRound=true;
       else if(JobByte(1440)<4){
@@ -2673,6 +2684,7 @@ class Program {
        Walk(255,"UUULLLLLLLLU");Snapshot("castle");
        Walk(48,new string('U',16));Walk(22,"U");Snapshot("guards");Forced("garuda",361,'A');
       }
+      const string marsh="DDDDDDDDDDRRDRDDDDDDDDDDDDDDLDDDDDLDDDDDRRRRRRRRRRRRRUUUUU";
       void Goldor(){
        void Supply(){
         for(int i=0;i<4;i++){
@@ -2689,25 +2701,31 @@ class Program {
          if(hp>0&&slot>=0)Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',i)+"ABB");
         }
        }
-       recover=Supply;
+       if(goldorJourney){
+        recover=()=>Tend(80);
+        Walk(255,marsh[1..]);Snapshot("swamp");
+        Walk(255,"UUULU");
+       }else recover=Supply;
        Snapshot("manor-road");Walk(255,"U");Snapshot("manor");
-       // The returning party's bag is full. Head and body gear go back
-       // on the trained Monk. The fourth member remains the Thief leader.
-       Tap("SDDDDDAADAAB");Assert(PartyByte(256)==2,"Restore Monk "+Status());
-       Tap("SDDAAR");
-       for(int k=0;k<2;k++){
-        int id=k==0?103:121;
-        int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id);
-        Tap((k==0?"A":"DA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
-        Assert(PartyByte(512+k)==id,"Monk armour "+Status());
-       }
-       bool vault=miniRoute.TryGetProperty("vault",out _);
-       if(vault)Tap("BB");
-       else{
-        Tap("BADDDARA");
-        int head=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==98);
-        Tap(new string('D',head/2)+(head%2==1?"R":"")+"ABB");
-        Assert(PartyByte(704)==98,"Thief helm "+Status());
+       bool vault=goldorJourney||miniRoute.TryGetProperty("vault",out _);
+       if(!goldorJourney){
+        // The returning party's bag is full. Head and body gear go back
+        // on the trained Monk. The fourth member remains the Thief leader.
+        Tap("SDDDDDAADAAB");Assert(PartyByte(256)==2,"Restore Monk "+Status());
+        Tap("SDDAAR");
+        for(int k=0;k<2;k++){
+         int id=k==0?103:121;
+         int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id);
+         Tap((k==0?"A":"DA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+         Assert(PartyByte(512+k)==id,"Monk armour "+Status());
+        }
+        if(vault)Tap("BB");
+        else{
+         Tap("BADDDARA");
+         int head=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==98);
+         Tap(new string('D',head/2)+(head%2==1?"R":"")+"ABB");
+         Assert(PartyByte(704)==98,"Thief helm "+Status());
+        }
        }
        Assert(PartyByte(256+(int)PartyByte(14))==8,"Thief leader "+Status());
        Snapshot("manor-gear");
@@ -2733,19 +2751,39 @@ class Program {
        Walk(93,"ULLUULL");Snapshot("corridor");
        Walk(99,"LDDLLLUU");Snapshot("maze");
        Walk(97,"UULLDDLLLLUULLLLLLDDLLLLUUUUULLUUUU");Snapshot("throne");
-       if(vault)return;
-       // 3D/A631 checks capacity and gear. Restore the trained Hunter
-       // with the same bow, arrows and helm carried out of the sewers.
-       Tap("SDDADDDADDAABDDDADDDADDDAAB");
-       Assert(PartyByte(448)==6,"Hunter at the throne "+Status());
-       Tap("SDDADDDA");
-       for(int k=0;k<3;k++){
-        int id=k==0?77:k==1?84:98;
-        int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id);
-        Tap((k==0?"A":k==1?"DA":"URA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
-        Assert(PartyByte(704+(k==0?3:k==1?5:0))==id,"Hunter weapon "+Status());
+       if(goldorJourney){
+        Tend(100);Snapshot("manor-ready");
+        // Leave enough capacity to put the lead Thief back on the road.
+        Tap("SDDDDDAADAAB");Tap("SDDDDDADADAAB");
+        Tap("SDDADDDADDAABDDDADDDADAAB");
+        Assert(PartyByte(256)==2&&PartyByte(320)==2&&PartyByte(448)==2,"Three Monks "+Status());
+        foreach(int actor in new[]{0,1,3}){
+         Tap("SDDA"+new string('D',actor)+"AR");
+         for(int k=0;k<2;k++){
+          int id=k==0?98:115;
+          int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id);
+          Tap((k==0?"A":"DA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+          Assert(PartyByte(512+actor*64+k)==id,"Manor armour "+Status());
+         }
+         Tap("BB");
+        }
+        Snapshot("manor-jobs");MaybeRest();
+        if(Core.Rested){Idle(1);StoryShot("challenge");}
+       }else{
+        if(vault)return;
+        // 3D/A631 checks capacity and gear. Restore the trained Hunter
+        // with the same bow, arrows and helm carried out of the sewers.
+        Tap("SDDADDDADDAABDDDADDDADDDAAB");
+        Assert(PartyByte(448)==6,"Hunter at the throne "+Status());
+        Tap("SDDADDDA");
+        for(int k=0;k<3;k++){
+         int id=k==0?77:k==1?84:98;
+         int slot=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id);
+         Tap((k==0?"A":k==1?"DA":"URA")+new string('D',slot/2)+(slot%2==1?"R":"")+"A");
+         Assert(PartyByte(704+(k==0?3:k==1?5:0))==id,"Hunter weapon "+Status());
+        }
+        Tap("BB");
        }
-       Tap("BB");
        Walk(98,"UUU");Snapshot("approach");
        Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
        Until(()=>Num("npc_active")!=0,"Goldor "+Status(),240);Keys("");
@@ -2762,13 +2800,26 @@ class Program {
        Assert((PartyByte(32)&32)==0,"Enterprise released");
        Tap("SAAA");Assert(Num("field_menu_message")==0x65,"Escape item");
        MenuKey('A');Until(()=>Num("story_transition")==0&&Num("story_world")==1,"Manor exit",480);
-       Snapshot("manor-exit");Supply();
-       // The party has a second trained Thief. Restore Escape on foot.
-       Tap("SDDAADDAABDDDAADDDDAAB");
+       Snapshot("manor-exit");
+       if(goldorJourney){
+        Assert((PartyByte(258)&192)==0,"First Thief available "+Status());
+        Tap("SDDAADDAABDDDAADDDDAAB");
+        // The fourth member may be KO. Restore Escape on the two
+        // living leaders, never enter the job menu for a fallen ally.
+        Assert((PartyByte(322)&192)==0,"Second Thief available "+Status());
+        Tap("SDDADADDAABDDDADADDDDAAB");
+        Assert(PartyByte(320)==8,"Second Thief "+Status());
+        Snapshot("road-jobs");recover=null;
+       }else{
+        Supply();
+        // The party has a second trained Thief. Restore Escape on foot.
+        Tap("SDDAADDAABDDDAADDDDAAB");
+       }
        Assert(PartyByte(256)==8,"Return Thief "+Status());
        Walk(255,"DDRDDDDDDDDLLLLLLLLLLLLLUUUUURUUUUURUUUUUUUUUUUUUULULLUUUUUUUULL");
        Snapshot("ship");Enterprise(4);Snapshot("air");
        Assert(F(79)==4,"Enterprise takeoff "+Status());
+       if(goldorJourney)CampaignSave();
       }
       void Amur(){
        void Shop(byte room,byte kind,string name){
@@ -2913,7 +2964,6 @@ class Program {
         Walk(79,"DDRDDDRRRDDDRRRRRRDRDDDD");
        }else Walk(0,"DD");
        Snapshot("amur-out");
-       const string marsh="DDDDDDDDDDRRDRDDDDDDDDDDDDDDLDDDDDLDDDDDRRRRRRRRRRRRRUUUUU";
        if(amurJourney){Walk(255,"D");CampaignSave();}
        Walk(255,amurJourney?marsh[1..]:marsh);Snapshot("swamp");
        Walk(255,"UUULUU");Snapshot("goldor");

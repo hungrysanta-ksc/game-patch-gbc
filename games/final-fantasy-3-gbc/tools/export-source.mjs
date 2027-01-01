@@ -210,7 +210,7 @@ files.push('tests/nautilus-castle.test.mjs','tests/nautilus-flight.test.mjs','to
 files.push('src/saronia.c','tests/saronia-city.test.mjs','tests/garuda.test.mjs','tools/verify-garuda.mjs','tools/saronia-source.mjs','tools/saronia-text.mjs');
 files.push('tests/saronia.test.mjs','tests/surface-towns.test.mjs');
 files.push('tools/battle-cadence.lua','tools/battle-cadence.mjs');
-files.push('tools/amur-audit.mjs','tests/amur.test.mjs','tests/amur-rolls.test.mjs');
+files.push('tools/goldor-audit.mjs','tools/amur-audit.mjs','tests/amur.test.mjs','tests/amur-rolls.test.mjs');
 files.push('src/stone-objects.inc','tests/kraken.test.mjs','tests/kraken-rolls.test.mjs','tools/kraken-audit.mjs','tools/kraken-battle.mjs',
  'tests/aria.test.mjs','tests/aria-rolls.test.mjs','tests/aria-terrain.test.mjs','tools/aria-audit.mjs','tests/goldor.test.mjs','tools/verify-aria.mjs');
 files.push('src/encounter-index.h','src/battle-profile.c','src/battle-directory.c','src/battle-profile.h','tools/profile-pool.mjs','tools/death-pool.mjs');

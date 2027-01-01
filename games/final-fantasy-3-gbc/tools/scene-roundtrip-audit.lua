@@ -31,7 +31,7 @@ end
 local seedCaptures={}
 local calls,poses,reveals={},{},{}
 local salvos,wipes={},{}
-local escapes={}
+local escapes,manor={},{}
 local rise,fall,fallPrefix={},{},0
 local secondRise,secondFall,secondPrefix={},{},0
 -- An LCD-frame debugger stop can straddle two different OAM DMAs.
@@ -185,6 +185,20 @@ if journeyAudit then
  emu.addMemoryCallback(function(_,v)
   if worldAudit and v==0 and read(sym.party_pending)~=0 and read(sym.scene_phase)==3 then
    local formation=read(sym.scene_formation)+256*read(sym.scene_formation+1)
+   if bossFormation==360 and formation==291 and read(sym.magic_tall)~=0 and (read(0xff40)&4)~=0 then
+    -- Count physical 8x16 objects, including transparent halves and
+    -- the six enemy fragments that share this page with B765.
+    local lines,peak,count={},0,0
+    for i=0,39 do
+     local y=read(0xfe00+4*i)
+     if y>0 and y<160 then count=count+1 end
+     for line=math.max(0,y-16),math.min(143,y-1) do
+      lines[line]=(lines[line] or 0)+1
+      peak=math.max(peak,lines[line])
+     end
+    end
+    manor[#manor+1]=read(sym.effect_keep_head)..':'..count..':'..peak
+   end
    if formation==(bossFormation or 82) then bossPublication()
    elseif formation==secondFormation then
     rise,fall,fallPrefix,secondRise,secondFall,secondPrefix=secondRise,secondFall,secondPrefix,rise,fall,fallPrefix
@@ -280,6 +294,7 @@ emu.addEventCallback(function()
     end
     emu.log('world-flee-count:'..#escapes)
    end
+   for i=1,#manor do emu.log('manor-magic:'..manor[i]) end
    if #rise>0 then
     for i=1,#rise,20 do emu.log('world-rise:'..table.concat(rise,',',i,math.min(i+19,#rise))) end
    end

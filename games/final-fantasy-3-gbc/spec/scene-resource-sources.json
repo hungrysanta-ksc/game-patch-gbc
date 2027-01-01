@@ -235,7 +235,7 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "sha256": "192e13e1d04cfc334dd48b58a2c4e2cc5e3bbb2cebf5ba6a9f3523b87edb4957",
+      "sha256": "de3d23e30f5e0eb7b5e56e46c4d6b8daa8461ee5227a7d6a1d01c4bce49b2dd4",
       "sites": [
         {
           "line": 27,
@@ -508,7 +508,7 @@
     },
     {
       "path": "src/battle-magic-video.c",
-      "sha256": "6d566660989a30750bdf31b352deb768940f123ffbbfa224742ed694c93602da",
+      "sha256": "8a72414892c36c357fe62c1bc8d468f152c88570f73973acc05ffae124828d7b",
       "sites": [
         {
           "line": 40,
@@ -527,7 +527,7 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 164,
+          "line": 178,
           "text": "for(at=0;at<576;at+=128){read_vram(0,0x84a0+at,text_staging,at==512?64:128);if(!ff3_wram_copy(4,3280+at,text_staging,at==512?64:128,1))return 0;}"
         }
       ]
