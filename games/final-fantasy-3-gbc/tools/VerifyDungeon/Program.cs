@@ -827,10 +827,12 @@ class Program {
      // floor. The trained party fights on, including after Sara joins.
      if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
-     // A954 rejects Escape while any ally is confused. Do not
-     // leave the other three on Run against the sewer ambush.
+     // A954 rejects even Thief Escape while any ally is confused.
+     // Fight until that clears. Otherwise both Thieves try Escape
+     // and the Red Mage can Run if they are disabled before acting.
      bool ambush=amurJourney&&retreat&&Num("scene_formation",2)==286;
-     if(ambush)escaping=JobByte(1440)<2;
+     if(ambush)escaping=JobByte(1440)!=2&&
+      ((JobByte(2)|JobByte(66)|JobByte(130)|JobByte(194))&32)==0;
      // Mermen are weak to lightning. Fight the deep lake packs with
      // Thunder rather than repeatedly taking the Run defense penalty.
      bool lakeFight=dwarfJourney&&(Num("scene_formation",2) is 32 or 33 or 34);

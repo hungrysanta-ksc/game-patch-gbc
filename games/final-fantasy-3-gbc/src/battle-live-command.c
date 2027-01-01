@@ -1,5 +1,6 @@
 #pragma bank 120
 #include <string.h>
+#include <stddef.h>
 #include "battle-live-command.h"
 #include "battle-command.h"
 #ifdef FF3_PAIRED
@@ -359,16 +360,49 @@ static void end_turn(void){uint8_t i,n;
   turn_phase=0;
  }
 }
-void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4];
+
+#ifdef FF3_PAIRED
+/* 34/986F selects into the four resident party records. 99D4 changes
+ * only the projected slot and label. 9A42 and B5BA may also return
+ * reservations or restore defense. Neither needs enemy or hit scratch.
+ * Keep full records for automatic actions and terrain target selection. */
+static uint8_t selection_io(uint8_t write){
+ const uint16_t status=offsetof(Ff3BattleResult,result),saved=offsetof(Ff3Fight,defending);
+ if(!write&&!transfer(status,(uint8_t*)battle_result+status,3,0))return 0;
+ return transfer(0,battle_result->records,256,write)&&
+  transfer(832+saved,(uint8_t*)fight+saved,5,write);
+}
+#endif
+void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index=0,a,args[4];
+#ifdef FF3_PAIRED
+ uint8_t manual=0;
+#endif
  if(!op||turn_error)return;
  if(!command_ready||command_error||command_phase||command_request||action_request||action_enabled||!live_ui_ready||(effect_signed&&op!=5)){turn_error=1;return;}
  if((op==1&&turn_phase)||((op==2||op==4)&&turn_phase!=1)||(op==3&&turn_phase!=2)||(op==5&&(turn_phase<4||turn_phase>6))||op>5){turn_error=2;return;}
  party_work=2;effect_freeze_cache_valid=0;ff3_native_service();
  if(op==5){turn_request=0;end_turn();goto done;}
+ /* 80CF tests the order sentinel first. BA41 will read its own
+  * records for poison. No action snapshot survives that handoff. */
+ if(op==3){
+  if(!transfer(1408,turn,18,0))goto memory_error;index=((uint8_t*)turn)[17];
+  if(index>=12||turn->order[index]==255){turn_phase=4;turn_request=0;goto done;}
+ }
+ if(op==4&&!transfer(1496,args,4,0))goto memory_error;
+#ifdef FF3_PAIRED
+ manual=op==4&&args[0]!=7&&!(args[0]==4&&args[1]==11);
+ if(manual){
+  if(!selection_io(0))goto memory_error;
+ }else
+#endif
  if(!transfer(0,battle_result,sizeof(*battle_result),0))goto memory_error;
  if(battle_result->result&&op!=3){turn_error=3;goto done;}
  if(op==4){
-  if(!transfer(1440,collection,55,0)||!transfer(1496,args,4,0)||!transfer(832,fight,sizeof(*fight),0))goto memory_error;
+  if(!transfer(1440,collection,55,0))goto memory_error;
+#ifdef FF3_PAIRED
+  if(!manual)
+#endif
+  if(!transfer(832,fight,sizeof(*fight),0))goto memory_error;
   /* A66C returns through 986F. Keep RNG local until the collector commits. */
 #ifdef FF3_PAIRED
   /* AA22 consumes its random target at selection, even if cancelled
@@ -391,7 +425,13 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
   }
   if(args[0]==8){if(!ff3_collection_item(battle_result,fight,ff3_game_state+192,ff3_game_state+512+(uint16_t)collection->actor*64,collection,args[1],args[2],args[3])){turn_error=8;goto done;}}
   else if(!ff3_collection(battle_result,fight,ff3_game_state+192,collection,args[0]==7?1:args[0],args+1)){turn_error=8;goto done;}
-  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1)||!transfer(1440,collection,55,1))goto memory_error;
+#ifdef FF3_PAIRED
+  if(manual){
+   if(args[0]!=3&&!selection_io(1))goto memory_error;
+  }else
+#endif
+  if(!transfer(0,battle_result,sizeof(*battle_result),1)||!transfer(832,fight,sizeof(*fight),1))goto memory_error;
+  if(!transfer(1440,collection,55,1))goto memory_error;
   if(args[0]==7
 #ifdef FF3_PAIRED
      ||(args[0]==4&&args[1]==11)
@@ -400,10 +440,13 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
   turn_request=0;goto done;
  }
  if(op==3){
-  if(!transfer(1408,turn,18,0))goto memory_error;index=((uint8_t*)turn)[17];
-  if(index>=12||turn->order[index]==255){turn_phase=4;turn_request=0;goto done;}
   ff3_result_check(battle_result);
-  if(battle_result->result){if(!transfer(0,battle_result,sizeof(*battle_result),1))goto memory_error;command_phase=3;turn_phase=7;turn_request=0;goto done;}
+  if(battle_result->result){
+   /* Only the result byte changes here. The prior script already
+    * committed damage, removals and reservations to WRAM5. */
+   if(!transfer(offsetof(Ff3BattleResult,result),&battle_result->result,1,1))goto memory_error;
+   command_phase=3;turn_phase=7;turn_request=0;goto done;
+  }
   for(i=0;i<8;i++)prior[i]=battle_result->records[i+4][51];
   if(!ff3_turn_rows(battle_result,status_tail.layout)){turn_error=11;goto done;}
   for(i=0;i<8;i++)if(prior[i]!=battle_result->records[i+4][51])if(!transfer((uint16_t)(i+4)*64+51,battle_result->records[i+4]+51,1,1))goto memory_error;
