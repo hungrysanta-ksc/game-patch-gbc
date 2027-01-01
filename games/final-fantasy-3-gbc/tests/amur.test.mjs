@@ -1,5 +1,5 @@
 import {producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
-import {sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
+import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
@@ -265,4 +265,24 @@ test('Complete producer calls separate VM, sweep, idle and return costs',()=>{
  for(const bad of [row.slice(0,-1),row.replace(',4194304,2,',',4194304,24,'),
   row.replace('8388608','0'),row.slice(0,-1)+'1',row+'\n'+row.slice(0,-1)+'2'])
   assert.throws(()=>producerCosts(bad));
+});
+
+test('stationary sewer recovery must reproduce both object tables after the published pose',()=>{
+ const field=Buffer.alloc(80),a=Buffer.alloc(192),b=Buffer.alloc(192);
+ field[23]=3;field[24]=86;field[73]=255;
+ // Leave the AF97 cursor on empty slots. One NPC is already in motion.
+ a[0]=30;a[6]=3;a[8]=1;a[12]=1;
+ const sample=()=>({field:field.toString('hex'),part1:a.toString('hex'),part2:b.toString('hex')});
+ const base=sample();
+ field[66]=1;field[73]=0;a[6]=5;
+ const end={...sample(),clock:255};
+ const pose=sewerNpcPose(data,g,end,[base]);
+ assert.equal(Buffer.from(pose.part1,'hex')[6],4);
+ assert.equal(sewerNpcPose(data,g,{...end,clock:254},[base]),undefined);
+ a[6]=6;
+ assert.equal(sewerNpcPose(data,g,{...end,...sample()},[base]),undefined);
+ a[6]=5;b[3]=1;
+ assert.equal(sewerNpcPose(data,g,{...end,...sample()},[base]),undefined);
+ field[0]=1;
+ assert.equal(sewerNpcPose(data,g,{...end,...sample()},[base]),undefined);
 });

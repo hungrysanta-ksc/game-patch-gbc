@@ -20,7 +20,7 @@ static void start(FF3AudioState *s,const FF3AudioOps *ops,const FF3ChannelOps *c
  if(id<0x19)table=0xa000+(uint8_t)(id<<1);
  else if(id<0x2b)table=0xa000+(uint8_t)((id-0x19)<<1);
  else if(id<0x37)table=0x8c77+(uint8_t)((id-0x2b)<<1);
- else if(id<0x3b)table=0xb3ae+(uint8_t)((id-0x37)<<1);
+ else if(id<0x3b)table=0xb3ae + (uint8_t)((id-0x37)<<1);
  else table=0xb400+(uint8_t)((id-0x3b)<<1);
  lo=FF3_READ(channels,table);pointer=lo|((uint16_t)FF3_READ(channels,table+1)<<8);
  for(i=4;i>=0;i--){R(0x7f58+i)=FF3_READ(channels,pointer+i*2+1);R(0x7f51+i)=FF3_READ(channels,pointer+i*2);if(R(0x7f58+i)!=255||R(0x7f51+i)!=255)R(0x7f4a+i)|=128;}
@@ -31,8 +31,8 @@ static void start(FF3AudioState *s,const FF3AudioOps *ops,const FF3ChannelOps *c
 static void advance(FF3AudioState *s,const FF3AudioOps *ops){
  uint16_t counter=(R(0x7f46)|((uint16_t)R(0x7f47)<<8))+R(0x7f45);int8_t ch;
  R(0x7f46)=(uint8_t)counter;R(0x7f47)=(uint8_t)(counter>>8);
- while(counter>=150){counter-=150;R(0x7f46)=(uint8_t)counter;R(0x7f47)=(uint8_t)(counter>>8);for(ch=4;ch>=0;ch--)FF3_ADVANCE(ops,FF3_SCRIPT,ch,4-ch,0);}
- for(ch=0;ch<4;ch++)FF3_ADVANCE(ops,FF3_ENVELOPE,ch,4,0);
+ while(counter>=150){counter-=150;R(0x7f46)=(uint8_t)counter;R(0x7f47)=(uint8_t)(counter>>8);for(ch=4;ch>=0;ch--)FF3_STEP_SCRIPT(ops,ch,4-ch,0);}
+ for(ch=0;ch<4;ch++)FF3_STEP_ENVELOPE(ops,ch,4,0);
 }
 /* 36/8925..899E, 8AA7..8ABF, 8AF0..8B2C. Flags have source priority. */
 void ff3_music_update(FF3AudioState *s,const FF3AudioOps *ops,const FF3ChannelOps *channels){
