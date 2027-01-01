@@ -33,6 +33,10 @@ extern const uint8_t ff3_audio_bank36[];
 #define READER_ARGS ops,
 #endif
 
+#if defined(FF3_DIRECT_CHANNELS) && defined(FF3_SCENE_LAYOUT) && defined(FF3_BANKED_RUNTIME)
+#include "volume-pointers.h"
+#endif
+
 static uint16_t word(READER_CONTEXT uint16_t address) {
 #if defined(FF3_SINGLE_ENGINE) && (defined(FF3_OPENING_VIDEO) || defined(FF3_AUDIO_FAST))
     return ff3_engine_read_word(address);
@@ -41,9 +45,9 @@ static uint16_t word(READER_CONTEXT uint16_t address) {
     return lo|((uint16_t)FF3_READ(ops,(uint16_t)(address+1))<<8);
 #endif
 }
-static uint8_t next(READER_CONTEXT uint16_t base,uint8_t *y) {
-    uint8_t value=FF3_READ(ops,(uint16_t)(base+*y));(*y)++;return value;
-}
+/* (D3),Y wraps the cursor after the byte read. Keep Y as a byte
+ * instead of taking its address and spilling it on every operand. */
+#define NEXT(base) FF3_READ(ops,(uint16_t)((base)+y++))
 static void emit(CHANNEL_CONTEXT uint8_t reg,uint8_t value) {
     FF3_APU(s)[reg]=value;
 #ifdef FF3_SINGLE_ENGINE
@@ -69,56 +73,76 @@ static void end(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t effect) {
 }
 /* 36/831D..8352. Y is an 8-bit index; a full wrap of only ties never ends. */
 static uint8_t decay(CHANNEL_CONTEXT uint8_t ch,uint8_t note,uint16_t pointer) {
-    uint16_t duration=TABLE(0x8815+(note&15)),guard;
+    uint16_t duration=TABLE(0x8815+(note&15));
     uint8_t y=0,value;
-    for(guard=0;guard<256;guard++){
-        value=next(READER_ARGS pointer,&y);
+    do{
+        value=NEXT(pointer);
         if(value<0xd0||value>=0xe0){C(0x7f97)=(uint8_t)duration;C(0x7f9e)=(uint8_t)(duration>>8);return 1;}
         duration=(uint16_t)(duration+TABLE(0x8815+(value&15)));
-    }
+    }while(y);
     return 0;
 }
-/* 36/820B..8506: decode commands using the source's base pointer + 8-bit Y. */
+/* Keep the per-note commit outside the control loop. This also
+ * shortens the lifetime of the loop counter and branch operands. */
+static uint8_t note(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t op,uint16_t pointer) {
+    uint8_t index,octave;
+    C(0x7f51)=(uint8_t)pointer;C(0x7f58)=(uint8_t)(pointer>>8);
+    C(0x7f5f)=TABLE(0x8805+(op&15));
+    if(op>=0xd0)return 1;
+    if(op>=0xc0){C(0x7f4a)|=2;return 1;}
+    C(0x7f4a)=(C(0x7f4a)|1)&0xfd;
+    C(0x7fba)=C(0x7fc8)=C(0x7fdd)=C(0x7ff9)=C(0x7ff2)=0;
+    if(!format){if(R(0x7f44)>=5)emit(CHANNEL_ARGS 17,255);return 1;}
+    if(format!=2&&!decay(CHANNEL_ARGS ch,op,pointer))return 0;
+    octave=C(0x7f66);
+    index=(uint8_t)((uint8_t)(octave<<3)+(uint8_t)(octave<<2)+((octave>>5)&1));
+    index=(uint8_t)(index+(op>>4));
+    if(format==1)C(0x7f6d)=TABLE(0x87bd+index);
+    else {index=(uint8_t)(index<<1);C(0x7f6d)=TABLE(0x872d+index);C(0x7f74)=TABLE(0x872e + index);}
+    return 1;
+}
+
+/* 36/84AF..84FE. The depth wraps from FF to zero for the outer
+ * counter. FC jumps until exhausted. FD exits on an odd count.
+ * Keep these addresses out of the ordinary note decoder's stack. */
+static uint8_t loop_jump(CHANNEL_CONTEXT uint8_t ch,uint8_t op) {
+    uint8_t *depth=&C(0x7fa5);
+    uint8_t *count=*depth?&C(0x7fb3):&C(0x7fac);
+    if(op==0xfc){
+        if(--*count)return 1;
+        --*depth;
+        return 0;
+    }
+    if(!(*count&1))return 0;
+    --*depth;
+    return 1;
+}
+/* 36/820B..8506. Share X's channel base across all control operands
+ * instead of materializing each field address at loop entry. */
+#define TRACK(a) track[(a)-0x7f40]
 static uint8_t command(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t effect) {
-    uint16_t base=C(0x7f51)|((uint16_t)C(0x7f58)<<8),guard,pointer;
-    uint8_t y=0,op,value,lo,index,octave;
+    uint8_t *track=FF3_RAM(s)+ch;
+    uint16_t base=TRACK(0x7f51)|((uint16_t)TRACK(0x7f58)<<8),guard;
+    uint8_t y=0,op,value,lo;
     for(guard=0;guard<1024;guard++){
-        op=next(READER_ARGS base,&y);
-        if(op<0xe0){
-            pointer=(uint16_t)(base+y);C(0x7f51)=(uint8_t)pointer;C(0x7f58)=(uint8_t)(pointer>>8);
-            C(0x7f5f)=TABLE(0x8805+(op&15));
-            if(op>=0xd0)return 1;
-            if(op>=0xc0){C(0x7f4a)|=2;return 1;}
-            C(0x7f4a)=(C(0x7f4a)|1)&0xfd;
-            C(0x7fba)=C(0x7fc8)=C(0x7fdd)=C(0x7ff9)=C(0x7ff2)=0;
-            if(!format){if(R(0x7f44)>=5)emit(CHANNEL_ARGS 17,255);return 1;}
-            if(format!=2&&!decay(CHANNEL_ARGS ch,op,pointer))return 0;
-            octave=C(0x7f66);
-            index=(uint8_t)((uint8_t)(octave<<3)+(uint8_t)(octave<<2)+((octave>>5)&1));
-            index=(uint8_t)(index+(op>>4));
-            if(format==1)C(0x7f6d)=TABLE(0x87bd+index);
-            else {index=(uint8_t)(index<<1);C(0x7f6d)=TABLE(0x872d+index);C(0x7f74)=TABLE(0x872e + index);}
-            return 1;
-        }
-        if(op==0xe0){R(0x7f45)=next(READER_ARGS base,&y);continue;}
-        if(op<=0xee){C(0x7f90)=op-0xdf;continue;}
-        if(op<=0xf4){C(0x7f66)=op-0xef;continue;}
-        if(op<=0xf7){C(0x7f89)=(uint8_t)(0x30+((op-0xf5)<<6));C(0x7fc1)=next(READER_ARGS base,&y);C(0x7feb)=next(READER_ARGS base,&y);continue;}
-        if(op==0xf8){C(0x7f82)=next(READER_ARGS base,&y);continue;}
-        if(op==0xf9||op==0xfa){C(0x7f66)=op==0xf9?4:5;C(0x7fc1)=op==0xf9?0:1;C(0x7f90)=op==0xf9?8:15;continue;}
-        if(op==0xfb){value=next(READER_ARGS base,&y);C(0x7fa5)++;if(C(0x7fa5))C(0x7fb3)=value;else C(0x7fac)=value;continue;}
-        if(op==0xfc){
-            if(C(0x7fa5)){C(0x7fb3)--;value=C(0x7fb3);}else{C(0x7fac)--;value=C(0x7fac);}
-            if(!value){y+=2;C(0x7fa5)--;continue;}
-        }else if(op==0xfd){
-            value=C(0x7fa5)?C(0x7fb3):C(0x7fac);
-            if(!(value&1)){y+=2;continue;}C(0x7fa5)--;
-        }else if(op==0xff){end(CHANNEL_ARGS ch,format,effect);return 1;}
+        op=NEXT(base);
+        if(op<0xe0)return note(CHANNEL_ARGS ch,format,op,(uint16_t)(base+y));
+        if(op==0xe0){R(0x7f45)=NEXT(base);continue;}
+        if(op<=0xee){TRACK(0x7f90)=op-0xdf;continue;}
+        if(op<=0xf4){TRACK(0x7f66)=op-0xef;continue;}
+        if(op<=0xf7){TRACK(0x7f89)=(uint8_t)(0x30+((op-0xf5)<<6));TRACK(0x7fc1)=NEXT(base);TRACK(0x7feb)=NEXT(base);continue;}
+        if(op==0xf8){TRACK(0x7f82)=NEXT(base);continue;}
+        if(op==0xf9||op==0xfa){TRACK(0x7f66)=op==0xf9?4:5;TRACK(0x7fc1)=op==0xf9?0:1;TRACK(0x7f90)=op==0xf9?8:15;continue;}
+        if(op==0xfb){value=NEXT(base);TRACK(0x7fa5)++;if(TRACK(0x7fa5))TRACK(0x7fb3)=value;else TRACK(0x7fac)=value;continue;}
+        if(op==0xff){end(CHANNEL_ARGS ch,format,effect);return 1;}
+        if(op!=0xfe&&!loop_jump(CHANNEL_ARGS ch,op)){y+=2;continue;}
         /* FC continuing, FD odd, FE: high operand is read before base changes. */
-        lo=next(READER_ARGS base,&y);value=FF3_READ(ops,(uint16_t)(base+y));base=lo|((uint16_t)value<<8);y=0;
+        lo=NEXT(base);value=FF3_READ(ops,(uint16_t)(base+y));base=lo|((uint16_t)value<<8);y=0;
     }
     return 0;
 }
+#undef TRACK
+#undef NEXT
 static uint8_t script(CHANNEL_CONTEXT uint8_t ch,uint8_t format,uint8_t effect) {
     if(ch>6||format>4)return 0;
     if(!(C(0x7f4a)&128))return 1;
@@ -140,8 +164,19 @@ static void volume(CHANNEL_CONTEXT uint8_t ch,uint8_t effect) {
     if(phase>=3){C(0x7f7b)=0;return;}
     if(phase==1&&!C(0x7f97)&&!C(0x7f9e)){C(0x7fba)++;C(0x7fc8)=0;}
     if(C(0x7fc1)&128){C(0x7f7b)=R(0x7f44)>=5?255:0;return;}
-    table=word(READER_ARGS 0x9a7c+(uint8_t)(C(0x7fc1)<<1));
-    pointer=word(READER_ARGS (uint16_t)(table+(uint8_t)(C(0x7fba)<<1)));
+#ifdef FF3_VOLUME_COUNT
+    /* Phase 1 can advance before lookup. Only the immutable pointer
+     * is shared; cursor, fade, delta and pitch still run every tick. */
+    if(C(0x7fc1)<FF3_VOLUME_COUNT){
+        uint8_t index=C(0x7fc1);
+        if(C(0x7fba))index+=C(0x7fba)==1?FF3_VOLUME_COUNT:2*FF3_VOLUME_COUNT;
+        pointer=ff3_volume_pointers[index];
+    }else
+#endif
+    {
+        table=word(READER_ARGS 0x9a7c+(uint8_t)(C(0x7fc1)<<1));
+        pointer=word(READER_ARGS (uint16_t)(table+(uint8_t)(C(0x7fba)<<1)));
+    }
     if(!C(0x7fba)){
         y=C(0x7fc8);C(0x7fe4)=FF3_READ(ops,(uint16_t)(pointer+y));C(0x7fc8)++;y++;
         if(FF3_READ(ops,(uint16_t)(pointer+y))&128){C(0x7fba)++;C(0x7fc8)=0;}
