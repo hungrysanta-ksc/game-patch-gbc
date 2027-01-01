@@ -3,7 +3,7 @@
 do
  local frame,last,at,steps,pictures=0,'',0,{},{}
  local seed,dead
- local ahead={}
+ local ahead,shadows={},{}
  local spells,actions,waits={},{},{}
  local function sewer()
   return read(sym.scene_phase)==3 and read(sym.scene_formation)==145 and read(sym.scene_formation+1)==1
@@ -186,6 +186,9 @@ do
   if read(sym.animation_video_owner)~=10 or read(sym.animation_state+102)~=10 then return end
   -- Actual BG tile bitplanes, excluding the unrelated terrain and UI.
   dead=hex(sym.animation_state+32,8)
+  local oam=0
+  for i=0,159 do oam=(oam*33+emu.read(i,44))&0xffffffff end
+  shadows[#shadows+1]=table.concat({frame,read(sym.party_page),oam},',')
   local base=0x1840+read(sym.resident_page)*1024
   local h=0
   for y=0,10 do for x=0,19 do
@@ -206,6 +209,7 @@ do
    emu.log('pace-scope:'..table.concat({acquired,battle,leaving,restored},','))
    for i=1,#panels,24 do emu.log('pace-panel:'..table.concat(panels,';',i,math.min(i+23,#panels))) end
   end
+  for i=1,#shadows,24 do emu.log('pace-shadow:'..table.concat(shadows,';',i,math.min(i+23,#shadows))) end
   for i=1,#ahead,12 do emu.log('pace-ahead:'..table.concat(ahead,';',i,math.min(i+11,#ahead))) end
   for i=1,#waits,20 do emu.log('pace-wait:'..table.concat(waits,';',i,math.min(i+19,#waits))) end
   -- Long melee runs also need the song, SFX and timer records to

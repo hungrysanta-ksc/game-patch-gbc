@@ -303,6 +303,35 @@ export function meleeWipes(data,log){
  return result;
 }
 
+// The first LCD sample belongs to the wipe owner, not necessarily
+// to a completed transfer. Split the 74 publications into 37 pairs.
+// Count only extra frames between publications, so initial work and
+// release are never charged to a repeated BCB1 picture.
+export function wipeTimeline(frames,start,length,shadows){
+ check(frames.length===74&&shadows.length===74,'Complete BCB1 shadows');
+ const setup=frames[0].gbcLcd-start,release=start+length-1-frames.at(-1).gbcLcd;
+ check(setup>=0&&release>=0,'Wipe owner boundaries');
+ let firstExtra=0,repeatExtra=0,changes=0;
+ const stages=[];
+ for(let i=0;i<74;i+=2){
+  const a=frames[i],b=frames[i+1];
+  const extra=i?a.gbcLcd-frames[i-1].gbcLcd-1:0;
+  const repeat=b.gbcLcd-a.gbcLcd-1;
+  check(a.picture===i/2&&b.picture===a.picture&&extra>=0&&repeat>=0,'Wipe pair order');
+  for(const j of [i,i+1]){
+   const [frame,page,hash]=shadows[j];
+   check(frame===frames[j].gbcLcd&&(page===0||page===1)&&Number.isInteger(hash)&&
+    hash>=0&&hash<=0xffffffff,'Wipe OAM sample');
+   if(j&&page!==shadows[j-1][1])changes++;
+  }
+  check(shadows[i][2]===shadows[i+1][2],'Changed OAM during BCB1 repeat');
+  firstExtra+=extra;repeatExtra+=repeat;
+  stages.push({picture:a.picture,extra,repeat});
+ }
+ check(setup+74+firstExtra+repeatExtra+release===length,'Wipe frame accounting');
+ return {setup,firstExtra,repeatExtra,release,changes,stages};
+}
+
 export function auditCadence(data,q,log){
  const rows=tag=>traceRows(log,tag);
  const inputs=rows('input'),steps=rows('step').map(v=>v.map(Number)),pages=rows('page');
@@ -585,6 +614,11 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
    check(waits.length===scripts.length*z.nesWaits.delay,'Unaccelerated action holds');
    for(const [id]of scripts)meleeHolds(waits.filter(r=>r[0]===id).map(r=>[0,...r.map(Number)]),z.nesWaits.delay);
    key.push(panels,waits,scripts,traceRows(log,'page').map(row=>row.slice(1,4)));
+   const shadows=traceRows(log,'shadow').map(row=>row.map(Number));
+   if(shadows.length){
+    summary.wipeTimeline=wipeTimeline(z.frames,first.frame,z.gbcFrames.wipeOwner,shadows);
+    key.push(shadows.map(row=>row[2]));
+   }
    summary.source=sewerSourcePhases(data,q,scripts);
    summary.lcd=lcd;summary.panels=panels.length;
    check(summary.source.totals.hold===waits.length&&summary.source.actions.at(-1).length===z.nesWaits.script,'Final action replay duration');

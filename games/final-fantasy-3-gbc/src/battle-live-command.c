@@ -172,7 +172,10 @@ uint8_t ff3_live_command_init(void) BANKED {uint8_t i,uses_rng;const LiveCommand
  if(uses_rng)memcpy(battle_rng_cursor.counter,rng->counter,3);
  if(!transfer(0,battle_result,sizeof(*battle_result),1))return 0;memset(fight,0,sizeof(*fight));if(!transfer(832,fight,sizeof(*fight),1)||!transfer(1020,fight,4,1)||!transfer(FF3_COMMAND_USES,fight,16,1))return 0;command_ready=1;return 1;
 }
-void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;const uint8_t*e;
+/* 80CF -> 86EA -> 9E31 works on one resident 7575 record set.
+ * Only the synchronous order caller still owns D600 after checking
+ * the result and updating rows. No cache survives a script handoff. */
+static void command_update(uint8_t resident){uint8_t i,a,casting,status_action;const uint8_t*e;
  if(command_error)return;
  if(command_phase==2&&!action_request&&!action_enabled){
   /* 80CF checks BEFORE the next actor. The final actor reaches BA41
@@ -197,7 +200,7 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  /* Preserve the cached frozen pixels only while their palette scratch still
   * belongs to the display owner. Calculation reuses it and invalidates it. */
  effect_freeze_cache_valid=0;
- if(!transfer(0,battle_result,sizeof(*battle_result),0))goto done;
+ if(!resident&&!transfer(0,battle_result,sizeof(*battle_result),0))goto done;
  battle_result->actor=a;if(!transfer(832,fight,sizeof(*fight),0))goto done;
  /* 34/9E31..9E5F restores just the acting monster's high HP byte before
   * checking its status. Keep the low byte and all pending death flags. */
@@ -311,6 +314,7 @@ void ff3_live_command_update(void) BANKED {uint8_t i,a,casting,status_action;con
  command_request=0;command_phase=ff3_script_commits(&action_script)?1:2;command_serial++;action_request=1;
  done:party_work=0;
 }
+void ff3_live_command_update(void) BANKED {command_update(0);}
 static void end_turn(void){uint8_t i,n;
  if(turn_phase==6){
   n=ff3_animation_video(11,22,0);if(!n)return;if(n!=1){turn_error=10;return;}
@@ -406,7 +410,7 @@ void ff3_live_turn_update(void) BANKED {uint8_t op=turn_request,i,index,a,args[4
   a=turn->order[index];if(a&128){if(a>135){turn_error=4;goto done;}a=(a&7)+4;}else if(a>3){turn_error=4;goto done;}
   /* Existing executor rejects unresolved/unsupported actions. Never advance
    * this cursor or pretend poison/end-of-turn has run after a failure. */
-  command_request=a+1;ff3_live_command_update();if(command_error){turn_error=5;goto done;}
+  command_request=a+1;command_update(1);if(command_error){turn_error=5;goto done;}
   index++;if(!transfer(1425,&index,1,1))goto memory_error;turn_request=0;goto done;
  }
  for(i=0;i<4;i++){ff3_motion_rng_copy(battle_rng_cursor.variant,i*64,rng->table+(uint16_t)i*64);ff3_native_service();}

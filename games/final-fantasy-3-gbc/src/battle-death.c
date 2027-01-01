@@ -15,14 +15,64 @@ uint8_t ff3_death_start(Ff3Death*s) FF3_STATE_BANKED {
   for(j=0;j<5;j++){next=v[j]&1;v[j]=(v[j]>>1)|(carry<<7);carry=next;}
  }s->wait=2;s->ticket=1;return 1;
 }
+#if defined(FF3_PAIRED) && defined(__SDCC)
+/* BB94: shift the actual five bytes, including the low bits beyond
+ * the visible edge. DE points at the first gradient, A is +/-1.
+ * 16-bit INC/DEC preserve carry through the five rotate operations. */
+static void advance_rows(uint8_t*gradient,uint8_t delta) __naked {
+ gradient;delta;
+ __asm
+ ld c,a
+ ld b,#13
+ ld hl,#65
+ add hl,de
+ push hl
+ ld hl,#4
+ add hl,de
+ pop de
+94201$:
+ sla (hl)
+ dec hl
+ rl (hl)
+ dec hl
+ rl (hl)
+ dec hl
+ rl (hl)
+ dec hl
+ rl (hl)
+ jr nc,94202$
+ ld a,(de)
+ add a,c
+ ld (de),a
+94202$:
+ inc de
+ ld a,l
+ add a,#9
+ ld l,a
+ jr nc,94203$
+ inc h
+94203$:
+ dec b
+ jr nz,94201$
+ ret
+ __endasm;
+}
+#endif
 uint8_t ff3_death_ack(Ff3Death*s,uint16_t ticket) FF3_STATE_BANKED {
+#if !defined(FF3_PAIRED) || !defined(__SDCC)
  uint8_t i,j,carry,next,*p;
+#endif
  if(!s->ticket||s->ticket!=ticket||s->done||!s->wait)return 0;
  if(--s->wait){s->ticket++;return 1;}
+#if defined(FF3_PAIRED) && defined(__SDCC)
+ advance_rows(s->gradient,s->back?1:255);
+#else
  for(i=0;i<13;i++){
   p=s->gradient+i*5;carry=0;for(j=5;j;j--){next=p[j-1]>>7;p[j-1]=(p[j-1]<<1)|carry;carry=next;}
   if(carry)s->x[i]+=s->back?1:-1;
- }s->frame++;if(s->frame==37)s->done=1;else s->wait=2;s->ticket++;return 1;
+ }
+#endif
+ s->frame++;if(s->frame==37)s->done=1;else s->wait=2;s->ticket++;return 1;
 }
 uint8_t ff3_death_remove(Ff3BattleResult*s,uint8_t mask,uint8_t reward,uint8_t*counts) FF3_STATE_BANKED {
  return ff3_death_slots(s->types,mask,reward,counts,&s->remaining);

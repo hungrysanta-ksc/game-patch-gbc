@@ -918,11 +918,9 @@ class Program {
      // Release after menu collection for the entire action queue.
      // Otherwise the input pulse can shorten a different enemy hold
      // whenever UI rendering crosses a controller sample boundary.
-     // Keep the regular through-campaign button policy for historical
-     // runs. Only paired measurements and melee suppress all shortcuts.
+     // The through-campaign trace must measure the same holds as
+     // the paired run. Only explicit acknowledgements accept A.
      if(sewerFight&&Num("turn_phase")==2&&
-        (meleeAudit||c.TryGetProperty("stopAtRescue",out var pairedTiming)&&pairedTiming.GetBoolean()||
-         Num("action_enabled")==1&&Core.GetMemoryValue(7,Addr("action_script"))==1)&&
         Core.GetMemoryValue(7,Addr("action_script")+23)!=3)push=0;
      // In the 401 victory script, acknowledge explicit button prompts
      // as soon as observed. Release A during the timed 0A messages.

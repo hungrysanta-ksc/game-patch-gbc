@@ -330,10 +330,43 @@ void ff3_death_clear(uint8_t bank,const uint8_t*entry,uint8_t n) BANKED;
 /* Only a sole BG owner is guaranteed to cover all the ink in the
  * original pattern. Bypass CHR entirely for the two trivial masks.
  * Mixed ownership always goes through the two-plane compositor. */
+#ifdef __SDCC
+/* Only the single-owner BG path has already classified every ink
+ * bit in single_edge. Apply the eight masks without a second scan
+ * for removed/surviving ink. Both source planes are still copied. */
+static void apply_edge(void) NONBANKED __naked {
+ __asm
+ ld hl,#0xd630
+ ld de,#0xd628
+ ld b,#8
+94301$:
+ ld a,(de)
+ inc de
+ cpl
+ ld c,a
+ and (hl)
+ ld (hl+),a
+ ld a,c
+ and (hl)
+ ld (hl+),a
+ dec b
+ jr nz,94301$
+ ret
+ __endasm;
+}
+#endif
 static uint8_t edge_pattern(uint8_t tile) NONBANKED {
  if(!cell[23]){
   if(!cell[2])return tile;
   if(!cell[3])return 0;
+#ifdef __SDCC
+  if(!tile)return 0;
+  ff3_cell_source_local(tile,glyph,wipe_directory);
+  apply_edge();
+  tile=ff3_cell_pool_tile_local(glyph);
+  if(cell_pool_error)death_video_error=1;
+  return tile;
+#endif
  }
  return pattern(FF3_CURRENT_BG,tile);
 }
@@ -619,7 +652,21 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
 #endif
    if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
   }
-  page=party_page^1;out=page?party_oam1:party_oam0;memcpy(out,animation_base,160);memset(out,0,32);memcpy(out+128,residual,32);resident_page=bg;ff3_live_stone_objects(out,1);ff3_terrain_prepare(bg);death_video_picture=death->frame;publish(page);
+  resident_page=bg;
+#ifdef FF3_PAIRED
+  /* BB31 removed the digits on the first changed page. Phase 2
+   * guarantees a BG-only edge, no residual objects and no stone.
+   * Keep its settled shadow. BCB1 still publishes OAM twice and
+   * switches the independent map selector only on a completed build. */
+  if(wipe_phase==2)page=party_page;
+  else
+#endif
+  {
+   page=party_page^1;out=page?party_oam1:party_oam0;
+   memcpy(out,animation_base,160);memset(out,0,32);memcpy(out+128,residual,32);
+   ff3_live_stone_objects(out,1);
+  }
+  ff3_terrain_prepare(bg);death_video_picture=death->frame;publish(page);
  }else {death_video_picture=death->frame;
   /* BB31 removes temporary numeral objects even before the stencil reaches
    * an enemy. Reusing the unchanged BG must not reuse those old objects. */
