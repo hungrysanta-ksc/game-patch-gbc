@@ -13,12 +13,62 @@ static uint8_t base,limit,used,batch,active;
  * GBC's 28px layout can put two slots in one cell; preserve that mask at
  * the caller, then intern only the exact final two-bit glyph. The original
  * map's pattern reuse is retained without treating tile id as enemy id. */
+#ifdef __SDCC
+/* SM83 register ABI: DE = in/out, BC = eight row masks. Only bit 0
+ * (removed ink) and bit 1 (surviving ink) matter. Preserve the original
+ * classification even for an initially blank tile. */
+uint8_t ff3_cell_mask_local(uint8_t*g,const uint8_t*erase) __naked {
+ g;erase;
+ __asm
+ ld h,d
+ ld l,e
+ ld de,#0x0800
+93501$:
+ ld a,(bc)
+ inc bc
+ push bc
+ ld b,a
+ ld a,(hl+)
+ or (hl)
+ dec hl
+ ld c,a
+ and b
+ jr z,93502$
+ set 0,e
+93502$:
+ ld a,b
+ cpl
+ ld b,a
+ and c
+ jr z,93503$
+ set 1,e
+93503$:
+ ld a,(hl)
+ and b
+ ld (hl+),a
+ ld a,(hl)
+ and b
+ ld (hl+),a
+ pop bc
+ dec d
+ jr nz,93501$
+ ld a,e
+ and #1
+ ret z
+ bit 1,e
+ ret z
+ inc a
+ ret
+ __endasm;
+}
+#else
 uint8_t ff3_cell_mask_local(uint8_t*g,const uint8_t*erase) {uint8_t y,bits=0,changed=0,a,b,m;
  /* Each resident row is read once, then both bitplanes are committed.
   * Walking pointers avoids SDCC's repeated 16-bit y*2 stack arithmetic. */
  for(y=8;y;y--){m=*erase++;a=g[0];b=g[1];changed|=(a|b)&m;m=~m;a&=m;b&=m;*g++=a;*g++=b;bits|=a|b;}
  return changed?(bits?2:1):0;
 }
+#endif
 uint8_t ff3_cell_mask(uint8_t*g,const uint8_t*erase) BANKED {return ff3_cell_mask_local(g,erase);}
 /* B6C8 replaces owned map cells, including their black pixels. An explicit
  * row mask also supports the two-row V6/UI boundary without cutting ink.
@@ -35,8 +85,29 @@ void ff3_cell_pool_reset(void) BANKED {active=used=batch=cell_pool_error=cell_po
 uint8_t ff3_cell_pool_begin(uint8_t first,uint8_t count,uint8_t shared) BANKED {
  if(cell_pool_error)return 0;
  if(active||batch||first<128||!count||count>FF3_CELL_POOL_LIMIT||(uint16_t)first+count>256||shared>1){cell_pool_error=1;return 0;}
- base=first;limit=count|(shared?128:0);used=batch=0;active=1;return 1;
+ base=first;limit=count|(shared?128:0);used=batch=0;active=1;
+#ifdef FF3_PAIRED
+ memset(comparison,0,4);
+#endif
+ return 1;
 }
+#ifdef FF3_PAIRED
+void ff3_pool_source(uint8_t id,uint8_t*out,const uint8_t*dir) BANKED;
+/* On direct pages only, repurpose idle signature and comparison space
+ * for four pristine tiles and their IDs. ID 0 never enters pattern().
+ * Each build binds one A247 view. Never cache a masked destination. */
+void ff3_cell_source_local(uint8_t id,uint8_t*out,const uint8_t*dir){
+ uint8_t slot=id&3,*p=signatures+16u*slot;
+ if(limit&128){ff3_pool_source(id,out,dir);return;}
+ if(comparison[slot]!=id){ff3_pool_source(id,p,dir);comparison[slot]=id;}
+ memcpy(out,p,16);
+}
+/* Upper bound on calls, including cells which will become blank. No
+ * readers of COW tiles (stone) may be pending on a bounded page. */
+void ff3_cell_pool_bound(uint8_t count) BANKED {
+ if(active&&!used&&count<=(limit&127))limit&=127;
+}
+#endif
 uint8_t ff3_cell_pool_tile_local(const uint8_t*g) {uint8_t i,sig=0,id;
  if(cell_pool_error||!active){cell_pool_error=2;return 0;}
  if(limit&128){

@@ -670,8 +670,8 @@
     },
     {
       "path": "src/battle-cell-pool.c",
-      "bytes": 3941,
-      "sha256": "c9baca50e88e17996f8f88da529195f8b2ffb6ef2159abc0fc0a11c0319bad77",
+      "bytes": 5471,
+      "sha256": "6eae559196a4cc59d2580ea2a193c6609903a99c615602ffd3d8e77609c9c7f9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4546,8 +4546,8 @@
     },
     {
       "path": "src/battle-effect-freeze.c",
-      "bytes": 27154,
-      "sha256": "53ad92e14308998368a57f4441593d3911247383cdf0f8085de480e9eae92e5b",
+      "bytes": 27500,
+      "sha256": "192e13e1d04cfc334dd48b58a2c4e2cc5e3bbb2cebf5ba6a9f3523b87edb4957",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4829,7 +4829,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 48658,
-      "sha256": "70ac586febd8fc9e5072024ceff5cbf477bad42ed135b176b7ab4ffc7d0b356a",
+      "sha256": "a4098ac8a8396a5af6ad11796099fb176fe69827b4b1de539becd964bf765770",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5110,8 +5110,8 @@
     },
     {
       "path": "src/battle-death.c",
-      "bytes": 7902,
-      "sha256": "e8c231c466aa286366e5ad91075724db56895ec9352a60cfd9f998cfd3e96aff",
+      "bytes": 8130,
+      "sha256": "3776eb0cecbd7aa1d6345b1f0dab2ec2a0e2f595671d5babef7eae6ea6a766f9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5170,8 +5170,8 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "bytes": 19875,
-      "sha256": "ed82c96965728f690a846b3958dfd40003a54b0aef62e0cb0de94c3305b159bb",
+      "bytes": 20882,
+      "sha256": "ff3aaa70913929c55e68329b2f5f911a55eb7b2ee0a933e8567111ff3ca9c27b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6004,8 +6004,8 @@
     },
     {
       "path": "src/battle-profile.c",
-      "bytes": 6251,
-      "sha256": "44b2da0b7383fe029ad57263047e2aec03599333b7a9e773a7827bf321a5f3cb",
+      "bytes": 6951,
+      "sha256": "734c53791ddd9c195de2989b79f225c7151d7538e99b8b2770bd92e723ffe74d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6052,8 +6052,8 @@
     },
     {
       "path": "tests/death-pool.test.mjs",
-      "bytes": 19698,
-      "sha256": "8d3b71d3d2a78da4d4da3d954b3dc72fdd055ae8b58344a472240309e1ec5139",
+      "bytes": 24856,
+      "sha256": "7dfe56c08652c197772e3a1e79876419b4f1b99c59087c004491a5a17da26eac",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6952,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 126840,
-      "sha256": "2a93e72f2b69ad957f27ff15463bd8f854feffe8984fb5c01ed9a8769048d877",
+      "bytes": 130640,
+      "sha256": "e292d0a241d088994e0349cbfeaf4197064c3d9dd8e31913b55d1a95446a1148",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

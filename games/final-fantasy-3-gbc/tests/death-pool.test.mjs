@@ -280,6 +280,13 @@ test('BB94 fast spans preserve all 37 pictures and both orientations',{skip:!pro
   const a=deathOwnership(data,{formation,back,counts:[formation?8:4,0,0,0]});
   const cells=deathCells(a),p=a.p;
   const stamps=deathStamps(back,a.glyphs,p.enemyXOffset,p.gap,p.columns);
+  // A complete owner mask is a proof of an empty BG glyph only for a
+  // sole owner. Test both planes, not the rectangle of the source sprite.
+  for(const {tile,parts} of cells)if(parts.length===1){
+   const glyph=a.base.patterns.subarray(tile*16,tile*16+16);
+   assert.equal(glyph.length,16);
+   for(let y=0;y<8;y++)assert.equal((glyph[2*y]|glyph[2*y+1])&~parts[0].bits[y],0);
+  }
   const edges=[],keys=Buffer.alloc(640);
   for(let k=0;k<640;k++){
    const rows=Buffer.from(Array.from({length:8},(_,j)=>stamps[Math.floor(k/20)*160+k%20+j*20]));
@@ -354,7 +361,7 @@ test('BB94 intervals and alternating page updates preserve skipped edges',{skip:
 #include <stdint.h>
 #include <string.h>
 #define BANKED
-static uint8_t redraw[37],edge_spans[156],cursor,live_head,low[2],high[2],text_staging[256];
+static uint8_t redraw[37],edge_spans[156],cursor,live_head,live_count,low[2],high[2],text_staging[256];
 static struct {uint8_t map[704];} battle_workspace;
 #define heads (battle_workspace.map+352)
 #define links (heads+32)
@@ -366,6 +373,11 @@ void ff3_text_copy(uint8_t bank,uint16_t address,const void*s,uint16_t n){
  int page=address>=0x9c40,at=address-(page?0x9c40:0x9840);
  assert(!bank&&at>=0&&!(at%32)&&!(n%32)&&n<=192&&at+n<=352);
  memcpy(pages[page]+at,s,n);
+}
+void ff3_cell_pool_bound(uint8_t n){
+ int count=0;
+ for(int i=live_head;i!=255;i=links[i])assert(++count<=156);
+ assert(count==n);
 }
 uint8_t ff3_wipe_edge(uint8_t i,uint8_t id,uint8_t clear){
  int k=table[4*i];
@@ -416,6 +428,102 @@ int main(void){
 }`);
   const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'wipe.exe':'wipe';
   for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','wipe.c','/Fe:'+exe]:['-std=c11','wipe.c','-o',exe]],[path.join(dir,exe),[]]]){
+   const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
+   assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
+  }
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+// Compile the actual cache and stencil code with counted, bounded reads.
+// A repeated source may be masked differently on every call.
+test('A247 source lifetime, BB13 bands and B711 pattern dependencies',{skip:!process.env.FF3_HOST_CC},async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-partial-'));
+ try{
+  const fn=async(file,name)=>{
+   const source=await fs.readFile('src/battle-'+file+'.c','utf8');
+   return source.match(new RegExp('^(?:static )?(?:void|uint8_t) '+name+'\\([\\s\\S]*?^\\}','m'))[0];
+  };
+  await fs.writeFile(path.join(dir,'partial.c'),`
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#define BANKED
+#define NONBANKED
+#define FF3_PAIRED
+#define CURRENT_BANK bank_id
+#define SWITCH_ROM(b) (bank_id=(b))
+#define FF3_TILE_BANK(b) 33
+#define FF3_CELL_POOL_LIMIT 54
+typedef struct {uint8_t x[13];} Ff3Death;
+typedef struct {uint8_t stamp;} DeathAsset;
+typedef struct {uint8_t bank; uint8_t *stamps;} DeathStamp;
+static uint8_t stamps[1280],edges[2048],*death_edge_pages[]={edges};
+static DeathStamp death_stamp_pages[]={{17,stamps}};
+static uint8_t bank_id=124,resident_profile,resident_dead,cell[40],erase[8];
+static int scene_formation;
+${await fn('death-video','mask_cell')}
+static uint8_t src[256][16],directory[67];
+static struct {int bank;uint8_t *patterns;} ff3_current_bg={26,directory};
+static int reads[34];
+static uint8_t* tile_source(uint16_t key){assert(key<256);return src[key];}
+static void ff3_party_copy(int b,const void*p,void*out,int n){
+ if(b==26)assert((const uint8_t*)p+n<=directory+1+2*directory[0]);
+ else assert(b==33&&n==16);
+ reads[b]++;memcpy(out,p,n);
+}
+${await fn('profile','ff3_pool_tile')}
+${await fn('profile','ff3_pool_directory')}
+${await fn('profile','ff3_pool_source')}
+static uint8_t base,limit,used,active,batch,cell_pool_error,signatures[64],comparison[16];
+${await fn('cell-pool','ff3_cell_pool_begin')}
+${await fn('cell-pool','ff3_cell_pool_bound')}
+${await fn('cell-pool','ff3_cell_source_local')}
+static uint8_t effect_glyph[16],text_staging[256];
+static int effect_glyph_hits,effect_glyph_reads,recorded[512];
+static void read_vram(int bank,int addr,uint8_t*p,int n){memset(p,(addr-32768)/16+bank,n);}
+static void cache_glyph(int key){recorded[key]++;assert(effect_glyph[0]==(uint8_t)(key+(key>>8)));}
+${await fn('effect-freeze','glyph')}
+int main(void){
+ uint16_t aligned[33];uint8_t *dir=(uint8_t*)aligned+1,g[16];
+ for(int i=0;i<32;i++){directory[1+2*i]=i;memset(src[i],i,16);}
+ for(int i=0;i<=32;i++){directory[0]=i;ff3_pool_directory(dir);assert(*dir==i);}
+ reads[26]=0;
+ assert(ff3_cell_pool_begin(160,4,1));ff3_cell_pool_bound(4);
+ for(int j=0;j<8;j++){
+  ff3_cell_source_local(3,g,dir);assert(!memcmp(g,src[3],16));memset(g,0,16);
+ }
+ assert(!reads[26]&&reads[33]==1);
+ ff3_cell_source_local(7,g,dir);assert(g[0]==7);
+ ff3_cell_source_local(3,g,dir);assert(g[0]==3&&reads[33]==3);
+ active=0;src[3][0]=91;
+ assert(ff3_cell_pool_begin(160,4,0));ff3_cell_source_local(3,g,0);assert(g[0]==91&&reads[26]==2);
+ active=0;assert(ff3_cell_pool_begin(160,4,1));ff3_cell_pool_bound(5);
+ memset(signatures,77,64);memset(comparison,88,16);
+ ff3_cell_source_local(3,g,dir);assert(g[0]==91&&signatures[48]==77&&comparison[3]==88);
+ ff3_cell_source_local(32,g,dir);assert(!g[0]&&reads[26]==3);
+ directory[0]=33;directory[65]=7;ff3_pool_directory(dir);assert(*dir==32);
+ ff3_cell_source_local(32,g,dir);assert(g[0]==7);
+ memset(text_staging,255,256);
+ for(int i=0;i<10;i++){glyph(1,0);assert(effect_glyph[0]==1);glyph(0,8);assert(effect_glyph[0]==8);}
+ assert(recorded[256]==1&&recorded[8]==1&&effect_glyph_hits==18);
+ Ff3Death d;DeathAsset a={0};
+ for(int i=0;i<1280;i++)stamps[i]=i*17;
+ for(int i=0;i<2048;i++)edges[i]=i*11+(i>>3);
+ for(int k=0;k<4096;k++){
+  int back=k&1;resident_profile=4+back;resident_dead=k&2;cell[0]=k%20;cell[6]=2;
+  for(int i=0;i<13;i++)d.x[i]=(k+3*i)%32;
+  for(int i=0;i<8;i++){cell[15+i]=(k+i)%5?k*9+i:0;cell[7+i]=cell[15+i]?48+(k+i*3)%104:0;}
+  mask_cell(&d,2,&a);assert(bank_id==124);
+  for(int i=0;i<8;i++){
+   int y=cell[7+i],v=cell[15+i];
+   if(v&&!resident_dead)v&=~edges[8*stamps[back*640+20*d.x[(y-48)/8]+cell[0]]+y%8];
+   assert(erase[i]==v);
+  }
+ }
+ return 0;
+}`);
+  const cc=process.env.FF3_HOST_CC,msvc=/^cl(\.exe)?$/i.test(path.basename(cc)),exe=msvc?'partial.exe':'partial';
+  for(const [cmd,args]of [[cc,msvc?['/nologo','/std:c11','partial.c','/Fe:'+exe]:['-std=c11','partial.c','-o',exe]],[path.join(dir,exe),[]]]){
    const p=spawnSync(cmd,args,{cwd:dir,encoding:'utf8'});
    assert.equal(p.status,0,p.stdout+p.stderr+(p.error??''));
   }

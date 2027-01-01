@@ -53,10 +53,16 @@ extern uint8_t next_page;
 void ff3_native_service(void) NONBANKED;
 void ff3_party_copy(uint8_t bank,const void*src,void*dst,uint16_t n) NONBANKED;
 void ff3_resident_fix(void) NONBANKED;
+#ifdef FF3_PAIRED
+#define wipe_directory ((uint8_t*)0xd7af)
+#define use_directory (*(uint8_t*)0xd69f)
+void ff3_pool_directory(uint8_t*dir) BANKED;
+void ff3_cell_source_local(uint8_t id,uint8_t*out,const uint8_t*dir);
+#endif
 static uint8_t pattern(const ResidentBgAsset*a,uint8_t id){uint8_t kind;
  if(!id)return 0;
 #ifdef FF3_PAIRED
- (void)a;ff3_pool_tile(id,glyph);
+ (void)a;ff3_cell_source_local(id,glyph,use_directory?wipe_directory:0);
 #else
  ff3_party_copy(a->bank,a->patterns+(uint16_t)id*16,glyph,16);
 #endif
@@ -77,6 +83,30 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
 #endif
 #ifdef FF3_PAIRED
  const uint8_t*edges=death_edge_pages[bank==255?4:bank-17];
+#endif
+#ifdef FF3_PAIRED
+ /* Single-owner cells dominate. BB94 moves one source band at a time.
+  * Reuse its stamp until the source band changes, even across blank rows.
+  * A zero-ink row has no valid source coordinate. */
+ owner=cell[6];
+ if(!cell[23]){
+  if(resident_dead&owner){memcpy(erase,cell+15,8);return;}
+  if(d&&(mask&owner)){
+   uint8_t last=255,r;const uint8_t*edge=edges;
+   stamps+=cell[0]+((owner&second)?640u:0u);
+   SWITCH_ROM(bank);
+   for(y=0;y<8;y++){
+    bits=cell[15+y];
+    if(bits){
+     j=cell[7+y];r=(j-48)>>3;
+     if(last!=r){last=r;edge=edges+8u*stamps[20u*d->x[r]];}
+     bits&=~edge[j&7];
+    }
+    erase[y]=bits;
+   }
+   SWITCH_ROM(saved);return;
+  }
+ }
 #endif
  memset(erase,0,8);SWITCH_ROM(bank);
  for(p=0;p<2;p++){k=6+p*17;owner=cell[k];if(!owner||!((resident_dead|(d?mask:0))&owner))continue;
@@ -180,7 +210,7 @@ static void prepare_wipe(void){
  const DeathAsset*a=death_assets+resident_profile-4;
  const DeathStamp*s=death_stamp_pages+a->stamp;
  uint8_t i,bank=s->bank;
- wipe_phase=0;
+ wipe_phase=0;ff3_pool_directory(wipe_directory);
  ff3_wipe_intervals(a->bank,a->cells+4u*a->count,a->present&animation_state.mask&~resident_dead,DEATH_BACK);
  memset(spans,255,a->count);
  if(scene_formation==348)return; /* independent lower projection */
@@ -215,6 +245,7 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  /* Reuse the spatial base in bulk. Visit only cells owned by removed or
   * wiping slots; unrelated actors need no glyph or mask work. */
 #ifdef FF3_PAIRED
+ use_directory=d!=0;
  if(d&&!flash&&a->count<=156&&!stone_live&&!b->count&&!(resident_dead&a->present)&&scene_formation!=348){
   if(wipe_phase){
    if(!ff3_wipe_page(a->bank,a->cells,a->count,mask,page)){death_video_error=1;return 0;}
