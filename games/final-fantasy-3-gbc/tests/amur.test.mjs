@@ -1,4 +1,4 @@
-import {meleeHolds,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
+import {meleeHolds,victoryTiming,timingDelta,battleCalls,producerCosts,effectCosts,waitTickets,consumedWaits,castIntervals,wipeLookahead} from '../tools/battle-cadence.mjs';
 import {sewerNpcPose,sewerPreviousFrame,sewerPageClock} from '../tools/division-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -179,6 +179,12 @@ test('melee holds require complete countdowns even across two messages',()=>{
  assert.throws(()=>meleeHolds(events,16));
  events[10][3]=6;events[16][4]=1;
  assert.throws(()=>meleeHolds(events,16));
+});
+
+test('401 isolates input-sensitive victory message waits from action waits and inactive time',()=>{
+ const wait={turn:7,active:1,kind:2,op:10,length:8};
+ assert.deepEqual(victoryTiming([{...wait,turn:2},wait,{...wait,kind:1,op:9,length:20},{...wait,kind:3,op:9,length:5},
+  {...wait,active:0,length:3},{...wait,length:2}]),{total:38,messageWait:10,button:5,other:23});
 });
 
 test('401 stage deltas expose shifted time without double counting the wipe',()=>{

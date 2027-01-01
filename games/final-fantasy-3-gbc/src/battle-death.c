@@ -143,7 +143,7 @@ void ff3_cell_pool_bound(uint8_t count) BANKED;
 #define high ((uint8_t*)0xd7aa)
 uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED;
 static void schedule(uint8_t bank,const uint8_t*entries,uint8_t count,uint8_t mask){
- uint8_t i,k,start,*p,*tile;
+ uint8_t i,k,y,start,*p,*tile;
  cursor=live_count=0;live_head=255;memset(heads,255,32);
  for(i=0;i<count;i++){
   if(!(i&31)){
@@ -155,7 +155,8 @@ static void schedule(uint8_t bank,const uint8_t*entries,uint8_t count,uint8_t ma
    * that baseline once per A247 map. A mixed cell must still use the
    * pristine glyph and both owner masks, even for a stationary survivor. */
   if(!(p[1]&(mask|resident_dead)))continue;
-  k=p[0];tile=battle_workspace.map+(k/20)*32u+k%20;
+  k=p[0];y=0;while(k>=20){k-=20;y++;}
+  tile=battle_workspace.map+32u*y+k;
   if(!(p[1]&~resident_dead)){*tile=0;continue;}
   originals[i]=*tile;
   start=edge_spans[i]==255?0:edge_spans[i]&31;
