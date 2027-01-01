@@ -133,10 +133,15 @@ static void mask_cell(const Ff3Death*d,uint8_t mask,const DeathAsset*a) NONBANKE
 #define DEATH_BACK (death_assets[resident_profile-4].back)
 #endif
 #ifdef FF3_PAIRED
+/* BG-only wipes have at most 156 spans at D860. The released
+ * D8FC..D94F tail holds one private copy of BB94 until BCB1's
+ * second publication. Never alias the live cursor or D950 DMA. */
+#define preview ((Ff3Death*)0xd8fc)
+typedef char PreviewFits[(sizeof(Ff3Death)<=0x54)?1:-1];
 #define wipe_phase (*(uint8_t*)0xd7a5)
 #define changed() (((uint8_t*)0xd780)[death->frame])
 void ff3_wipe_intervals(uint8_t bank,const uint8_t*bounds,uint8_t slots,uint8_t back) BANKED;
-uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page) BANKED;
+uint8_t ff3_wipe_page(uint8_t bank,const uint8_t*cells,uint8_t count,uint8_t mask,uint8_t page,uint8_t frame) BANKED;
 #else
 static uint8_t changed(void){const DeathAsset*a=death_assets+resident_profile-4;uint8_t slot,row,dirty=0,cursor,old,lo,hi;
  /* BB0A includes empty slots in the death mask. They have no stencil.
@@ -205,7 +210,7 @@ uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
   ff3_party_copy(a->bank,a->cells+4u*i,&k,1);
   {uint8_t y=0;while(k>=20){k-=20;y++;}cell[0]=k;cell[1]=y;tile=0;}
  }else{
-  read_cell(a,i);mask_cell(death,animation_state.mask,a);
+  read_cell(a,i);mask_cell(death->wait==1?preview:death,animation_state.mask,a);
   tile=pattern(FF3_CURRENT_BG,tile);
  }
  map[32u*cell[1]+cell[0]]=tile;
@@ -253,7 +258,7 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
  use_directory=d!=0;
  if(d&&!flash&&a->count<=156&&!stone_live&&!b->count&&!(resident_dead&a->present)&&scene_formation!=348){
   if(wipe_phase){
-   if(!ff3_wipe_page(a->bank,a->cells,a->count,mask,page)){death_video_error=1;return 0;}
+   if(!ff3_wipe_page(a->bank,a->cells,a->count,mask,page,d->frame)){death_video_error=1;return 0;}
    goto prepared;
   }
   wipe_phase=1;
@@ -437,11 +442,33 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}
   active=0;ff3_resident_retain();party_work=0;return 1;
  }
+#ifdef FF3_PAIRED
+ /* Only the incremental BG-only owner has disjoint pools and a
+  * free span tail. Keep both page selectors and OAM on the current
+  * picture until its second VBlank. No speculative ack on probes. */
+ if(death->wait==1&&wipe_phase&&death->frame<36&&
+    ((uint8_t*)0xd780)[death->frame+1]&&!animation_video_probe){
+  uint8_t ok;
+  next_page=party_page;party_pending=1;
+  memcpy(preview,death,sizeof(*death));
+  ok=ff3_death_ack(preview,preview->ticket);
+  party_work=3;ff3_native_service();
+  if(ok)ok=ff3_enemy_build(resident_page^1,0,preview,animation_state.mask);
+  ff3_effect_wait();animation_video_frames++;
+  if(!ok){if(!death_video_error)death_video_error=7;goto fault;}
+  memcpy(death,preview,sizeof(*death));active=2;party_work=0;return 0;
+ }
+#endif
  if(death->wait==2&&changed()){
 #ifdef FF3_ROUTE
   party_work=3;ff3_native_service();
 #endif
-  bg=resident_page^1;if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
+  bg=resident_page^1;
+#ifdef FF3_PAIRED
+  if(active==2)active=1;
+  else
+#endif
+  if(!ff3_enemy_build(bg,0,death,animation_state.mask))goto fault;
   page=party_page^1;out=page?party_oam1:party_oam0;memcpy(out,animation_base,160);memset(out,0,32);memcpy(out+128,residual,32);resident_page=bg;ff3_live_stone_objects(out,1);ff3_terrain_prepare(bg);death_video_picture=death->frame;publish(page);
  }else {death_video_picture=death->frame;
   /* BB31 removes temporary numeral objects even before the stencil reaches

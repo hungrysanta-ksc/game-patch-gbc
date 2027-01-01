@@ -200,6 +200,28 @@ export function castIntervals(hardware,times,{advance,charge,flight,hold}){
   launchLCD:elapsed(release,arrival),holdLCD:elapsed(arrival,end)};
 }
 
+// The first dirty page establishes the BG-only lease. Each subsequent
+// build must start after picture N's first presentation, with that
+// picture still latched, and alternate the inactive page exactly once.
+export function wipeLookahead(events,pages,builds){
+ const changed=[];
+ for(let i=2;i<pages.length;i+=2){
+  const n=(Number(pages[i][4])-Number(pages[i-2][4]))&65535;
+  check(n<=1,'Duplicate wipe preparation');
+  if(n)changed.push(i/2);
+ }
+ check(changed.length===builds&&events.length===builds-1,'Wipe lookahead coverage');
+ let pending=0;
+ for(const [i,[time,id,picture,bg,queued,seen]] of events.entries()){
+  const k=id*2;
+  check(id===changed[i+1]-1&&picture===id&&[0,1].includes(bg)&&(!i||bg!==events[i-1][3])&&
+   [0,1].includes(queued)&&seen===k+2-queued&&time>=+pages[k][0]&&time<=+pages[k+1][0],
+   'Wipe lookahead publication boundary');
+  pending+=queued;
+ }
+ return {prepared:events.length,pending};
+}
+
 export function auditCadence(data,q,log){
  const rows=tag=>traceRows(log,tag);
  const inputs=rows('input'),steps=rows('step').map(v=>v.map(Number)),pages=rows('page');
@@ -221,6 +243,8 @@ export function auditCadence(data,q,log){
   const fullBytes=704*builds;
   check(builds>2&&builds<=37&&tiles>0&&mapBytes>=1408&&mapBytes%32===0&&mapBytes<fullBytes,'401 retained page transfers');
   transfers={builds,tiles,bytes,mapBytes,fullBytes};
+  const ahead=rows('ahead').map(row=>row.map(Number));
+  if(ahead.length)transfers.lookahead=wipeLookahead(ahead,pages,builds);
  }
  // Serial persists through the victory script. Count only this command.
  const serial=steps.find(s=>s[9]===10&&s[10]===10)?.[4];
@@ -250,6 +274,7 @@ export function auditCadence(data,q,log){
   metrics.hardware=hardware.map(r=>Number(r[7]));
   metrics.cast=castIntervals(metrics.hardware,hardware.map(r=>Number(r[0])),nes.castWaits);
   metrics.numberPages=digits.length;
+  metrics.numberHashes=digits.map(r=>Number(r[7]));
   metrics.consumed=waits.length;
  }
  check(metrics.gbcFrames.wipeOwner>=74,'Preserve script waits');
@@ -280,7 +305,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const key=[volley,flight.state,flight.flight.party,flight.flight.enemies,entry.type,entry.counts,entry.terrain,z.actor,z.damage,z.nesOps];
   const summary={rom:q.romSha256,completedRoute:q.done,battle:campaignBossTiming(q,401).frames,frames:z.gbcFrames,cast:z.cast,delayTickets:z.delayTickets,transfers:z.transfers,costs:z.costs,spellPages:z.spellHashes.length,
    firstPicture:z.frames[0].gbcLcd-first.frame,maxGap:Math.max(...z.frames.map(f=>f.delta))};
-  runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,
+  runs.push({key,summary,spell:z.spellHashes,hardware:z.hardware,digits:z.numberHashes,
    actor:z.actor,damage:z.damage,formation:[entry.formation,entry.counts,entry.type,entry.terrain]});
  }
  if(observed){
@@ -294,6 +319,10 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  }else{
   check(JSON.stringify(runs[0].key)===JSON.stringify(runs[1].key),'Different party, enemies, caster, damage or NES script');
   if(runs.every(r=>r.spell.length))check(JSON.stringify(runs[0].spell)===JSON.stringify(runs[1].spell),'Changed magic source or published OAM');
+  if(runs.every(r=>r.hardware)){
+   check(JSON.stringify(runs[0].hardware)===JSON.stringify(runs[1].hardware),'Changed hardware spell OAM');
+   check(JSON.stringify(runs[0].digits)===JSON.stringify(runs[1].digits),'Changed hardware damage OAM');
+  }
   const [before,after]=runs.map(r=>r.summary);
   check(after.transfers,'Missing post-change counters');
   console.log(JSON.stringify({scope:'401 only, excludes subsequent field and audio checks',before,after},null,2));

@@ -854,7 +854,19 @@ class Program {
        uint owner=Num("animation_video_owner");
        // Observe hardware OAM. The owner can be set before any pixels
        // are committed, and animation_video_frames spans several requests.
-       if(castWait<5&&Core.GetMemoryValue(44,42) is >=73 and <=88&&
+       // B0E6 publishes each bubble pair even when the host advances
+       // past several LCD frames. Capture the first confirmed black
+       // 4x4 grid, not the fifth host poll with one specific flip.
+       if(sewerFight&&!meleeAudit&&castWait==0&&owner==29&&Num("magic_tall")==0&&
+          Core.GetMemoryValue(7,Addr("animation_state")+3)==50&&
+          Enumerable.Range(10,16).Where(j=>j!=14&&j!=18).All(j=>{
+           uint p=(uint)j*4;
+           return Core.GetMemoryValue(44,p)>0&&Core.GetMemoryValue(44,p+2) is >=73 and <=80&&
+            (Core.GetMemoryValue(44,p+3)&7)==3;
+          })){
+        StoryShot("charge-"+cycle,new{oam=Mem(44,0,160)});castWait=5;
+       }
+       if(!sewerFight&&castWait<5&&Core.GetMemoryValue(44,42) is >=73 and <=88&&
           Core.GetMemoryValue(44,43) is 3 or 35&&Core.GetMemoryValue(44,38) is >=57 and <=88&&
           ++castWait==5)StoryShot("charge-"+cycle,new{oam=Mem(44,0,160)});
        // Capture the actual 8x16 hardware page while B765 shares
@@ -2810,6 +2822,9 @@ class Program {
         // Enter the confusion packs with the wounded party restored using
         // the learned Cure command. Leave the measured rescue input intact.
         Tend(100);
+        // A second 286 can disable both thieves. Use the same learned
+        // Cure between lower-floor encounters, while MP remains.
+        recover=()=>Tend(100);
        }
        Walk(89,"DDDDLLUULLDDDLLLLLLLLLLLLLLLLLLLDDDDDDDDDDDDDDDRRRRRRU");Snapshot("delilah");
        Keys("U");Until(()=>Num("npc_active")!=0,"Shoes trigger "+Status(),240);Keys("");
