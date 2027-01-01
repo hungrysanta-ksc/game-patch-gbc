@@ -168,7 +168,7 @@
     },
     {
       "path": "src/battle-death-video.c",
-      "sha256": "6b6d16a644044ff79a303fc9d32aa0101dbef1021231ef825db2bfe123a20934",
+      "sha256": "2a56540f7ff87dd26a61b3c96c3a3398a606cb03f224a8c272d53a171f4f36de",
       "sites": [
         {
           "line": 47,
@@ -183,15 +183,15 @@
           "text": "extern uint8_t __at(0xdd00) party_oam1[160];"
         },
         {
-          "line": 487,
+          "line": 507,
           "text": "if(!flash&&!d){if(n>8){death_video_error=4;return 0;}if(!ff3_wram_copy(6,(uint16_t)page*64,residual,64,1)){death_video_error=5;return 0;}}"
         },
         {
-          "line": 498,
+          "line": 518,
           "text": "void ff3_enemy_saved(uint8_t page,uint8_t*out) BANKED {if(!ff3_wram_copy(6,(uint16_t)page*64,out,64,0))death_video_error=5;}"
         },
         {
-          "line": 625,
+          "line": 651,
           "text": "if(!ff3_wram_copy(6,(uint16_t)resident_page*64,residual,64,1)){death_video_error=5;goto fault;}"
         }
       ]
@@ -1495,61 +1495,61 @@
     },
     {
       "path": "src/text-vblank.c",
-      "sha256": "6e8fb2174691e5d2d28493250f5b17165f0124fd1175c3e7e990ba5efb4353a1",
+      "sha256": "723ec313358d4bc88cde4154107681f8342e571012e70f6749289ea5dae70b9b",
       "sites": [
         {
-          "line": 8,
+          "line": 14,
           "text": "uint8_t __at(0xd950) text_staging[256];"
         },
         {
-          "line": 20,
+          "line": 26,
           "text": "if(text_video_initialized)remove_VBL(video_irq);"
         },
         {
-          "line": 21,
+          "line": 27,
           "text": "add_VBL(publish);if(text_video_initialized)add_VBL(video_irq);"
         },
         {
-          "line": 22,
+          "line": 28,
           "text": "}else remove_VBL(publish);"
         },
         {
-          "line": 28,
+          "line": 34,
           "text": "extern uint8_t __at(0xd380) effect_members[320];"
         },
         {
-          "line": 29,
+          "line": 35,
           "text": "extern uint8_t __at(0xd870) effect_palettes[128];"
         },
         {
-          "line": 206,
+          "line": 212,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 210,
+          "line": 216,
           "text": "ldh (_SVBK_REG),a"
         },
         {
-          "line": 292,
+          "line": 298,
           "text": "void ff3_text_video_init(void) NONBANKED {CRITICAL{if(!text_video_initialized){add_VBL(video_irq);text_video_initialized=1;}}}"
         },
         {
-          "line": 367,
+          "line": 373,
           "text": "if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||cells>80){text_transfer_fault=1;return 0;}"
         },
         {
-          "line": 374,
+          "line": 380,
           "text": "if(pending||!(KEY1_REG&128)||!FF3_WRAM_IS_HOME(SVBK_REG)||page>1||pairs>1){text_transfer_fault=1;return 0;}"
         },
         {
-          "line": 392,
+          "line": 398,
           "text": "if(pending||scene_video_owner!=FF3_VIDEO_BATTLE||!FF3_WRAM_IS_HOME(SVBK_REG)||"
         }
       ]
     },
     {
       "path": "src/text-vblank.h",
-      "sha256": "64d9d357619021a208db03af1d873899b2a8e40e87d74d8cd5f9ff123ceb063a",
+      "sha256": "fbaf58f4e7f5c10ab1423d599c85c0b1b2fdd1f7b20e48bbfadea02025dd61ee",
       "sites": [
         {
           "line": 27,

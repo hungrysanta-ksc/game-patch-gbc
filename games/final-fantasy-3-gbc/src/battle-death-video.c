@@ -384,17 +384,37 @@ uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED {
  map[32u*cell[1]+cell[0]]=tile;
  return cell[1];
 }
+void ff3_wipe_seed(uint8_t finish) BANKED;
+void ff3_wipe_base(uint8_t flash,uint8_t wiping) BANKED;
+#define seed_row (*(uint8_t*)0xd7a6)
+/* D7A7 becomes live_head only in schedule(), after both seeds. */
+#define seed_cell (*(uint8_t*)0xd7a7)
+/* Only one owned cell per intact hold. Finish the suffix before the
+ * first full map uses the span directory or repurposes D740 for OBJ. */
+static void seed_spans(uint8_t finish){
+ const DeathAsset*a=death_assets+resident_profile-4;
+ uint8_t i=seed_cell;
+ while((i=next_cell(a->bank,a->cells,i,a->count,animation_state.mask&~resident_dead))<a->count){
+  read_cell(a,i);spans[i]=ff3_death_span(cell);i++;
+  if(!finish)break;
+  ff3_native_service();
+ }
+ seed_cell=i;
+}
 static void prepare_wipe(void){
  const DeathAsset*a=death_assets+resident_profile-4;
- uint8_t i;
  wipe_phase=0;ff3_pool_directory(wipe_directory);
  ff3_wipe_intervals(a->bank,a->cells+4u*a->count,a->present&animation_state.mask&~resident_dead,DEATH_BACK);
  memset(spans,255,a->count);
  if(scene_formation==348)return; /* independent lower projection */
+ /* A BG-only first edge fits the same private cursor as later edges.
+  * Reserve the tail only after excluding every other user. Phase 4
+  * still needs a full seed and normal OAM/terrain publication. */
+ if(a->count<=156&&!stone_live&&!FF3_CURRENT_BG->count&&!changed()&&
+    !FF3_DIVIDES(scene_formation)&&!animation_video_probe){seed_row=0;wipe_phase=4;}
  ff3_death_bands(a->stamp,DEATH_BACK);
- for(i=next_cell(a->bank,a->cells,0,a->count,animation_state.mask&~resident_dead);i<a->count;i=next_cell(a->bank,a->cells,i+1,a->count,animation_state.mask&~resident_dead)){
-  read_cell(a,i);spans[i]=ff3_death_span(cell);ff3_native_service();
- }
+ seed_cell=0;
+ if(!wipe_phase)seed_spans(1);
 }
 #endif
 uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask) BANKED {
@@ -424,13 +444,13 @@ uint8_t ff3_enemy_build(uint8_t page,uint8_t flash,const Ff3Death*d,uint8_t mask
 #ifdef FF3_PAIRED
  use_directory=d!=0;
  if(d&&!flash&&a->count<=156&&!stone_live&&!b->count&&scene_formation!=348){
-  if(wipe_phase){
+  if(wipe_phase&&wipe_phase!=4){
    if(!ff3_wipe_page(a->bank,a->cells,a->count,mask,page,d->frame)){death_video_error=1;return 0;}
    goto prepared;
   }
-  wipe_phase=1;
+  if(wipe_phase!=4)wipe_phase=1;
  }
- ff3_pool_map(map,flash);
+ ff3_wipe_base(flash,use_directory);
 #endif
  if(flash){
 #ifndef FF3_PAIRED
@@ -501,8 +521,14 @@ void ff3_death_video_reset(void) BANKED {
  reserve_frame=reserve_next=reserve_active=0;
 #endif
  active=resident_dead=death_video_error=0;death_video_picture=255;death_prepare_max=death_preparations=0;death_prepare_ticks=0;ff3_cell_pool_reset();}
-static void publish(uint8_t page){next_page=page;party_pending=1;
+/* Bit 1 requests work behind the current shadow. Only bit 0 is an
+ * OAM page and only that bit crosses the interrupt boundary. */
+static void publish(uint8_t page){next_page=page&1;party_pending=1;
 #ifdef FF3_PAIRED
+ if(page&2){
+  if(seed_cell<death_assets[resident_profile-4].count)seed_spans(0);
+  else if(seed_row<11)ff3_wipe_seed(0);
+ }
  ff3_effect_wait();
 #else
  while(party_pending){ff3_native_service();__asm halt __endasm;}
@@ -638,7 +664,8 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   /* BB94 advances the inactive edge during the second BCB1 wait.
    * Keep the long reserve for directory setup. Incremental pages
    * yield at every cell and replenish while the transfer is pending. */
-  party_work=wipe_phase==1?3:1;ff3_native_service();
+  party_work=wipe_phase==2?1:3;ff3_native_service();
+  if(wipe_phase==4)seed_spans(1);
   if(ok)ok=ff3_enemy_build(resident_page^1,0,preview,animation_state.mask);
   party_work=2;ff3_effect_wait();animation_video_frames++;
   if(!ok){if(!death_video_error)death_video_error=7;goto fault;}
@@ -685,7 +712,13 @@ uint8_t ff3_death_video(uint8_t owner) BANKED {uint8_t page,bg,*out;
   /* BB31 removes temporary numeral objects even before the stencil reaches
    * an enemy. Reusing the unchanged BG must not reuse those old objects. */
   if(!death->frame&&death->wait==2){page=party_page^1;out=page?party_oam1:party_oam0;memcpy(out,animation_base,160);publish(page);}
-  else publish(party_page);
+  else {
+#ifdef FF3_PAIRED
+   if(wipe_phase==4)publish(party_page|2);
+   else
+#endif
+   publish(party_page);
+  }
  }
  if(!ff3_death_ack(death,death->ticket)){death_video_error=7;goto fault;}party_work=0;return 0;
  fault:party_work=0;return 3;

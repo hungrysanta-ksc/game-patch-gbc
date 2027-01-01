@@ -41,3 +41,11 @@ test('each linked runtime module has one reviewed DATA lifetime',()=>{
  for(const n of ['field-objects','npc-dialogue','text-window'])assert.ok(fieldModules.includes(n));
  for(const n of ['battle-party-video','battle-animation-video','battle-live-ui'])assert.ok(battleModules.includes(n));
 });
+test('paired freeze builders move together while VBlank DMA remains fixed',()=>{
+ const s={...layout(),_ff3_wipe_batch:0x2200,_ff3_text_dma_begin:0x900,_ff3_text_rom_dma_begin:0xa00,
+  _ff3_text_wram_dma_begin:0xb00,_ff3_text_video_init:0x1800,
+  _ff3_text_frozen_patterns:0x494000,_ff3_text_restore_map:0x49405b};
+ checkSceneLayout(s);
+ for(const [name,value] of Object.entries(s))if(name.startsWith('_ff3_text_')||name==='_ff3_wipe_batch')
+  assert.throws(()=>checkSceneLayout({...s,[name]:value<0x4000?0x494000:0x2000}),/Freeze builder|DMA entry/);
+});

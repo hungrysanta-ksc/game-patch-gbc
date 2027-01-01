@@ -49,6 +49,14 @@ function checkAt(s,overlayBase){
  const end=overlayBase+Math.max(fieldBytes,battleBytes);check(end<=0xd000,'Scene arena overflows fixed RAM');
  check(overlayBase+fieldBytes<=0xcf00,'Field display scratch overlap');
  check(fieldBytes+3072<=4096,'Field suspension overflows WRAM 7');
+ // Paired combat can be interrupted while bank 73 builds a freeze
+ // descriptor. Every DMA entry/continuation must remain callable in ROM0.
+ if(s._ff3_wipe_batch!==undefined){
+  for(const name of ['_ff3_text_frozen_patterns','_ff3_text_restore_map'])
+   check(s[name]>=0x494000&&s[name]<0x498000,'Freeze builder outside bank 73 '+name);
+  for(const name of ['_ff3_wipe_batch','_ff3_text_dma_begin','_ff3_text_rom_dma_begin','_ff3_text_wram_dma_begin','_ff3_text_video_init'])
+   check(s[name]>0&&s[name]<0x4000,'DMA entry outside fixed ROM '+name);
+ }
  const romEnd=s.s__INITIALIZER+s.l__INITIALIZER;check(romEnd<=0x4000,'Fixed ROM overflow');
  for(const [k,v]of Object.entries(s))if(/^l__CODE_\d+$/.test(k))check(v<=16384,'Bank capacity '+k);
  for(const k of ['_ff3_game_state','_ff3_state','_native_queue','_native_consumed','_memory_bridge','_scene_arena_owner','_scene_video_owner','_item_video_active'])check(s[k]>=0xc000&&s[k]<overlayBase,'Persistent owner escaped common RAM '+k);

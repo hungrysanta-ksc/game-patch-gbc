@@ -175,6 +175,22 @@ void ff3_cell_pool_bound(uint8_t count) BANKED;
 #define low ((uint8_t*)0xd7a8)
 #define high ((uint8_t*)0xd7aa)
 uint8_t ff3_wipe_edge(uint8_t i,uint8_t tile,uint8_t clear) BANKED;
+/* BB13: the first plane can be assembled row by row during the intact
+ * prefix. The scheduler owns D7A6 only after both pages have been
+ * seeded. Use that byte for the row index until the first map build.
+ * No VRAM or page selector is changed by this work. */
+void ff3_wipe_seed(uint8_t finish) BANKED {
+ while(cursor<11){
+  ff3_pool_row(cursor,0,battle_workspace.map+32u*cursor);
+  cursor++;
+  if(!finish)return;
+  ff3_native_service();
+ }
+}
+void ff3_wipe_base(uint8_t flash,uint8_t wiping) BANKED {
+ if(wiping&&phase==4){ff3_wipe_seed(1);phase=1;}
+ else ff3_pool_map(battle_workspace.map,flash);
+}
 static void schedule(uint8_t bank,const uint8_t*entries,uint8_t count,uint8_t mask){
  uint8_t i,k,y,start,*p,*tile;
  cursor=live_count=0;live_head=255;memset(heads,255,32);
