@@ -1,7 +1,7 @@
 import {ariaSelection,auditAriaCampaign} from './aria-audit.mjs';
 import {auditHeinCampaign,auditHeinRounds} from './hein-audit.mjs';
 import {auditFireCampaign} from './fire-audit.mjs';
-import {prepareDarkTest,prepareUneTest,prepareTimeTest,prepareCircleTest,prepareGarudaTest,prepareBossTest,auditBossRest} from './boss-preparation.mjs';
+import {prepareKeysTest,prepareDarkTest,prepareUneTest,prepareTimeTest,prepareCircleTest,prepareGarudaTest,prepareBossTest,auditBossRest} from './boss-preparation.mjs';
 import {campaignBossTiming} from './boss-timing.mjs';
 import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
@@ -48,14 +48,14 @@ check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passag
 const expedition=process.argv.includes('--nepto');
 check(!expedition||vikings&&passage==='stock','--nepto needs the stock --vikings party');
 const trainingLegs=['coast','drill','study'];
-const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus','aria','kraken','amur','goldor','saronia','garuda','nautilus','circle','time','une','dark'];
+const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus','aria','kraken','amur','goldor','saronia','garuda','nautilus','circle','time','une','dark','keys'];
 const fleetAt=process.argv.indexOf('--fleet-from'),fleet=fleetAt<0?null:process.argv[fleetAt+1];
 const plan=process.argv.find(a=>a.startsWith('--shrine='))?.slice(9);
 check(plan===undefined||expedition&&phases.includes(plan),'Choose the Nepto journey');
 // Keep the old CLI spelling without overwriting the original long-run evidence.
 const shrine=plan==='owen'?'medusa':plan??'coast';
 const reached=leg=>phases.indexOf(shrine)>=phases.indexOf(leg);
-const dark=shrine==='dark',une=shrine==='une',time=shrine==='time',circle=shrine==='circle',nautilus=shrine==='nautilus',garuda=shrine==='garuda',saronia=shrine==='saronia',goldor=shrine==='goldor',amur=shrine==='amur',kraken=shrine==='kraken',aria=shrine==='aria',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
+const keys=shrine==='keys',dark=shrine==='dark',une=shrine==='une',time=shrine==='time',circle=shrine==='circle',nautilus=shrine==='nautilus',garuda=shrine==='garuda',saronia=shrine==='saronia',goldor=shrine==='goldor',amur=shrine==='amur',kraken=shrine==='kraken',aria=shrine==='aria',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
 check(fleetAt<0||reached('volley')&&/^[a-f0-9]{12}$/.test(fleet),'Choose previous fleet build');
 const lakeAt=process.argv.indexOf('--lake-from'),lakeId=lakeAt<0?null:process.argv[lakeAt+1];
 check(lakeAt<0||reached('fire')&&lakeAt===process.argv.lastIndexOf('--lake-from')&&/^[a-f0-9]{12}$/.test(lakeId),
@@ -105,9 +105,17 @@ check(reached('une')?timeAt>=0&&timeAt===process.argv.lastIndexOf('--time-from')
  (une?uneCP.length===1&&uneCP[0]==='--une-cp=88':!uneCP.length):timeAt<0&&!uneCP.length,
  'Use --time-from for Une and later, --une-cp=88 only for Une');
 const uneAt=process.argv.indexOf('--une-from'),uneId=uneAt<0?null:process.argv[uneAt+1];
+const darkAt=process.argv.indexOf('--dark-from'),darkId=darkAt<0?null:process.argv[darkAt+1];
+const keyStock=process.argv.filter(a=>a.startsWith('--keys-supplies'));
+const keyLevels=process.argv.filter(a=>a.startsWith('--keys-level='));
+const keyLevel=keyLevels.length?Number(keyLevels[0].slice('--keys-level='.length)):undefined;
+check(!keyLevels.length||keys&&keyLevels.length===1&&Number.isInteger(keyLevel)&&keyLevel>35&&keyLevel<=99&&(keyLevel-35)%3===0,'Key retries in three-level increments');
+check(keys?darkAt>=0&&darkAt===process.argv.lastIndexOf('--dark-from')&&/^[a-f0-9]{12}$/.test(darkId)&&
+ keyStock.length===1&&keyStock[0]==='--keys-supplies':darkAt<0&&!keyStock.length,
+ 'Use --dark-from and --keys-supplies for the Grotto test copy');
 const darkStock=process.argv.filter(a=>a.startsWith('--dark-supplies'));
-check(dark?uneAt>=0&&uneAt===process.argv.lastIndexOf('--une-from')&&/^[a-f0-9]{12}$/.test(uneId)&&
- darkStock.length===1&&darkStock[0]==='--dark-supplies':uneAt<0&&!darkStock.length,
+check(reached('dark')?uneAt>=0&&uneAt===process.argv.lastIndexOf('--une-from')&&/^[a-f0-9]{12}$/.test(uneId)&&
+ (dark?darkStock.length===1&&darkStock[0]==='--dark-supplies':!darkStock.length):uneAt<0&&!darkStock.length,
  'Use --une-from and --dark-supplies for the Dark Cave test copy');
 const circleGrant=process.argv.filter(a=>a.startsWith('--circle-cp'));
 check(circle?circleGrant.length===1&&circleGrant[0]==='--circle-cp=18':!circleGrant.length,
@@ -132,7 +140,7 @@ check(!sewerPause||amur&&!melee,'--amur-pause requires the full Amur continuatio
 const grant=process.argv.filter(a=>a.startsWith('--garuda-cp'));
 check(!grant.length||garuda&&grant.length===1&&grant[0]==='--garuda-cp=69','Use --garuda-cp=69 only for the Saronia test copy');
 const extraCP=grant.length===1;
-const route=dark?'valley-dark-stock':une?'valley-une-cp88'+(ruinsLevel?'-lv'+ruinsLevel:''):time?'valley-time-stock':circle?'valley-circle-cp18':extraCP?'valley-garuda-cp69':goldor?'valley-goldor-vault':sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const route=keys?'valley-keys-stock'+(keyLevel?'-lv'+keyLevel:''):dark?'valley-dark-stock':une?'valley-une-cp88'+(ruinsLevel?'-lv'+ruinsLevel:''):time?'valley-time-stock':circle?'valley-circle-cp18':extraCP?'valley-garuda-cp69':goldor?'valley-goldor-vault':sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+(bossRaise?'-rest-raise':bossRest?'-rest':'')+(fire?'-ice':'')+'-runner'):
@@ -466,9 +474,9 @@ if(campaignResume){
    await continueLeg('time-stock','time','circle',null,cart,digest);
    transfer.timeCartridge=digest;
    transfer.timeBattery=hash(checkpoint.battery);
-   checkpoint=prepareUneTest(data,{...checkpoint,romSha256},dark?35:ruinsLevel);
+   checkpoint=prepareUneTest(data,{...checkpoint,romSha256},reached('dark')?35:ruinsLevel);
   }
-  if(dark){
+  if(reached('dark')){
    const cart=dir+'/ff3-campaign-'+uneId+'.gbc',digest=hash(await fs.readFile(cart));
    check(digest.startsWith(uneId),'Prior Une cartridge ID');
    transfer.unePreparation=checkpoint.preparation;
@@ -478,6 +486,16 @@ if(campaignResume){
    transfer.uneBattery=hash(checkpoint.battery);
    checkpoint=prepareDarkTest(data,{...checkpoint,romSha256});
   }
+  if(keys){
+   const cart=dir+'/ff3-campaign-'+darkId+'.gbc',digest=hash(await fs.readFile(cart));
+   check(digest.startsWith(darkId),'Prior Dark Cave cartridge ID');
+   transfer.darkPreparation=checkpoint.preparation;
+   checkpoint={...checkpoint,romSha256:digest};
+   await continueLeg('dark-stock','dark','une',null,cart,digest);
+   transfer.darkCartridge=digest;
+   transfer.darkBattery=hash(checkpoint.battery);
+   checkpoint=prepareKeysTest(data,{...checkpoint,romSha256},keyLevel);
+  }
  }
  if(garuda&&bossLevel)check(extraCP&&bossLevel>=26&&(bossLevel-23)%3===0,'Retry Garuda in three-level increments');
  if(extraCP)checkpoint=prepareGarudaTest(data,checkpoint,bossLevel);
@@ -486,7 +504,7 @@ if(campaignResume){
   await fs.mkdir(home+'/Saves');
   // Only the new private emulator home receives the derived battery.
   const dest=home+'/Saves/'+file.split('/').at(-1).replace(/\.gbc$/,'.srm');
-  if(bossLevel||extraCP||circle||time||une||dark)await fs.writeFile(dest,checkpoint.battery,{flag:'wx'});
+  if(bossLevel||extraCP||circle||time||une||dark||keys)await fs.writeFile(dest,checkpoint.battery,{flag:'wx'});
   else await fs.copyFile(checkpoint.path,dest);
  }
 }
@@ -498,11 +516,12 @@ function bedsideRemedy(state){
  }
  throw Error('No stocked item for the wreck bedside event');
 }
+const keyPlan=keys?(await import('./key-route.mjs')).keyRoute(data,checkpoint.state,{journey:true}):null;
 const darkPlan=dark?(await import('./dark-route.mjs')).darkRoute(data,checkpoint.state,{journey:true}):null;
 const unePlan=une?(await import('./une-route.mjs')).uneRoute(data,checkpoint.state,true,true):null;
 const seaPlan=time?(await import('./time-route.mjs')).timeRoute(data,checkpoint.state):null;
-const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(dark?{aria:true,dark:darkPlan,supplies:true}:une?{aria:true,une:unePlan,supplies:true}:time?{aria:true,...seaPlan}:circle?{aria:true,doga:true}:nautilus?{aria:true,garuda:true,nautilus:true}:garuda?{aria:true,garuda:true}:saronia?{aria:true,saronia:true}:goldor?{aria:true,goldor:true}:amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
- symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output,...(bossLevel||extraCP||circle||time||une||dark?{preparation:checkpoint.preparation}:{}),...(bossRest?{bossRest}:{}),...(bossRaise?{bossRaise}:{})};
+const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(keys?{aria:true,dark:keyPlan,manorKeys:true,fromCave:true,supplies:true}:dark?{aria:true,dark:darkPlan,supplies:true}:une?{aria:true,une:unePlan,supplies:true}:time?{aria:true,...seaPlan}:circle?{aria:true,doga:true}:nautilus?{aria:true,garuda:true,nautilus:true}:garuda?{aria:true,garuda:true}:saronia?{aria:true,saronia:true}:goldor?{aria:true,goldor:true}:amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+ symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output,...(bossLevel||extraCP||circle||time||une||dark||keys?{preparation:checkpoint.preparation}:{}),...(bossRest?{bossRest}:{}),...(bossRaise?{bossRaise}:{})};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
  await fs.writeFile(config,JSON.stringify(spec));
@@ -540,6 +559,7 @@ if(valleyResume){
  const prior=firstLeg?(await valleyTransfer(transfer.boot,transfer.run,valleyResume,transfer.previous)).report:
   {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,seaResult:transfer.sea,towerResult:transfer.tower,lakeResult:transfer.lake,
    lakeCartridge:transfer.lakeCartridge,lakeBattery:transfer.lakeBattery,inheritedPreparation:transfer.assisted,fireCartridge:transfer.fireCartridge,fireResult:transfer.fire,fireBattery:transfer.fireBattery,firePreparation:transfer.firePreparation,heinPreparation:transfer.heinPreparation,
+   darkResult:transfer.dark,darkCartridge:transfer.darkCartridge,darkBattery:transfer.darkBattery,darkPreparation:transfer.darkPreparation,
    uneResult:transfer.une,uneCartridge:transfer.uneCartridge,uneBattery:transfer.uneBattery,unePreparation:transfer.unePreparation,
    timeResult:transfer.time,timeCartridge:transfer.timeCartridge,timeBattery:transfer.timeBattery,timePreparation:transfer.timePreparation,
    circleResult:transfer.circle,circleCartridge:transfer.circleCartridge,circleBattery:transfer.circleBattery,circlePreparation:transfer.circlePreparation,
@@ -557,7 +577,10 @@ if(valleyResume){
  const campaign=auditCampaignBattles(data,q,false,false);
  let trip;
  if(reached('argus')){
-  if(dark){
+  if(keys){
+   const {auditKeys}=await import('./key-route.mjs');
+   trip=await auditKeys(data,q,sound,keyPlan,(await read(dir+'/encounter-resources.json')).profiles,{journey:true,local});
+  }else if(dark){
    const {auditDark}=await import('./dark-route.mjs');
    trip=await auditDark(data,q,sound,darkPlan,(await read(dir+'/encounter-resources.json')).profiles,local,{journey:true});
   }else if(une){
@@ -612,8 +635,8 @@ if(valleyResume){
   const {readRegion}=await import('./cartridge-budget.mjs');
   const {verifyResidentViews}=await import('./verify-profile-pool.mjs');
   const link=await readRegion(ROOT,'paired'),{fixedRomFree,fixedWramFree,commonGap,suspensionFree}=link.stats;
-  if(dark||une||time||circle||nautilus||garuda||saronia)check(!link.stats.staleSources.length,'Saronia linked source identity');
-  const bankFree=Object.fromEntries((dark||une||time||circle||nautilus||garuda||saronia||goldor?[3,6,9,14,24,32,43,44,...(dark?[49]:[]),51,52,59,65,73,77,119,120,124,151,195,204]:amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
+  if(keys||dark||une||time||circle||nautilus||garuda||saronia)check(!link.stats.staleSources.length,'Saronia linked source identity');
+  const bankFree=Object.fromEntries((keys||dark||une||time||circle||nautilus||garuda||saronia||goldor?[3,6,9,14,24,32,43,44,...(keys||dark?[49]:[]),51,52,59,65,73,77,119,120,124,151,195,204]:amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
   check([fixedRomFree,fixedWramFree,commonGap,suspensionFree,...Object.values(bankFree)].every(n=>n>0),shrine+' cartridge budget');
   if(circle)trip.objects=(await import('./doga-audit.mjs')).checkCircleViews(link);
   trip.layout={views:verifyResidentViews(link),fixedRomFree,fixedWramFree,commonGap,suspensionFree,bankFree};

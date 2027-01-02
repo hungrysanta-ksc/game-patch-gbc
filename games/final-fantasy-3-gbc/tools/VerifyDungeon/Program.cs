@@ -586,8 +586,11 @@ class Program {
     bool spareWind=false;
     // Save the attack items for Djinn. Run can fail and never
     // replaces the ordinary battle roll or its consequences.
-    if(tactic=="reserve"&&F(24) is 105 or 106&&Num("scene_formation",2)!=78)retreat=true;
-    if(djinn&&F(24)==106&&Num("scene_formation",2)!=78){
+    // Map IDs 105/106 also exist on the surface (Doga). The Sealed
+    // Cave tactics belong to the Floating Continent alone.
+    bool sealedRegion=F(23)==0;
+    if(sealedRegion&&tactic=="reserve"&&F(24) is 105 or 106&&Num("scene_formation",2)!=78)retreat=true;
+    if(sealedRegion&&djinn&&F(24)==106&&Num("scene_formation",2)!=78){
      int Stock(int id){
       uint bag=Addr("ff3_game_state")+192;
       for(uint k=0;k<32;k++)if(Core.GetMemoryValue(7,bag+k)==id)return Core.GetMemoryValue(7,bag+32+k);
@@ -832,7 +835,7 @@ class Program {
      bool escaping=runProbe&&hein&&!boss&&Num("scene_formation",2)==35;
      // The earlier cave-only comparison attempts Run on the lower
      // floor. The trained party fights on, including after Sara joins.
-     if(campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
+     if(sealedRegion&&campaignResume&&!djinn&&F(24)==106&&Num("scene_formation",2)!=78)retreat=true;
      if(retreat)escaping=true;
      if(garudaJourney&&retreat)escaping=JobByte(1440)<4;
      // A954 rejects even Thief Escape while any ally is confused.
@@ -3133,6 +3136,8 @@ class Program {
            string mark=entries.Count+"-"+i+"-"+id;
            StoryShot("use-"+mark);Tap("SA"+Pick(id)+"AA"+new string('D',i)+"ABB");StoryShot("used-"+mark);
           }
+          // A033 rejects stone and leaves the target selector open.
+          if((PartyByte(off-10)&64)!=0)continue;
           if((PartyByte(off-10)&128)!=0){Use(169);hp=PartyByte(off)+256*PartyByte(off+1);}
           if(hp>0&&hp*4<max*3)Use(168);
           continue;
@@ -3220,6 +3225,18 @@ class Program {
         // A return visit with switch 76 set is a check of the carried
         // party and bag. Leave even the last potion exactly as saved.
         if((PartyByte(41)&16)==0)Restore();
+        if(darkCampaign){
+         // Replace one Ashura on each of the first two fighters. The
+         // removal message owns a separate A before opening EQUIP_BAG.
+         for(int i=0;i<2;i++){
+          int blade=52-i,hand=515+64*i;
+          Tap("SDDA"+new string('D',i)+"AA");
+          Assert(PartyByte(hand)==0&&Num("field_menu_message")==0x6e,"Remove Ashura "+i+" "+Status());
+          Tap("AA"+Pick(blade)+"ABB");
+          Assert(PartyByte(hand)==blade&&PartyByte(hand+2)==47&&Num("field_menu_phase")==0,"Ready swords "+i+" "+Status());
+          StoryShot("blade-"+i);
+         }
+        }
         recover=Restore;
         Snapshot("ready");
        }else if(miniRoute.TryGetProperty("shore",out _)){
@@ -3246,6 +3263,7 @@ class Program {
           AltarEvent("portal");
           Assert(F(24)==105,"Portal destination "+Status());break;
          case "duel":{
+          if(darkCampaign)Restore();
           StoryShot("duel-approach");Keys("U");
           Until(()=>Num("npc_active")!=0,"Final chamber "+Status(),180);Keys("");
           Assert(Num("npc_event")==106,"Doga and Une trigger "+Status());
