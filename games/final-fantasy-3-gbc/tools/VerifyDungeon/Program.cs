@@ -463,6 +463,7 @@ class Program {
     bool diving=timeJourney||c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     bool odinFight=diving&&Num("scene_formation",2)==381;
     bool ruinsFight=F(24) is 177 or 178&&(uneJourney||c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _));
+    bool earthTrip=darkCampaign&&c.GetProperty("grove").TryGetProperty("earthRoad",out _);
     if(sky||ruinsFight||darkJourney)retreat=false;
     uint cycle=Num("scene_cycles");int bossStart=frames;
     bool castlePack=heinJourney&&retreat&&F(24) is >=136 and <=146;
@@ -966,7 +967,7 @@ class Program {
       keys=replace==0?new Audit.Buttons{Up=push}:new Audit.Buttons{Down=push};
      // The elders' F7 battle has eight goblins. Use the first learned
      // black spell and the normal all-enemy gesture, mirrored on back attacks.
-     if(Num("turn_phase")==1&&((southbound&&(F(24) is 123 or 183)&&JobByte(1440)<4)||
+     if(Num("turn_phase")==1&&((southbound&&F(23)==0&&(F(24) is 123 or 183)&&JobByte(1440)<4)||
         (sewerFight&&!meleeAudit&&(JobByte(1440) is 0 or 3)))){
       if(sewerFight&&!sewerCast&&Num("menu_enabled")==6&&JobByte(1508)==1){
        StoryShot("sewer-all",new{party=Mem(39,0x5000,256),enemies=Mem(39,0x5100,512),plans=Mem(39,0x5000+1426,14)});sewerCast=true;
@@ -1437,6 +1438,12 @@ class Program {
       if(!escaping&&Num("menu_enabled")==1&&(JobByte(51+64*actor)&1)!=0)
        keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
      }else if(garudaJourney)waitingForRound=true;
+     if(earthTrip&&Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4){
+      // 34/9B21 gives the Mystic Knight Fight, Guard, Magic and Item.
+      // After a back attack move to the front before drawing swords.
+      if((JobByte(51+64*JobByte(1440))&1)!=0)
+       keys=Num("encounter_type")==136?new Audit.Buttons{Right=push}:new Audit.Buttons{Left=push};
+     }
      if(garudaFight||odinFight||ruinsFight||darkJourney){
       if(Num("turn_phase")==1&&Num("menu_enabled")==1&&JobByte(1440)<4&&JobByte(1515)==0&&
          (!garudaJourney||(JobByte(51+64*JobByte(1440))&1)==0)&&
@@ -2006,7 +2013,8 @@ class Program {
      }
      throw new Exception("Summit event timeout "+Status());
     }
-    if(c.TryGetProperty("earthSeals",out var seals)){
+    if(c.TryGetProperty("earthSeals",out var probe)){EarthSeals(probe);return;}
+    void EarthSeals(JsonElement seals){
      string sealMode=seals.GetProperty("mode").GetString()!;
      uint ReadState(int i)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)i);
      void Input(string keys){foreach(char key in keys)MenuKey(key);}
@@ -2044,7 +2052,7 @@ class Program {
       Walk(59,"D");Input("LA");AltarEvent("heal");Snapshot("rested");
       Idle(25);done=true;return;
      }
-     if(sealMode=="earth"){
+     if(sealMode is "earth" or "cross"){
       JobList(17,"water-jobs");Snapshot("prepared");
       Walk(255,"U");Snapshot("labyrinth");
       Walk(181,"UUUUU");Snapshot("earth");
@@ -2053,7 +2061,15 @@ class Program {
       Walk(219,"UUUUU");Snapshot("altar");
       MenuKey('A');AltarEvent("crystal");Snapshot("unlocked");
       JobList(20,"earth-jobs");MenuKey('A');AltarEvent("revisit");Snapshot("restored");
-      Walk(219,"DDDDDDDDD");Snapshot("exit");Walk(181,"DDDDDD");Snapshot("shore");
+      Walk(219,"DDDDDDDDD");Snapshot("exit");
+      if(sealMode=="cross"){
+       Walk(181,"DDDDD");
+       foreach(var step in seals.GetProperty("crossing").EnumerateArray()){
+        byte floor=step.GetProperty("map").GetByte();
+        Walk(floor,step.GetProperty("path").GetString()!);Snapshot("cross-"+floor);
+       }
+       CampaignSave();
+      }else{Walk(181,"DDDDDD");Snapshot("shore");}
       Idle(25);done=true;return;
      }
      void Gate(bool tower,bool reject){
@@ -2087,8 +2103,13 @@ class Program {
      }
      if(sealMode=="tower"&&!c.TryGetProperty("skipTowerJobs",out _)){JobList(17,"water-jobs");Snapshot("prepared");}
      Walk(255,"U");Snapshot("tower");
+     if(sealMode=="last"){
+      Walk(187,seals.GetProperty("tower").GetString()!);Gate(true,false);
+      Walk(187,"U");Snapshot("up");Walk(188,"UD");Snapshot("downstairs");
+      Walk(187,seals.GetProperty("back").GetString()!);Snapshot("barrier");
+     }
      if(sealMode!="tower"){
-      Walk(187,"UUUUUUUUUU");Snapshot("barrier");
+      if(sealMode!="last"){Walk(187,"UUUUUUUUUU");Snapshot("barrier");}
       Walk(74,"UUUUU");Gate(false,sealMode=="denied");
       if(sealMode=="denied"){Idle(20);done=true;return;}
       Walk(74,"UUU");Mirror(231);Snapshot("eureka-in");
@@ -3137,7 +3158,11 @@ class Program {
            StoryShot("use-"+mark);Tap("SA"+Pick(id)+"AA"+new string('D',i)+"ABB");StoryShot("used-"+mark);
           }
           // A033 rejects stone and leaves the target selector open.
-          if((PartyByte(off-10)&64)!=0)continue;
+          if((PartyByte(off-10)&64)!=0){
+           if(!miniRoute.TryGetProperty("earthRoad",out _))continue;
+           Use(170);
+           Assert((PartyByte(off-10)&64)==0,"Stone after Gold Needle");
+          }
           if((PartyByte(off-10)&128)!=0){Use(169);hp=PartyByte(off)+256*PartyByte(off+1);}
           if(hp>0&&hp*4<max*3)Use(168);
           continue;
@@ -3215,7 +3240,15 @@ class Program {
         Battle(false);AltarEvent(name+"-end");StoryShot(name+"-award");
        }
        bool manorKeys=miniRoute.TryGetProperty("manorKeys",out _);
-       if(manorKeys){
+       if(miniRoute.TryGetProperty("earthRoad",out var road)){
+        recover=Restore;
+        if(road.GetProperty("mode").GetString()=="cross"){
+         Assert(PartyByte(386)==64,"Refia stone");
+         Tap("SA"+Pick(170)+"AADDABB");Snapshot("soft");
+         Assert(PartyByte(386)==0&&Num("field_menu_phase")==0,"Gold Needle "+Status());
+         Restore();
+        }
+       }else if(manorKeys){
         if(miniRoute.TryGetProperty("fromCave",out _))
          Assert(F(24)==255&&F(79)==0&&F(23)==3,"Fang landing "+Status());
         else{
@@ -3251,6 +3284,10 @@ class Program {
         if(map==255&&F(79)==7)Fly(path);else Walk(map,path);
         if(name is "shinobi" or "fang" or "kotetsu")StoryShot(name+"-arrival");
         switch(name){
+         case "south-wind":
+          Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)==0,"Leave wind "+Status(),720);break;
+         case "fang1":case "fang2":case "fang3":case "fang4":
+          Until(()=>Num("npc_active")==0&&F(19)==0,"Statue "+Status(),600);break;
          case "launch":Enterprise(6);break;
          case "wind":
           Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)!=0,"Wind corridor "+Status(),720);
@@ -3351,7 +3388,7 @@ class Program {
           Until(()=>Num("cabin_hidden")==1,"C9 hide",180);
           Until(()=>F(24)==255&&Num("story_transition")==0,"CE FD landing",600);
           Assert(F(79)==0,"Disembark "+Status());break;
-         case "ship":
+         case "ship":case "reboard":
           Press(new Audit.Buttons{A=1});
           Until(()=>F(24)==180&&Num("story_transition")==0,"Gate zero",600);break;
          case "revive":Speak(name,'U');Restore();recover=Restore;break;
@@ -3368,6 +3405,7 @@ class Program {
         }
         Snapshot(name);
        }
+       if(miniRoute.TryGetProperty("earthRoad",out var trip)){EarthSeals(trip);return;}
        if(darkCampaign){
         recover=null;Restore();StoryShot("exit-ready");
         Tap("SA"+Pick(176)+"AA");

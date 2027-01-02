@@ -11,7 +11,7 @@ import {makeMapAssets} from './map-assets.mjs';
 import {worldRegion} from './world-source.mjs';
 import {auditLandings} from './division-route.mjs';
 
-function context(data,supplied){
+export function surfacePaths(data,supplied,earthRoad=false){
  const {groups:g}=makeMapAssets(data,{verify:false}),w=worldRegion(data,supplied);
  const dirs=[['U',0,-1],['D',0,1],['R',1,0],['L',-1,0]];
  const pathfinder=stateCpu(data);
@@ -32,7 +32,16 @@ function context(data,supplied){
     if(u<0||v<0||u>=span||v>=span)continue;
     const tile=layout[u+span*v],mask=col[2*tile];
     if(gate&&u===x&&v===y)return path+d;
-    if((mask&128)&&ride!==7)continue;
+    if(mask&128){
+     const code=col[2*tile+1];
+     // Only the Earth journey accounts for the wind corridor and
+     // restored statues. Retain the previous grotto itinerary.
+     const cleared=code>=139&&code<=142&&(supplied[46]&(2<<(code-139)));
+     if(earthRoad){
+      if(!world)continue;
+      if(!(ride===6&&code<128||ride===7&&(code<128||code===148||cleared)))continue;
+     }else if(ride!==7)continue;
+    }
     if(world){
      if(!(mask&w.travel[ride][0]))queue.push([u,v,0,path+d]);
      else if(ride===7&&!(mask&160)&&(w.collision[2*layout[((u+dx)&255)+((v+dy)&255)*256]]&144)!==144){
@@ -52,7 +61,7 @@ function context(data,supplied){
 }
 
 export function keyRoute(data,joined,{voyage=false,journey=false,skip=false,partial=false,reverse=false}={}){
- const {walkTo}=context(data,joined),legs=[];
+ const {walkTo}=surfacePaths(data,joined),legs=[];
  function leg(name,map,at,x,y,gate=false,ride=0){
   legs.push({name,map,path:walkTo(map,at,x,y,gate,ride),x,y});
 }
@@ -89,7 +98,7 @@ return legs;
 
 export async function auditKeys(data,q,sound,legs,profiles,{local,journey=false,skip=false,partial=false,cleared=false,beforeFang=false,eventsOnly=false,full=false,voyage=false}={}){
  const unpack=s=>Buffer.from(s,'hex'),shot=label=>q.storyShots.find(s=>s.label===label);
- const supplied=unpack(shot('air').state),{w,dirs,room}=context(data,supplied),home=q.home;
+ const supplied=unpack(shot('air').state),{w,dirs,room}=surfacePaths(data,supplied),home=q.home;
  const field=name=>unpack(shot(name).field),party=name=>unpack(shot(name).state);
 
  const positionOf=name=>{

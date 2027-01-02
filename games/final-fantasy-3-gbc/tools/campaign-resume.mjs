@@ -1,3 +1,4 @@
+import {reinforcementAssets} from './reinforcement-source.mjs';
 import {sourceEquipmentStats} from './battle-equipment-source.mjs';
 // Audit from the declared boot checkpoint (original or labeled test copy).
 // No live writes. Read the resulting .srm only after Core.Stop().
@@ -233,7 +234,24 @@ function auditRewards(data,q){
    'Live reward boundary before returning '+i);
   const records=unpack(snap.records),counts=unpack(snap.counts),before=unpack(snap.state),initial=unpack(start.party);
   const source=encounterEntryOriginal(data,entry.formation,entry.seed,initial);
-  check(records[816]===64&&unpack(entry.counts).equals(counts)&&counts.equals(Buffer.from(source.counts))&&
+  const initialCounts=Buffer.from(source.counts),earned=Buffer.from(initialCounts);
+  // A02A is the entry count. BB94 also sees the reserves actually
+  // introduced by B93A, including repeated summons in the same slot.
+  for(const [j,screen] of q.shots.entries()){
+   if(screen.cycles!==i||!screen.label.startsWith('reveal-'))continue;
+   const first=q.shots[j-1],{types,records:live,remaining}=screen.towerCast;
+   const kind=unpack(first.towerCast.animation)[11],slots=unpack(types);
+   check([327,340].includes(entry.formation)&&screen.formation===entry.formation&&first.cycles===i&&
+    first.label.startsWith('calling-')&&screen.frames-first.frames>=76&&kind>=1&&kind<=3&&
+    remaining===slots.filter(v=>v!==255).length,'B96F reinforcement '+i);
+   const {record}=reinforcementAssets(data,entry.formation);
+   check(slots.subarray(0,6).some((type,k)=>{
+    record[44]=128+k;
+    return type===kind&&unpack(live).subarray(k*64,k*64+64).equals(record);
+   }),'A4FE reinforcement record '+i);
+   earned[kind]++;
+  }
+  check(records[816]===64&&unpack(entry.counts).equals(initialCounts)&&counts.equals(earned)&&
    Buffer.from(source.ids).equals(unpack(entry.monsters).subarray(8)),'A02A formation and counts '+i);
   const rng=Buffer.concat([source.table,unpack(snap.rng).subarray(1)]);
   const reward=victoryReference(data,{state:before,records,ids:Buffer.from(source.ids),counts,uses:unpack(snap.uses),rng});
@@ -395,6 +413,11 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ for(const [label,id] of [['titan-return',364],['guardian-return',368]]){
+  if(!q.storyShots.some(s=>s.label===label))continue;
+  check(rewards.length===results.length&&rewards.filter(r=>r.formation===id).length===1,'Earth road victories '+id);
+  return {rewards,results:results.map(s=>[s.formation,s.result])};
+ }
  if(q.storyShots.some(s=>s.label==='duel-approach')){
   check(rewards.length===results.length&&[363,384].every((id,i)=>rewards.at(i-2)?.formation===id&&
    rewards.filter(r=>r.formation===id).length===1),'Two consecutive Grotto victories');

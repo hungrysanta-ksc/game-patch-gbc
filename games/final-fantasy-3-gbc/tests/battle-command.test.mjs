@@ -106,3 +106,19 @@ test('jumping Knight is selected before retarget, while lethal damage overwrites
  const {data}=await input(),jump=coverCase();jump.s[66]=1;const a=sourceCommand(data,jump);assert.deepEqual([...a.cover],[64,128]);assert.equal(a.f[138],0);assert.equal(a.s[115],160);assert.equal(a.s[51],161);
  const lethal=coverCase();lethal.s.writeUInt16LE(1,67);const b=sourceCommand(data,lethal);assert.deepEqual([...b.cover],[64,128]);assert.equal(b.f[139],26);assert.ok(b.f[163]&128);
 });
+
+test('264 enemy flight without a reserved target uses the 9F87 self slot on either outcome',async()=>{
+ const {data}=await input();
+ for(let i=0;i<8;i++)for(const chance of [0,100]){
+  const row=commandCase(undefined,6),a=i+4,k=a*64;
+  row.s[R.actor]=a;
+  row.s[k+1]=row.s[k+2]=0;
+  row.s[k+34]=chance;
+  row.s.set([128+i,0,6,0,0],k+44);
+  const {s,call,ok}=sourceCommand(data,row);
+  assert.equal(ok,1);
+  assert.deepEqual([...s.subarray(k+46,k+49)],[6,128>>i,128]);
+  assert.deepEqual([...call.subarray(0,7)],[6,128+i,255,192,128>>i,128>>i,63]);
+  assert.equal(s[R.escape],chance?128>>i:0);
+ }
+});

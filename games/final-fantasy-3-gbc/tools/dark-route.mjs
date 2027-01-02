@@ -385,10 +385,11 @@ export function auditRestores(data,q,party,field){
  for(const s of q.storyShots.filter(s=>s.label.startsWith('use-'))){
   const [,entry,who,item]=s.label.split('-'),after=s.label.replace('use-','used-');
   const a=party(s.label),k=a.subarray(192,224).indexOf(+item);
-  check([168,169].includes(+item)&&k>=0&&q.entries[entry-1].frames<s.frames,'Recovery stock');
+  const boundary=entry==='0'?q.storyShots.find(s=>s.label==='soft'):q.entries[entry-1];
+  check(([168,169].includes(+item)||+item===170&&q.storyShots.some(t=>t.label==='tower'))&&k>=0&&(entry==='0'?boundary?.state===s.state&&s.frames<q.entries[0]?.frames:boundary?.frames<s.frames),'Recovery stock');
   const use=sourceMedicine(data,a,+who,k,...field(s.label).subarray(14,16));
   check(use.result===1&&use.state.equals(party(after))&&Buffer.from(use.rng).equals(field(after).subarray(14,16)),'A033 '+s.label);
-  if(+item===168)elixirs++;else revives++;
+  if(+item===168)elixirs++;else if(+item===169)revives++;
  }
  return {elixirs,revives};
 }

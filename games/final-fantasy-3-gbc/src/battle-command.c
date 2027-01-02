@@ -73,7 +73,7 @@ uint8_t ff3_command_execute(Ff3BattleResult*s,FF3BattleRng*rng,Ff3Fight*f,Ff3Bat
  if(cmd==6&&a<4){for(i=0;i<8&&s->types[i]==255;i++);if(i==8)return 0;}
  /* 9E9F -> 9F87 resolves A877/A8AB/A8B5 targetless defend/run reservations after
   * execution-time status gates, including a stale target-side byte. */
- if(a<4&&cmd!=4&&!mask){r[47]=mask=128>>a;r[48]=0;}
+ if(cmd!=4&&!mask){r[47]=mask=128>>slot(a);r[48]=a<4?0:128;}
  /* The supported physical reservation is one target. A300 reselects
   * only at execution, after A104's original-target cover boundary. */
  if(!mask||(mask&(mask-1))||(r[48]&127))return 0;

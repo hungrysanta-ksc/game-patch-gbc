@@ -112,7 +112,9 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
 #ifdef FF3_PAIRED
   /* C911 -> 9319 selects the anti-air script or the ordinary entrance.
    * Check the split FB / FA transfer before EF can remove the ship. */
-  if(!world&&story_world&&table==0x880&&id==7&&(npc_event==23||npc_event==24)){
+  if(world==3&&story_world&&table==0x880&&id>=11&&id<=14&&npc_event==(id==11?29:id+19)){
+   if(op!=0xe7&&op!=0xf8&&op!=0xe0&&op!=0xef&&op!=0xe1&&op!=0xf2)return fail(32);
+  }else if(!world&&story_world&&table==0x880&&id==7&&(npc_event==23||npc_event==24)){
    if(npc_event==23?op!=0xfb:(op!=242&&op!=192&&op!=193&&op!=198))return fail(32);
   }else if(world==3&&story_world&&table==0x880&&id==17&&npc_event==37){
    if(op!=0xf8&&op!=0xe0&&op!=0xe1&&op!=0xef&&op!=0xfb&&op!=0xf2&&
@@ -247,6 +249,8 @@ static uint8_t start_record(uint8_t world,uint8_t id,uint8_t *state,uint16_t tab
   if(!read(scan++,&arg,1))return 0;if(op==240&&arg>=32)return fail(31);
 #ifdef FF3_WORLD
 #ifdef FF3_PAIRED
+  if(story_world&&world==3&&table==0x880&&id>=11&&id<=14&&
+     ((op==0xef&&arg!=id-6)||(op==0xf2&&arg!=id+27)))return fail(32);
   if(op==0xfa)destination=arg;
   if((npc_event==18||npc_event==19)&&((op==239&&arg!=npc_event-8)||(op==251&&arg!=npc_event+8)))return fail(32);
   if(npc_event==83&&op==0xee&&arg!=6)return fail(32);
@@ -399,6 +403,12 @@ uint8_t ff3_npc_frame(void) BANKED {
 #ifdef FF3_SCENE_LAYOUT
  if(op==0xf8){ff3_event_audio(arg);return 1;}
 #ifdef FF3_PAIRED
+ if(story_world&&npc_world==3&&(npc_event==29||(npc_event>=31&&npc_event<=33))){
+  extern void ff3_statue(uint8_t effect) BANKED;
+  extern void ff3_boulder_colors(uint8_t guest) BANKED;
+  if(op==0xe0||op==0xe1){ff3_boulder_colors(op&1);return 1;}
+  if(op==0xef){ff3_statue(arg);return !field.error;}
+ }
  if(npc_event==101&&npc_world==3){
   /* CB and CA load $42 and $46 together. F9 reloads the world
    * window with this vehicle. FB uses the currently bound gate page. */

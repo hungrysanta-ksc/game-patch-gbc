@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False, time_temple=False, une_flight=False, earth_fang=False, grotto_keys=False):
+          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False, time_temple=False, une_flight=False, earth_fang=False, grotto_keys=False, earth_road=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -148,7 +148,16 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                 read('ff3_game_state', 1024) == battery[:1024], 'Slot 1 did not resume')
         previous = audible
         steps = 1
-        if castle:
+        if earth_road:
+            start = location(before)
+            require(start == (196, 45) and destination == 187 and direction == 4
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
+                    and battery[20] == 31 and battery[33] & 31 == 15 and battery[46] & 30 == 30
+                    and all(battery[192:224].count(item) == 1 and battery[224 + battery[192:224].index(item)] == 1
+                            for item in (157, 163)), 'Expected the northern exit, Earth jobs and both keys')
+            run(6, direction)
+            run(160)
+        elif castle:
             start = location(before)
             require(start == (82, 69) and destination == 255 and direction == 5
                     and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
@@ -403,6 +412,11 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
         require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
         result = dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
                       save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
+        if earth_road:
+            require(tuple((b + 7) & 63 for b in after[:2]) == (15, 27)
+                    and not read('story_world')[0] and not read('story_transition')[0]
+                    and not read('npc_active')[0], 'Tower entrance')
+            result.update(world=after[23], start=start, entrance=(15, 27), keys=[163, 157])
         if castle:
             require(location(after) == (82, 70) and read('story_world')[0] and not after[79]
                     and not read('story_transition')[0] and not read('npc_active')[0], 'Castle exit step')
@@ -485,6 +499,7 @@ if __name__ == '__main__':
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
     route.add_argument('--grotto-keys', action='store_true', help='Walk past the cleared manor portal with --direction down --map 57')
+    route.add_argument('--earth-road', action='store_true', help='Enter Crystal Tower with --direction up --map 187')
     route.add_argument('--earth-fang', action='store_true', help='Board after the Dark Cave with --direction down --map 180')
     route.add_argument('--une-flight', action='store_true', help='Fly the Invincible with --direction right --map 255')
     route.add_argument('--time-temple', action='store_true', help='Dive after the lute and reenter with --direction up --map 122')
@@ -499,4 +514,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship, args.time_temple, args.une_flight, args.earth_fang, args.grotto_keys)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship, args.time_temple, args.une_flight, args.earth_fang, args.grotto_keys, args.earth_road)))
