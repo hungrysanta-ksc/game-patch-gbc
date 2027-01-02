@@ -160,8 +160,8 @@
     },
     {
       "path": "src/story-field.c",
-      "bytes": 11653,
-      "sha256": "d9893102242c46f73639a5a2a91c42c4938903dcd940c0ec3c7eb1fa27dc119b",
+      "bytes": 11947,
+      "sha256": "dcce25178ae15a14d5151fa8aa35c12f37d82b0eb1fb81120a140a765775b451",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -844,8 +844,8 @@
     },
     {
       "path": "tools/scene-roundtrip-audit.lua",
-      "bytes": 23695,
-      "sha256": "c45363f1ff540f3533d481cdbb3d7a8f43c9ad1592b4d479d73d39d693e827bb",
+      "bytes": 24486,
+      "sha256": "5a2863a391871331b3a11ec0b9c45f751f12e0f526a02c6707d610f586c96137",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 143593,
-      "sha256": "33caca194940a4f6f803b8d08f74d277823f1be298ea3da49addff804904174b",
+      "bytes": 143765,
+      "sha256": "417d53b02d8e676110c0b25219b9f2cfbce62542211c20a7526ed0abacb9e757",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3706,8 +3706,8 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "bytes": 29000,
-      "sha256": "64722f0613a7efa4dd52461968d85eaf32746abeaae6e7ea22f98a21f4e8bbd1",
+      "bytes": 29030,
+      "sha256": "ae02ab55fa6484a6e704c5cdd2e5e6ea585394ae3d657949f5f80b14a4ce737e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 36779,
-      "sha256": "9201c91edc571ca23e86cb7e45c82b282e66a4d59d8944457373396b83b1efe0",
+      "bytes": 36805,
+      "sha256": "bf5ec54d45aee740e3f7eb06ee381f3396d1d14c1db0179badc2c1dc7443c3d9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4829,7 +4829,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 48802,
-      "sha256": "88be29e8a2f4980a58c71b9d20f5500a24287f13e6039aff4f47cc2a73e54527",
+      "sha256": "7779fdf250402362fcb6b1d501d004eed04c4b9b1a8518524051506cdbd6c4c2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 378008,
-      "sha256": "48610520bed6ea1f1d9ea401302b40609672cb0cf4158e1c19602af6e24eb3df",
+      "bytes": 379670,
+      "sha256": "e47c1a0e088550300e0cdc7f4b75f184ad999f9ad40083e2af92e04ccfcd0605",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5896,8 +5896,8 @@
     },
     {
       "path": "tests/surface-towns.test.mjs",
-      "bytes": 5248,
-      "sha256": "a1e6994a39b8be910115bebd3335cd92378d4f33815f2291842ce2f34fdf82b2",
+      "bytes": 6122,
+      "sha256": "562afffbd707a0e61536bf2d60fcb2e4870431742d8e04c4f3535f5ace10f3c4",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5916,6 +5916,12 @@
       "path": "tools/goldor-audit.mjs",
       "bytes": 9265,
       "sha256": "3e8415d5ea14bbbab306a69ad9c46a775ad5396b3f8c6b1034ec40389987785e",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/saronia-audit.mjs",
+      "bytes": 12015,
+      "sha256": "32ef8de2877e11f5ef79b1560f5f5609e4778ab12e4c50326b626118159a664e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5998,8 +6004,8 @@
     },
     {
       "path": "tools/verify-aria.mjs",
-      "bytes": 33114,
-      "sha256": "4141b46fabfd18b1c505b07cedf85e87b4fa4762d1504cd1002ab6d37bb86d6b",
+      "bytes": 26365,
+      "sha256": "7f716aba88a5ee6c1e456a5e8cb1db7fbd11501128d91bb6eb541f3df17e8030",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6472,8 +6478,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 45755,
-      "sha256": "73fe23543533607d272302ba8ec4fdf789631f088914532ae43bf2ff3c4abd7e",
+      "bytes": 47525,
+      "sha256": "62068e80430e84fcabd9431a0f6bce2d56d232c84755c15faa200d2a80f5f606",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6958,20 +6964,20 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 261817,
-      "sha256": "2e67a8856ac3566da0196a66a9f5b852fa277173771fefa8545e2ec18cde6414",
+      "bytes": 266438,
+      "sha256": "871820f2fb65aca2202059dd19ae0a1868780bd2e70738536563d72deed617b3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/campaign-resume.mjs",
-      "bytes": 64380,
-      "sha256": "8a1176c23a23193bc12dfaa9b28b054822f05d7ddce46353cf684b6252a189cb",
+      "bytes": 68290,
+      "sha256": "394533c4a6e181308b5f15fefe5b100731176765a903b554f575a12cbe7bfb68",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-vbam.py",
-      "bytes": 18669,
-      "sha256": "fd9714ce496449edf547c0a006dea1a4ec47682e146d570a1631afad222b589b",
+      "bytes": 20076,
+      "sha256": "e379a19a96a0a8edd047f407a1ccbed8a614cdd85b4184c8cb47279b6b9d15a7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

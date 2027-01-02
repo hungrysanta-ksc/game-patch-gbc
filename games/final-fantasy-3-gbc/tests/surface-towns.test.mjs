@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
+import {amurScriptWalk} from '../tools/campaign-resume.mjs';
+import {enterpriseFrames} from '../tools/saronia-audit.mjs';
 import {stateCpu} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {originalTreasure} from '../tools/treasure-source.mjs';
@@ -119,4 +121,20 @@ test('9319 selects both bard and conjurer lines, effects and original music requ
   if(id===84)assert.deepEqual(lines,[switched?869:868]);
  }
  assert.equal(script(37).some(x=>x.op===241&&x.operand===129)&&ids.has(129),true);
+});
+
+test('D219 finishes the full FE walk at the E2BC door of both inns',()=>{
+ const {groups:g}=makeMapAssets(r,{verify:false});
+ for(const room of [16,20]){
+  const {x,y,steps,blocked}=amurScriptWalk(r,g,175,room,7,5);
+  assert.deepEqual([x,y,steps,blocked],[7,11,20,0]);
+ }
+});
+
+test('D710 draws include odd clock entry, wrap, refused descent and lift',()=>{
+ const keys=[0,1,2,3,4,5,6],frames=[145,148,37,146,147,146,147];
+ const trace=frames.map((n,i)=>'enterprise-frames:'+i+':'+(255-i)+':'+n+':'+((255-i+n)&255)).join('\n');
+ assert.deepEqual(enterpriseFrames(trace,keys),frames);
+ assert.throws(()=>enterpriseFrames(trace.replace(':37:',':38:'),keys),/D710/);
+ assert.throws(()=>enterpriseFrames(trace.slice(trace.indexOf('\n')),keys),/D710/);
 });

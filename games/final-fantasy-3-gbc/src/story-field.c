@@ -251,6 +251,12 @@ uint8_t ff3_story_stairs(void) BANKED {
   /* D219 retains control through the guard's door and the last FE04
    * step out of the inn. E39E dispatches each registered door before
    * the script resumes (F7 in the castle, D4/D5 in Amur). */
+  /* The same 175/FE04 ends on an E2BC return in Duster and
+   * Replito. E39E reports $40, unlike the Amur entrance ($80). */
+  if(field.world==3&&npc_event==175&&(field.map==16||field.map==20)&&
+     !property&&depth&&field.target_x==7&&field.target_y==11){
+   field.trigger=64;return 1;
+  }
   if(field.world!=3||property!=80)return 0;
   if(!(story_site&&npc_event==158&&field.map==22&&field.target_x==15&&field.target_y==14)&&
      !(((npc_event==79&&field.map==80)||(npc_event==175&&(field.map==5||field.map==80)))&&

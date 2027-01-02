@@ -387,7 +387,7 @@ uint8_t ff3_npc_frame(void) BANKED {
    if(e[1]>=192&&e[1]<=195&&
       (npc_event==158||npc_event==36||npc_event==162||npc_event==101||npc_event==79||
        (npc_world==3&&(npc_event==153||npc_event==81||npc_event==82||
-        (npc_event==175&&(field.map==5||field.map==80)))))){
+        (npc_event==175&&(field.map==5||field.map==80||field.map==16||field.map==20)))))){
     ff3_story_player(e[1]);return !field.error;
    }
 #endif
