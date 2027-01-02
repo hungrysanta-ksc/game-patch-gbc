@@ -1,7 +1,7 @@
 import {ariaSelection,auditAriaCampaign} from './aria-audit.mjs';
 import {auditHeinCampaign,auditHeinRounds} from './hein-audit.mjs';
 import {auditFireCampaign} from './fire-audit.mjs';
-import {prepareBossTest,auditBossRest} from './boss-preparation.mjs';
+import {prepareGarudaTest,prepareBossTest,auditBossRest} from './boss-preparation.mjs';
 import {campaignBossTiming} from './boss-timing.mjs';
 import fs from 'node:fs/promises';
 import {promisify} from 'node:util';
@@ -48,14 +48,14 @@ check(['supplies','reserve','careful','stock'].includes(passage),'Unknown passag
 const expedition=process.argv.includes('--nepto');
 check(!expedition||vikings&&passage==='stock','--nepto needs the stock --vikings party');
 const trainingLegs=['coast','drill','study'];
-const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus','aria','kraken','amur','goldor','saronia'];
+const phases=[...trainingLegs,'launch','temple','volley','enterprise','owen','medusa','dwarf','fire','hein','argus','aria','kraken','amur','goldor','saronia','garuda'];
 const fleetAt=process.argv.indexOf('--fleet-from'),fleet=fleetAt<0?null:process.argv[fleetAt+1];
 const plan=process.argv.find(a=>a.startsWith('--shrine='))?.slice(9);
 check(plan===undefined||expedition&&phases.includes(plan),'Choose the Nepto journey');
 // Keep the old CLI spelling without overwriting the original long-run evidence.
 const shrine=plan==='owen'?'medusa':plan??'coast';
 const reached=leg=>phases.indexOf(shrine)>=phases.indexOf(leg);
-const saronia=shrine==='saronia',goldor=shrine==='goldor',amur=shrine==='amur',kraken=shrine==='kraken',aria=shrine==='aria',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
+const garuda=shrine==='garuda',saronia=shrine==='saronia',goldor=shrine==='goldor',amur=shrine==='amur',kraken=shrine==='kraken',aria=shrine==='aria',hein=shrine==='hein',fire=shrine==='fire',dwarf=shrine==='dwarf',owen=shrine==='medusa',voyage=shrine==='enterprise',volley=shrine==='volley';
 check(fleetAt<0||reached('volley')&&/^[a-f0-9]{12}$/.test(fleet),'Choose previous fleet build');
 const lakeAt=process.argv.indexOf('--lake-from'),lakeId=lakeAt<0?null:process.argv[lakeAt+1];
 check(lakeAt<0||reached('fire')&&lakeAt===process.argv.lastIndexOf('--lake-from')&&/^[a-f0-9]{12}$/.test(lakeId),
@@ -79,8 +79,11 @@ const amurAt=process.argv.indexOf('--amur-from'),amurId=amurAt<0?null:process.ar
 check(reached('goldor')?amurAt>=0&&amurAt===process.argv.lastIndexOf('--amur-from')&&/^[a-f0-9]{12}$/.test(amurId):amurAt<0,
  '--shrine=goldor requires --amur-from and the prior Amur cartridge ID');
 const goldorAt=process.argv.indexOf('--goldor-from'),goldorId=goldorAt<0?null:process.argv[goldorAt+1];
-check(saronia?goldorAt>=0&&goldorAt===process.argv.lastIndexOf('--goldor-from')&&/^[a-f0-9]{12}$/.test(goldorId):goldorAt<0,
+check(reached('saronia')?goldorAt>=0&&goldorAt===process.argv.lastIndexOf('--goldor-from')&&/^[a-f0-9]{12}$/.test(goldorId):goldorAt<0,
  '--shrine=saronia requires --goldor-from and the prior Goldor cartridge ID');
+const saroniaAt=process.argv.indexOf('--saronia-from'),cityId=saroniaAt<0?null:process.argv[saroniaAt+1];
+check(garuda?saroniaAt>=0&&saroniaAt===process.argv.lastIndexOf('--saronia-from')&&/^[a-f0-9]{12}$/.test(cityId):saroniaAt<0,
+ '--shrine=garuda requires --saronia-from and the prior Saronia cartridge ID');
 const valleySave=process.argv.includes('--valley-save'),via=process.argv.indexOf('--valley-from');
 const valleyResume=via>=0?process.argv[via+1]:null;
 check(!valleySave||vikings&&!expedition&&passage==='stock','Valley save follows the stock tunnel');
@@ -88,17 +91,20 @@ check(via<0||expedition&&/^[a-f0-9]{12}$/.test(valleyResume),'Valley resume need
 check(!expedition||valleyResume,'--nepto requires --valley-from');
 const setup=process.argv.filter(a=>a.startsWith('--boss-level='));
 const bossLevel=setup.length?Number(setup[0].slice('--boss-level='.length)):0;
-check(!setup.length||setup.length===1&&valleyResume&&(owen||dwarf||fire||hein||kraken||goldor)&&
+check(!setup.length||setup.length===1&&valleyResume&&(owen||dwarf||fire||hein||kraken||goldor||garuda)&&
  Number.isInteger(bossLevel)&&bossLevel>=1&&bossLevel<=99,'Use one --boss-level=1..99 for a supported campaign boss');
 const bossRest=process.argv.includes('--boss-rest');
 const bossRaise=process.argv.includes('--boss-raise');
 check(!bossRaise||bossRest&&kraken,'A test revival requires --shrine=kraken --boss-rest');
-check(!bossRest||bossLevel,'A test rest requires a separate --boss-level fixture');
+check(!bossRest||bossLevel&&!garuda,'A test rest requires a separate --boss-level fixture');
 const melee=process.argv.includes('--amur-melee');
 check(!melee||amur,'--amur-melee requires the Amur continuation');
 const sewerPause=process.argv.includes('--amur-pause');
 check(!sewerPause||amur&&!melee,'--amur-pause requires the full Amur continuation');
-const route=goldor?'valley-goldor-vault':sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
+const grant=process.argv.filter(a=>a.startsWith('--garuda-cp'));
+check(!grant.length||garuda&&grant.length===1&&grant[0]==='--garuda-cp=69','Use --garuda-cp=69 only for the Saronia test copy');
+const extraCP=grant.length===1;
+const route=extraCP?'valley-garuda-cp69':goldor?'valley-goldor-vault':sewerPause?'valley-amur-pause':melee?'valley-amur-melee':valleySave?'valley-save':valleyResume?'valley-'+shrine:vikings?'vikings-'+passage:grove?'tozus-party':desch?'desch-'+tactic+'-flight':process.argv.includes('--canaan')?(tactic||'canaan-resume'):djinn?(training?'expedition':'sealed-return'):training?'train':
  confirmSave?'reload':sealed?'road':'castle';
 const dir=ROOT+'/build/scene-paired';
 const runner=ROOT+'/build/'+(campaignResume?(route==='castle'?'campaign-locked':route+(bossRaise?'-rest-raise':bossRest?'-rest':'')+(fire?'-ice':'')+'-runner'):
@@ -122,7 +128,7 @@ if(!reuse&&!process.argv.includes('--built'))await run(['build',ROOT+'/tools/Ver
 const dll=process.argv.includes('--poll')?ROOT+'/build/debug-poll/MesenCore.dll':local.mesenCore;
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
 const auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
-const audit=(saronia?'local enterpriseAudit=true\n':'')+(melee?'local meleeAudit=true\n':'')+(goldor?'local bossFormation=360\n':kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+(await import('./battle-cadence.mjs')).selectionProbe(bytes,all)+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
+const audit=(garuda?'local bossFormation=361\n':saronia?'local enterpriseAudit=true\n':'')+(melee?'local meleeAudit=true\n':'')+(goldor?'local bossFormation=360\n':kraken?'local bossFormation=359\n':hein?'local bossFormation=83\n':fire?'local bossFormation=82\n':dwarf?'local bossFormation=81\n':owen?'local bossFormation=80\n':expedition&&!reached('argus')?'local bossFormation=79\n':'')+(desch&&campaignResume?'local dragonAudit=true\n':'')+'local journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8')+(amur?'\n'+(await import('./battle-cadence.mjs')).selectionProbe(bytes,all)+await fs.readFile(ROOT+'/tools/battle-cadence.lua','utf8'):'');
 
 const campaignSave=process.argv.includes("--checkpoint");
 const opening=Number(process.argv.includes('--empty'));
@@ -369,7 +375,7 @@ if(campaignResume){
    transfer.amurBattery=hash(checkpoint.battery);
    checkpoint={...checkpoint,romSha256};
   }
-  if(saronia){
+  if(reached('saronia')){
    const cart=dir+'/ff3-campaign-'+goldorId+'.gbc',digest=hash(await fs.readFile(cart));
    check(digest.startsWith(goldorId),'Prior Goldor cartridge ID');
    checkpoint=prepareBossTest(data,{...checkpoint,romSha256:digest},23);
@@ -380,13 +386,26 @@ if(campaignResume){
    transfer.goldorBattery=hash(checkpoint.battery);
    checkpoint={...checkpoint,romSha256};
   }
+  if(garuda){
+   const cart=dir+'/ff3-campaign-'+cityId+'.gbc',digest=hash(await fs.readFile(cart));
+   check(digest.startsWith(cityId),'Prior Saronia cartridge ID');
+   checkpoint={...checkpoint,romSha256:digest};
+   await continueLeg('saronia','saronia','goldor',null,cart,digest);
+   check(checkpoint.position.join()==='3,0,75,67'&&!checkpoint.state[0]&&!checkpoint.state[11]&&
+    !(checkpoint.state[38]&16)&&!(checkpoint.state[37]&8),'Saronia south gate before Alus');
+   transfer.saroniaCartridge=digest;
+   transfer.saroniaBattery=hash(checkpoint.battery);
+   checkpoint={...checkpoint,romSha256};
+  }
  }
- if(bossLevel)checkpoint=prepareBossTest(data,checkpoint,bossLevel);
+ if(garuda&&bossLevel)check(extraCP&&bossLevel>=26&&(bossLevel-23)%3===0,'Retry Garuda in three-level increments');
+ if(extraCP)checkpoint=prepareGarudaTest(data,checkpoint,bossLevel);
+ else if(bossLevel)checkpoint=prepareBossTest(data,checkpoint,bossLevel);
  if(!reuse){
   await fs.mkdir(home+'/Saves');
   // Only the new private emulator home receives the derived battery.
   const dest=home+'/Saves/'+file.split('/').at(-1).replace(/\.gbc$/,'.srm');
-  if(bossLevel)await fs.writeFile(dest,checkpoint.battery,{flag:'wx'});
+  if(bossLevel||extraCP)await fs.writeFile(dest,checkpoint.battery,{flag:'wx'});
   else await fs.copyFile(checkpoint.path,dest);
  }
 }
@@ -398,8 +417,8 @@ function bedsideRemedy(state){
  }
  throw Error('No stocked item for the wreck bedside event');
 }
-const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(saronia?{aria:true,saronia:true}:goldor?{aria:true,goldor:true}:amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
- symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output,...(bossLevel?{preparation:checkpoint.preparation}:{}),...(bossRest?{bossRest}:{}),...(bossRaise?{bossRaise}:{})};
+const spec={...(sewerPause?{sewerPause:true}:{}),...(melee?{amurMelee:true}:{}),...(valleySave?{valleySave}:{}),...(valleyResume?{valleyResume}:{}),...(grove?{grove:{mage:3,student:3,...(vikings?{vikings,passage,...(expedition?{expedition,shrine,...(garuda?{aria:true,garuda:true}:saronia?{aria:true,saronia:true}:goldor?{aria:true,goldor:true}:amur?{aria:true,townStart:true}:kraken?{aria:true,kraken:true}:aria?{aria:bedsideRemedy(checkpoint.state)}:{})}:{})}:{})}}:{}),...(tactic?{tactic}:{}),...(djinn?{djinn}:{}),...(training?{training}:{}),...(confirmSave?{confirmSave}:{}),...(sealed?{sealed}:{}),...(campaignResume?{campaignResume}:{}),...(campaignSave?{campaignSave}:{}),...(desch?{desch}:{}),...(canaan?{canaan}:{}),...(sealIsolation?{sealIsolation}:{}),...(sasune?{sasune}:{}),...(springProbe?{springProbe}:{}),...(kazus?{kazus}:{}),...(ur?{ur}:{}),...(wind?{wind}:{}),...(altar?{altar}:{}),opening,paired:true,worldBoot:0,journey:'hein',towerBattles:true,wait:0,dll,home,rom:file,
+ symbols,romSha256,dllSha256,runnerSha256,auditPath,audit,output,...(bossLevel||extraCP?{preparation:checkpoint.preparation}:{}),...(bossRest?{bossRest}:{}),...(bossRaise?{bossRaise}:{})};
 if(!reuse){
  await fs.mkdir(out,{recursive:true});
  await fs.writeFile(config,JSON.stringify(spec));
@@ -437,17 +456,23 @@ if(valleyResume){
  const prior=firstLeg?(await valleyTransfer(transfer.boot,transfer.run,valleyResume,transfer.previous)).report:
   {coastResult:transfer.coast,drillResult:transfer.drill,studyResult:transfer.study,seaResult:transfer.sea,towerResult:transfer.tower,lakeResult:transfer.lake,
    lakeCartridge:transfer.lakeCartridge,lakeBattery:transfer.lakeBattery,inheritedPreparation:transfer.assisted,fireCartridge:transfer.fireCartridge,fireResult:transfer.fire,fireBattery:transfer.fireBattery,firePreparation:transfer.firePreparation,heinPreparation:transfer.heinPreparation,
+   saroniaResult:transfer.saronia,saroniaCartridge:transfer.saroniaCartridge,saroniaBattery:transfer.saroniaBattery,
    goldorResult:transfer.goldor,goldorCartridge:transfer.goldorCartridge,goldorBattery:transfer.goldorBattery,goldorPreparation:transfer.goldorPreparation,
    amurResult:transfer.amur,amurCartridge:transfer.amurCartridge,amurBattery:transfer.amurBattery,
    krakenResult:transfer.kraken,krakenCartridge:transfer.krakenCartridge,krakenBattery:transfer.krakenBattery,krakenPreparation:transfer.krakenPreparation,
    ariaResult:transfer.aria,ariaCartridge:transfer.ariaCartridge,ariaBattery:transfer.ariaBattery,
    argusResult:transfer.argus,argusCartridge:transfer.argusCartridge,argusBattery:transfer.argusBattery,
    heinResult:transfer.hein,heinCartridge:transfer.heinCartridge,heinBattery:transfer.heinBattery,launchResult:transfer.launch,launch:transfer.launchReport,battery:hash(checkpoint.battery)};
+ if(garuda&&q.storyShots.some(s=>s.label==='garuda-defeat'))throw Error('Garuda defeated the party. Retry from the south gate with three more levels.');
  const resumed=await auditCampaignResume(data,file,checkpoint,q,{saveAgain:shrine!=='temple'});
  const campaign=auditCampaignBattles(data,q,false,false);
  let trip;
  if(reached('argus')){
-  if(saronia){
+  if(garuda){
+   const {auditGarudaCampaign}=await import('./saronia-audit.mjs');
+   trip=await auditGarudaCampaign(data,q,sound,local,log,(await read(dir+'/encounter-resources.json')).profiles,spec.preparation);
+   trip.timing=[380,361].map(n=>campaignBossTiming(q,n));
+  }else if(saronia){
    const {auditSaroniaCampaign}=await import('./saronia-audit.mjs');
    trip=await auditSaroniaCampaign(data,q,sound,local,log);
   }else if(goldor){
@@ -483,8 +508,8 @@ if(valleyResume){
   const {readRegion}=await import('./cartridge-budget.mjs');
   const {verifyResidentViews}=await import('./verify-profile-pool.mjs');
   const link=await readRegion(ROOT,'paired'),{fixedRomFree,fixedWramFree,commonGap,suspensionFree}=link.stats;
-  if(saronia)check(!link.stats.staleSources.length,'Saronia linked source identity');
-  const bankFree=Object.fromEntries((saronia||goldor?[6,24,51,52,65,73,77,119,120,124,151,195,204]:amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
+  if(garuda||saronia)check(!link.stats.staleSources.length,'Saronia linked source identity');
+  const bankFree=Object.fromEntries((garuda||saronia||goldor?[6,24,43,44,51,52,59,65,73,77,119,120,124,151,195,204]:amur?[6,42,48,49,51,52,55,65,72,77,119,120,124,125,151,195,204]:kraken?[42,52,65,77,195,204]:aria?[42,77,195,204]:[52,250,251]).map(b=>[b,16384-link.linked.banks.get(b)]));
   check([fixedRomFree,fixedWramFree,commonGap,suspensionFree,...Object.values(bankFree)].every(n=>n>0),shrine+' cartridge budget');
   trip.layout={views:verifyResidentViews(link),fixedRomFree,fixedWramFree,commonGap,suspensionFree,bankFree};
  }

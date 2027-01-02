@@ -123,9 +123,9 @@ test('9319 selects both bard and conjurer lines, effects and original music requ
  assert.equal(script(37).some(x=>x.op===241&&x.operand===129)&&ids.has(129),true);
 });
 
-test('D219 finishes the full FE walk at the E2BC door of both inns',()=>{
+test('D219 finishes the full FE walk at the E2BC door of all three inns',()=>{
  const {groups:g}=makeMapAssets(r,{verify:false});
- for(const room of [16,20]){
+ for(const room of [16,20,46]){
   const {x,y,steps,blocked}=amurScriptWalk(r,g,175,room,7,5);
   assert.deepEqual([x,y,steps,blocked],[7,11,20,0]);
  }

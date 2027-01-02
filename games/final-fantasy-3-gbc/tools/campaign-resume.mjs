@@ -50,7 +50,7 @@ export function auditSaveHistory(data,q,image,{
  before='save-before',saved='saved',closed='save-closed',slot=1,previous
 }={}){
  const at=1024*(slot-1);
- const prefixes=q.storyShots.map(s=>s.label.match(/^(rest-\d+-)save-before$/)?.[1]).filter(Boolean);
+ const prefixes=q.storyShots.map(s=>s.label.match(/^(rest-\d+-|armed-)save-before$/)?.[1]).filter(Boolean);
  // Only the two newest generations survive in SRAM. Replay every
  // intermediate save against its three captures before checking both.
  let position,state,last=-1;
@@ -395,6 +395,10 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(q.storyShots.some(s=>s.label==='garuda-start')){
+  check([380,361].every(id=>rewards.filter(r=>r.formation===id).length===1),'Alus and Garuda victories');
+  return {rolls:cityRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result])};
+ }
  if(!djinn&&surfaceRoute(q)){
   if(goldorRoute(q))check(rewards.filter(r=>r.formation===360).length===1,'One Goldor victory');
   if(amurRoute(q))check(rewards.filter(r=>r.formation===401).length===1,'One sewer rescue victory');
@@ -575,7 +579,7 @@ export function amurScriptWalk(data,g,event,map,x,y,snap){
    check(j<255,'D219 FE completion '+event);
   }
  }
- if(event===175&&(map===16||map===20))check(m[0xab]===64&&steps===20&&x===7&&y===11,'E2BC inn return '+map);
+ if(event===175&&(map===16||map===20||map===46))check(m[0xab]===64&&steps===20&&x===7&&y===11,'E2BC inn return '+map);
  if(event===175&&map===5){
   check(m[0xab]===128,'D219 inn threshold');
   segment(c,0xe2af,0xe2b9);
@@ -1219,4 +1223,61 @@ export function auditCampaignRolls(data,q){
    south.shrine=shrine;
  }
  return {...(south?{south}:{}),...(mountain?{mountain}:{}),...(west?{west}:{}),steps,grass,cave,foot,canoe,changes,flight,encounters};
+}
+
+// Side streets have no random rolls. The tower still uses BDB9 on
+// the chest floor. Replay each roll before checking the A02A entry.
+export function cityRolls(data,q){
+ const {groups:g}=makeMapAssets(data,{verify:false}),start=scene(q,'resumed');
+ const state=unpack(start.state),world=worldRegion(data,state);
+ const c=stateCpu(data),m=c.m;
+ c.banks=[46,61,62,63];m[0x78]=3;m.set(state,0x6000);
+ const ordinary=q.entries.filter(e=>e.formation!==380&&e.formation!==361);
+ const gates=[],rooms=[],encounters=[],rolls={};
+ let x=82,y=74,previous=unpack(start.field);
+ const count=f=>f.readUInt16LE(28);
+ for(const [i,step]of q.commands.entries()){
+  const a=unpack(step.before),b=unpack(step.after),map=a[24],out=map===255,id=256+map;
+  const d=b[4],dx=(d===1)-(d===2),dy=(d===4)-(d===8),where=i+'/'+map;
+  check(a[23]===3&&!a[79]&&!b[79]&&step.speed===1&&count(b)===count(a)+1&&
+   (dx||dy)&&a[25]===(out?world.travel[0][5]:data[0x73e10+id]),'City step '+where);
+  if(rooms.at(-1)!==map)rooms.push(map);
+  m[0x27]=x-7;m[0x28]=y-7;
+  if(out){x+=dx;y+=dy;}
+  else check(b[11]===((a[0]+7)&63)+dx&&b[12]===((a[1]+7)&63)+dy,'Tower target '+where);
+  const tile=out?world.cells[256*y+x]:g.layout[g.selection[id][0]][32*b[12]+b[11]];
+  const col=out?world.collision:g.collision[g.properties[id][0]>>5];
+  const flags=col[tile*2],code=col[2*tile+1];
+  if(out&&(flags&128)){
+   const gate=code===146?27:code;
+   check(b[9]===gate&&b[10]===128&&world.gates[gate]===unpack(q.commands[i+1].before)[24],'City gate '+where);
+   gates.push([x,y,gate]);
+  }
+  if(!(flags&128)&&(flags&64)){
+   m[0x6c]=m[0xab]=m[0x42]=0;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
+   m[0xf5]=a[14];m[0xf6]=a[15];m[0xf7]=a[76];m[0x6a]=a[77];
+   c.call(out?0xbc68:0xbdb9);
+   rolls[map]=(rolls[map]??0)+1;
+   const trigger=out?(m[0xf7]===a[76]?0:32):m[0xab];
+   check(b[9]===code&&b[10]===trigger&&b[14]===m[0xf5]&&b[15]===m[0xf6]&&b[76]===m[0xf7]&&b[77]===m[0x6a],
+    'BC68/BDB9 cursor '+where);
+   if(trigger===32){
+    const entry=ordinary[encounters.length],formation=256+m[0x6a];
+    check(entry?.formation===formation&&entry.terrain===(out?code:data[0x73c10+id]),'BD4D city formation '+where);
+    const r=encounterEntryOriginal(data,formation,entry.seed,unpack(entry.party));
+    check(entry.type===r.type&&unpack(entry.counts).equals(Buffer.from(r.counts))&&
+     unpack(entry.monsters).subarray(8).equals(Buffer.from(r.ids)),'A02A tower formation '+where);
+    encounters.push([map,formation]);
+   }
+  }else check(b[10]!==32&&[14,15,76,77].every(k=>a[k]===b[k]),'No roll on city tile '+where);
+  // F7 installs a formation without consuming a random encounter roll.
+  const event=map===76&&previous[77]!==a[77]?380:map===23&&previous[77]!==a[77]?361:0;
+  check(previous[76]===a[76]&&(event?event===256+a[77]:previous[77]===a[77]),'Continuous encounter sequence '+where);
+  previous=b;
+ }
+ const inn=scene(q,'saronia-inn-desk'),a=unpack(inn.field);
+ amurScriptWalk(data,g,175,46,(a[0]+7)&63,(a[1]+7)&63,inn);
+ check(gates.map(v=>v[2]).join()==='5,3,6,4,27'&&encounters.length===ordinary.length&&rolls[207]&&
+  [37,38,157,158,159,207].every(k=>rooms.includes(k)),'City and tower coverage');
+ return {steps:q.commands.length,gates,rooms,rolls,encounters};
 }

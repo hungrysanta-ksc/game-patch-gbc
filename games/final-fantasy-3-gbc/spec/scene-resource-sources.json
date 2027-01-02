@@ -1343,7 +1343,7 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "sha256": "ae02ab55fa6484a6e704c5cdd2e5e6ea585394ae3d657949f5f80b14a4ce737e",
+      "sha256": "821278c0ddbe85e4aa30444789d51519d68d3cb4e6566e20af181ea7e5918805",
       "sites": []
     },
     {
@@ -1471,7 +1471,7 @@
     },
     {
       "path": "src/story-field.c",
-      "sha256": "dcce25178ae15a14d5151fa8aa35c12f37d82b0eb1fb81120a140a765775b451",
+      "sha256": "7b48932072a878fce44381b98d2f2b05ad3a51eac9c92227454c7551a3b16df0",
       "sites": [
         {
           "line": 215,
