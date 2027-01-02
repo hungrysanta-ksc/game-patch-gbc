@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {stateCpu,segment} from '../tools/state-source.mjs';
+import {stateCpu,segment,sourceInitialState,sourceSeal,sourceValid} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {worldDoors} from '../tools/story-field-source.mjs';
 import {scriptState} from '../tools/story-field-audit.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
 import {originalTreasure} from '../tools/treasure-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
+import {prepareTimeTest} from '../tools/boss-preparation.mjs';
+import {timeRoute} from '../tools/time-route.mjs';
 import {odinRoom} from '../tools/encounter-catalog.mjs';
 
 const {data}=await input(),{groups:g}=makeMapAssets(data,{verify:false});
@@ -124,4 +126,33 @@ test('B70F reserves a slot before Odin and B6F4 replaces it with the summon only
  const after=stateAfter(before,ops.slice(site.index+1));
  assert.deepEqual([after[192],after[224],after[185],after[38]],[220,1,223,1]);
  assert.equal(actor(34,after,1)[0],0);
+});
+
+test('One continuous Time Temple itinerary covers every branch and returns through the same gate',()=>{
+ const state=sourceInitialState(data);
+ const {approach,depths}=timeRoute(data,state);
+ assert.equal(96+approach.split('R').length-approach.split('L').length,43);
+ assert.equal(228+approach.split('D').length-approach.split('U').length,146);
+ assert.deepEqual([...new Set(depths.map(d=>d.map))].sort((a,b)=>a-b),Array.from({length:11},(_,i)=>122+i));
+ assert.equal(new Set(depths.filter(d=>d.action==='chest').map(d=>[d.map,d.x,d.y].join())).size,10);
+ assert.equal(depths.filter(d=>d.action==='lock').length,8);
+ assert.equal(depths.filter(d=>d.action==='lute').length,1);
+ assert.equal(depths.filter(d=>d.next===131&&d.action==='lock').length,2);
+ assert.equal(depths.filter(d=>d.next===255).length,1);
+ assert.equal(depths.at(-1).next,255);
+});
+test('Time Temple recovery allowance is confined to existing stacks in an isolated copy',()=>{
+ const raw=sourceInitialState(data),position=[3,0,119,185];
+ raw[11]=0;raw[20]=26;raw[32]=192;
+ raw.fill(0,192,256);raw.set([168,169],195);raw.set([1,2],227);
+ for(const [i,job]of [11,8,8,3].entries())raw[256+64*i]=job;
+ const state=sourceSeal(data,raw,position),battery=Buffer.alloc(32768,0xa4);
+ state.copy(battery);
+ const original=Buffer.from(battery),after=prepareTimeTest(data,{slot:1,position,state,battery});
+ assert.deepEqual(original,battery);
+ assert.deepEqual(original.subarray(0,1024),state);
+ assert.ok(sourceValid(data,after.state,1));
+ assert.deepEqual([...after.state.subarray(227,229)],[99,99]);
+ assert.ok(after.battery.every((v,i)=>[26,227,228].includes(i)||original[i]===v));
+ assert.throws(()=>prepareTimeTest(data,after),/Prior recovery/);
 });

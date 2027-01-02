@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False):
+          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False, time_temple=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -157,6 +157,19 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                     'Expected a post-Garuda party of four Dragoons at the castle')
             run(6, direction)
             run(100)
+        elif time_temple:
+            start = location(before)
+            require(start == (43, 146) and destination == 122 and direction == 4
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 6
+                    and battery[20] == 27 and battery[41] & 2 and not battery[185] & 128
+                    and battery[192:224].count(162) == 1, 'Expected one lute and a cleared pedestal')
+            run(6, 8)
+            run(240)
+            water = read('field', 80)
+            require(water[23] == 4 and water[79] == 6 and location(water) == start
+                    and read('story_world')[0], 'Dive above Time Temple')
+            run(6, direction)
+            run(240)
         elif circle:
             start = location(before)
             require(start == (126, 192) and destination == 255 and direction == 4
@@ -354,6 +367,12 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             require(location(after) == (82, 70) and read('story_world')[0] and not after[79]
                     and not read('story_transition')[0] and not read('npc_active')[0], 'Castle exit step')
             result.update(world=after[23], vehicle=after[79], start=start, end=location(after), guest=battery[11])
+        if time_temple:
+            require(after[23] == 4 and after[79] == 6 and not read('story_world')[0]
+                    and not read('story_transition')[0] and not read('npc_active')[0]
+                    and tuple((v + 7) & 63 for v in after[:2]) == (30, 3)
+                    and read('ff3_game_state', 256)[192:224].count(162) == 1, 'Time Temple reentry')
+            result.update(world=after[23], vehicle=after[79], start=start, entrance=(30, 3), lute=True)
         if circle:
             require(location(after) == (126, 191) and after[23] == 3 and after[79] == 6
                     and read('story_world')[0] and not after[10], 'Nautilus departure')
@@ -414,6 +433,7 @@ if __name__ == '__main__':
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
+    route.add_argument('--time-temple', action='store_true', help='Dive after the lute and reenter with --direction up --map 122')
     route.add_argument('--circle-ship', action='store_true', help='Board after event 86 and fly up with --map 255')
     route.add_argument('--doga-manor', action='store_true', help='Reenter the manor with Doga using --direction down --map 57')
     route.add_argument('--garuda-castle', action='store_true', help='Walk south after Garuda with --direction down --map 255')
@@ -425,4 +445,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship, args.time_temple)))

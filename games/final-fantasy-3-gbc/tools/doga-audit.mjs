@@ -51,8 +51,8 @@ function originalPress(data,shot,field,party,name,key){
  throw Error('No C1E4 result for '+name);
 }
 
-export function auditDive(data,shot,field,party,sound,{ceiling=false,short=false}={}){
- const ascent=short?'submerged-b':'return',top=short?'resurfaced':'surface';
+export function auditDive(data,shot,field,party,sound,{ceiling=false,short=false,temple=false}={}){
+ const ascent=temple?'water':short?'submerged-b':'return',top=short?'resurfaced':'surface';
  const sw=party('wind'),event=decodeEvent(data,data.readUInt16LE(0x58610+2*42)).commands;
  const gate=stateCpu(data);
  gate.banks=[60,61,62,63];gate.m.set(sw,0x6000);gate.m[0x42]=6;gate.call(0x9274);
@@ -62,7 +62,7 @@ export function auditDive(data,shot,field,party,sound,{ceiling=false,short=false
   ['coast','coast-refused',128,0xd710,1,0],['sea','sea-b',64,0x5000,null,0],
   ['sea-b','submerged',128,0xd6f2,null,169],['submerged','submerged-b',64,0x5000,null,0],
   ...(ceiling?[['ceiling','denied',128,0x5000,1,0]]:[]),
-  [ascent,top,128,0xd6a7,null,173],...(!short?[['grass','landed',128,0xd710,0,164]]:[])
+  [ascent,top,128,0xd6a7,null,173],...(!short&&!temple?[['grass','landed',128,0xd710,0,164]]:[])
  ]){
   const [dest,cue,fx]=originalPress(data,shot,field,party,before,key);
   check(dest===pc&&(carry===null||cue===carry)&&fx===call,'NES command '+before);
@@ -80,13 +80,14 @@ export function auditDive(data,shot,field,party,sound,{ceiling=false,short=false
  return {down,up};
 }
 
-function checkFlight(data,q,party,world,battles){
+export function checkFlight(data,q,party,world,battles,continues=false){
  const cpu=stateCpu(data),m=cpu.m,w=3,unpack=v=>Buffer.from(v,'hex');
  cpu.banks=[46,61,62,63];m.set(party('nautilus'),0x6000);m[0x42]=6;m[0x78]=w;
  let wind=true,x=126,y=192,steps=0,accelerated=0;
  const first=battles;
  for(const step of q.commands){
   const pre=unpack(step.before),post=unpack(step.after),d=post[4];
+  if(continues&&pre[23]===4)break;
   if(pre[79]!==6)continue;
   if(!steps++){m[0xf5]=pre[14];m[0xf6]=pre[15];m[0xf7]=pre[76];}
   // A neutral poll clears fast. A continuing direction may reach the full CD76 speed.
@@ -112,7 +113,7 @@ function checkFlight(data,q,party,world,battles){
     e.counts===Buffer.from(original.counts).toString('hex'),'BC68 entry '+battles);
   }
  }
- check(!wind&&x===96&&y===228&&battles===q.entries.length,'Wind and sea route');
+ check(!wind&&x===96&&y===228&&(continues||battles===q.entries.length),'Wind and sea route');
  return {steps,accelerated,battles:battles-first};
 }
 
