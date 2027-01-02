@@ -205,7 +205,7 @@ files.push('tests/dark-cave.test.mjs','tests/falgabard.test.mjs','tests/invincib
 files.push('tests/ruins-road.test.mjs','tests/une-awakening.test.mjs','tests/invincible-claim.test.mjs','tools/verify-une.mjs');
 files.push('tests/seabed-branches.test.mjs','tests/seabed-passages.test.mjs');
 files.push('src/battle-coordinates.inc','tests/battle-coordinates.test.mjs','tests/seabed-doors.test.mjs','tools/verify-seabed-depths.mjs','tests/seabed-gates.test.mjs','tests/seabed-placements.test.mjs','tools/verify-seabed.mjs','src/nautilus.c','src/underwater.c','tools/nautilus.mjs','tools/verify-underwater.mjs','tests/underwater.test.mjs');
-files.push('src/battle-white-grid.c','src/field-storage.c','tests/nautilus-dive.test.mjs','tests/doga-manor.test.mjs','tests/doga-circle.test.mjs','tools/verify-doga.mjs');
+files.push('src/battle-white-grid.c','src/field-storage.c','tests/nautilus-dive.test.mjs','tests/doga-manor.test.mjs','tests/doga-circle.test.mjs','tools/doga-audit.mjs','tools/verify-doga.mjs');
 files.push('tests/nautilus-castle.test.mjs','tests/nautilus-flight.test.mjs','tools/doga-text.mjs');
 files.push('src/saronia.c','tests/saronia-city.test.mjs','tests/garuda.test.mjs','tools/verify-garuda.mjs','tools/saronia-source.mjs','tools/saronia-text.mjs');
 files.push('tests/saronia.test.mjs','tests/surface-towns.test.mjs');

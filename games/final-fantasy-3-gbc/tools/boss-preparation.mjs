@@ -92,3 +92,19 @@ export function prepareGarudaTest(data,previous,level=0){
  return {slot,position,state,battery,romSha256:previous.romSha256,
   preparation:{...(level?{level,members:trained.preparation.members,gil:10000,hiPotions:30}:{}),capacity:69,original:hash(previous.battery),prepared:hash(battery)}};
 }
+
+// The previous run ends with four Dragoons. Fund only the difference
+// between the original 70 CP and the three job changes at the library.
+export function prepareCircleTest(data,previous){
+ const {slot,position}=previous,old=previous.state;
+ check(slot===1&&position.join()==='3,0,120,184'&&previous.battery.length===32768&&old.length===1024&&
+  previous.battery.subarray(0,1024).equals(old)&&sourceValid(data,old,slot)&&old[20]===25&&old[27]===70&&
+  old[11]===7&&(old[32]&192)===64&&[0,1,2,3].every(i=>old[256+64*i]===11),'Expected Doga manor save');
+ const next=Buffer.from(old);next[27]+=18;
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,slot)&&state[27]===88&&battery.every((v,i)=>i===26||i===27||v===previous.battery[i]),
+  'Circle CP and checksum only');
+ return {slot,position,state,battery,romSha256:previous.romSha256,
+  preparation:{capacity:18,original:hash(previous.battery),prepared:hash(battery)}};
+}

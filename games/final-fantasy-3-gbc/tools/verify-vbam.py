@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False):
+          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -156,6 +156,21 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                     and all(battery[256 + 64*i] == 11 for i in range(4)),
                     'Expected a post-Garuda party of four Dragoons at the castle')
             run(6, direction)
+            run(100)
+        elif circle:
+            start = location(before)
+            require(start == (126, 192) and destination == 255 and direction == 4
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
+                    and battery[20] == 26 and not battery[11] and (battery[32] & 192) == 192
+                    and battery[1:4] == bytes([126, 192, 3]), 'Expected Nautilus after event 86')
+            run(6, 8)
+            run(200)
+            aboard = read('field', 80)
+            require(aboard[79] == 6 and location(aboard) == start, 'Nautilus boarding')
+            for _ in range(10):
+                run(1, direction)
+                if read('field', 6)[5]:
+                    break
             run(100)
         elif manor:
             start = location(before)
@@ -339,6 +354,10 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             require(location(after) == (82, 70) and read('story_world')[0] and not after[79]
                     and not read('story_transition')[0] and not read('npc_active')[0], 'Castle exit step')
             result.update(world=after[23], vehicle=after[79], start=start, end=location(after), guest=battery[11])
+        if circle:
+            require(location(after) == (126, 191) and after[23] == 3 and after[79] == 6
+                    and read('story_world')[0] and not after[10], 'Nautilus departure')
+            result.update(world=after[23], vehicle=after[79], start=start, end=location(after), dive=True)
         if manor:
             result.update(world=after[23], start=start, entrance=(10, 3), guest=battery[11], ship=(126, 192))
         if saronia:
@@ -395,6 +414,7 @@ if __name__ == '__main__':
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
+    route.add_argument('--circle-ship', action='store_true', help='Board after event 86 and fly up with --map 255')
     route.add_argument('--doga-manor', action='store_true', help='Reenter the manor with Doga using --direction down --map 57')
     route.add_argument('--garuda-castle', action='store_true', help='Walk south after Garuda with --direction down --map 255')
     route.add_argument('--free-enterprise', action='store_true', help='Fly north after Goldor with --direction up --map 255')
@@ -405,4 +425,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship)))

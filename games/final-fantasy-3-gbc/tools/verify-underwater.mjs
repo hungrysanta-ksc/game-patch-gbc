@@ -1,3 +1,4 @@
+import {auditDive} from './doga-audit.mjs';
 // Reuse the real post-Doga save. Only joypad input after boot.
 import fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
@@ -7,8 +8,6 @@ import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {stateCpu,sourceSeal,sourceValid} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
-import {decodeEvent} from './registry-core.mjs';
-import {scriptState} from './story-field-audit.mjs';
 import {campaign,worldRegion} from './world-source.mjs';
 import {auditLandings} from './division-route.mjs';
 
@@ -80,53 +79,13 @@ if(ceiling){
  locate('wrapped',4,96,0);locate('trench',4,96,38);
 }
 locate('surface',3,96,228);locate('grass',3,96,224);locate('landed',3,96,224,0);
-const sw=party('wind'),event=decodeEvent(data,data.readUInt16LE(0x58610+2*42)).commands;
-const gate=stateCpu(data);
-gate.banks=[60,61,62,63];gate.m.set(sw,0x6000);gate.m[0x42]=6;gate.call(0x9274);
-check((sw[47]&1)&&!(party('outside')[47]&1)&&scriptState(data,{fieldWorld:3},Buffer.from(gate.m.subarray(0x6000,0x6400)),event).equals(party('outside')),'9274, F3 78 and forced C2 step');
 check(party('landed').subarray(1,4).equals(Buffer.of(96,224,3)),'Nautilus parking after D710');
 
-// C1E4 checks the button edge and C7A5 reads the actual tile. A shoreline
-// with the same attributes as the open sea still rejects the dive.
-function originalPress(name,key){
- const c=stateCpu(data),m=c.m,s=shot(name),f=field(name);
- c.banks=[58,59,62,63];m.set(party(name),0x6000);m[0x78]=f[23];m[0x42]=m[0x46]=6;
- m[0x27]=s.origin[0]+f[0];m[0x28]=s.origin[1]+f[1];
- c.call(0x8f43);m[0x2c]=m[0x28]+7;m[0x30]=7;c.call(0xcc47);
- m[0x20]=key;c.call(0xd29a);c.push(0x4f);c.push(255);c.pc=0xc1e4;
- for(let i=0;i<300;i++){
-  if([0xd710,0xd6a7,0xd6f2,0x5000].includes(c.pc))
-   return [c.pc,c.p&1,m[0x7f49]];
-  c.step();
- }
- throw Error('No C1E4 result for '+name);
-}
-const requests=(a,b)=>sound.requests.slice(shot(a).serial,shot(b).serial).map(r=>r.op+'/'+r.arg);
-for(const [before,after,key,pc,carry,call]of [
- ['coast','coast-refused',128,0xd710,1,0],['sea','sea-b',64,0x5000,null,0],
- ['sea-b','submerged',128,0xd6f2,null,169],['submerged','submerged-b',64,0x5000,null,0],
- ...(ceiling?[['ceiling','denied',128,0x5000,1,0]]:[]),
- ['return','surface',128,0xd6a7,null,173],['grass','landed',128,0xd710,0,164]
-]){
- const [dest,cue,fx]=originalPress(before,key);
- check(dest===pc&&(carry===null||cue===carry)&&fx===call,'NES command '+before);
- const trace=requests(before,after);
- if(call)check(trace[0]==='7/'+(fx&127),'Command sound '+before+' '+trace);
- else check(!trace.length&&party(before).equals(party(after))&&shot(before).revision===shot(after).revision,'Rejected '+before);
-}
+auditDive(data,shot,field,party,sound,{ceiling});
 const pages={};
 for(const [w,name] of [[3,'air'],[4,'submerged']]){
  const s=party(name);s[8]=w;s[15]=field(name)[79];pages[w]=worldRegion(data,s);
 }
-const down=requests('sea-b','submerged'),up=requests('return','surface');
-console.log({down,up});
-check(down.join()==='7/41,2/21,7/43'&&up.join()==='7/45,2/10,7/39,7/82,7/39','C93A world music, splash and engine');
-for(const [a,b]of [['sea-b','submerged'],['return','surface']]){
- const pre=field(a),post=field(b);
- check(party(a).equals(party(b))&&[14,15,76].every(i=>pre[i]===post[i]),'State continuity '+a);
-}
-check(shot('submerged').worldSound===171&&shot('surface').worldSound===167,'C93A engine selection');
-
 // BC68 sees the previous camera. Only the wind segment and the entire
 // underwater walk advance the encounter cursor. Preserve it across C165,
 // battle suspension, rebase and the 255/0 world seam.
