@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {input} from '../tools/source.mjs';
-import {stateCpu,sourceInitialState,segment} from '../tools/state-source.mjs';
+import {input,hash} from '../tools/source.mjs';
+import {stateCpu,sourceInitialState,sourceSeal,segment} from '../tools/state-source.mjs';
+import {towerSupplies} from '../tools/earth-route.mjs';
+import {sourceMedicine} from '../tools/field-jobs-source.mjs';
+import {eurekaTour} from '../tools/verify-eureka.mjs';
 import {weaponRooms} from '../tools/encounter-catalog.mjs';
 
 import {residentEnemy,storyPlacement} from '../tools/battle-resident-bg.mjs';
@@ -96,5 +99,58 @@ test('B909 and BEA4 keep every shift for both orientations of the two rising gua
   assert.deepEqual([r.raw.length,r.index.length,r.hashes.length,r.fallHashes.length],
    [size*64,size+1,size*8,size*8]);
   assert.notEqual(r.hashes[0],r.hashes.at(-1));
+ }
+});
+
+test('Return from Scylla visits all four other pedestals and leaves the shop by the south stair',()=>{
+ const s=Buffer.from(initial);
+ const tour=eurekaTour(data,s);
+ assert.deepEqual(s,initial);
+ assert.deepEqual(tour.map(t=>t.map),[240,241,240,240,239,239,238,238,237,237,236,232,231]);
+ assert.deepEqual(tour.filter(t=>t.challenge).map(({challenge:h})=>[h.formation,h.script,h.reward]),
+  [[369,109,56],[367,169,54],[366,168,55],[365,167,64]]);
+ assert.deepEqual(tour.filter(t=>t.facilities).map(t=>t.map),[240]);
+ const starts=[[9,7],[30,5],[14,4],[19,7],[12,15],[26,27],[15,25],[29,14],[3,30],[21,18],[7,31],[23,31],[15,29]];
+ const ends=tour.map(({path},i)=>{
+  let [x,y]=starts[i];
+  assert.match(path,/^[UDLR]+$/);
+  for(const k of path){x+=(k==='R')-(k==='L');y+=(k==='D')-(k==='U');}
+  return [x,y];
+ });
+ assert.deepEqual(ends,[[14,4],[9,21],[19,7],[14,25],[26,27],[14,2],[29,14],[15,3],[21,18],[3,3],[23,2],[16,2],[15,5]]);
+});
+
+test('Tour supplies occupy only blank slots and leave the original battery untouched',()=>{
+ const position=[3,0,189,38],s=Buffer.from(initial);
+ s[20]=31;s.fill(0,192,256);s.set([157,163],192);s.set([1,1],224);
+ for(let i=0;i<4;i++)s.set([14,49,0],256+64*i);
+ const make=()=>{
+  const state=sourceSeal(data,s,position),battery=Buffer.alloc(32768,0x5a);
+  state.copy(battery);
+  return {position,state,battery,slot:1};
+ };
+ const prev=make(),old=Buffer.from(prev.battery),base=towerSupplies(data,prev,53);
+ const run=towerSupplies(data,prev,53,true);
+ assert.deepEqual(prev.battery,old);
+ assert.equal(run.preparation.prepared,hash(run.battery));
+ assert.deepEqual([...run.state.subarray(214,217)],[170,171,174]);
+ assert.deepEqual([...run.state.subarray(246,249)],[99,99,99]);
+ assert.ok(run.battery.every((v,i)=>[26,215,216,247,248].includes(i)||v===base.battery[i]));
+ s[215]=56;s[247]=1;
+ assert.throws(()=>towerSupplies(data,make(),53,true),/Space for field remedies/);
+});
+
+test('A033 revival leaves Toad and Blind for their own items',()=>{
+ const party=Buffer.from(initial);
+ party[322]=128|32|4;party.writeUInt16LE(0,332);
+ party.set([169,171,174],192);party.set([2,2,2],224);
+ let m=party;
+ for(const [slot,status] of [[0,36],[1,4],[2,0]]){
+  const result=sourceMedicine(data,m,1,slot,0,0);
+  assert.equal(result.result,1);
+  m=result.state;
+  assert.equal(m[322],status);
+  assert.equal(m.readUInt16LE(332),1);
+  assert.equal(m[224+slot],1);
  }
 });

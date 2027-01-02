@@ -2014,6 +2014,7 @@ class Program {
      throw new Exception("Summit event timeout "+Status());
     }
     if(c.TryGetProperty("earthSeals",out var probe)){EarthSeals(probe);return;}
+    bool tendingWeapons=false;
     void EarthSeals(JsonElement seals){
      string sealMode=seals.GetProperty("mode").GetString()!;
      uint ReadState(int i)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)i);
@@ -2118,7 +2119,7 @@ class Program {
         var map=step.GetProperty("map").GetByte();
         Walk(map,step.GetProperty("path").GetString()!);Snapshot("down-"+map);
        }
-       if(sealMode=="facilities"){
+       void Facilities(){
         Assert(F(24)==241,"Eureka shops "+Status());
         void Facility(string label,char facing){
          MenuKey(facing);Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
@@ -2146,7 +2147,9 @@ class Program {
         Walk(241,"LUUUU");Facility("eureka-switch",'U');
         Walk(241,"DDRRRD"+new string('R',18));Vendor("eureka-hidden",'R',9);
         Snapshot("eureka-done");
-       }else{
+       }
+       if(sealMode=="facilities")Facilities();
+       else{
         uint guardianId=368,guardianScript=107;
         if(seals.TryGetProperty("challenge",out var challenge)){
          guardianId=challenge.GetProperty("formation").GetUInt32();
@@ -2158,6 +2161,28 @@ class Program {
         MenuKey('A');BattleEvent("guardian",guardianId,guardianScript);
         if(guardianId==368)JobList(22,"final-jobs");
         MenuKey('A');Idle(40);Snapshot("recheck");
+        if(seals.TryGetProperty("tour",out var tour)){
+         Assert(recover!=null&&guardianId==368,"Expected campaign recovery after Scylla");
+         tendingWeapons=true;recover!();Snapshot("altar-care");
+         foreach(var leg in tour.EnumerateArray()){
+          var room=leg.GetProperty("map").GetByte();
+          Walk(room,leg.GetProperty("path").GetString()!);
+          if(leg.TryGetProperty("challenge",out var h)){
+           var id=h.GetProperty("formation").GetUInt32();
+           string name="guardian-"+id;
+           MenuKey('U');Snapshot(name+"-before");
+           MenuKey('A');BattleEvent(name,id,h.GetProperty("script").GetUInt32());
+           MenuKey('A');Idle(40);Snapshot(name+"-recheck");
+           recover!();Snapshot(name+"-ready");
+          }else if(leg.TryGetProperty("facilities",out _)){
+           Snapshot("shop-arrival");Facilities();
+          }else Snapshot("climb-"+room);
+         }
+         Mirror(75);Snapshot("eureka-back");
+         Walk(75,"DDDDDDDDDD");Snapshot("tower-back");
+         MenuKey('S');Assert(Num("field_menu_phase")==1,"Control after mirror");
+         MenuKey('B');Snapshot("tower-ready");
+        }
        }
        Idle(25);done=true;return;
       }
@@ -3164,7 +3189,11 @@ class Program {
            Assert((PartyByte(off-10)&64)==0,"Stone after Gold Needle");
           }
           if((PartyByte(off-10)&128)!=0){Use(169);hp=PartyByte(off)+256*PartyByte(off+1);}
-          if(hp>0&&hp*4<max*3)Use(168);
+          if(tendingWeapons){
+           if((PartyByte(off-10)&32)!=0)Use(171);
+           if((PartyByte(off-10)&4)!=0)Use(174);
+          }
+          if(hp>0&&(tendingWeapons?hp<max:hp*4<max*3))Use(168);
           continue;
          }
          for(int j=0;j<8&&hp>0&&hp+200<max;j++){

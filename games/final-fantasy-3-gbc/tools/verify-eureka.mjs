@@ -28,6 +28,11 @@ const routes={
 export function descentFor(data,supplied,mode){
  if(mode==='facilities')return {descent:eurekaRoute(data,supplied,241)};
  if(!Object.hasOwn(routes,mode))return null;
+ const challenge=challengeFor(data,supplied,mode);
+ const descent=eurekaRoute(data,supplied,challenge.map,[challenge.x,challenge.y]);
+ return mode==='final'?{descent}:{descent,challenge};
+}
+function challengeFor(data,supplied,mode){
  const [map,npc,reward]=routes[mode];
  const ptr=0x50010+data.readUInt16LE(0x58410+2*npc),script=data[ptr+1];
  const commands=decodeEvent(data,data.readUInt16LE(0x58610+script*2)).commands;
@@ -42,23 +47,24 @@ export function descentFor(data,supplied,mode){
  const slot=Array.from({length:12},(_,i)=>16*i).find(i=>m[0x7000+i]===npc);
  check(slot!==undefined,'Expected a visible guardian '+npc);
  const x=m[0x7002+slot],y=m[0x7003+slot]+1;
- const descent=eurekaRoute(data,supplied,map,[x,y]);
- if(mode==='final')return {descent};
  const text=commands[1].op===240?768+data[ptr+2]:commands[1].operand;
  const end=commands.slice(2).find(o=>o.op===241).operand;
- return {descent,challenge:{formation,script,map,npc,slot,reward,x,y,text,end}};
+ return {formation,script,map,npc,slot,reward,x,y,text,end};
 }
 // E2AF resolves stairs from the ROM through 918A. The route to the
 // pedestal is chosen with E3B4 at the current height. Never walk through
 // treasure, another object or a different entrance.
-function eurekaRoute(data,supplied,goal,pedestal){
- const {groups:g}=makeMapAssets(data,{verify:false}),doors=worldDoors(data,true),c=stateCpu(data),m=c.m;
+function contextFor(data){
+ return {g:makeMapAssets(data,{verify:false}).groups,doors:worldDoors(data,true)};
+}
+function eurekaRoute(data,supplied,goal,pedestal,{g,doors}=contextFor(data),start){
+ const c=stateCpu(data),m=c.m;
  const floors=[231,232,236,237,238,239,240,241];
- const chain=floors.slice(0,floors.indexOf(goal)+Number(!!pedestal));
+ const chain=start?[goal]:floors.slice(0,floors.indexOf(goal)+Number(!!pedestal));
  return chain.map((map,k)=>{
   const id=256+map,p=g.properties[id],tiles=g.layout[g.selection[id][0]],col=g.collision[p[0]>>5];
   const [, ,tx,ty]=map===goal?[3,map,...pedestal]:doors.find(([w,n,,,d])=>w===3&&n===map&&d===floors[k+1]);
-  const sx=p[0]&31,sy=p[1]&31;
+  const [sx,sy]=start??[p[0]&31,p[1]&31];
   m[0x78]=3;m[0x48]=map;m.set(supplied,0x6000);
   m.set(p,0x780);m.set(tiles,0x7400);
   for(const pc of [0x918a,0xb2fd]){c.banks=[58,59,62,63];c.call(pc);}
@@ -90,4 +96,34 @@ function eurekaRoute(data,supplied,goal,pedestal){
   }
   throw Error('No path on Eureka map '+map);
  });
+}
+
+// Walk up through the entrance stairs (E2BC restores the parent door).
+// Do not reverse the descent blindly. E3B4 tracks elevation, and the
+// shop exit differs from its spawn. Reuse the decoded layouts only.
+export function eurekaTour(data,state){
+ const context=contextFor(data),{g,doors}=context,tour=[];
+ const altar=challengeFor(data,state,'final');
+ let point=[altar.x,altar.y];
+ function go(map,target,action={}){
+  const [step]=eurekaRoute(data,state,map,target,context,point);
+  tour.push({...step,...action});point=target;
+ }
+ const door=(map,to)=>doors.find(([w,n,,,d])=>w===3&&n===map&&d===to).slice(2,4);
+ function fight(id){
+  const h=challengeFor(data,state,String(id));
+  go(h.map,[h.x,h.y],{challenge:h});
+ }
+ go(240,door(240,241),{facilities:true});
+ // Retrace the open D6/D7 passage from (30,5), then step south.
+ tour.push({map:241,path:'L'.repeat(18)+'ULLLUU'+'D'.repeat(19)});
+ point=door(240,241);
+ fight(369);
+ for(const [map,parent,id] of [[240,239],[239,238,367],[238,237,366],[237,236,365],[236,232],[232,231]]){
+  if(id)fight(id);
+  const p=g.properties[map+256];
+  go(map,[p[0]&31,p[1]&31]);point=door(parent,map);
+ }
+ go(231,[15,5]);
+ return tour;
 }

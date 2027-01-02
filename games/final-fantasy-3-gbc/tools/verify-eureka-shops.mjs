@@ -3,8 +3,8 @@ import {stateCpu} from './state-source.mjs';
 
 // The carried party always visits both pots, regardless of the number
 // of casualties. Compare each effect separately with 3B, before trading.
-export function auditShops({data,shot,party,atCell,lines,soundOrder}){
- const start=party('down-240'),objects=Buffer.from(shot('down-240').part1,'hex');
+export function auditShops({data,shot,party,atCell,lines,soundOrder,arrival='down-240'}){
+ const start=party(arrival),objects=Buffer.from(shot(arrival).part1,'hex');
  const unlocked=(start[38]&7)===7;
  check(!!(start[191]&4)===unlocked&&!!(start[166]&2)!==unlocked&&
   objects[16]===248&&objects[32]===249&&objects[48]===(unlocked?250:0)&&
