@@ -437,6 +437,8 @@ class Program {
     bool selectedAll=false,castAll=false,damageAll=false;
     int handWait=0,castWait=0,damageWait=0;
     uint firstHandPage=0;
+    bool journeyXande=Num("scene_formation",2)==371&&c.TryGetProperty("grove",out var road)&&
+     road.TryGetProperty("earthRoad",out var climbRoad)&&climbRoad.TryGetProperty("summit",out _);
     bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&(summitRoute.TryGetProperty("xande",out _)||summitRoute.TryGetProperty("finale",out _));
     bool finale=lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
     bool guardian=lastTower&&summitRoute.TryGetProperty("guardians",out _)&&Num("scene_formation",2) is >=372 and <=375;
@@ -603,7 +605,7 @@ class Program {
      }
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     if(lastTower&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
+     if((lastTower||journeyXande)&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
       if(!showMenu&&Num("menu_enabled")==1&&Num("live_ui_transfer")==0&&
          Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
        StoryShot(summitLabel+"-menu");showMenu=true;
@@ -1861,10 +1863,15 @@ class Program {
       }
      }
      Walk(255,"U");Snapshot("entered");
+     Summit(mirrorPlan,false);return;
+    }
+    bool climbing=false,topOff=false;
+    void Summit(JsonElement mirrorPlan,bool campaign,Action? prepare=null){
      foreach(var leg in mirrorPlan.GetProperty("ascent").EnumerateArray()){
       byte id=leg.GetProperty("map").GetByte();
       Walk(id,leg.GetProperty("path").GetString()!);Snapshot("above-"+id);
      }
+     if(campaign){topOff=true;recover!();prepare?.Invoke();Snapshot("summit-ready");}
      Walk(203,mirrorPlan.GetProperty("approach").GetString()!);
      Snapshot("front");
      int prior=203,changes=0,summitPages=0;
@@ -1898,6 +1905,20 @@ class Program {
           StoryShot("call-"+id,new{resume=Num("scene_event_resume",2),index=Num("scene_event_index"),world=Num("scene_event_world")});
           Battle(false);count++;
           Assert(Num("scene_result")== (id==371?64:0)&&Num("npc_active")!=0,"F7 continuation "+Status());
+          if(campaign){
+           StoryShot("xande-return",new{owner=Num("npc_event"),active=Num("npc_active")});
+           // The return queues a new song on the same frame. Let the
+           // consumer reach it while D219 opens the next F1. Never
+           // press A here: the second F7 belongs to the next route.
+           Keys("");
+           for(int wait=0;;wait++){
+            Assert(wait<1200&&Num("scene_phase")==1&&Num("npc_active")!=0&&Num("npc_event")==172,"After Xande "+Status());
+            if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0)break;
+            JourneyFrame();
+           }
+           Idle(60);StoryShot("xande-dialogue",new{hidden=Num("cabin_hidden")});
+           done=true;return;
+          }
           continue;
          }
          if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
@@ -2182,6 +2203,38 @@ class Program {
          Walk(75,"DDDDDDDDDD");Snapshot("tower-back");
          MenuKey('S');Assert(Num("field_menu_phase")==1,"Control after mirror");
          MenuKey('B');Snapshot("tower-ready");
+         if(seals.TryGetProperty("summit",out var climbPlan)){
+          void GearKeys(string keys){foreach(char key in keys){MenuKey(key);Idle(9);}}
+          void PrepareSummit(){
+           if(!climbPlan.TryGetProperty("ninjas",out var ninjas))return;
+           int i=0;
+           foreach(var arms in ninjas.EnumerateArray()){
+            string who=new string('D',i);
+            GearKeys("SDDA"+who+"ADDAABDDDA"+who+"AURAAB");
+            Assert(ReadState(256+64*i)==21,"Summit job "+i+" "+Status());
+            foreach(var pair in arms.EnumerateArray()){
+             int slot=pair[0].GetInt32(),id=pair[1].GetInt32();
+             string move=slot switch{3=>"",5=>"D",0=>"R",1=>"RD",2=>"RDD",_=>throw new Exception("Gear slot")};
+             GearKeys("SDDA"+who+"A"+move+"A"+Pick(id)+"ABB");
+             Assert(Num("field_menu_phase")==0&&ReadState(512+64*i+slot)==id,"Summit gear "+i+"/"+id+" "+Status());
+            }
+            Snapshot("summit-job-"+i++);
+           }
+          }
+          if(climbPlan.TryGetProperty("weapons",out var weapons)){
+           foreach(var swap in weapons.EnumerateArray()){
+            int actor=swap[0].GetInt32(),slot=swap[1].GetInt32(),id=swap[2].GetInt32();
+            // 9D9B removes the current sword first. Acknowledge 6E
+            // before opening the bag and locating the new weapon.
+            GearKeys("SDDA"+new string('D',actor)+(slot==5?"ADA":"AA"));
+            Assert(ReadState(512+actor*64+slot)==0&&Num("field_menu_message")==0x6e,"Remove sword "+id);
+            GearKeys("AA"+Pick(id)+"ABB");
+            Assert(Num("field_menu_phase")==0&&ReadState(512+actor*64+slot)==id,"Equip "+id+" "+Status());
+            Snapshot("summit-weapon-"+id);
+           }
+          }
+          climbing=true;Summit(climbPlan,true,PrepareSummit);return;
+         }
         }
        }
        Idle(25);done=true;return;
@@ -3193,7 +3246,19 @@ class Program {
            if((PartyByte(off-10)&32)!=0)Use(171);
            if((PartyByte(off-10)&4)!=0)Use(174);
           }
-          if(hp>0&&(tendingWeapons?hp<max:hp*4<max*3))Use(168);
+          if(climbing){
+           // Keep four Elixirs for the summit. Leave the previous itinerary intact.
+           int Stock(int id){
+            int pos=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id,-1);
+            return pos<0?0:(int)PartyByte(224+pos);
+           }
+           if(hp>0&&(topOff?hp<max:hp*5<max*3)){
+            if(Stock(168)>(topOff?0:4))Use(168);
+            else for(int n=0;n<8&&hp*4<max*3&&Stock(167)>0;n++){
+             Use(167);hp=PartyByte(off)+256*PartyByte(off+1);
+            }
+           }
+          }else if(hp>0&&(tendingWeapons?hp<max:hp*4<max*3))Use(168);
           continue;
          }
          for(int j=0;j<8&&hp>0&&hp+200<max;j++){

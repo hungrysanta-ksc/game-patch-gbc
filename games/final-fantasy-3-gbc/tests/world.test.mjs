@@ -494,7 +494,9 @@ test('terrain directory preserves profile order, tile base and bank in ROM0',()=
 
 test('EAEC surface key selector, 92EE event, 8533 flags and E2DA return',()=>{
  const {groups:g}=makeMapAssets(data,{verify:false}),c=stateCpu(data),m=c.m;
- const {up,out}=towerPaths(data);
+ const {up,out,fromEureka}=towerPaths(data);
+ assert.deepEqual(fromEureka.map(a=>a.map),[156,188,189,193,192,190,191,195,196]);
+ assert.deepEqual(fromEureka.map(a=>a.path),['D'+up[0].slice(8),...up.slice(1)]);
  assert.deepEqual(up.map(s=>s.length),[68,110,58,92,48,28,104,70,10]);
  assert.equal(out.length,69);
  const maps=journeyCatalog(data,true,3).maps;

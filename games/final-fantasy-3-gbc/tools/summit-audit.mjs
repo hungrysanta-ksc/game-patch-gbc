@@ -1,0 +1,236 @@
+import {xandeOpening,xandeTrace} from './xande-source.mjs';
+import {sourceEquip,sourceUnequip,sourceJobChange,sourceMenuClear} from './field-jobs-source.mjs';
+import {sourceEnd} from './battle-command-source.mjs';
+import {jobLeaveReference} from './battle-job-leave-source.mjs';
+import {screenshotRgb} from './map-pixels.mjs';
+import {summitTrace,actorPositions} from './tower-mirror-source.mjs';
+import {encounterEntryOriginal} from './encounter-entry-source.mjs';
+import {statusVideoOracle} from './battle-status-video.mjs';
+import {sourceColumn,sourceRow} from './battle-resident-bg.mjs';
+import {makeObjectAssets} from './object-assets.mjs';
+import {cgbPalette} from './field-source.mjs';
+import {fieldPixels} from './exploration-pixels.mjs';
+import {windowRgb,textPage} from './text-reference.mjs';
+import {eventLines,eventTextHeader} from './battle-victory-source.mjs';
+import {addTextAssets,parseTsv,glyphFor,fontMap} from './korean-text.mjs';
+import {dogaText} from './doga-text.mjs';
+import {stateCpu,segment} from './state-source.mjs';
+import fs from 'node:fs/promises';
+import {check} from './source.mjs';
+const unpack=s=>Buffer.from(s,'hex');
+
+export function auditMirror({data,g,party,shot,q,sound}){
+ const trace=summitTrace(data,g,party('front')),end=shot('end')?.serial;
+ const transfers=q.shots.filter(s=>s.label.startsWith('summit-room-')).map(s=>+s.label.slice(12));
+ const pages=q.storyShots.filter(s=>s.label.startsWith('summit-text-'));
+ {
+  check(transfers.join()===trace.rooms.join(),'FA/FD target order '+transfers);
+  check(pages.filter(s=>s.page===1).map(s=>s.text).join()===trace.pages.map(p=>p.id).join(),'F1 messages');
+  check(shot('end').pc===trace.pc&&actorPositions(unpack(shot('end').part1)).join()===trace.actors.join(),'Exit PC and actors');
+  check(party('front').equals(party('end')),'Mirror preserves inventory and player state');
+  check(sound.requests.slice(end-trace.audio.length,end).map(r=>[r.op,r.arg]).join()===trace.audio.join(),'F8, D1, transition effects and E8CE songs');
+ }
+ return {trace,end,transfers,pages};
+}
+
+export function summitEntry({data,q,shot,battles,catalog},{pc,formation,state},index){
+ const n=battles.indexOf(formation),e=q.entries[n],call=shot('call-'+formation),entry=shot('mini-encounter-'+n);
+ check(e.formation===formation&&call.flight.index===index&&call.flight.world===3&&call.flight.resume===pc&&
+  call.pc===pc&&call.state===e.party&&entry.state===e.party&&state.equals(unpack(e.party)),'Live F7 dispatch '+formation);
+ const r=encounterEntryOriginal(data,formation,e.seed,state,0),stats=unpack(entry.flight.records);
+ check(e.type===r.type&&e.counts===Buffer.from(r.counts).toString('hex')&&
+  e.monsters===Buffer.from([...r.types,...r.ids]).toString('hex'),'A02A formation '+formation);
+ // B909 retires its transient tiles before the command menu. Compare
+ // actual colours to the final NES plane, independent of VRAM slot IDs.
+ const boss=catalog.profiles.find(p=>p.profile===e.profile);
+ const p=statusVideoOracle(data,{formation,counts:r.counts,terrain:e.terrain,back:e.type===136,bossVideo:![373,374].includes(formation),partyStatus:[0,0,0,0]});
+ const b=p.extra.at(-1).ppu,vram=unpack(entry.screen.vram),pal=unpack(entry.screen.bgPalette);
+ const oam=unpack(entry.screen.oam),obj=unpack(entry.screen.objPalette);
+ const base=0x1840+(entry.screen.itemRaster.top&8?1024:0),top=boss.enemyYOffsets[0];
+ check(boss.key[0]===formation&&(formation!==371&&formation!==377||top===4),'Boss placement '+formation);
+ for(let y=top;y<top+84;y++)for(let x=0;x<160;x++){
+  const dx=x-boss.enemyXOffset,sx=sourceColumn(p,dx),sy=sourceRow(p,dx,y-top);
+  const page=0x2000+((sx>>8)&1)*1024,tx=(sx&255)>>3,ty=sy>>3,n=b[page+ty*32+tx]*16+(sy&7),bit=7-(sx&7);
+  const pl=(b[page+0x3c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3;
+  const v=(b[n]>>bit&1)|((b[n+8]>>bit&1)<<1);
+  const k=base+(y>>3)*32+(x>>3),attr=vram[k+8192],off=8192+vram[k]*16+2*(y&7);
+  const shade=(vram[off]>>(7-(x&7))&1)|((vram[off+1]>>(7-(x&7))&1)<<1);
+  // 374 keeps two split-colour tiles in the residual OBJ slots.
+  // Compare the actual second layer too, not just the background.
+  let color=pal.readUInt16LE(8*(attr&7)+2*shade);
+  for(let j=128;j<160;j+=4){
+   const a=x+8-oam[j+1],c=y+32-oam[j],flags=oam[j+3];
+   if((a|c)>>>3||!(flags&8))continue;
+   const row=8192+16*oam[j+2]+2*(flags&64?7-c:c),shift=flags&32?a:7-a;
+   const dot=(vram[row]>>shift&1)|((vram[row+1]>>shift&1)<<1);
+   if(dot){color=obj.readUInt16LE(8*(flags&7)+2*dot);break;}
+  }
+  check((attr&8)&&color===p.bgPalette.readUInt16LE(v?8*pl+2*v:0),'Boss dot '+[formation,x,y]);
+ }
+ return {n,r,stats};
+}
+
+export async function summitWindows({data,assets,local,photo,pages,messages,storyText,spinDraw=0}){
+ const towerWords=new Map();
+ if(storyText){
+  const story=parseTsv(await fs.readFile(local.text.translationDir+'/story_mes_ko.txt','utf8'));
+  const lines=new Map(dogaText(story)),font=fontMap(await fs.readFile(local.text.font));
+  for(const {id} of messages.filter(m=>lines.has(m.id))){
+   const line=Array.from(eventLines(lines.get(id)),ch=>ch==='\n'?1:0x8000+glyphFor(ch,font));
+   const bytes=Buffer.alloc((line.length+1)*2);
+   line.forEach((v,i)=>bytes.writeUInt16LE(v,2*i));towerWords.set(id,bytes);
+  }
+ }
+ // Compare every OAM byte, 80 field scanlines and the complete Korean
+ // window. Independently lay out uncompressed words, so a bad dictionary
+ // code, a cut page or a cross-bank overrun cannot validate itself.
+ const {groups,text}=await addTextAssets(data,makeObjectAssets(data,assets,{verify:false}),local.dialogue,{verify:false});
+ const header=await eventTextHeader(local.text,true,data,false);
+ const raw=Buffer.from(header.match(/event_return_text\[\]=\{([^}]+)\}/)[1].split(',').map(Number));
+ let group=-1,page=0,offset=0,more=false,words;
+ for(const s of pages){
+  if(s.page===1){
+   check(!more,'Incomplete previous F1');
+   group++;page=offset=0;
+   if(towerWords.has(s.text))words=towerWords.get(s.text);
+   else{
+    const [,start,length]=header.match(new RegExp('{'+s.text+',([0-9]+),([0-9]+)}')).map(Number);
+    words=raw.subarray(start,start+length);
+   }
+  }else check(more,'Extra page '+s.label);
+  const f=unpack(s.field),expected=messages[group],map=(f[23]?256:0)+f[24];
+  check(s.page===++page&&s.text===expected.id&&s.pc===expected.pc&&f[24]===expected.map&&
+   s.flight.hidden===expected.hidden&&actorPositions(unpack(s.part1)).join()===expected.actors.join(),'D219 actors and PC '+s.label);
+  const party=unpack(s.state),leader=256+party[14],status=party[leader+2];
+  const c=stateCpu(data);c.banks=[58,59,62,63];c.m.set(party,0x6000);c.m[0x78]=f[23];c.call(0x9091);
+  const paletteBytes=cgbPalette([...c.m.subarray(0x3d0,0x3d8)]);
+  const leaderGraphics=groups.npcGraphics[status&32?22:status&8?23:party[leader]&63];
+  // Most windows hold the preceding mode-3 cutscene. With F0/F1
+  // as the very first command (1 or 172), mode 1 already submitted
+  // the contact page and B1EE consumed E494's face bit. Mode 2
+  // reconstructs that bit from the contact slot. Use the published
+  // clock, before D219 updates dialogue_frame for the text window.
+  const contact=f[22]!==255&&[1,172].some(n=>s.pc===data.readUInt16LE(0x58610+2*n)-0x8000+2);
+  f[19]=contact?2:3;f[73]=s.oamClock;
+  if(contact)f[74]=s.oamClock;
+  const picture=fieldPixels(data,{groups,world:null,leaderGraphics},{exploration:{map,paletteBytes}},
+   {...s,...s.screen,hideLeader:expected.hidden,spinDraw:s.label==='xande-dialogue'?spinDraw:0,field:f.toString('hex')});
+  const lcd=await photo(s);
+  const window=textPage(words,offset);
+  offset=window.offset;more=window.more;
+  check(windowRgb(picture,window,text.glyphs).equals(lcd),'F1 scene '+s.label);
+ }
+ check((!more||pages.at(-1).label==='xande-dialogue'&&page===1)&&group+1===messages.length,'Final F1/F0 incomplete');
+ return pages.length*160*144;
+}
+
+// Follow the actual return from Eureka. The locked tower entry (187)
+// and the already-open mirror landing (156) share an upstairs exit.
+export async function auditSummitJourney({data,assets,local,root,q,shot,party,atCell,sound,plan}){
+ const {groups:g}=assets,{ascent,approach,xande,weapons=[]}=plan;
+ let state=party('tower-ready');
+ for(const [actor,slot,id] of weapons){
+  const removed=sourceUnequip(data,state,actor,slot);
+  check(removed.result===0x6e,'9D9B sword removal');
+  state=removed.state;
+  const bag=state.subarray(192,224).indexOf(id);
+  check(bag>=0,'Eureka weapon in stock '+id);
+  const swap=sourceEquip(data,state,actor,slot,bag);
+  check(swap.result===1&&swap.state.equals(party('summit-weapon-'+id)),'9C3C weapon '+id);
+  state=swap.state;
+ }
+ const directions=ascent.map(a=>a.path).join('')+approach+xande.approach;
+ const steps=q.commands.slice(-directions.length);
+ check(steps.length===directions.length&&unpack(steps[0].before)[24]===156,'Start at the unlocked mirror landing');
+ let offset=0;
+ for(const {map,path} of [...ascent,{map:203,path:approach},{map:204,path:xande.approach}]){
+  for(const d of path){
+   const {before,after}=steps[offset++];
+   check(unpack(before)[24]===map&&unpack(after)[4]===({U:8,D:4,L:2,R:1})[d],'Summit step '+offset);
+  }
+ }
+ for(const [i,{map}] of ascent.entries()){
+  const next=ascent[i+1]?.map??203,p=g.properties[256+next];
+  atCell('above-'+map,next,p[0]&31,p[1]&31);
+ }
+ if(plan.ninjas){
+  const first=q.storyShots.indexOf(shot('summit-job-0'));
+  const prior=q.storyShots[first-1];
+  check(prior.label==='above-196'||prior.label.startsWith('used-'),'Final healing before jobs');
+  let live=unpack(prior.state);
+  for(const [actor,gear]of plan.ninjas.entries()){
+   const empty=sourceUnequip(data,live,actor);
+   const job=sourceJobChange(data,empty.state,actor,21);
+   check(job.count===22&&job.check===112&&job.costs[21]===40,'Summit Ninja eligibility '+actor);
+   live=sourceMenuClear(data,job.state);
+   for(const [slot,id]of gear){
+    const k=live.subarray(192,224).indexOf(id);
+    check(k>=0,'Available item '+id);
+    const equip=sourceEquip(data,live,actor,slot,k);
+    check(equip.result===1,'Ninja gear '+id);
+    live=equip.state;
+   }
+   check(live.equals(party('summit-job-'+actor)),'Job, capacity and equipment '+actor);
+  }
+  check(live.equals(party('summit-ready')),'Four Ninjas at the summit');
+ }
+ atCell('front',203,9,8);atCell('end',204,7,28);atCell('audience',204,7,11);
+ check(party('summit-ready').equals(party('front'))&&party('audience').equals(party('end')),'Party on both approaches');
+ const {trace,end,transfers,pages}=auditMirror({data,g,party,shot,q,sound});
+ const opening=xandeOpening(data,g,party('audience')),site=opening.site;
+ let cursor=end;
+ for(const [op,arg]of opening.audio){
+  const i=sound.requests.findIndex((r,j)=>j>=cursor&&r.op===op&&r.arg===arg);
+  check(i>=0&&i<shot('call-371').serial,'Event 172 audio '+op+'/'+arg);
+  cursor=i+1;
+ }
+ const battles=q.entries.map(e=>e.formation);
+ const catalog=JSON.parse(await fs.readFile(root+'/encounter-resources.json','utf8'));
+ const {n,stats}=summitEntry({data,q,shot,battles,catalog},site,1);
+ const returned=q.shots.filter(s=>s.label==='return').at(-1),resume=shot('xande-return');
+ const outcome=shot('xande-outcome').flight,records=unpack(outcome.party);
+ const final=q.victories.filter(s=>s.label==='campaign-'+n);
+ check(final.length===1&&final[0].resume===site.pc&&final[0].frames===shot('xande-outcome').frames&&
+  unpack(final[0].records)[816]===64&&unpack(final[0].records).subarray(0,256).equals(records),
+  'One terminal snapshot at the scripted victory');
+ const exit=sourceEnd(data,371,outcome.result).at(-1);
+ check(n===battles.length-1&&stats.readUInt16LE(259)===21000&&stats.readUInt16LE(261)===21000&&
+  q.roundShots.some(s=>s.formation===371)&&shot('xande-menu').frames<shot('xande-outcome').frames,'Live Xande battle');
+ check(exit.request===9&&exit.result===64&&returned.result===64&&returned.formation===371&&outcome.result===64&&
+  returned.party===resume.state&&resume.flight.owner===172&&resume.flight.active,'FA7C returns control to event 172');
+ // 0173 bypasses BB49. Compare all 1024 bytes, including experience,
+ // inventory, money, equipment and KO state, after the 811C copy.
+ const leave=jobLeaveReference(data,{state:site.state,records,battle:371,result:64});
+ check(leave.state.equals(party('xande-return')),'811C without normal rewards');
+ for(const k of [0,64,128,192]){
+  check(stats.subarray(k+3,k+7).equals(site.state.subarray(268+k,272+k)),'AA00 live HP '+k);
+ }
+ const files=(await fs.readdir(q.home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const photo=async s=>screenshotRgb(await fs.readFile(q.home+'/Screenshots/'+files[s.shot]));
+ const dialogue=q.storyShots.filter(s=>s.label.startsWith('audience-text-'));
+ // D219 has now resumed, but the user has not advanced the first
+ // post-victory page. Compare just that page with the NES continuation.
+ const held=shot('xande-dialogue');
+ const continuation=xandeTrace(data,g,party('audience'),{afterXande:leave.state}).pages[opening.pages.length];
+ // D8F4 advances on sprite draws, not on LCD frames. F1 can freeze
+ // the page before the 64th draw. A completed spin resets the field
+ // counter to zero. Reconstruct the NES flag at that exact boundary.
+ const spin=stateCpu(data);
+ spin.banks=[58,59,62,63];spin.m.set(leave.state,0x6000);
+ if(leave.state[47]&64){
+  const submitted=unpack(held.field)[69]||64;
+  check(submitted>=unpack(resume.field)[69]&&submitted<=64,'D8F4 draw count');
+  for(let i=0;i<submitted;i++)segment(spin,0xd8f4,0xd91d);
+ }
+ const song=sound.requests[resume.serial-1];
+ check(held.frames>=resume.frames+60&&held.page===1&&held.text===205&&party('xande-dialogue').equals(Buffer.from(spin.m.subarray(0x6000,0x6400)))&&
+  song.op===2&&song.arg===37&&song.tick<unpack(q.audio.at(-1).consumed).readUInt32LE(0),
+  'Return song consumed before the next input');
+ const textPixels=await summitWindows({data,assets,local,photo,pages:[...pages,...dialogue,held],
+  messages:[...trace.pages,...opening.pages,continuation],storyText:true,spinDraw:unpack(held.field)[69]});
+ const start=shot('tower-ready').frames;
+ const ordinary=q.entries.filter(e=>e.frames>start&&e.formation!==371);
+ check(ordinary.length>0&&ordinary[0].party===state.toString('hex'),'First upper-floor encounter inherits equipment');
+ return {steps:offset,ordinary:ordinary.length,transfers,textPixels,mirrorPages:pages.length,audiencePages:dialogue.length,
+  xandeFrames:returned.frames-q.entries[n].frames,hp:[0,64,128,192].map(k=>records.readUInt16LE(k+3))};
+}

@@ -4,7 +4,7 @@ import {input} from '../tools/source.mjs';
 import {sourceInitialState} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {summitTrigger} from '../tools/tower-mirror-source.mjs';
-import {xandeTrace} from '../tools/xande-source.mjs';
+import {xandeTrace,xandeOpening} from '../tools/xande-source.mjs';
 
 const {data}=await input(),{groups:g}=makeMapAssets(data,{verify:false});
 function party(){
@@ -98,4 +98,13 @@ test('Only the preceding field pose can precede the complete set of 112 star DMA
  for(const lines of [['59:1',...rows],['59:0',...rows.slice(1)],['59:0','59:0',...rows],['59:0',...rows.slice(0,49),...rows.slice(50)]]){
   assert.throws(()=>auditWarpDma(raw,images,trace(lines),prior),/DMA/);
  }
+});
+
+test('the live climb pauses D219 at the first battle before trigger 66 or revival',()=>{
+ const state=party(),original=Buffer.from(state);
+ const opening=xandeOpening(data,g,state),full=xandeTrace(data,g,state);
+ assert.deepEqual(opening.site,full.sites[0]);
+ assert.deepEqual(opening.pages,[full.pages[0]]);
+ assert.deepEqual(opening.audio,full.scene.audio.slice(0,opening.audio.length));
+ assert.deepEqual(state,original);
 });

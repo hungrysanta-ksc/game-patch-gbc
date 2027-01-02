@@ -2,27 +2,19 @@
 // completed gate, carried equipment and flags. AE5C sets the location
 // outside the tower; no scripted landings are injected during the climb.
 import {towerPaths} from './story-field-source.mjs';
-import {summitTrace,actorPositions} from './tower-mirror-source.mjs';
+import {auditMirror,summitEntry,summitWindows} from './summit-audit.mjs';
+import {actorPositions} from './tower-mirror-source.mjs';
 import {xandeTrace} from './xande-source.mjs';
 import {auditFinal} from './verify-finale.mjs';
 import {darkTrace} from './dark-source.mjs';
 import {darkGuardians} from './encounter-catalog.mjs';
 import {sourceFieldCast} from './field-jobs-source.mjs';
-import {encounterEntryOriginal} from './encounter-entry-source.mjs';
 import {sourceEnd} from './battle-command-source.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
-import {statusVideoOracle} from './battle-status-video.mjs';
-import {sourceColumn,sourceRow} from './battle-resident-bg.mjs';
-import {makeObjectAssets} from './object-assets.mjs';
-import {cgbPalette} from './field-source.mjs';
 import {screenshotRgb} from './map-pixels.mjs';
-import {fieldPixels} from './exploration-pixels.mjs';
-import {windowRgb,textPage} from './text-reference.mjs';
-import {eventLines,eventTextHeader,victoryReference} from './battle-victory-source.mjs';
+import {victoryReference} from './battle-victory-source.mjs';
 import {jobLeaveReference} from './battle-job-leave-source.mjs';
 import {screen} from './battle-screen.mjs';
-import {addTextAssets,parseTsv,glyphFor,fontMap} from './korean-text.mjs';
-import {dogaText} from './doga-text.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
@@ -190,57 +182,14 @@ if(!finale)check(battles.filter(f=>scripted.includes(f)).join()===scripted.join(
  returns.map(s=>s.formation).join()===battles.join()&&
  returns.every(s=>s.result===(s.formation===377?0:64)),'Ascent battles and returns');
 
-const trace=finale?null:summitTrace(data,g,party('front')),end=shot('end')?.serial;
-const transfers=q.shots.filter(s=>s.label.startsWith('summit-room-')).map(s=>+s.label.slice(12));
-const pages=q.storyShots.filter(s=>s.label.startsWith('summit-text-'));
-if(!finale){
- check(transfers.join()===trace.rooms.join(),'FA/FD target order '+transfers);
- check(pages.filter(s=>s.page===1).map(s=>s.text).join()===trace.pages.map(p=>p.id).join(),'F1 messages');
- check(shot('end').pc===trace.pc&&actorPositions(unpack(shot('end').part1)).join()===trace.actors.join(),'Exit PC and actors');
- check(party('front').equals(party('end')),'Mirror preserves inventory and player state');
- check(sound.requests.slice(end-trace.audio.length,end).map(r=>[r.op,r.arg]).join()===trace.audio.join(),'F8, D1, transition effects and E8CE songs');
-}
-const messages=trace?[...trace.pages]:[],towerWords=new Map();
+const {trace,end,transfers,pages}=finale?{trace:null,transfers:[],pages:[]}:
+ auditMirror({data,g,party,shot,q,sound});
+const messages=trace?[...trace.pages]:[];
 const files=(await fs.readdir(home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
 const photo=async s=>screenshotRgb(await fs.readFile(home+'/Screenshots/'+files[s.shot]));
 const catalog=xande||finale?await read(dir+'/encounter-resources.json'):null;
 const enemySounds=xande||finale?animationAssets(data).tables.sounds:null;
-function auditEntry({pc,formation,state},index){
- const n=battles.indexOf(formation),e=q.entries[n],call=shot('call-'+formation),entry=shot('mini-encounter-'+n);
- check(e.formation===formation&&call.flight.index===index&&call.flight.world===3&&call.flight.resume===pc&&
-  call.pc===pc&&call.state===e.party&&entry.state===e.party&&state.equals(unpack(e.party)),'Live F7 dispatch '+formation);
- const r=encounterEntryOriginal(data,formation,e.seed,state,0),stats=unpack(entry.flight.records);
- check(e.type===r.type&&e.counts===Buffer.from(r.counts).toString('hex')&&
-  e.monsters===Buffer.from([...r.types,...r.ids]).toString('hex'),'A02A formation '+formation);
- // B909 retires its transient tiles before the command menu. Compare
- // actual colours to the final NES plane, independent of VRAM slot IDs.
- const boss=catalog.profiles.find(p=>p.profile===e.profile);
- const p=statusVideoOracle(data,{formation,counts:r.counts,terrain:e.terrain,back:e.type===136,bossVideo:![373,374].includes(formation),partyStatus:[0,0,0,0]});
- const b=p.extra.at(-1).ppu,vram=unpack(entry.screen.vram),pal=unpack(entry.screen.bgPalette);
- const oam=unpack(entry.screen.oam),obj=unpack(entry.screen.objPalette);
- const base=0x1840+(entry.screen.itemRaster.top&8?1024:0),top=boss.enemyYOffsets[0];
- check(boss.key[0]===formation&&(formation!==371&&formation!==377||top===4),'Boss placement '+formation);
- for(let y=top;y<top+84;y++)for(let x=0;x<160;x++){
-  const dx=x-boss.enemyXOffset,sx=sourceColumn(p,dx),sy=sourceRow(p,dx,y-top);
-  const page=0x2000+((sx>>8)&1)*1024,tx=(sx&255)>>3,ty=sy>>3,n=b[page+ty*32+tx]*16+(sy&7),bit=7-(sx&7);
-  const pl=(b[page+0x3c0+(ty>>2)*8+(tx>>2)]>>(((ty&2)<<1)+(tx&2)))&3;
-  const v=(b[n]>>bit&1)|((b[n+8]>>bit&1)<<1);
-  const k=base+(y>>3)*32+(x>>3),attr=vram[k+8192],off=8192+vram[k]*16+2*(y&7);
-  const shade=(vram[off]>>(7-(x&7))&1)|((vram[off+1]>>(7-(x&7))&1)<<1);
-  // 374 keeps two split-colour tiles in the residual OBJ slots.
-  // Compare the actual second layer too, not just the background.
-  let color=pal.readUInt16LE(8*(attr&7)+2*shade);
-  for(let j=128;j<160;j+=4){
-   const a=x+8-oam[j+1],c=y+32-oam[j],flags=oam[j+3];
-   if((a|c)>>>3||!(flags&8))continue;
-   const row=8192+16*oam[j+2]+2*(flags&64?7-c:c),shift=flags&32?a:7-a;
-   const dot=(vram[row]>>shift&1)|((vram[row+1]>>shift&1)<<1);
-   if(dot){color=obj.readUInt16LE(8*(flags&7)+2*dot);break;}
-  }
-  check((attr&8)&&color===p.bgPalette.readUInt16LE(v?8*pl+2*v:0),'Boss dot '+[formation,x,y]);
- }
- return {n,r,stats};
-}
+const auditEntry=(site,index)=>summitEntry({data,q,shot,battles,catalog},site,index);
 if(finale){
  const branch=auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,auditEntry,incomplete,defeat,enemySounds,busLog});
  pages.push(...branch.pages);messages.push(...branch.messages);
@@ -407,58 +356,10 @@ if(xande){
  const warpFrames=auditWarpDma(q.warpPages,warp.oam,busLog,priorPage);
  console.log({summitBattles:ref.sites.map(s=>s.formation),beams,gate,warpFrames,scriptRequests:ref.audio.length,xandePages:dialogue.length});
 }
-if(xande||finale){
- const story=parseTsv(await fs.readFile(local.text.translationDir+'/story_mes_ko.txt','utf8'));
- const lines=new Map(dogaText(story)),font=fontMap(await fs.readFile(local.text.font));
- for(const {id} of messages.filter(m=>lines.has(m.id))){
-  const line=Array.from(eventLines(lines.get(id)),ch=>ch==='\n'?1:0x8000+glyphFor(ch,font));
-  const bytes=Buffer.alloc((line.length+1)*2);
-  line.forEach((v,i)=>bytes.writeUInt16LE(v,2*i));towerWords.set(id,bytes);
- }
-}
 const captures=q.storyShots.filter(s=>s.flight?.submitted&&!s.label.startsWith('flight-'));
 check(captures.length===(finale?5:dark?67:xande?18:13)&&captures.every(s=>s.flight.guards==='a7'.repeat(64)),'Landing count and field guards');
 const pixels=await auditLandings(data,w,{home,storyShots:captures});
 check(pixels===captures.length*160*144,'Arrival LCD');
 
-// Compare every OAM byte, 80 field scanlines and the complete Korean
-// window. Independently lay out uncompressed words, so a bad dictionary
-// code, a cut page or a cross-bank overrun cannot validate itself.
-const {groups,text}=await addTextAssets(data,makeObjectAssets(data,assets,{verify:false}),local.dialogue,{verify:false});
-const header=await eventTextHeader(local.text,true,data,false);
-const raw=Buffer.from(header.match(/event_return_text\[\]=\{([^}]+)\}/)[1].split(',').map(Number));
-let group=-1,page=0,offset=0,more=false,words;
-for(const s of pages){
- if(s.page===1){
-  check(!more,'Incomplete previous F1');
-  group++;page=offset=0;
-  if(towerWords.has(s.text))words=towerWords.get(s.text);
-  else{
-   const [,start,length]=header.match(new RegExp('{'+s.text+',([0-9]+),([0-9]+)}')).map(Number);
-   words=raw.subarray(start,start+length);
-  }
- }else check(more,'Extra page '+s.label);
- const f=unpack(s.field),expected=messages[group],map=(f[23]?256:0)+f[24];
- check(s.page===++page&&s.text===expected.id&&s.pc===expected.pc&&f[24]===expected.map&&
-  s.flight.hidden===expected.hidden&&actorPositions(unpack(s.part1)).join()===expected.actors.join(),'D219 actors and PC '+s.label);
- const party=unpack(s.state),leader=256+party[14],status=party[leader+2];
- const c=stateCpu(data);c.banks=[58,59,62,63];c.m.set(party,0x6000);c.m[0x78]=f[23];c.call(0x9091);
- const paletteBytes=cgbPalette([...c.m.subarray(0x3d0,0x3d8)]);
- const leaderGraphics=groups.npcGraphics[status&32?22:status&8?23:party[leader]&63];
- // Most windows hold the preceding mode-3 cutscene. With F0/F1
- // as the very first command (1 or 172), mode 1 already submitted
- // the contact page and B1EE consumed E494's face bit. Mode 2
- // reconstructs that bit from the contact slot. Use the published
- // clock, before D219 updates dialogue_frame for the text window.
- const contact=f[22]!==255&&[1,172].some(n=>s.pc===data.readUInt16LE(0x58610+2*n)-0x8000+2);
- f[19]=contact?2:3;f[73]=s.oamClock;
- if(contact)f[74]=s.oamClock;
- const picture=fieldPixels(data,{groups,world:null,leaderGraphics},{exploration:{map,paletteBytes}},
-  {...s,...s.screen,hideLeader:expected.hidden,field:f.toString('hex')});
- const lcd=await photo(s);
- const window=textPage(words,offset);
- offset=window.offset;more=window.more;
- check(windowRgb(picture,window,text.glyphs).equals(lcd),'F1 scene '+s.label);
-}
-check(!more&&group+1===messages.length,'Final F1/F0 incomplete');
+await summitWindows({data,assets,local,photo,pages,messages,storyText:xande||finale});
 console.log({rolls,fights,pixels,dialogPixels:pages.length*160*144,transfers,pages:pages.length,mirrorRequests:trace?.audio.length});
