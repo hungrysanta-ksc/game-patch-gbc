@@ -1,6 +1,10 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {input} from '../tools/source.mjs';
+import {ROOT,input} from '../tools/source.mjs';
 import {sourceInitialState,segment} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {summitTrigger,runSummitEvent} from '../tools/tower-mirror-source.mjs';
@@ -36,13 +40,56 @@ test('205 central door, 216 bridge and both 217 E39E choices use their own encou
   assert.deepEqual([x,y],end);
  }
 });
-test('9319 selects 101 by guardian F7 switches, independently of the four warrior conversations',()=>{
+test('9319 selects 101 by guardian F7 switches, independently of the four warrior conversations',async t=>{
+ const expected=[];
  for(let fights=0;fights<16;fights++)for(let talks=0;talks<16;talks++){
   const s=Buffer.from(state);
   s[39]=(s[39]&135)|(fights<<3);s[43]=(s[43]&135)|(talks<<3);
   const {m}=room(s);
-  assert.equal(m[0x72]+256*m[0x73],data.readUInt16LE(0x58610+2*(fights===15?101:102)));
+  const event=fights===15?101:102;
+  assert.equal(m[0x72]+256*m[0x73],data.readUInt16LE(0x58610+2*event));
+  expected.push(event);
  }
+ const cc=process.env.FF3_HOST_CC;
+ if(!cc)return;
+ // Test the actual selector with the two reads for trigger 71. No
+ // change to a running save or to the encounter chosen by the game.
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ff3-final-selector-'));
+ try{
+  const offset=0x880+2*71,ptr=data.readUInt16LE(0x58010+offset),at=ptr-0x8000;
+  await fs.mkdir(path.join(dir,'gb'));
+  await fs.writeFile(path.join(dir,'gb/gb.h'),'#include <stdint.h>\n#define NONBANKED\n#define BANKED\n');
+  await fs.writeFile(path.join(dir,'gate.c'),`#include <stdio.h>
+#include "npc-dialogue.c"
+uint8_t text_visible;
+void ff3_text_close(void){}
+uint8_t ff3_text_open_source(uint16_t id){return 0;}
+uint8_t ff3_asset_open(uint8_t kind,uint16_t id,FF3Asset *out){return kind==FF3_DIALOGUE_SOURCE&&!id;}
+uint8_t ff3_asset_read(const FF3Asset *asset,uint16_t offset,void *out,uint16_t n){
+ const uint8_t ptr[]={${ptr&255},${ptr>>8}},row[]={${[...data.subarray(0x58010+at,0x58010+at+64)]}};
+ if(offset==${offset}&&n==2)memcpy(out,ptr,n);
+ else if(offset==${at}&&n==64)memcpy(out,row,n);
+ else return 0;
+ return 1;
+}
+int main(void){
+ uint8_t party[1024]={0};
+ for(int i=0;i<256;i++){
+  party[39]=(i>>4)<<3;party[43]=(i&15)<<3;
+  if(!select_record(3,71,party,0x880))return 1;
+  putchar(npc_event);
+ }
+ return 0;
+}`);
+  const exe=path.join(dir,'gate.exe'),src=ROOT+'/src';
+  const args=/^cl(\.exe)?$/i.test(path.basename(cc))?['/nologo','/std:c11','/I.','/I'+src,'gate.c','/Fe:'+exe]:
+   ['-std=c11','-I.','-I'+src,'gate.c','-o',exe];
+  const build=spawnSync(cc,args,{cwd:dir,encoding:'utf8'});
+  assert.equal(build.status,0,build.stdout+build.stderr);
+  const run=spawnSync(exe,[],{cwd:dir});
+  assert.equal(run.status,0);assert.deepEqual(run.stdout,Buffer.from(expected));
+  t.diagnostic('256 guardian/conversation combinations through GBC select_record and NES 9319');
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 test('Sealed 400 suspends at its first F7, retaining every distinct D219 fallback address',()=>{
  const q=finalTrace(data,g,state);

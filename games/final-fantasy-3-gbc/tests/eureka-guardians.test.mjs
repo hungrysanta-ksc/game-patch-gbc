@@ -137,6 +137,15 @@ test('Tour supplies occupy only blank slots and leave the original battery untou
  assert.deepEqual([...run.state.subarray(214,217)],[170,171,174]);
  assert.deepEqual([...run.state.subarray(246,249)],[99,99,99]);
  assert.ok(run.battery.every((v,i)=>[26,215,216,247,248].includes(i)||v===base.battery[i]));
+ const trained=towerSupplies(data,prev,53,true,true);
+ const skill=[570,634,698,762];
+ assert.ok(skill.every(i=>trained.state[i]===98&&run.state[i]===0));
+ assert.ok(trained.battery.every((v,i)=>i===26||skill.includes(i)||v===run.battery[i]));
+ assert.deepEqual(prev.battery,old);
+ assert.throws(()=>towerSupplies(data,prev,53,false,true),/Unused Ninja skill slot/);
+ s[570]=1;
+ assert.throws(()=>towerSupplies(data,make(),53,true,true),/Unused Ninja skill slot/);
+ s[570]=0;
  s[215]=56;s[247]=1;
  assert.throws(()=>towerSupplies(data,make(),53,true),/Space for field remedies/);
 });

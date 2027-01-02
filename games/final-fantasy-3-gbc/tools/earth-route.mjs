@@ -59,7 +59,7 @@ export function earthSupplies(data,original,romSha256){
 
 // Level and supplies are confined to a fresh test battery. Do not move the
 // party or modify either key, a vehicle, or the backup generation.
-export function towerSupplies(data,previous,level,tour=false){
+export function towerSupplies(data,previous,level,tour=false,trained=false){
  const {state:before,position}=previous;
  check(position.join()==='3,0,189,38'&&before[20]===31&&!before[214]&&!before[246]&&
   !before.subarray(192,224).includes(170)&&[157,163].every(id=>before.subarray(192,224).includes(id)),'Tower checkpoint');
@@ -71,10 +71,17 @@ export function towerSupplies(data,previous,level,tour=false){
   check(!next[slot]&&!next[slot+32]&&!next.subarray(192,224).includes(id),'Space for field remedies');
   next[slot]=id;next[slot+32]=99;permitted.push(slot,slot+32);
  }
+ // Offline grinding allowance. Leave the active job and unlock flags
+ // alone. AB9E must still select Ninja through the normal job menu.
+ const tail=Buffer.from(previous.battery.subarray(512));
+ if(trained)for(let k=16+21*2;k<256;k+=64){
+  check(tour&&next[512+k]===0&&next[513+k]===0,'Unused Ninja skill slot');
+  next[512+k]=tail[k]=98;
+ }
  const state=sourceSeal(data,next,position),battery=Buffer.from(test.battery);
  state.copy(battery);
  check(sourceValid(data,state,1)&&state.subarray(0,256).every((v,i)=>permitted.includes(i)||v===before[i])&&
-  battery.subarray(512).equals(previous.battery.subarray(512)),'Unchanged progress and gear');
+  battery.subarray(512).equals(tail),'Unchanged progress and gear');
  return {...test,state,battery,preparation:{...test.preparation,prepared:hash(battery)}};
 }
 
@@ -104,7 +111,8 @@ export async function auditEarthRoad(data,q,sound,last,tour,summit){
  const party=name=>unpack(shot(name).state),field=name=>unpack(shot(name).field);
  const supplied=party('resumed'),boss=last?368:364;
  const returns=q.shots.filter(s=>s.label==='return'),index=q.entries.findIndex(e=>e.formation===boss);
- check(index>=0&&returns.length===q.entries.length,'Event battle and all returns');
+ const sealed=Boolean(summit?.plan.sealed);
+ check(index>=0&&returns.length===q.entries.length-Number(sealed),'Event battle and all returns');
  check(q.stack.untouched>32&&q.stack.guard==='a7'.repeat(16),'DE00 stack and guard');
  // The open save overlay is covered by auditCampaignSave. Compare the
  // world before opening it and again after it closes.
@@ -132,9 +140,10 @@ export async function auditEarthRoad(data,q,sound,last,tour,summit){
 
  const switchShot=tour?shot('eureka-switch'):null,open=switchShot?passage241(data,g):null;
  const guardians=tour?tour.filter(t=>t.challenge).map(t=>t.challenge):[];
- const events=[boss,...guardians.map(h=>h.formation),...(summit?[371]:[]),...(summit?.plan.xande.exit?[377]:[])];
+ const events=[boss,...guardians.map(h=>h.formation),...(summit?[371]:[]),...(summit?.plan.xande.exit?[377]:[]),
+  ...(summit?.plan.guardians??[]).map(h=>372+h.index),...(sealed?[400]:[])];
  check(q.entries.filter(e=>events.includes(e.formation)).map(e=>e.formation).join()===events.join(),'Unique story battles in sequence');
- const durations=q.entries.map((e,i)=>[e.formation,returns[i].frames-e.frames]);
+ const durations=q.entries.map((e,i)=>[e.formation,(returns[i]??shot('sealed-defeat')).frames-e.frames]);
  check(durations.every(([,n])=>n>0&&n<35836),'Battle duration from entry to return');
  let rolls=0;
  const fights=[];
