@@ -68,7 +68,7 @@ export function finalHeader(rom,projection){
 
 // Check the physical VRAM bytes against the NES bit positions directly.
 // Deliberately independent of the compact lane descriptors and the C queue.
-export function verifyCloudFrames(rom,shots,back=false){
+export function verifyCloudFrames(rom,shots,back=false,faded=null){
  const formation=376,counts=[1,0,0,0],terrain=87,at=offset(0x10,0x8a4c);
  const p=statusVideoOracle(rom,{formation,counts,back,terrain,bossVideo:true});
  const {dx,dy}=storyPlacement(formation,counts,back);
@@ -76,8 +76,12 @@ export function verifyCloudFrames(rom,shots,back=false){
  const bg=residentEnemy(p),b=p.initialPpu;
  let previous=0;
  check(shots.length===5,'Five BF93 collapse samples');
- return shots.map(({screen,flight},i)=>{
-  const f=flight.current,vram=Buffer.from(screen.vram,'hex'),expected=Buffer.alloc(bg.patterns.length);
+ return shots.map((sample,i)=>{
+  const {screen,flight}=sample;
+  // BFB8 changes colors only. The post-fade outcome still holds the
+  // final BF93 map and both bitplanes, even with a batched input driver.
+  const afterFade=sample===faded;
+  const f=afterFade?1409:flight.current,vram=Buffer.from(screen.vram,'hex'),expected=Buffer.alloc(bg.patterns.length);
   check(vram.length===0x4000&&Number.isInteger(f)&&f>previous&&f<=1409&&
    f>=[1,350,700,1100,1409][i],'Cloud sample '+i);
   previous=f;
@@ -86,7 +90,8 @@ export function verifyCloudFrames(rom,shots,back=false){
     if(vram[base+bank*0x2000+y*32+x]!==bg.maps[bank*616+y*56+x])return false;
    return true;
   });
-  check(mapPage&&Buffer.from(screen.bgPalette,'hex').subarray(0,24).equals(p.bgPalette.subarray(0,24)),
+  const palette=Buffer.from(screen.bgPalette,'hex').subarray(0,24);
+  check(mapPage&&palette.equals(afterFade?Buffer.alloc(24):p.bgPalette.subarray(0,24)),
    'Cloud map and colors '+f);
   let dots=0;
   for(let y=dy;y<88;y++)for(let x=0;x<160;x++){
@@ -104,6 +109,6 @@ export function verifyCloudFrames(rom,shots,back=false){
    dots+=pixel;
   }
   check(expected.equals(vram.subarray(0x2000,0x2000+expected.length)),'Cloud CHR at projected wait '+f);
-  return {wait:f,dots,bytes:expected.length};
+  return {wait:f,dots,bytes:expected.length,afterFade};
  });
 }

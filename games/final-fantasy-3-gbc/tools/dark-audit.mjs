@@ -11,9 +11,10 @@ import {finalTrace} from './final-source.mjs';
 const unpack=s=>Buffer.from(s,'hex');
 const reverse=path=>Array.from(path,d=>({U:'D',D:'U',L:'R',R:'L'})[d]).reverse().join('');
 
-export function darkSteps({guardians=[],sealed}){
- if(sealed)return sealed.hub+sealed.bridge+sealed.approach.slice(0,-1);
- return guardians.map(({path,hub})=>hub+path+'UUUUUUUU'+'D'.repeat(10)+'DU'+'U'.repeat(10)+'D'.repeat(10)+reverse(hub+path)).join('');
+export function darkSteps({guardians=[],sealed,credits}){
+ const central=sealed??credits;
+ return guardians.map(({path,hub})=>hub+path+'UUUUUUUU'+'D'.repeat(10)+'DU'+'U'.repeat(10)+'D'.repeat(10)+reverse(hub+path)).join('')+
+  (central?central.hub+central.bridge+central.approach.slice(0,-1):'');
 }
 
 export async function auditWarriors({data,g,q,shot,party,atCell,sound,battles,returns,guardians,auditEntry,photo,isolate=false,campaign=false}){

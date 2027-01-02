@@ -68,6 +68,7 @@ class Program {
  bool journeyBoss=false;
  int shotIndex=0;
  var journeyTurns=new List<string>();
+ var finalPages=new List<object>();string? finalTiles=null;
  var warpPages=new List<object>();string? warpTiles=null;
  void VictoryShot(string label){
   Audit.TakeScreenshot();
@@ -433,7 +434,7 @@ class Program {
     }
     Assert(Num("menu_enabled")==3,"Complete ordered party input");
    }
-   void Battle(bool boss,bool retreat=false,bool crystalCall=false){
+   void Battle(bool boss,bool retreat=false,bool crystalCall=false,bool finalCall=false){
     bool selectedAll=false,castAll=false,damageAll=false;
     int handWait=0,castWait=0,damageWait=0;
     uint firstHandPage=0;
@@ -441,12 +442,14 @@ class Program {
      road.TryGetProperty("earthRoad",out var climbRoad)&&climbRoad.TryGetProperty("summit",out _);
     bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&(summitRoute.TryGetProperty("xande",out _)||summitRoute.TryGetProperty("finale",out _));
     bool sealedRun=journeySummit&&Num("scene_formation",2)==400;
-    bool finale=sealedRun||lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
+    bool finale=finalCall||sealedRun||lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
     // At the start of a random encounter the previous formation can
     // still be in WRAM. Only the suspended crystal F7 owns this probe.
     bool guardian=crystalCall&&(journeySummit||lastTower&&summitRoute.TryGetProperty("guardians",out _))&&Num("scene_formation",2) is >=372 and <=375;
-    var carePlan=guardian&&journeySummit?c.GetProperty("grove").GetProperty("earthRoad").GetProperty("summit"):default;
+    bool credits=finalCall&&!lastTower;
+    var carePlan=credits||guardian&&journeySummit?c.GetProperty("grove").GetProperty("earthRoad").GetProperty("summit"):default;
     bool useDown=carePlan.ValueKind==JsonValueKind.Object&&carePlan.TryGetProperty("revive",out _);
+    bool selfCare=credits&&carePlan.TryGetProperty("selfCare",out _);
     bool useNeedle=useDown&&carePlan.TryGetProperty("remedies",out _);
     string summitLabel=finale?"last":guardian?"guardian-"+Num("scene_formation",2):Num("scene_formation",2)==377?"cloud":"xande";
     bool cloud=(lastTower||journeySummit)&&Num("scene_formation",2)==377,terminal=false,beam=false,lossMessage=false,showMenu=false,beamOam=false;
@@ -611,7 +614,7 @@ class Program {
      }
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     if((lastTower||journeySummit)&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
+     if((lastTower||journeySummit||credits)&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
       if(!showMenu&&Num("menu_enabled")==1&&Num("live_ui_transfer")==0&&
          Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
        StoryShot(summitLabel+"-menu");showMenu=true;
@@ -621,11 +624,11 @@ class Program {
        roundShots.Add(new{formation=Num("scene_formation",2),serial=summitSerial,frames,request=Num("native_external_serial",2),call=Mem(39,0x5000+1008,8),enemy=Mem(39,0x5100,64),party=Mem(39,0x5000,256),cast=Mem(39,0x5500,72),rng=Bytes("battle_rng_cursor",4)});
       }
       if((cloud||finale&&JobByte(1009)>=128)&&!beam&&Num("animation_video_owner")==29&&Num("command_phase")==1&&Num("animation_video_frames",2)>4){
-       StoryShot((sealedRun?"sealed-":"cloud-")+"attack",new{animation=Bytes("animation_state",109),actor=JobByte(1009)});
+       StoryShot((credits?"final-":sealedRun?"sealed-":"cloud-")+"attack",new{animation=Bytes("animation_state",109),actor=JobByte(1009)});
        beam=true;
       }
       if((cloud||finale&&JobByte(1009)>=128)&&!beamOam&&Num("animation_video_owner")==29&&Num("command_phase")==1&&Core.GetMemoryValue(44,92)!=0){
-       StoryShot((sealedRun?"sealed-":"cloud-")+"beam",new{animation=Bytes("animation_state",109),oam=Mem(44,0,160)});beamOam=true;
+       StoryShot((credits?"final-":sealedRun?"sealed-":"cloud-")+"beam",new{animation=Bytes("animation_state",109),oam=Mem(44,0,160)});beamOam=true;
       }
       // During BF93, sample physical WRAM1 only after the game yields
       // bank one. Keep a complete OAM/VRAM snapshot at five stages.
@@ -640,7 +643,7 @@ class Program {
        terminal=true;
       }
       if((cloud||finale)&&!lossMessage&&Num("defeat_phase")==2&&Core.GetMemoryValue(7,Addr("action_script")+23)==2&&Num("live_ui_transfer")==0){
-       StoryShot((sealedRun?"sealed-":"cloud-")+"loss",new{action=Bytes("action_script",29),message=Num("message_source",2)});
+       StoryShot((credits?"final-":sealedRun?"sealed-":"cloud-")+"loss",new{action=Bytes("action_script",29),message=Num("message_source",2)});
        lossMessage=true;
       }
      }
@@ -819,7 +822,7 @@ class Program {
       for(int j=0;j<90;j++)JourneyFrame();
       Assert(Num("defeat_frames")==20&&Num("defeat_error")==0&&Num("command_serial",2)==serial&&
        Num("scene_cycles")==cycle,"Cloud defeat at restart");
-      StoryShot((sealedRun?"sealed-":"cloud-")+"defeat");done=true;return;
+      StoryShot((credits?"final-":sealedRun?"sealed-":"cloud-")+"defeat");done=true;return;
      }
      if(garudaFight&&Num("scene_phase")==5){
       Keys("");uint serial=Num("command_serial",2);
@@ -1247,6 +1250,20 @@ class Program {
       for(int j=0;j<4;j++)if((JobByte(64*j+1)&128)!=0&&rank--==0){who=j;break;}
       if(useNeedle&&who<0){
        for(int j=0;j<4;j++)if((JobByte(64*j+1)&192)==64&&rank--==0){who=j;cure=170;break;}
+      }
+      // Protect the two strongest Ninja against the next party-wide
+      // beam. Only consume Elixirs actually remaining in the field bag.
+      if(selfCare){
+       // A Phoenix Down returns only a few HP. A beam can erase it
+       // before the next turn, so keep each surviving attacker healthy.
+       int hp=JobByte(64*actor+3)+256*JobByte(64*actor+4);
+       who=hp<carePlan.GetProperty("elixir").GetInt32()?actor:-1;
+       cure=168;
+      }else if(credits&&who<0&&actor>=2&&carePlan.TryGetProperty("elixir",out var limit)){
+       for(int j=0;j<2;j++){
+        int hp=JobByte(64*j+3)+256*JobByte(64*j+4);
+        if(hp>0&&hp<limit.GetInt32()&&rank--==0){who=j;cure=168;break;}
+       }
       }
       if(who>=0){
        uint mode=Num("menu_enabled");
@@ -1753,6 +1770,13 @@ class Program {
     if(c.TryGetProperty("towerMirror",out var mirrorPlan)){
      Snapshot("start");
      if(mirrorPlan.TryGetProperty("finale",out var finale)){
+      FinalSequence(mirrorPlan,finale,false);return;
+     }
+     Walk(255,"U");Snapshot("entered");
+     Summit(mirrorPlan,false);return;
+    }
+    bool climbing=false,topOff=false;
+    void FinalSequence(JsonElement mirrorPlan,JsonElement finale,bool campaign){
       // FC at AF73 leaves the PC on AF75 for the whole delay. Count
       // actual map publications and acknowledge only complete windows.
       void Homecoming(){
@@ -1823,11 +1847,13 @@ class Program {
        }
        throw new Exception("Homecoming timeout "+Status());
       }
-      // This is a section probe, not a dungeon save feature. Load
-      // the carried party through AE97, then ask the normal map
-      // loader for the hub. From there use only controller input.
-      Put("story_destination",205);Put("story_transition",128);
-      Until(()=>Num("story_transition")==0&&F(24)==205,"Restore hub");
+      if(!campaign){
+       // This is a section probe, not a dungeon save feature. Load
+       // the carried party through AE97, then ask the normal map
+       // loader for the hub. From there use only controller input.
+       Put("story_destination",205);Put("story_transition",128);
+       Until(()=>Num("story_transition")==0&&F(24)==205,"Restore hub");
+      }
       Snapshot("hub");
       Walk(205,finale.GetProperty("hub").GetString()!);Snapshot("bridge");
       Walk(216,finale.GetProperty("bridge").GetString()!);Snapshot("final-room");
@@ -1836,7 +1862,8 @@ class Program {
       // consumed by the sealed route or an already healthy party.
       byte Party(int at)=>Core.GetMemoryValue(7,Addr("ff3_game_state")+(uint)at);
       bool freed=(Party(39)&120)==120;
-      if(freed)for(int who=0;who<4;who++){
+      if(campaign){topOff=true;recover!();topOff=false;}
+      else if(freed)for(int who=0;who<4;who++){
        int at=256+64*who;
        if((Party(at+2)&192)!=0||Party(at+12)+256*Party(at+13)>=Party(at+14)+256*Party(at+15))continue;
        int mage=Enumerable.Range(0,4).FirstOrDefault(i=>(Party(258+64*i)&240)==0&&Party(312+64*i)>0&&(Party(523+64*i)&8)!=0,-1);
@@ -1859,7 +1886,7 @@ class Program {
         uint id=Num("scene_formation",2);
         Assert(!fought&&Num("scene_event_id")==(freed?101:102)&&id==(freed?376:400),"Final F7 "+Status());
         StoryShot("call-"+id,new{resume=Num("scene_event_resume",2),index=Num("scene_event_index"),world=Num("scene_event_world")});
-        Battle(false);fought=true;
+        Battle(false,finalCall:true);fought=true;
         if(done)return;
         Assert(freed&&Num("scene_result")==64&&Num("npc_active")!=0,"Final victory "+Status());
         StoryShot("after-cloud");
@@ -1872,8 +1899,8 @@ class Program {
         if(!fought&&Num("npc_event")==101&&Core.GetMemoryValue(7,Addr("npc_execution")+1)==239){
          uint clock=Num("world_oam_clock");
          if(clock>=1&&clock<=112){
-          if(clock>=2&&clock<=100&&F(64)!=0)warpTiles??=Mem(43,0x2100,2816);
-          warpPages.Add(new{clock,frames,oam=Mem(44,0,160)});
+          if(clock>=2&&clock<=100&&F(64)!=0){if(campaign)finalTiles??=Mem(43,0x2100,2816);else warpTiles??=Mem(43,0x2100,2816);}
+          (campaign?finalPages:warpPages).Add(new{clock,frames,oam=Mem(44,0,160)});
          }
         }
         if(fought){
@@ -1890,10 +1917,6 @@ class Program {
        }
       }
      }
-     Walk(255,"U");Snapshot("entered");
-     Summit(mirrorPlan,false);return;
-    }
-    bool climbing=false,topOff=false;
     void Summit(JsonElement mirrorPlan,bool campaign,Action? prepare=null){
      foreach(var leg in mirrorPlan.GetProperty("ascent").EnumerateArray()){
       byte id=leg.GetProperty("map").GetByte();
@@ -2069,6 +2092,7 @@ class Program {
          MenuKey('B');Snapshot("all-free");
          if(campaign){Idle(90);Snapshot("warriors-idle");}
         }
+        if(campaign&&mirrorPlan.TryGetProperty("credits",out var route)){FinalSequence(mirrorPlan,route,true);return;}
         if(campaign&&mirrorPlan.TryGetProperty("sealed",out var finale)){
          Snapshot("hub");
          Walk(205,finale.GetProperty("hub").GetString()!);Snapshot("bridge");
@@ -6376,7 +6400,7 @@ class Program {
  }finally{
   if(script>=0){var log=new StringBuilder(8000000);Audit.GetScriptLog(script,log,8000000);File.WriteAllText(Text("output")+".audit.log",log.ToString());}
   uint untouched=0;while(untouched<512&&Core.GetMemoryValue(39,0x1e00+untouched)==0x5a)untouched++;
-  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{inputOnly=Core.InputOnly&&!Core.Rested,bossRest=Core.Rested,faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
+  File.WriteAllText(Text("output"),JsonSerializer.Serialize(new{inputOnly=Core.InputOnly&&!Core.Rested,bossRest=Core.Rested,faults=new{turnPhase=Num("turn_phase"),commandPhase=Num("command_phase"),hit=Num("hit_error"),death=Num("death_video_error"),dense=Num("dense_error"),denseState=Num("dense_state"),denseCount=Num("dense_count"),stone=Num("stone_error"),stoneState=Bytes("stone_state",4),party=Num("party_error"),action=Num("action_blocked"),owner=Num("animation_video_owner"),animation=Num("animation_video_error"),magic=Num("magic_error"),freeze=Num("effect_freeze_error"),mapAttrs=Num("effect_freeze_error")==8?new{page=Num("resident_page"),a=Mem(43,0x3800,576),b=Mem(43,0x3c00,576),stage=Bytes("text_staging",256)}:null,keepHead=Num("effect_keep_head"),retained=Num("effect_retained"),baseOam=Bytes("animation_base",160),pixels=Bytes("effect_pixels",128),palettes=Bytes("effect_palettes",128)},stack=new{untouched,guard=Mem(39,0x1df0,16)},done,external,journeyTurns,crossingFrames,warpTiles,warpPages,finalTiles,finalPages,victories,storyShots,waterFrames,detailAuditCaptured,romSha256=Text("romSha256"),home=Text("home"),audioBase,audio,requests,shots,entries,commands,turnRun,specialShots,statusMessages,statusIntro,collectionRuns,roundShots,menuShots,itemScrollShots,menuBase,itemMode,menuGuard,menuAuto,menuStone,menuStoneHead,castRuns,rejectedCast,denseRuns,stoneUpdates,stoneMagicFrames,stoneMagicAfter,deathFrames,postDeathFrames,magicFrames,magicAfter,frames,boots=Num("scene_audio_boots")}));Core.Stop();Core.Release();
  }
  }
 }

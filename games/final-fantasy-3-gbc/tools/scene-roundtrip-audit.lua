@@ -107,6 +107,7 @@ if worldAudit and sym.npc_event then
  end,emu.callbackType.write,0xff46,0xff46,emu.cpuType.gameboy)
 end
 local lastStar,awaitStar=nil,false
+local portalStars,portalLast=nil,nil
 if worldAudit and sym.world_oam_clock then
  emu.addMemoryCallback(function(_,page)
   -- At the next FF46 write, physical OAM still holds the last transfer.
@@ -117,7 +118,10 @@ if worldAudit and sym.world_oam_clock then
    lastStar=table.concat(bytes)
    awaitStar=false
   end
-  if read(sym.scene_phase)~=1 or read(sym.npc_event)~=(warpEvent or 188) or read(sym.npc_execution+1)~=239 then return end
+  if read(sym.scene_phase)~=1 or read(sym.npc_execution+1)~=239 then return end
+  if creditsAudit and read(sym.npc_event)==101 then
+   if not portalStars then portalStars,portalLast=stars,lastStar;stars={};lastStar=nil end
+  elseif read(sym.npc_event)~=(warpEvent or 188) then return end
   local clock=read(sym.world_oam_clock)
   if clock<1 or clock>112 then return end
   local h=0
@@ -285,6 +289,7 @@ local bossSeen,fieldPoll=false,0
 emu.addEventCallback(function()
  -- Keep observing every bus write and request, but serialize long
  -- tower journeys only at the summit or beyond the portal.
+ if creditsAudit and not (read(sym.scene_phase)==5 or (read(sym.scene_phase)==1 and read(sym.npc_event)==101 and read(sym.npc_pc)==0x6b and read(sym.npc_pc+1)==0x31 and emu.read(0x17e1,39)==4)) then return end
  if towerAudit and not (sealedAudit and read(sym.scene_phase)==5) and (read(sym.scene_phase)~=1 or read(sym.field+24)~=(towerDestination or 204)) then return end
  -- Log the long four-way itinerary only after returning to the hub.
  -- Observation and serial capture continue throughout the entire route.
@@ -332,6 +337,10 @@ emu.addEventCallback(function()
    if prior then emu.log('boulder-prior:'..prior) end
    for i=1,#blast,4 do emu.log('boulder-dma:'..i..':'..table.concat(blast,',',i,math.min(i+3,#blast))) end
    for i=1,#desert,16 do emu.log('cid-dma:'..#desert..':'..i..':'..table.concat(desert,',',i,math.min(i+15,#desert))) end
+   if portalStars then
+    if portalLast then emu.log('portal-last-star:'..portalLast) end
+    for i=1,#portalStars,20 do emu.log('portal-stars:'..#portalStars..':'..table.concat(portalStars,',',i,math.min(i+19,#portalStars))) end
+   end
    if lastStar then emu.log('world-last-star:'..lastStar) end
    for i=1,#stars,20 do emu.log('world-stars:'..#stars..':'..table.concat(stars,',',i,math.min(i+19,#stars))) end
    if #wipes>0 then emu.log('world-wipes:'..table.concat(wipes,',')) end

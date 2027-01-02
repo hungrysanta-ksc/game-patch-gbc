@@ -844,8 +844,8 @@
     },
     {
       "path": "tools/scene-roundtrip-audit.lua",
-      "bytes": 24552,
-      "sha256": "eaa9cd2dab28f53f498cb402396d54a340693b4bbd586c3feb1285aefc67e3f6",
+      "bytes": 25202,
+      "sha256": "02c421ca4bde4160711c5e89f92bf62c238b80facfe7389d8d31689a5b669327",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 146864,
-      "sha256": "dd7875301cdc5b5e736f29258353136dc6e1507ad9c9596e5adc0cc5d3097001",
+      "bytes": 147069,
+      "sha256": "d9a888b60d4bbb6d24a0da4972046c770e9f4914e10bbb1c85a81e7c737c59f5",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 400442,
-      "sha256": "82003b272c10755c6af5d99ee24f9df486efd49457d133ec9e2559c739260ad6",
+      "bytes": 401903,
+      "sha256": "ed514b26667de763cf2480316028c047a724f564f50d7272691a8f4f854f80dd",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5650,14 +5650,14 @@
     },
     {
       "path": "tools/summit-audit.mjs",
-      "bytes": 22171,
-      "sha256": "c5a5c218a39f7b5e69483ae21840a00c07f1df59f9b8fbf125212c584f04acfc",
+      "bytes": 23944,
+      "sha256": "92429b3caa967a81d2e5320ec238812d39ac9055b3fd0c478ace9c328c0084ea",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/dark-audit.mjs",
-      "bytes": 6493,
-      "sha256": "d6f79fbcbd5ea1ad3249cb6a2318131be89086226db89067a425ed49fb83a463",
+      "bytes": 6533,
+      "sha256": "28aa45c3d0157cb916036d67a3c23e9a962d2fe19737ed1b1919bb4b5af4d5f3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5680,14 +5680,14 @@
     },
     {
       "path": "tools/earth-route.mjs",
-      "bytes": 19662,
-      "sha256": "328345aaeff3968c83c4e6649531baddc78dd1cb776c849d7a01b76fee5f2086",
+      "bytes": 19976,
+      "sha256": "097a1e7bc225336aec9c81821b545435486b7fece9aeb24b75f0f6a68c24bbb9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-earth-journey.mjs",
-      "bytes": 9467,
-      "sha256": "841f38eb0abf99fafdf9dab8a73519d3349ac7c3d5317cf25498babd4f755000",
+      "bytes": 11674,
+      "sha256": "a0828e0468d8da347ee9c6236859da3cf81049b34df0f8faff0354bfc6f50198",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6094,8 +6094,8 @@
     },
     {
       "path": "tools/death-pool.mjs",
-      "bytes": 7839,
-      "sha256": "093ec40e1950319704a5f59030867184d805b70e334f77e3889fa41262664269",
+      "bytes": 7903,
+      "sha256": "c59eca0262a20c1620d856090263d3509bf58c2204067b80491b97272ec5ee65",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6118,8 +6118,8 @@
     },
     {
       "path": "tests/death-pool.test.mjs",
-      "bytes": 38596,
-      "sha256": "7f915255a3f35a331bcd67bc43483bb890071274226d4eaf2d9eade72039d67a",
+      "bytes": 38769,
+      "sha256": "262860b0f123a013f1d2da4dce04a7d47678e4b190b81b31e32cf1957c80e6a3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6910,8 +6910,8 @@
     },
     {
       "path": "tools/battle-final-assets.mjs",
-      "bytes": 5203,
-      "sha256": "700b777cfe7cefbf67bfebaa7c3847f3e2c95ab616fbb8e2d6a3bb004ba3a854",
+      "bytes": 5491,
+      "sha256": "2f279ef5d59ff1f91966e18a2a1aa1712bf9f5516f0f259a88ab267fcbba267d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6934,8 +6934,8 @@
     },
     {
       "path": "tools/verify-finale.mjs",
-      "bytes": 7897,
-      "sha256": "f60446c010ee7e6ec3348d2bbfcfd7c42132c16701940580b72c3931e6254f89",
+      "bytes": 8795,
+      "sha256": "28e1f779655364bbe946db68c7d3f11c1047136efd141f8c97bd87fbd11da9a6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -7018,8 +7018,8 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 337148,
-      "sha256": "10c20439a326cf689e36641271275336a228fa0f56bf96093817e9073392c88a",
+      "bytes": 342369,
+      "sha256": "1da59896d9ddcbd7faa6b77627a2227304972490027be6c2f087bf137e82e710",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
