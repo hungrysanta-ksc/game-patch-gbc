@@ -19,7 +19,7 @@ export function validCommand(s,f,loadout){const a=s[R.actor],r=s.subarray(a*64,a
  if(cmd<=1&&!(r[44]&24))return !mask||(!(r[48]&63)&&!!((r[48]&128)||(mask&240)));
  if((r[44]&24)||(r[2]&1)||![2,3,4,5,6,7].includes(cmd)||(a>=4&&[2,3,5,7].includes(cmd)))return false;
  if(cmd===6&&a<4&&s.subarray(R.types,R.types+8).every(x=>x===255))return false;
- if(a<4&&[2,3,5,6,7].includes(cmd)&&!mask)return true; // 9F87 fills both target bytes.
+ if(cmd!==4&&!mask)return true; // 9F87 fills both target bytes.
  if(!mask||(mask&(mask-1))||(r[48]&127))return false;let slot=0;while(!(mask&(128>>slot)))slot++;if(!(r[48]&128)&&slot>=4)return false;
  const t=slot+(r[48]&128?4:0),p=s.subarray(t*64,t*64+64);
  if(cmd!==4)return true;

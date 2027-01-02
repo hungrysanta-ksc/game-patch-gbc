@@ -100,8 +100,8 @@
     },
     {
       "path": "src/story-world.inc",
-      "bytes": 26724,
-      "sha256": "b5db4829a546c87cc8b0af5972895dca46a2e971202f5d2fa5e941684787fafd",
+      "bytes": 27558,
+      "sha256": "d584f382560620c7c3f8524824492e7cca18a23a07fd9a68319d1bcc2e32111b",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 145631,
-      "sha256": "98eb551d4d9f6947670fe1f9d2b84b83ea476d1e24c49e5bdc4594ab755d0293",
+      "bytes": 145975,
+      "sha256": "241522d1001e27d71cecb1a398420c42ec6f090e053b9527df0a241230740eaf",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3706,8 +3706,8 @@
     },
     {
       "path": "src/npc-dialogue.c",
-      "bytes": 29045,
-      "sha256": "821278c0ddbe85e4aa30444789d51519d68d3cb4e6566e20af181ea7e5918805",
+      "bytes": 29654,
+      "sha256": "0a7673f4791c07063067dabaa80fe6af6cc9b7f2cbf47c9aee807e6d946f290e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 36918,
-      "sha256": "a2993dc2c949db575df3719b0e864950aaf7691067ab4200f778df6d92b64ee8",
+      "bytes": 36975,
+      "sha256": "820fa7fca821776e7905fc3a7454e4a3e572c5c3ec8bfedec4ea986adf6a50ae",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4829,7 +4829,7 @@
     {
       "path": "spec/scene-resource-sources.json",
       "bytes": 48802,
-      "sha256": "202597e58cb9b4d246c4609b75ea5b0f6b5506ead7d311f1dc919ad36b6306af",
+      "sha256": "ce953d5f7ecd98758ae5ded7d68c303449750dd233823804ab6f330d2f43422a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 389754,
-      "sha256": "b897ce365ea2bd103264fb34730ca52091f0014b8417e8f7bb7919742c93d169",
+      "bytes": 391832,
+      "sha256": "c55cd224afddb6a5d6e6c001302586ec5778b121f21cbb450cb4aef90cb95b8c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5092,8 +5092,8 @@
     },
     {
       "path": "src/battle-command.c",
-      "bytes": 11690,
-      "sha256": "766df9d2a43484b4a4390b131c6273820a0f90f8f8f343debe784660237796fa",
+      "bytes": 11699,
+      "sha256": "e8c1d5c01ef06cf209983b16785dad60bbe8903b2d7fc207c8fbcbfdd716c542",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5140,8 +5140,8 @@
     },
     {
       "path": "tools/battle-command-source.mjs",
-      "bytes": 14667,
-      "sha256": "a9e3bef185aff46759335c96a505981f2693cd52fb9537c87f06228e54fff779",
+      "bytes": 14644,
+      "sha256": "3ac38ea5803a94d8dbf0af7d76289507e44776efbdd1eb6e4e91da12fe68bfab",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5158,8 +5158,8 @@
     },
     {
       "path": "tests/battle-command.test.mjs",
-      "bytes": 9460,
-      "sha256": "aa2047ce88c257c5f84c628e971376d77212e7bc06296597e35ed064b2eca1fe",
+      "bytes": 10061,
+      "sha256": "aa3f29cb9c214b14f76206305ac096f99a2226c3e1b7f63e9ba14168db3339b9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5566,8 +5566,8 @@
     },
     {
       "path": "tests/key-seals.test.mjs",
-      "bytes": 4909,
-      "sha256": "c685bec723829ef05bcb5b4349f18322c71ea1f61a33386aa7afa51f92132058",
+      "bytes": 5803,
+      "sha256": "745b5925ddd818e863ff968dd7ea9143be51eef83b562c7fa9128f10cf024ff9",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5662,8 +5662,20 @@
     },
     {
       "path": "tools/key-route.mjs",
-      "bytes": 18450,
-      "sha256": "9d84ca6d28e8369bd91610dc2ce68074b5eb0f629c65f5f2fade9c506e8133b6",
+      "bytes": 18871,
+      "sha256": "b7d4dbcf7a776e9c36153d3ea7e0581a723166dd0624ffdbcb936aa1f831b636",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/earth-route.mjs",
+      "bytes": 12818,
+      "sha256": "297af99c662c21bac4504f28cae6ed0e3a9240d9f389f71824c3e3c8cdb1cf77",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/verify-earth-journey.mjs",
+      "bytes": 4939,
+      "sha256": "b6245770c7b84b64e22e83ae479df2130b4b6b69209cb0a47b44aea9e64596b6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5692,8 +5704,8 @@
     },
     {
       "path": "tools/dark-route.mjs",
-      "bytes": 20993,
-      "sha256": "e4a8c5af8e2ea7e83ff39208a4436804894b0e5c053aab8aa9254615eb819769",
+      "bytes": 21214,
+      "sha256": "0d5a21e7861160a3a3cd05d3ddd3ffaa801430fa68637ba2bc92ed2a0116242f",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6994,20 +7006,20 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 307758,
-      "sha256": "a13591e63235bdc4c6ad091bb3657f1b2f6cb18c276c02719c995ac941e4fe61",
+      "bytes": 312529,
+      "sha256": "35bdce2697d28bf72ee08528886f24e88ab98bd3d569a246e30c29a58888fccf",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/campaign-resume.mjs",
-      "bytes": 73554,
-      "sha256": "9083dfb74d052c3310ab3f0a98171c1eb346ab02d52b70ca742ac16d115bf410",
+      "bytes": 74941,
+      "sha256": "c7eb61fd14118174907dc4905da6948b1098d1123a68df555b6ba28ae7d26185",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-vbam.py",
-      "bytes": 28645,
-      "sha256": "8aa66867eeeb36f966eac26243b43edbe282c11e700c23d79cd811d9a7c89fa5",
+      "bytes": 29743,
+      "sha256": "5e294c362296cd5d61e6bf633bc4ebf2eab57af630871829927b651060335919",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

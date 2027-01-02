@@ -110,3 +110,25 @@ test('E7 takes one key, a live slot and its persistent bit clear in source order
  assert.deepEqual(warps(94),[73,231]);
  assert.deepEqual(warps(108),[73,75]);
 });
+
+test('9274 / 9319 checks statue progress before the airship and Fang predicates',()=>{
+ for(const [i,bit] of [57,24,25,37].entries()){
+  const s=sourceInitialState(data),event=[29,31,32,33][i];
+  const set=(n,on)=>s[32+(n>>3)]=(s[32+(n>>3)]&~(1<<(n&7)))|(+on<<(n&7));
+  const read=vehicle=>{
+   const c=stateCpu(data),at=0x50010+data.readUInt16LE(0x58890+2*(11+i));
+   c.m.set(s,0x6000);c.m.set(data.subarray(at,at+64),0x7b00);
+   c.m[0x78]=3;c.m[0x42]=vehicle;c.call(0x9274);c.call(0x9319);
+   return c.m[0x6c];
+  };
+  set(38+i,false);set(bit,false);
+  assert.equal(read(0),[30,0,0,34][i]);
+  set(bit,true);
+  assert.equal(read(7),28);
+  assert.equal(read(0),event);
+  const sequence=commands(event).map(({op,operand})=>operand??op);
+  assert.deepEqual(sequence,[[159,160,158,161][i],206,224,5+i,225,38+i,255,255]);
+  set(38+i,true);
+  assert.equal(read(0),0);assert.equal(read(7),0);
+ }
+});

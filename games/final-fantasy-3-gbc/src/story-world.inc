@@ -54,6 +54,14 @@ static void switches(void){
   memcpy(map_workspace.collision+2u*to,map_workspace.collision+2u*from,2);
  }
 }
+/* EF 05..08 updates the same metatile binding that 8F43 restores
+ * on reload. Both statues share a row, so publish it just once. */
+void ff3_statue(uint8_t effect) BANKED {
+ uint16_t cell=(uint16_t)(field.y+7)*32+field.x+7;
+ ff3_game_state[46]|=1<<(effect-4);
+ switches();
+ ff3_field_refresh_tile(cell,map_workspace.tiles[cell]);
+}
 #define TRAVEL_BASE (field.world==2?0x6f40u:0x5540u)
 #else
 #define TRAVEL_BASE 0x5540u
@@ -259,7 +267,7 @@ uint8_t ff3_ride_tick(void) BANKED {
 #ifdef FF3_PAIRED
  /* C72C only arms the script. C148 -> C1EE -> C247 first reaches
   * D219 after the accepted flight step has completed. */
- if(npc_active&&(npc_event==35||npc_event==36||npc_event==37||npc_event==41||npc_event==42||npc_event==9||(npc_event>=17&&npc_event<=19)||npc_event==22||npc_event==24)){field.mode=3;field.pressed=0;return 1;}
+ if(npc_active&&((npc_event>=29&&npc_event<=33)||npc_event==35||npc_event==36||npc_event==37||npc_event==41||npc_event==42||npc_event==9||(npc_event>=17&&npc_event<=19)||npc_event==22||npc_event==24)){field.mode=3;field.pressed=0;return 1;}
 #endif
  if(field.trigger)return 0;
  if(ride_wait){ride_wait--;return 1;}
@@ -325,7 +333,16 @@ static uint8_t travel(uint8_t x,uint8_t y){
   /* C6DF/C911 consumes a world event before C1CE checks the gate.
    * A vacant trigger is walkable. FB supplies an entrance; EF 01
    * runs on the next idle tile, not at the instant of collision. */
-  if(field.world==3&&field.property==143){
+  if(field.world==3&&field.property>=139&&field.property<=142){
+   /* 9319 checks the opened flag before vehicle and Fang switches.
+    * Keep a sealed row impassable for aircraft and missing Fangs. */
+   id=field.property-139;
+   if(!(ff3_game_state[36+(id>=2)]&(1<<((38+id)&7)))){
+    if(v||!(id==0?ff3_game_state[39]&2:id==3?ff3_game_state[36]&32:ff3_game_state[35]&(1<<(id-1))))return 0;
+   }
+   if(!ff3_npc_trigger(3,11+id,ff3_game_state))return 0;
+   a=0;
+  }else if(field.world==3&&field.property==143){
    /* C911 / 9319, trigger 15. With switch 42 set the swamp
     * has no script. Without it FB 1F enters the sinking scene. */
    if(!ff3_npc_trigger(3,15,ff3_game_state))return 0;

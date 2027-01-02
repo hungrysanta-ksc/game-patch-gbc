@@ -200,7 +200,7 @@ files.push('tests/xande-battle.test.mjs','tests/xande-field.test.mjs','tests/xan
  'tools/summit-planes.mjs','tools/xande-source.mjs');
 files.push('tests/eureka-guardians.test.mjs','tests/eureka-town.test.mjs','tests/tower-mirror.test.mjs',
  'tools/tower-mirror-source.mjs','tools/verify-eureka-shops.mjs','tools/verify-eureka.mjs','tools/verify-tower-mirror.mjs');
-files.push('tests/doga-keys.test.mjs','tests/doga-grotto.test.mjs','tools/key-route.mjs','tools/verify-doga-keys.mjs');
+files.push('tests/doga-keys.test.mjs','tests/doga-grotto.test.mjs','tools/key-route.mjs','tools/earth-route.mjs','tools/verify-earth-journey.mjs','tools/verify-doga-keys.mjs');
 files.push('tests/dark-cave.test.mjs','tests/falgabard.test.mjs','tests/invincible-mountain.test.mjs','tools/dark-route.mjs','tools/verify-dark-cave.mjs');
 files.push('tests/ruins-road.test.mjs','tests/une-awakening.test.mjs','tests/invincible-claim.test.mjs','tools/une-route.mjs','tools/verify-une.mjs');
 files.push('tests/seabed-branches.test.mjs','tests/seabed-passages.test.mjs');
