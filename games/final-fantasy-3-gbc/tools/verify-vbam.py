@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False, saronia=False, castle=False):
+          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -157,6 +157,23 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                     'Expected a post-Garuda party of four Dragoons at the castle')
             run(6, direction)
             run(100)
+        elif manor:
+            start = location(before)
+            require(start == (127, 191) and destination == 57 and direction == 5
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
+                    and battery[11] == 7 and battery[41] & 1 and battery[32] & 64
+                    and battery[1:4] == bytes([126, 192, 3]), 'Expected Doga and the parked Nautilus')
+            run(6, direction)
+            run(100)
+            require(location(read('field', 80)) == (127, 192) and read('story_world')[0], 'Manor exit step')
+            run(6, 4)
+            run(200)
+            steps = 2
+            current = read('field', 80)
+            require(not read('story_world')[0] and not current[79] and not current[19]
+                    and not read('story_transition')[0] and not read('npc_active')[0]
+                    and tuple((v + 7) & 63 for v in current[:2]) == (10, 3)
+                    and read('ff3_game_state', 12)[11] == 7, 'Doga manor reentry')
         elif saronia:
             # The crashed ship is gone. Approach the same gate from the
             # south on foot. Event 38 goes directly to room 48.
@@ -322,6 +339,8 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             require(location(after) == (82, 70) and read('story_world')[0] and not after[79]
                     and not read('story_transition')[0] and not read('npc_active')[0], 'Castle exit step')
             result.update(world=after[23], vehicle=after[79], start=start, end=location(after), guest=battery[11])
+        if manor:
+            result.update(world=after[23], start=start, entrance=(10, 3), guest=battery[11], ship=(126, 192))
         if saronia:
             result.update(world=after[23], vehicle=after[79], start=start, entrance=(16, 22))
         if island:
@@ -376,6 +395,7 @@ if __name__ == '__main__':
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
+    route.add_argument('--doga-manor', action='store_true', help='Reenter the manor with Doga using --direction down --map 57')
     route.add_argument('--garuda-castle', action='store_true', help='Walk south after Garuda with --direction down --map 255')
     route.add_argument('--free-enterprise', action='store_true', help='Fly north after Goldor with --direction up --map 255')
     route.add_argument('--goldor-road', action='store_true', help='Leave Amur with marsh shoes using --direction down --map 255')
@@ -385,4 +405,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor)))

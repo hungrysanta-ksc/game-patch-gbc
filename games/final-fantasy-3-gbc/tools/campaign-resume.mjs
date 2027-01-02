@@ -395,6 +395,11 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(q.storyShots.some(s=>s.label==='nautilus-air')){
+  check(q.entries.length>0&&rewards.length===q.entries.length&&
+   results.every(s=>s.result===64&&s.formation>=267&&s.formation<=270),'All wind corridor encounters won');
+  return {rewards,results:results.map(s=>[s.formation,s.result])};
+ }
  if(q.storyShots.some(s=>s.label==='garuda-start')){
   check([380,361].every(id=>rewards.filter(r=>r.formation===id).length===1),'Alus and Garuda victories');
   return {rolls:cityRolls(data,q),rewards,results:results.map(s=>[s.formation,s.result])};

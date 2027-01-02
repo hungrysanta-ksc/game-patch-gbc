@@ -1,4 +1,5 @@
-import {sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
+import {encounterEntryOriginal} from './encounter-entry-source.mjs';
+import {sourceMedicine,sourceJobChange,sourceMenuClear,sourceEquip,sourceUnequip} from './field-jobs-source.mjs';
 import {battleCpu} from './battle-placement-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {bossPages} from './shrine-audit.mjs';
@@ -352,4 +353,118 @@ export async function auditGarudaCampaign(data,q,sound,local,log,profiles,prepar
   'D219 E2BC inn exit');
  check(state('garuda-done').equals(state('save-before')),'Victory state at the castle gate');
  return {...city,battles,pages,songs,labels:captures.map(s=>s.label),pixels,dialoguePixels};
+}
+
+export const westPassage=(g,map,s)=>{
+  if(map!==283||!['secret','secret-back'].includes(s.label))return;
+  g.layout=[...g.layout];
+  const id=g.selection[map][0],t=g.layout[id]=Buffer.from(g.layout[id]);
+  // Each D6/D7 opens only the first remaining matching cell.
+  for(const tile of [91,92,91,92]){
+   const i=t.indexOf(tile);if(i>=0)t[i]+=2;
+  }
+ };
+
+export async function auditNautilus(data,q,startFrame,firstBattle){
+ const shot=label=>q.storyShots.find(s=>s.label===label);
+ const pages=prefix=>[...new Set(q.storyShots.filter(s=>s.label.startsWith(prefix)).map(s=>s.text))].join();
+ const f=n=>Buffer.from(shot(n).field,'hex'),party=n=>Buffer.from(shot(n).state,'hex');
+ const loc=n=>[f(n)[24],...[0,1].map(i=>shot(n).world?(shot(n).origin[i]+f(n)[i]+7)&255:(f(n)[i]+7)&63)];
+ const path={gallery:[24,26,3],throne:[26,5,9],treasury:[23,10,30],'vault-lower':[39,13,4],courtyard:[22,15,14],
+  hangar:[31,5,29],unlocked:[22,20,18],'castle-exit':[255,82,69],'nautilus-port':[255,83,71],
+  'nautilus-air':[255,83,71],'wind-gate':[255,96,219],'wind-inside':[255,96,217],
+  'doga-overhead':[255,126,192],'doga-parked':[255,126,192],'doga-manor':[57,10,3]};
+ for(const [name,expected]of Object.entries(path))check(f(name)[23]===3&&loc(name).join()===expected.join(),'Landing '+name+' '+loc(name));
+ const ids=n=>pages(n+'-text-'),ops=id=>decodeEvent(data,data.readUInt16LE(0x58610+2*id)).commands;
+ const apply=(n,id)=>scriptState(data,{fieldWorld:3},party(n),ops(id));
+ check(ids('king')==='903'&&ids('engineers')==='910,158,911'&&ids('engineers-again')==='912','King and engineer dialogue');
+ const {groups}=makeMapAssets(data,{verify:false});
+ let loot=party('treasury');
+ for(const [map,x,y,name]of [[23,9,30,'s'],[23,9,29,'m'],[23,9,28,'n'],[39,26,15,'inner']]){
+  const box=originalTreasure(data,loot,3,map,x,y,groups);
+  check(box?.tile===125&&Number(ids('vault-'+name))===box.text,'EA3D chest '+name);
+  loot=box.state;
+ }
+ check(loot.equals(party('vault-full')),'Castle rewards and chest switches');
+ const ship=apply('hangar',159);
+ check(!(party('hangar')[32]&64)&&(ship[32]&64)&&ship.equals(party('received'))&&ship.equals(party('unlocked')),'Engineer switch and repeated talk');
+ check(ship.subarray(0,4).equals(Buffer.of(0,83,71,3))&&f('nautilus-port')[79]===0&&f('nautilus-air')[79]===6,'Dormant Enterprise slot becomes Nautilus');
+ check(!(party('wind-gate')[47]&1)&&apply('wind-gate',41).equals(party('wind-inside'))&&(party('wind-inside')[47]&1),'F2 78 and C3');
+ const r=worldRegion(data,ship),flight=q.commands.filter(t=>Buffer.from(t.before,'hex')[79]===6);
+ // A neutral frame between every input restarts the first half-speed step.
+ check(flight.length===179&&flight.every(t=>2*t.speed===r.travel[6][1]&&Buffer.from(t.after,'hex')[79]===6),'Nautilus movement');
+ const afterGate=flight.slice(122);
+ let x=96,y=217,encounters=0;
+ const cpu=stateCpu(data),m=cpu.m;cpu.banks=[46,61,62,63];m.set(party('wind-inside'),0x6000);
+ m[0x78]=3;m[0x42]=6;
+ const gate=f('wind-inside');
+ m[0xf5]=gate[14];m[0xf6]=gate[15];m[0xf7]=gate[76];
+ check(flight.slice(0,122).every(t=>{const a=Buffer.from(t.before,'hex'),b=Buffer.from(t.after,'hex');return b[10]!==32&&a[14]===b[14]&&a[15]===b[15]&&a[76]===b[76];}),'No sky encounters outside the wind');
+ for(const step of afterGate){
+  const pre=Buffer.from(step.before,'hex'),post=Buffer.from(step.after,'hex'),d=post[4];
+  check(pre[14]===m[0xf5]&&pre[15]===m[0xf6]&&pre[76]===m[0xf7],'Continuous sky encounter cursor');
+  m[0x27]=x-7;m[0x28]=y-7;m[0xab]=m[0x6c]=0;
+  x+=(d===1)-(d===2);y+=(d===4)-(d===8);
+  const cell=r.cells[256*y+x];
+  check((r.collision[cell*2]&208)===64,'Traversable corridor '+x+','+y);
+  cpu.call(0xbc68);
+  check(post[14]===m[0xf5]&&post[15]===m[0xf6]&&post[76]===m[0xf7]&&post[10]===(pre[76]===m[0xf7]?0:32),'BC68 cursor '+x+','+y);
+  if(post[10]===32){
+   const e=q.entries[firstBattle+encounters++];
+   const original=encounterEntryOriginal(data,e.formation,e.seed,Buffer.from(e.party,'hex'));
+   check(e.formation===256+m[0x6a]&&e.terrain===r.collision[2*cell+1]&&e.type===original.type&&
+    e.counts===Buffer.from(original.counts).toString('hex')&&Buffer.from(e.monsters,'hex').subarray(8).equals(Buffer.from(original.ids)),'BC68 sky encounter '+encounters);
+  }
+ }
+ check(x===126&&y===192&&f('doga-overhead')[79]===6&&f('doga-parked')[79]===0&&
+  party('doga-parked').subarray(1,4).equals(Buffer.of(x,y,3)),'Landing and parking');
+ const [foot,door]=q.commands.slice(q.commands.lastIndexOf(flight.at(-1))+1,q.commands.lastIndexOf(flight.at(-1))+3).map(t=>Buffer.from(t.after,'hex'));
+ m.set(party('doga-parked'),0x6000);m[0x42]=0;m[0x27]=x-7;m[0x28]=y-7;cpu.call(0xbc68);
+ check(encounters>0&&q.entries.length===encounters+firstBattle&&foot[79]===0&&foot[4]===8&&foot[10]===0&&
+  foot[14]===m[0xf5]&&foot[15]===m[0xf6]&&foot[76]===m[0xf7]&&door[4]===1&&door[10]===128&&
+  r.collision[r.cells[191*256+127]*2+1]===7,'BC68 on foot and Doga gate');
+ check(ids('doga')==='55,56,57,58,226'&&ids('advice0')==='213'&&ids('advice1')==='214','Doga event and alternating advice');
+ const joined=apply('doga-text-0',84);joined[11]=ops(84).find(t=>t.op===238).operand;
+ check(joined[11]===7&&joined.equals(party('doga-follow'))&&joined.equals(party('doga-ready'))&&(joined[41]&1),'Doga guest and switches');
+ const captures=q.storyShots.filter(s=>s.frames>=startFrame&&s.flight?.submitted&&s.label!=='saved');
+ const pixels=await auditLandings(data,r,{home:q.home,storyShots:captures},westPassage);
+ check(captures.length>=20&&pixels===captures.length*160*144,'All castle and flight snapshots');
+ return {pixels,steps:q.commands.length,air:flight.length,encounters,formations:q.entries.slice(firstBattle).map(e=>e.formation),labels:captures.map(s=>s.label)};
+}
+
+export async function auditNautilusCampaign(data,q,sound,local){
+ const {shot,state,f,xy,calls}=events(data,q,sound);
+ const {groups}=makeMapAssets(data,{verify:false});
+ const loc=l=>[f(l)[24],...(shot(l).world?xy(l):[...f(l).subarray(0,2)].map(v=>(v+7)&63))];
+ for(const [name,expected] of Object.entries({
+  resumed:[255,82,69],castle:[22,15,30],west:[27,5,8],secret:[27,8,3],west2:[28,20,20],
+  west3:[29,3,2],west4:[30,14,2],'secret-back':[27,11,6],'west-return':[22,10,18],
+  bedroom:[23,5,10],passage:[23,6,6],'doga-ready':[57,10,6],'save-closed':[255,127,191]
+ }))check(f(name)[23]===3&&loc(name).join()===expected.join(),'Castle or manor position '+name+' '+loc(name));
+ let recovered=state('resumed'),rng=f('resumed').subarray(14,16);
+ for(const actor of [0,0,1,2]){
+  const slot=recovered.subarray(192,224).indexOf(167);
+  check(slot>=0,'Hi-Potion in the Garuda save');
+  const use=sourceMedicine(data,recovered,actor,slot,...rng);
+  check(use.result===1,'C711 field healing');
+  recovered=use.state;rng=use.rng;
+ }
+ check(Buffer.from(rng).equals(f('castle-rested').subarray(14,16))&&
+  ['castle-rested','castle','west','secret','west4'].every(l=>state(l).equals(recovered)),'Four field medicines and no repeated Garuda');
+ const box=originalTreasure(data,recovered,3,30,21,12,groups);
+ check(box?.item===169&&box.text===shot('westbox-text-0').text&&
+  ['west-end','secret-back','west-return','bedroom','throne','treasury'].every(l=>state(l).equals(box.state)),
+  'EA3D west chest and both switches');
+ check(state('vault-full').equals(state('hangar'))&&state('received').equals(state('nautilus-air')),
+  'Existing party and ship slot across the courtyard');
+ const castleSongs=sound.requests.slice(shot('castle-rested').serial,shot('hangar').serial).filter(r=>r.op===2);
+ check(castleSongs.length>=10&&castleSongs.every(r=>r.arg===5)&&calls('hangar','received')==='2/50,4/126,2/23,4/126'&&
+  calls('nautilus-port','nautilus-air')==='7/45,2/10,7/39'&&calls('doga-overhead','doga-parked')==='7/36,2/30,8/127'&&
+  calls('doga-manor','doga-follow')==='2/61,4/126,2/44,4/126','Castle, ship and Doga sound calls');
+ check(state('doga-ready').equals(state('save-before'))&&state('save-closed')[11]===7&&state('save-closed')[20]===25,
+  'Doga leaves the manor with the party');
+ const result=await auditNautilus(data,q,0,0);
+ const pages=q.storyShots.filter(t=>t.label.includes('-text-')&&t.text!==345);
+ const dialoguePixels=await dialogueWindows(data,q,local,pages);
+ return {...result,dialoguePixels,castleSongs:castleSongs.length,chests:5};
 }
