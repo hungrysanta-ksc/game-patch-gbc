@@ -126,3 +126,20 @@ export function prepareTimeTest(data,previous){
  return {slot,position,state,battery,romSha256:previous.romSha256,
   preparation:{elixirs:98,phoenixDowns:97,original:hash(previous.battery),prepared:hash(battery)}};
 }
+
+export function prepareUneTest(data,source,level){
+ check(level===undefined||Number.isInteger(level)&&level>26&&level<=99&&(level-26)%3===0,'Ruins level');
+ const previous=level?prepareBossTest(data,source,level):source;
+ const {slot,position,state:old}=previous;
+ check(slot===1&&position.join()==='3,6,36,139'&&previous.battery.length===32768&&old.length===1024&&
+  previous.battery.subarray(0,1024).equals(old)&&sourceValid(data,old,slot)&&old[20]===27&&
+  !old[27]&&!old[11]&&(old[41]&2)&&old.subarray(192,224).includes(162)&&
+  [11,8,8,3].every((job,i)=>old[256+64*i]===job&&source.state[257+64*i]===25),'Expected Lute save');
+ const next=Buffer.from(old);
+ next[27]=88; // Two Thieves (32 each) and one White Mage (24) to Dragoon.
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,slot)&&battery.every((v,i)=>i===26||i===27||v===previous.battery[i]),'Only CP and checksum');
+ return {slot,position,state,battery,romSha256:previous.romSha256,
+  preparation:{...previous.preparation,capacity:88,original:hash(source.battery),prepared:hash(battery)}};
+}
