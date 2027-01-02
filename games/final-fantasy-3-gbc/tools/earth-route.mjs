@@ -1,16 +1,20 @@
 import {surfacePaths} from './key-route.mjs';
 import {labyrinthPaths,towerPaths} from './story-field-source.mjs';
-import {descentFor} from './verify-eureka.mjs';
+import {elderRoom,weaponRooms} from './encounter-catalog.mjs';
+import {battleCpu} from './battle-placement-source.mjs';
+import {physicalRng} from './battle-physical-source.mjs';
+import {auditShops} from './verify-eureka-shops.mjs';
+import {descentFor,passage241} from './verify-eureka.mjs';
 import {sourceSeal,sourceValid,stateCpu} from './state-source.mjs';
 import {sourceJobChange,sourceMedicine} from './field-jobs-source.mjs';
-import {scriptState} from './story-field-audit.mjs';
+import {scriptState,storyTrace} from './story-field-audit.mjs';
 import {decodeEvent} from './registry-core.mjs';
 import {auditRestores} from './dark-route.mjs';
 import {worldRegion} from './world-source.mjs';
 import {auditLandings} from './division-route.mjs';
 import {makeMapAssets} from './map-assets.mjs';
 import {prepareBossTest} from './boss-preparation.mjs';
-import {check} from './source.mjs';
+import {check,hash} from './source.mjs';
 
 export function earthRoute(data,state,last){
  const dark=[],add=(name,path,map=255)=>dark.push({name,path,map});
@@ -54,21 +58,43 @@ export function earthSupplies(data,original,romSha256){
 
 // Level and supplies are confined to a fresh test battery. Do not move the
 // party or modify either key, a vehicle, or the backup generation.
-export function towerSupplies(data,previous,level){
+export function towerSupplies(data,previous,level,tour=false){
  const {state:before,position}=previous;
  check(position.join()==='3,0,189,38'&&before[20]===31&&!before[214]&&!before[246]&&
   !before.subarray(192,224).includes(170)&&[157,163].every(id=>before.subarray(192,224).includes(id)),'Tower checkpoint');
  check(level>=53&&level<=98&&(level-50)%3===0,'Raise by three levels per retry');
  const test=prepareBossTest(data,previous,level),next=Buffer.from(test.state);
  next[214]=170;next[246]=99;
+ const permitted=[26,214,246];
+ if(tour)for(const [slot,id] of [[215,171],[216,174]]){
+  check(!next[slot]&&!next[slot+32]&&!next.subarray(192,224).includes(id),'Space for field remedies');
+  next[slot]=id;next[slot+32]=99;permitted.push(slot,slot+32);
+ }
  const state=sourceSeal(data,next,position),battery=Buffer.from(test.battery);
  state.copy(battery);
- check(sourceValid(data,state,1)&&state.subarray(0,256).every((v,i)=>[26,214,246].includes(i)||v===before[i])&&
+ check(sourceValid(data,state,1)&&state.subarray(0,256).every((v,i)=>permitted.includes(i)||v===before[i])&&
   battery.subarray(512).equals(previous.battery.subarray(512)),'Unchanged progress and gear');
- return {...test,state,battery};
+ return {...test,state,battery,preparation:{...test.preparation,prepared:hash(battery)}};
 }
 
-export async function auditEarthRoad(data,q,sound,last){
+// Compare the original single-enemy record with the record still in
+// battle WRAM before the victory handoff. HP, status and action cursor
+// change during combat. Max HP and the A732 program must survive.
+function auditGuardians(data,q){
+ for(const {formation,monster} of [elderRoom(data),...weaponRooms(data)]){
+  const i=q.entries.findIndex(e=>e.formation===formation);
+  const win=q.victories.find(s=>s.label==='campaign-'+i);
+  check(win&&Buffer.from(q.entries[i].monsters,'hex')[8]===monster,'Weapon room monster '+formation);
+  const c=battleCpu(data,0x18);
+  c.m[0x7d6b]=monster;c.m.set(physicalRng(data),0x7be3);
+  c.a=c.y=0;c.call(0xa4f6);
+  const ref=Buffer.from(c.m.subarray(0x7675,0x76b5)),enemy=Buffer.from(win.records,'hex').subarray(256,320);
+  check(enemy.readUInt16LE(5)===ref.readUInt16LE(5)&&enemy.subarray(55).equals(ref.subarray(55)),
+   'Original max HP and attack program '+formation);
+ }
+}
+
+export async function auditEarthRoad(data,q,sound,last,tour){
  const unpack=h=>Buffer.from(h,'hex'),shot=name=>{
   const found=q.storyShots.filter(s=>s.label===name);
   check(found.length===1,'Unique '+name);
@@ -77,7 +103,7 @@ export async function auditEarthRoad(data,q,sound,last){
  const party=name=>unpack(shot(name).state),field=name=>unpack(shot(name).field);
  const supplied=party('resumed'),boss=last?368:364;
  const returns=q.shots.filter(s=>s.label==='return'),index=q.entries.findIndex(e=>e.formation===boss);
- check(index>=0&&returns[index].frames-q.entries[index].frames<=35836,'Ten-minute boss limit');
+ check(index>=0&&returns.length===q.entries.length,'Event battle and all returns');
  check(q.stack.untouched>32&&q.stack.guard==='a7'.repeat(16),'DE00 stack and guard');
  // The open save overlay is covered by auditCampaignSave. Compare the
  // world before opening it and again after it closes.
@@ -94,15 +120,21 @@ export async function auditEarthRoad(data,q,sound,last){
  const apply=(initial,commands)=>scriptState(data,{fieldWorld:3},initial,commands);
  const objects=label=>unpack(shot(label).part1);
  const qty=(record,id)=>record.subarray(192,224).reduce((n,v,i)=>n+(v===id?record[224+i]:0),0);
- const soundOrder=list=>{
-  let n=-1;
+ const soundOrder=(list,start=0,end=sound.requests.length)=>{
+  let n=start-1;
   for(const [op,arg] of list){
    n=sound.requests.findIndex((r,i)=>i>n&&r.op===op&&r.arg===arg);
-   check(n>=0,'Missing sound or cue '+op+'/'+arg);
+   check(n>=0&&n<end,'Missing sound or cue '+op+'/'+arg);
   }
  };
  const cpu=stateCpu(data),m=cpu.m;
 
+ const switchShot=tour?shot('eureka-switch'):null,open=switchShot?passage241(data,g):null;
+ const guardians=tour?tour.filter(t=>t.challenge).map(t=>t.challenge):[];
+ const events=[boss,...guardians.map(h=>h.formation)];
+ check(q.entries.filter(e=>events.includes(e.formation)).map(e=>e.formation).join()===events.join(),'Unique story battles in sequence');
+ const durations=q.entries.map((e,i)=>[e.formation,returns[i].frames-e.frames]);
+ check(durations.every(([,n])=>n>0&&n<35836),'Battle duration from entry to return');
  let rolls=0;
  const fights=[];
  for(const step of q.commands){
@@ -113,7 +145,8 @@ export async function auditEarthRoad(data,q,sound,last){
   }
   const tiles=g.layout[g.selection[index][0]],col=g.collision[g.properties[index][0]>>5];
   const x=(b[0]+7)&63,y=(b[1]+7)&63;
-  const tile=tiles[32*y+x];
+  const changed=map===241&&open&&a.readUInt16LE(28)>=field('eureka-switch').readUInt16LE(28);
+  const tile=(changed?open:tiles)[32*y+x];
   const prop=col[2*tile];
   check(x===b[11]&&y===b[12]&&step.speed===1&&a[23]===3,'Room motion '+map);
   if(prop&128){
@@ -131,14 +164,15 @@ export async function auditEarthRoad(data,q,sound,last){
   if(b[10]===32)fights.push(256+b[77]);
   rolls++;
  }
- check(fights.join()===q.entries.filter(e=>e.formation!==boss).map(e=>e.formation).join(),'All ordinary world and dungeon formations');
- function eventBattle(script,from,to){
-  const list=ops(script),f7=list.findIndex(o=>o.op===247),e=q.entries[index],site=shot('dispatch-'+boss).flight;
+ check(fights.join()===q.entries.filter(e=>!events.includes(e.formation)).map(e=>e.formation).join(),'All ordinary world and dungeon formations');
+ function eventBattle(script,from,to,id=boss){
+  const index=q.entries.findIndex(e=>e.formation===id);
+  const list=ops(script),f7=list.findIndex(o=>o.op===247),e=q.entries[index],site=shot('dispatch-'+id).flight;
   const initial=party(from);
   // 9274 updates vehicle switches before 9319 selects field trigger 62.
   if(script===92)initial[47]&=195;
   check(site.script===script&&site.world===3&&site.resume===list[f7+1].offset-0x58010&&
-   256+list[f7].operand===boss&&apply(initial,list.slice(0,f7)).equals(unpack(e.party)),
+   256+list[f7].operand===id&&apply(initial,list.slice(0,f7)).equals(unpack(e.party)),
    'Exact F7 continuation '+script);
   check(shot(to).pc===list.at(-1).offset-0x58010+1&&
    apply(unpack(returns[index].party),list.slice(f7+1)).equals(party(to)),'Post-battle FF '+script);
@@ -155,7 +189,7 @@ export async function auditEarthRoad(data,q,sound,last){
   return Buffer.from(c.m.subarray(0x6000,0x6400));
  }
 
- const recovery=auditRestores(data,q,party,field);
+ const recovery=auditRestores(data,q,party,field,tour?[171,174]:[]);
  recovery.needles=Number(!last)+q.storyShots.filter(s=>/^used-\d+-\d+-170$/.test(s.label)).length;
  if(!last){
   const needle=sourceMedicine(data,supplied,2,2,...field('resumed').subarray(14,16));
@@ -220,11 +254,75 @@ export async function auditEarthRoad(data,q,sound,last){
   soundOrder([[2,7],[7,89],[7,89],[2,23],[4,126]]);
   jobMenu('guardian-return','final-jobs','recheck',22);
  }
+ if(tour){
+  check(last&&q.done&&q.boots===1&&events.join()==='368,369,367,366,365','One continuous guardian tour');
+  auditGuardians(data,q);
+  const care=shot('altar-care');
+  const arc=[];
+  for(const s of q.storyShots.filter(s=>s.frames>=shot('recheck').frames&&s.label.startsWith('use-'))){
+   const [,entry,actor,item]=s.label.split('-').map(Number);
+   const before=unpack(s.state),done=party(s.label.replace('use-','used-')),off=258+64*actor;
+   if(item===169){
+    check(before[off]&128&&!before.readUInt16LE(off+10)&&done[off]===(before[off]&127)&&
+     done.readUInt16LE(off+10)===1,'A033 revival preserves other ailments');
+    if(actor===1)arc.push(q.entries[entry-1].formation);
+   }
+   if(item===171||item===174){
+    const mask=item===171?32:4;
+    check(before[off]&mask&&done[off]===(before[off]&~mask),'Specific field remedy '+item);
+   }
+  }
+  recovery.arcRevivedAfter=arc;
+  recovery.toadCures=q.storyShots.filter(s=>/^used-\d+-\d+-171$/.test(s.label)).length;
+  recovery.blindCures=q.storyShots.filter(s=>/^used-\d+-\d+-174$/.test(s.label)).length;
+  for(const label of ['altar-care',...guardians.map(h=>'guardian-'+h.formation+'-ready')]){
+   const p=party(label);
+   for(const off of [258,322,386,450]){
+    check(!(p[off]&228)&&p.readUInt16LE(off+10)>0&&p.readUInt16LE(off+10)===p.readUInt16LE(off+12),
+     'Standing party and restored HP '+label);
+   }
+  }
+  if(supplied[257]+1===53){
+   check(arc.join()==='337,366'&&party('guardian-366-return')[322]&128&&
+    !party('guardian-366-ready')[322],'Arc raised after the normal encounter and Kunoichi');
+  }
+  for(const {formation:id,script,map,x,y,npc,slot,reward,text,end} of guardians){
+   const name='guardian-'+id,from=name+'-before',to=name+'-return',repeat=name+'-recheck';
+   atCell(from,map,x,y);eventBattle(script,from,to,id);
+   const before=party(from),after=party(to);
+   check(lines(name)===String(text)&&lines(name+'-end')===String(end)&&
+    qty(party(name+'-text-0'),165)===qty(before,165)+1&&qty(after,165)===qty(before,165)&&
+    objects(from)[slot]===npc&&!objects(repeat)[slot]&&qty(after,reward)===qty(before,reward)+1&&
+    after.equals(party(repeat))&&shot(repeat).pc===shot(to).pc,'Reservation, reward and removal '+id);
+   const trace=storyTrace(data,{event:script,index:ops(script).findIndex(o=>o.op===247),song:g.properties[256+map][10]});
+   const stop=shot(to).serial;
+   check(JSON.stringify(sound.requests.slice(stop-trace.sound.length,stop).map(r=>[r.op,r.arg]))===JSON.stringify(trace.sound),
+    'Post-battle cues '+id);
+  }
+  atCell('shop-arrival',241,9,19);
+  check(care.frames<shot('shop-arrival').frames&&shot('eureka-done').frames<shot('guardian-369-before').frames,
+   'Visit both springs and the stores before Guardian');
+  auditShops({arrival:'shop-arrival',data,shot,party,atCell,lines,soundOrder:list=>soundOrder(list,shot('shop-arrival').serial,shot('eureka-done').serial)});
+  for(const [room,parent,x,y] of [[241,240,14,4],[240,239,12,15],[239,238,15,25],[238,237,3,30],
+   [237,236,7,31],[236,232,23,31],[232,231,15,29],[231,231,15,5]]){
+   atCell('climb-'+room,parent,x,y);
+  }
+  atCell('eureka-back',75,14,10);atCell('tower-back',156,15,18);atCell('tower-ready',156,15,18);
+  const final=party('tower-ready');
+  check([20,56,54,55,64].every(k=>qty(final,k)===qty(supplied,k)+1)&&
+   !(final[179]&124)&&(final[33]&31)===31&&(final[41]&12)===12&&
+   !qty(final,157)&&!qty(final,163)&&final.equals(party('tower-back')),'Permanent equipment, flags and control');
+ }
  const pixels=await auditLandings(data,w,{home:q.home,storyShots:captures},(groups,map,s)=>{
+  if(map===497&&open&&s.frames>=switchShot.frames){
+   groups.layout=groups.layout.slice();
+   groups.layout[groups.selection[map][0]]=open;
+  }
   if(!s.world)return;
   const current=worldRegion(data,unpack(s.state));
   groups.metas=[current.meta];groups.attributes=[current.attr];
  });
  check(pixels===captures.length*160*144,'Every captured LCD');
- return {recovery,pixels,rolls,boss,bossFrames:returns[index].frames-q.entries[index].frames};
+ return {recovery,pixels,rolls,storyFrames:durations.filter(([id])=>events.includes(id)),
+  longest:Math.max(...durations.map(([,n])=>n)),boss,bossFrames:returns[index].frames-q.entries[index].frames};
 }
