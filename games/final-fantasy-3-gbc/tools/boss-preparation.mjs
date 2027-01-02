@@ -108,3 +108,21 @@ export function prepareCircleTest(data,previous){
  return {slot,position,state,battery,romSha256:previous.romSha256,
   preparation:{capacity:18,original:hash(previous.battery),prepared:hash(battery)}};
 }
+
+export function prepareTimeTest(data,previous){
+ const {slot,position,state:old}=previous;
+ check(slot===1&&position.join()==='3,0,119,185'&&previous.battery.length===32768&&old.length===1024&&
+  previous.battery.subarray(0,1024).equals(old)&&sourceValid(data,old,slot)&&old[20]===26&&
+  !old[11]&&(old[32]&192)===192&&[11,8,8,3].every((job,i)=>old[256+64*i]===job),'Expected circle save');
+ const next=Buffer.from(old),counts=[];
+ for(const [id,n]of [[168,1],[169,2]]){
+  const at=next.subarray(192,224).indexOf(id);
+  check(at>=0&&next[224+at]===n,'Prior recovery stock');
+  counts.push(224+at);next[224+at]=99;
+ }
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,slot)&&battery.every((v,i)=>i===26||counts.includes(i)||v===previous.battery[i]),'Only recovery counts and checksum');
+ return {slot,position,state,battery,romSha256:previous.romSha256,
+  preparation:{elixirs:98,phoenixDowns:97,original:hash(previous.battery),prepared:hash(battery)}};
+}

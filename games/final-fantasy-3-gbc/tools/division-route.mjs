@@ -393,14 +393,20 @@ export async function auditLandings(data,r,q,projectLayout){
      if(f[23]===4&&last?.field&&last.clock===prior&&prior&&clock&&
         unpack(last.field).subarray(0,6).equals(f.subarray(0,6))&&!f[5]){
       const prev=unpack(last.part2),now=unpack(p.part2);
-      if(prev[136]===prior-1&&now[136]===clock&&!prev[132]&&!now[132]&&
+      // ff3_abyss starts with a 66-byte copy before publishing ticks.
+      // If sampled in that copy, the old input can already be gone.
+      // Replay from the preceding live pool and require the current
+      // live pool plus its RNG, or the next tick's completed input.
+      const copying=now[136]===prior;
+      if(prev[136]===prior-1&&(copying||now[136]===clock)&&!prev[132]&&!now[132]&&
          prev[133]===now[133]&&prev[135]===now[135]){
        const bridge=Buffer.from(prev),c=stateCpu(data),m=c.m;
        prev.copy(bridge,66,0,66);bridge[134]=prev[137];bridge[136]=prior;
        c.banks=[58,59,62,63];m.set(prev.subarray(0,66),0x110);
        m[0x34]=0;m[0xf1]=prev[133];m[0xee]=prev[137];m[0x33]=prev[135];m[0xf0]=prior;
        c.call(0x9442);
-       if(now.subarray(66,132).equals(m.subarray(0x110,0x152))&&now[134]===m[0xee]&&
+       const observed=copying?now.subarray(0,66):now.subarray(66,132);
+       if(observed.equals(m.subarray(0x110,0x152))&&now[copying?137:134]===m[0xee]&&
           fieldOam(data,{groups,world},f,unpack(p.part1),bridge,
            {...s,guest:p.guest,oamClock:prior}).oam.equals(unpack(p.oam)))
         return [{...p,clock:prior,part2:bridge.toString('hex')}];

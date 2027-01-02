@@ -215,7 +215,7 @@ class Program {
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
    bool meleeAudit=c.TryGetProperty("amurMelee",out var meleeFlag)&&meleeFlag.GetBoolean();
    bool garudaJourney=shrinePlan=="garuda",nautilusJourney=shrinePlan=="nautilus";
-   bool circleJourney=shrinePlan=="circle";
+   bool circleJourney=shrinePlan=="circle",timeJourney=shrinePlan=="time";
    bool goldorJourney=shrinePlan=="goldor";
    bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur"||goldorJourney;
    bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
@@ -458,7 +458,7 @@ class Program {
     // All four Dragoons still have their two spears. Resolve corridor
     // encounters through Fight on the actual target menu.
     bool sky=(towerParty||nautilusJourney)&&F(24)==255&&F(79)==6;
-    bool diving=c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
+    bool diving=timeJourney||c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     bool odinFight=diving&&Num("scene_formation",2)==381;
     bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
     if(sky||ruinsFight||darkJourney)retreat=false;
@@ -822,7 +822,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
+     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney||timeJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -1612,7 +1612,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=circleJourney||nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
+     bool miniShot=timeJourney||circleJourney||nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
      bool bands=miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128;
      if(miniShot&&!bands)Idle(36);
      if(bands){
@@ -1636,6 +1636,7 @@ class Program {
       var pages=new List<object>();
       var published=new HashSet<string>();var visible=new List<string>();
       var settled=new HashSet<string>();
+      int lastPose=-1;
       for(int t=0;;t++){
        if(t>=90)throw new Exception("Physical field OAM did not catch up "+label+" "+Status()+" pages="+string.Join(",",published.Select(x=>x[..32]))+" last="+string.Join(",",visible.TakeLast(6).Select(x=>x[..32])));
        Idle(1);
@@ -1654,6 +1655,13 @@ class Program {
        if((label=="room-224-255"||label=="water")&&F(79)==6&&F(24)==255){
         if(F(64)==0&&F(46) is 192 or 220&&Core.GetMemoryValue(7,Addr("object_part2")+136)==Num("world_oam_clock"))
          settled.Add(Mem(7,(uint)F(46)<<8,160));
+        // 9442 can advance the ambient clock before the next buffer
+        // becomes active. Keep the adjacent observation. The host
+        // reconstructs its 160 bytes and checks the completed LCD.
+        int clock=(int)Num("world_oam_clock");
+        if(F(23)==4&&F(64)!=0&&F(46) is 192 or 220&&lastPose==((clock-1)&255)&&F(73)==clock)
+         settled.Add(Mem(7,(uint)F(46)<<8,160));
+        lastPose=Core.GetMemoryValue(7,Addr("object_part2")+136)==clock?clock:-1;
         if(visible.Count<2||!settled.Contains(visible[^1])||!settled.Contains(visible[^2]))continue;
        }
        // The airship shadow blinks and Canaan's NPCs keep walking.
@@ -2377,13 +2385,41 @@ class Program {
         // step onto the gate, then use the actual E2BC return tile.
         byte room=site.GetByte();
         Assert(room is 122 or 224 or 133,"Seabed gate");
-        Snapshot("air");Depth(4);Snapshot("dive");
+        void Restore(){
+         void Use(int id,int member){
+          int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+          if(slot<0)return;
+          if(timeJourney)Snapshot("use-"+entries.Count+"-"+member+"-"+id);
+          Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',member)+"ABB");
+          if(timeJourney)Snapshot("used-"+entries.Count+"-"+member+"-"+id);
+         }
+         for(int i=0;i<4;i++){
+          int b=256+64*i;
+          if((PartyByte(b+2)&128)!=0)Use(169,i);
+          uint hp=PartyByte(b+12)+256*PartyByte(b+13);
+          if(hp>0&&hp*2<PartyByte(b+14)+256*PartyByte(b+15))Use(168,i);
+         }
+        }
+        if(timeJourney){
+         Snapshot("parked");
+         for(int i=1;i<=3;i++){
+          int helm=i==3?98:102;
+          Tap("SDDA"+new string('D',i)+"ARA"+Bag(helm)+"ADA"+Bag(115)+"ABB");
+          if(i<3)Tap("SDDA"+new string('D',i)+"AA"+Bag(88)+"ABB");
+          else Tap("SDDADDDARDDA"+Bag(142)+"ABB");
+          Assert(PartyByte(512+64*i)==helm&&PartyByte(513+64*i)==115&&
+           (i<3?PartyByte(515+64*i)==88:PartyByte(514+64*i)==142),"Time gear "+i+" "+Status());
+         }
+         Snapshot("equipped");recover=Restore;
+         Enterprise(6);Snapshot("nautilus");DiveFromWind();
+         Walk(255,miniRoute.GetProperty("approach").GetString()!);Snapshot("dive");
+        }else{Snapshot("air");Depth(4);Snapshot("dive");}
         Walk(255,room==133?"UU":"U");Snapshot("inside");
         Assert(F(24)==room&&Num("story_world")==0,"Gate "+Status());
         bool enterDepths=miniRoute.TryGetProperty("depths",out var itinerary);
         // The short 133 round trip also faces the 308 group with a
         // fallen party member. Use the same armor before pacing.
-        if(enterDepths||room==133){
+        if(!timeJourney&&(enterDepths||room==133)){
          // The imported Doga party has a full inventory. Use the equipment
          // menu to make space. No injected keys, treasure flags or gil.
          void Wear(int who,string move,int id,int part){
@@ -2399,21 +2435,7 @@ class Program {
         if(enterDepths){
          // Long routes may need both Thieves alive. Phoenix Downs and
          // Elixirs use no field RNG. Search again after each battle sort.
-         if(miniRoute.TryGetProperty("supplies",out _)){
-          void Restore(){
-           void Use(int id,int member){
-            int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
-            if(slot>=0)Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',member)+"ABB");
-           }
-           for(int i=0;i<4;i++){
-            int b=256+64*i;
-            if((PartyByte(b+2)&128)!=0)Use(169,i);
-            uint hp=PartyByte(b+12)+256*PartyByte(b+13);
-            if(hp>0&&hp*2<PartyByte(b+14)+256*PartyByte(b+15))Use(168,i);
-           }
-          }
-          recover=Restore;Restore();
-         }
+         if(!timeJourney&&miniRoute.TryGetProperty("supplies",out _)){recover=Restore;Restore();}
          foreach(var op in itinerary.EnumerateArray()){
           int x=op.GetProperty("x").GetInt32(),y=op.GetProperty("y").GetInt32();
           string name=op.GetProperty("name").GetString()!;
@@ -2495,7 +2517,9 @@ class Program {
          }
          Assert(F(24)==255&&F(23)==4&&F(79)==6,"Return to ship "+Status());
          Walk(255,room==133?"DD":"D");Snapshot("water");
-         Depth(3);Snapshot("surface");return;
+         Depth(3);Snapshot("surface");
+         if(timeJourney){recover=null;CampaignSave();}
+         return;
         }
         int previous=entries.Count;
         if(room!=224)Walk(room,"D");
