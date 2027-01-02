@@ -143,3 +143,28 @@ export function prepareUneTest(data,source,level){
  return {slot,position,state,battery,romSha256:previous.romSha256,
   preparation:{...previous.preparation,capacity:88,original:hash(source.battery),prepared:hash(battery)}};
 }
+
+export function prepareDarkTest(data,previous){
+ const {slot,position,state:old}=previous;
+ check(slot===1&&position.join()==='3,7,244,58'&&previous.battery.length===32768&&old.length===1024&&
+  previous.battery.subarray(0,1024).equals(old)&&sourceValid(data,old,slot)&&old[20]===28&&
+  old[27]===14&&!old[11]&&(old[40]&16)&&(old[43]&128)&&!(old[36]&32)&&
+  [0,1,2,3].every(i=>old[256+64*i]===11&&old[257+64*i]===34),'Expected Invincible save');
+ const next=Buffer.from(old),changed=[26,27,28,29,30];
+ next[27]=192;
+ // B281 applies the four-unit discount separately to each purchase.
+ const quote=id=>{const n=data.readUInt16LE(0x21e10+2*id)*4;return n-(n*26>>8);};
+ const cost=2*quote(47)+quote(131),gil=cost-old.readUIntLE(28,3);
+ check(gil>0,'Falgabard allowance');
+ next.writeUIntLE(cost,28,3);
+ for(const id of [153,176]){
+  const bag=next.subarray(192,224),k=bag.indexOf(0);
+  check(k>=0&&!bag.includes(id)&&!next[224+k],'Free supply slot');
+  next[192+k]=id;next[224+k]=1;changed.push(192+k,224+k);
+ }
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,slot)&&battery.every((v,i)=>changed.includes(i)||v===previous.battery[i]),'Only purse, CP, two supplies and checksum');
+ return {slot,position,state,battery,romSha256:previous.romSha256,
+  preparation:{capacity:178,gil,greens:1,escape:1,original:hash(previous.battery),prepared:hash(battery)}};
+}

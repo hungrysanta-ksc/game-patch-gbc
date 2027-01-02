@@ -55,7 +55,8 @@ class Program {
  var crossingFrames=new List<object>();
  bool sweepBatch=false;
  bool towerRoute=c.TryGetProperty("towerBattles",out var towerRun)&&towerRun.GetBoolean();
- bool darkJourney=c.TryGetProperty("tozus",out var south)&&south.TryGetProperty("dark",out _);
+ bool darkCampaign=c.TryGetProperty("grove",out var chapterDark)&&chapterDark.TryGetProperty("dark",out _);
+ bool darkJourney=darkCampaign||c.TryGetProperty("tozus",out var south)&&south.TryGetProperty("dark",out _);
  // Aerial encounters on the surface and the long, unescapable
  // 316..321 sequence need a whole-route budget independent of a turn.
  int frameLimit=!journeyMode?24000:darkJourney?1600000:c.TryGetProperty("djinn",out _)?450000:towerRoute?800000:180000;
@@ -330,6 +331,7 @@ class Program {
      }));
      foreach(var key in new[]{"command_error","turn_error","menu_error","live_ui_error","action_blocked","defeat_error","death_video_error","magic_error","animation_video_error"}){
       if(Num(key)==0)continue;
+      if(Num("animation_video_error")==4)Console.Error.WriteLine($"NUM oam={Bytes("animation_source",160)} lines={Bytes("animation_lines",144)} base={Bytes("animation_base",160)} work={Mem(7,0xd7d0,144)} signed={Num("effect_signed")} groups={Mem(7,0xd2a0,32)}");
       if(Num("magic_error")!=0||Num("strike_error")==6)
        Console.Error.WriteLine($"MAGIC oam={Bytes("animation_source",160)} lines={Bytes("animation_lines",144)} magic={Bytes("magic_tall",60)} stage={Num("magic_prepare_stage")} mode={Num("effect_keep_head")} retained={Num("effect_retained")} anim={Bytes("animation_state",109)} base={Bytes("animation_base",160)} packed={Bytes("battle_workspace",144)} rows={Mem(7,Addr("battle_workspace")+304,8)} paired={Mem(7,Addr("battle_workspace")+576,72)} oam0={Mem(7,0xdc00,160)} oam1={Mem(7,0xdd00,160)}");
       Assert(false,$"{key}={Num(key)} freeze={Num("effect_freeze_error")} packet={Bytes("message_input",5)} monsters={Bytes("message_monsters",12)} owner={Num("animation_video_owner")} anim={Num("animation_video_error")} magic={Num("magic_error")} strike={Num("strike_error")} death={Num("death_video_error")}/{Num("death_video_picture")} picture={Num("animation_video_frames",2)} stone={Num("stone_error")} party={Num("live_party_error")} dense={Num("dense_error")}/{Num("dense_state")}/{Num("dense_count")} profile={Num("party_profile",profileBytes)} frame={frames} formation={Num("scene_formation",2)} command={Num("command_request")} turn={Num("turn_phase")} message={Num("message_source",2):x} error={Num("command_error")}/{Num("turn_error")} crit={Num("strike_critical")} weapons={Bytes("strike_weapons",2)} order={Mem(39,0x5000+1408,18)} hp={string.Join("/",Enumerable.Range(0,4).Select(n=>Mem(39,(uint)(0x5000+n*64),15)))} actor={Mem(39,0x5000+1009,6)} records={string.Join("/",Enumerable.Range(0,12).Select(n=>Mem(39,(uint)(0x5000+n*64+44),8)))}");
@@ -822,7 +824,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney||timeJourney||uneJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
+     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney||timeJourney||uneJourney||darkCampaign)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -1612,7 +1614,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=timeJourney||circleJourney||nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
+     bool miniShot=darkCampaign||timeJourney||circleJourney||nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
      bool bands=miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128;
      if(miniShot&&!bands)Idle(36);
      if(bands){
@@ -1643,7 +1645,7 @@ class Program {
        // In flight the renderer can already be building the OTHER page
        // on every debugger stop. Record the last published page even then.
        // The audit checks the clock, the full OAM and the LCD independently.
-       if((F(64)==0||F(79) is 4 or 5 or 6)&&F(46) is 192 or 220){
+       if((F(64)==0||F(79) is 4 or 5 or 6||darkCampaign&&F(79)==7)&&F(46) is 192 or 220){
         string oam=Mem(7,(uint)F(46)<<8,160);
         pages.Add(new{clock=Num("world_oam_clock"),oam,guest=addresses.ContainsKey("field_guest")?Bytes("field_guest",12):null,field=Bytes("field",80),part1=Bytes("object_part1",192),part2=Bytes("object_part2",192)});published.Add(oam);
        }
@@ -3126,6 +3128,15 @@ class Program {
         for(int i=0;i<4;i++){
          int off=268+64*i;
          uint hp=PartyByte(off)+256*PartyByte(off+1),max=PartyByte(off+2)+256*PartyByte(off+3);
+         if(darkCampaign){
+          void Use(int id){
+           string mark=entries.Count+"-"+i+"-"+id;
+           StoryShot("use-"+mark);Tap("SA"+Pick(id)+"AA"+new string('D',i)+"ABB");StoryShot("used-"+mark);
+          }
+          if((PartyByte(off-10)&128)!=0){Use(169);hp=PartyByte(off)+256*PartyByte(off+1);}
+          if(hp>0&&hp*4<max*3)Use(168);
+          continue;
+         }
          for(int j=0;j<8&&hp>0&&hp+200<max;j++){
           int item=new[]{167,166}.FirstOrDefault(id=>Enumerable.Range(0,32).Any(k=>PartyByte(192+k)==id&&PartyByte(224+k)>0));
           if(item==0)break;
@@ -3285,7 +3296,29 @@ class Program {
           Assert(Num("field_menu_phase")==18,"Storage owner "+Status());StoryShot("storage");
           Tap("A"+Pick(167)+"A");StoryShot("deposit");
           Tap("BRA");StoryShot("withdraw-list");Tap("A");StoryShot("withdraw");
+          if(darkCampaign){
+           foreach(int id in new[]{115,110,106,102,98,94,88,72,69,49}){
+            Tap("BA"+Pick(id)+"A");StoryShot("store-"+id);
+           }
+          }
           Tap("BB");break;
+         case "blades":case "mail":{
+          bool blades=name=="blades";
+          MenuKey('U');Counter(name,blades?7u:8u);
+          Tap(blades?"ARAAA":"ARAA");StoryShot(name+"-bought");Tap("BBB");
+          if(!blades){
+           for(int i=0;i<4;i++){
+            string who=new string('D',i);
+            Tap("SDDA"+who+"ADDAABDDDA"+who+"A"+new string('D',7)+"AAB");
+            int k=512+64*i;
+            Assert(PartyByte(256+64*i)==14,"Change to Mystic Knight "+i+" "+Status());
+            Tap("SDDA"+who+"AA"+Pick(47)+"ABB");
+            Tap("SDDA"+who+"ADA"+Pick(47)+"AURDA"+Pick(131)+"ABB");
+            Assert(PartyByte(k+1)==131&&PartyByte(k+3)==47&&PartyByte(k+5)==47,"Dark gear "+i+" "+Status());
+           }
+          }
+          break;
+         }
          case "depart":case "restart":
           Press(new Audit.Buttons{A=1});
           Until(()=>Num("text_visible")!=0,"Helm message",360);
@@ -3316,6 +3349,13 @@ class Program {
          case "fang":Challenge(name,388);break;
         }
         Snapshot(name);
+       }
+       if(darkCampaign){
+        recover=null;Restore();StoryShot("exit-ready");
+        Tap("SA"+Pick(176)+"AA");
+        Assert(Num("field_menu_message")==0x65,"Cave Escape "+Status());
+        MenuKey('A');Until(()=>Num("story_transition")==0&&Num("story_world")==1,"Cave exit",600);
+        Snapshot("shore");CampaignSave();
        }
        done=true;return;
       }
