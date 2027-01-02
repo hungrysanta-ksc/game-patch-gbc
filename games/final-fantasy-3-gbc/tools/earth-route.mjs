@@ -112,11 +112,14 @@ export async function auditEarthRoad(data,q,sound,last,tour,summit){
  const supplied=party('resumed'),boss=last?368:364;
  const returns=q.shots.filter(s=>s.label==='return'),index=q.entries.findIndex(e=>e.formation===boss);
  const sealed=Boolean(summit?.plan.sealed);
- check(index>=0&&returns.length===q.entries.length-Number(sealed),'Event battle and all returns');
+ check(index>=0&&returns.length===q.entries.length-Number(sealed||Boolean(summit?.expectDefeat)),'Event battle and all returns');
  check(q.stack.untouched>32&&q.stack.guard==='a7'.repeat(16),'DE00 stack and guard');
  // The open save overlay is covered by auditCampaignSave. Compare the
  // world before opening it and again after it closes.
- const captures=q.storyShots.filter(s=>s.flight?.submitted&&s.label!=='saved');
+ // FC holds after AF75 bind the active world independently of the save.
+ // auditHomecoming checks every flight against that binding and the ROM route.
+ const captures=q.storyShots.filter(s=>s.flight?.submitted&&s.label!=='saved'&&
+  !(summit?.plan.credits&&!summit.expectDefeat&&s.label.startsWith('flight-')));
  check(captures.length>0,'Field captures');
  const w=worldRegion(data,supplied),assets=makeMapAssets(data,{verify:false}),{groups:g}=assets;
  const atCell=(label,map,x,y)=>{
@@ -141,9 +144,9 @@ export async function auditEarthRoad(data,q,sound,last,tour,summit){
  const switchShot=tour?shot('eureka-switch'):null,open=switchShot?passage241(data,g):null;
  const guardians=tour?tour.filter(t=>t.challenge).map(t=>t.challenge):[];
  const events=[boss,...guardians.map(h=>h.formation),...(summit?[371]:[]),...(summit?.plan.xande.exit?[377]:[]),
-  ...(summit?.plan.guardians??[]).map(h=>372+h.index),...(sealed?[400]:[])];
+  ...(summit?.plan.guardians??[]).map(h=>372+h.index),...(sealed?[400]:summit?.plan.credits?[376]:[])];
  check(q.entries.filter(e=>events.includes(e.formation)).map(e=>e.formation).join()===events.join(),'Unique story battles in sequence');
- const durations=q.entries.map((e,i)=>[e.formation,(returns[i]??shot('sealed-defeat')).frames-e.frames]);
+ const durations=q.entries.map((e,i)=>[e.formation,(returns[i]??shot(sealed?'sealed-defeat':'final-defeat')).frames-e.frames]);
  check(durations.every(([,n])=>n>0&&n<35836),'Battle duration from entry to return');
  let rolls=0;
  const fights=[];

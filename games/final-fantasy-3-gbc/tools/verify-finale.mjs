@@ -18,7 +18,14 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
  atCell('hub',205,16,12);atCell('bridge',216,15,31);
  atCell('final-room',217,16,30);atCell('before-cloud',217,16,8);
  let prepared=party('final-room'),heals=0;
- if(!incomplete)for(let who=0;who<4;who++){
+ // Campaign uses its own stocked field bag. auditRestores checks each
+ // A033 use against the ROM. Verify the state chain around those uses.
+ if(campaign&&!incomplete){
+  for(const s of q.storyShots.slice(q.storyShots.indexOf(shot('final-room'))+1,q.storyShots.indexOf(shot('before-cloud')))){
+   if(s.label.startsWith('use-'))check(unpack(s.state).equals(prepared),'Field treatment continuity');
+   else {check(s.label.startsWith('used-'),'Unexpected final-room action');prepared=unpack(s.state);heals++;}
+  }
+ }else if(!incomplete)for(let who=0;who<4;who++){
   const at=256+64*who;
   if((prepared[at+2]&192)||prepared.readUInt16LE(at+12)>=prepared.readUInt16LE(at+14))continue;
   const mage=[0,1,2,3].find(i=>!(prepared[258+64*i]&240)&&prepared[312+64*i]&&(prepared[523+64*i]&8));
@@ -26,7 +33,7 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   const cast=sourceFieldCast(data,prepared,mage,224,who,0,0);
   check(cast.result===1,'Field Curaga '+who);prepared=cast.state;heals++;
  }
- check(party('hub').equals(party(campaign?'dark-idle':'start'))&&prepared.equals(party('before-cloud')),'Final approach party and Curaga costs');
+ check(party('hub').equals(party(campaign?(incomplete?'dark-idle':'warriors-idle'):'start'))&&prepared.equals(party('before-cloud')),'Final approach party and healing costs');
  const cue=(from,to,op,arg)=>sound.requests.slice(shot(from).serial,shot(to).serial).some(r=>r.op===op&&r.arg===arg);
  check(cue('bridge','final-room',...(party('final-room')[34]&4?[2,62]:[5,127])),'E8CE room 217 music');
  const start=party('before-cloud'),ref=finalTrace(data,g,start);
@@ -68,12 +75,12 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   check(spell===66&&sound.requests.slice(turn.request,next).some(r=>r.op===7&&r.arg===(enemySounds[spell]&127)),'Cloud beam audio '+j);
   beams++;
  }
- const prefix=campaign?'sealed-':'cloud-';
+ const prefix=campaign?(incomplete?'sealed-':'final-'):'cloud-';
  check(beams&&shot(prefix+'attack')&&shot(prefix+'beam'),'Visible final beam');
  if(defeat){
   const loss=shot(prefix+'loss'),end=shot(prefix+'defeat'),animation=flow.find(e=>e.request===3);
   const failed=unpack(outcome.flight.party);
-  check(end&&!shot('after-cloud')&&!shot('ending')&&animation.waitA&&loss.flight.message===0x63c&&
+  check(end&&!q.storyShots.some(s=>s.label==='after-cloud'||s.label==='ending')&&animation.waitA&&loss.flight.message===0x63c&&
    unpack(loss.flight.action)[9]===animation.message&&sound.requests.slice(loss.serial,end.serial).some(r=>r.op===2&&r.arg===animation.song),
    formation+' waits for A and restarts without resuming '+gate);
   check([0,64,128,192].every(k=>(failed[k+1]&128)&&!failed.readUInt16LE(k+3)),'Entire party knocked out');
@@ -83,12 +90,18 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   check(records[816]===64&&result.resume===ref.pc&&!flow.some(r=>r.request===4),'No BB49 rewards for final Cloud');
   leave.state[16]=8;
   check(shot('after-cloud').pc===ref.pc&&party('after-cloud').equals(leave.state),'811C and AF3B final party');
-  const collapse=verifyCloudFrames(data,q.storyShots.filter(s=>s.label.startsWith('collapse-')));
+  const samples=q.storyShots.filter(s=>s.label.startsWith('collapse-'));
+  const faded=campaign&&samples.length===4?shot('last-outcome'):null;
+  if(faded){
+   check(faded.frames-samples[3].frames>=1409-samples[3].flight.current+79,'BF93 and BFB8 fade duration');
+   samples.push(faded);
+  }
+  const collapse=verifyCloudFrames(data,samples,false,faded);
   // There must be at least one uninterrupted pair of LCD edges per
   // interval between dissolve samples. The first and last stores
   // can straddle VBlank. Extra held frames still require both edges.
   const split=[...busLog.matchAll(/ending-split:([\d,]+)/g)].at(-1)?.[1].split(',').map(Number);
-  check(split&&split[0]>=collapse.at(-1).wait-1&&split[0]===split[1]&&split[2]===0&&
+  check(split&&split[0]>=collapse.at(-1).wait-1&&(!faded||split[0]===1409)&&split[0]===split[1]&&split[2]===0&&
    split[3]>=105&&split[3]<=110,'BF93 cloud band and lower panel '+split);
   for(const {screen} of q.storyShots.filter(s=>s.label.startsWith('collapse-'))){
    const v=unpack(screen.vram);
@@ -115,6 +128,6 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   check(songs.join()===[[2,60],[5,127],[2,55],...reunion.audio].join(),'DC and FA FE audio '+songs);
   console.log({collapse,split,dma,copy,songs});
  }
- console.log({gate,formation,heals,warpFrames,beams,result,actions:turns.length,exit:exit.request,pc:shot('ending')?.pc});
+ console.log({gate,formation,heals,warpFrames,beams,result,actions:turns.length,exit:exit.request,pc:defeat?undefined:shot('ending').pc});
  return {pages,messages:ref.pages,beams,gate,formation};
 }

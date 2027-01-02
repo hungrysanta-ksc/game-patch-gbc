@@ -133,7 +133,7 @@ export async function summitWindows({data,assets,local,photo,pages,messages,stor
 
 // Follow the actual return from Eureka. The locked tower entry (187)
 // and the already-open mirror landing (156) share an upstairs exit.
-export async function auditSummitJourney({data,assets,local,root,q,shot,party,atCell,sound,plan,busLog}){
+export async function auditSummitJourney({data,assets,local,root,q,shot,party,atCell,sound,plan,busLog,expectDefeat=false}){
  const {groups:g}=assets,{ascent,approach,xande,weapons=[]}=plan;
  let state=party('tower-ready');
  for(const [actor,slot,id] of weapons){
@@ -245,15 +245,43 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
  const messages=throughGate?ref.pages:ref.pages.slice(0,opening.pages.length+1);
  const textPixels=await summitWindows({data,assets,local,photo,pages:[...pages,...dialogue,held,...tail],
   messages:[...trace.pages,...messages],storyText:true,spinDraw:unpack(held.field)[69]});
- const cloud=throughGate?auditCloudJourney({data,q,shot,party,battles,catalog,ref,atCell,end,sound,busLog}):undefined;
+ const portalLog=plan.credits?busLog.replaceAll('world-star','final-star').replaceAll('world-last-star','final-last-star')
+  .replaceAll('portal-stars','world-stars').replaceAll('portal-last-star','world-last-star'):busLog;
+ const cloud=throughGate?auditCloudJourney({data,q,shot,party,battles,catalog,ref,atCell,end,sound,busLog:portalLog}):undefined;
  let dark;
  if(plan.guardians||plan.sealed){
   const returns=q.shots.filter(s=>s.label==='return');
   const auditEntry=(site,index)=>summitEntry({data,q,shot,battles,catalog},site,index);
   const args={data,g,q,shot,party,atCell,sound,battles,returns,auditEntry,campaign:true};
   const branch=plan.guardians?await auditWarriors({...args,guardians:plan.guardians,photo}):
-   auditFinal({...args,shot:label=>q.storyShots.find(s=>s.label===label),fights:battles.slice(0,-1),
+   auditFinal({...args,fights:battles.slice(0,-1),
     incomplete:true,defeat:true,enemySounds:animationAssets(data).tables.sounds,busLog});
+  if(plan.credits){
+   const finale=auditFinal({...args,q:{...q,warpTiles:q.finalTiles,warpPages:q.finalPages},fights:battles.slice(0,-1),
+    incomplete:false,defeat:expectDefeat,enemySounds:animationAssets(data).tables.sounds,busLog});
+   if(expectDefeat){
+    const windows=await summitWindows({data,assets,local,photo,pages:finale.pages,messages:finale.messages,storyText:true});
+    console.log({windows,defeatFrames:shot('final-defeat').frames-q.entries.at(-1).frames});
+   }else{
+    if(plan.selfCare){
+     const used=q.roundShots.filter(t=>t.formation===376).map(t=>unpack(t.call))
+      .filter(c=>c[0]===20&&c[1]<4&&c[6]===168);
+     const count=label=>{
+      const p=party(label);let total=0;
+      for(let i=192;i<224;i++)if(p[i]===168)total+=p[i+32];
+      return total;
+     };
+     check(used.length>0&&used.every(c=>c[2]===c[1]&&c[4]===(128>>c[1]))&&
+      count('before-cloud')-count('after-cloud')===used.length,'Self-targeted Elixirs and final bag');
+    }
+    console.log('DC verified',await (await import('./verify-epilogue.mjs')).verifyEpilogue(data,local.text,q.storyShots));
+    const tour=await (await import('./verify-homecoming.mjs')).auditHomecoming(data,g,q,sound,busLog);
+    console.log('DD verified',await (await import('./verify-roll.mjs')).verifyRoll(data,local,q));
+    const windows=await summitWindows({data,assets,local,photo,pages:[...finale.pages,...tour.pages],
+     messages:[...finale.messages,...tour.messages],storyText:true});
+    console.log({windows,finalFrames:returns.at(-1).frames-q.entries.at(-1).frames});
+   }
+  }
   const pixels=await summitWindows({data,assets,local,photo,pages:branch.pages,messages:branch.messages,storyText:true});
   dark={steps:extra.length,pixels,branches:branch.branches,formation:branch.formation,beams:branch.beams};
  }

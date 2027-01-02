@@ -156,17 +156,19 @@ test('Undersea cells straddle the first shared bank and the third mixed page',()
  assert.deepEqual(cells.map((_,i)=>unpack(arrays,909,i)),cells);
 });
 
-test('Late death entries use both summit selector tails and leave the field script bank free',()=>{
+test('Death views split the audio tail with the summit bank and preserve the field script bank',()=>{
  const pool=new DeathPool(),part={owner:1,sy:Buffer.alloc(8),bits:Buffer.alloc(8,255)};
  // Pack 20-byte views so every tail is reached, including the last
  // boss and audio tails. The final full page in 9 is reserved for masks.
  let n=0;
  const add=()=>pool.view(n++,[{x:0,y:0,parts:[part]}],Buffer.alloc(208));
  while(!pool.pages.has(9)&&n<20000)add();
- for(const [bank,limit] of [[3,8192],[4,2304],[196,1024],[207,11776],[42,768],[9,1536]]){
+ for(const [bank,limit] of [[3,4096],[254,4096],[4,2304],[196,1024],[207,11776],[42,768],[9,1536]]){
   const page=pool.pages.get(bank);
   assert.ok(page&&page.bytes<=limit);
   if(bank!==9)assert.ok(page.bytes+20>limit);
+  if(bank===3||bank===254)for(const key in page.arrays)if(key.startsWith("death_cells"))
+   assert.equal(page.arrays[key.replace("cells","bounds")].length,16);
  }
  while(!pool.pages.has(250))add();
  assert.equal(pool.pages.get(232).bytes,16380);
