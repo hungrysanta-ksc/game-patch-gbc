@@ -69,3 +69,26 @@ export function auditBossRest(q,label,dialogueState=state=>state,revive=false){
  check(expected.equals(Buffer.from(b.state,'hex')),'Unexpected test rest mutation');
  return {frame:a.frames,changes};
 }
+
+// Isolated copy of the post-barrage slot. The tavern victory supplies
+// the other four points. AE5C, not a live memory write, seals the copy.
+export function prepareGarudaTest(data,previous,level=0){
+ const {slot,position}=previous;
+ check(slot===1&&position.join()==='3,0,75,67'&&previous.battery.length===32768&&
+  previous.state.length===1024&&previous.battery.subarray(0,1024).equals(previous.state)&&
+  sourceValid(data,previous.state,slot)&&previous.state[27]===31,'Expected Saronia CP source');
+ if(level)check(level>=26&&level<=99&&(level-23)%3===0&&
+  [0,1,2,3].every(i=>previous.state[257+i*64]===22),'Expected three-level Garuda retry');
+ const trained=level?prepareBossTest(data,previous,level):previous;
+ const next=Buffer.from(trained.state);next[27]+=69;
+ if(level){
+  check(next[209]===167&&next[241]===2,'Expected two Hi-Potions');
+  next[241]+=30;next.writeUIntLE(next.readUIntLE(28,3)+10000,28,3);
+ }
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,slot)&&state[27]===100&&battery.every((b,i)=>i===26||i===27||level&&(i===241||i>=28&&i<=30)||b===trained.battery[i]),
+  'Unexpected Garuda preparation mutation');
+ return {slot,position,state,battery,romSha256:previous.romSha256,
+  preparation:{...(level?{level,members:trained.preparation.members,gil:10000,hiPotions:30}:{}),capacity:69,original:hash(previous.battery),prepared:hash(battery)}};
+}

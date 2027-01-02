@@ -201,6 +201,12 @@ export async function liveUiAssets(rom,config,{items=false,episode=null,drops=[]
    messages.set(0x50d,glyphs(labels.get('MSG_MON_ATK_14')));
    messages.set(0x675,glyphs(labels.get('MSG_SYSTEM_188').slice(0,2)+' 중 방어 불가'));
   }
+  // 31/BBF3 stores 28 without incrementing the queue length on
+  // final petrification. Script 09 still consumes the slot via 9205.
+  if(worldRoute){
+   check(text.analysis.entries[0x648].sha256==='5b5350987dcd1877c0fbf139b791b8b3fb19137bc007e75d97d3f5ad9d7f7356','Petrification notice');
+   messages.set(0x648,glyphs(labels.get('MSG_SYSTEM_237')+'되어 부서졌다!'));
+  }
   if(journey)messages.set(0x65c,glyphs(labels.get('MSG_SYSTEM_492')));
   messages.set(0x63e,glyphs(labels.get('MSG_SYSTEM_020')));
   messages.set(0x63f,glyphs(labels.get('MSG_SYSTEM_021')));

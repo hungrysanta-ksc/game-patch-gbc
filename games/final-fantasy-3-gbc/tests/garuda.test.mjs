@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {stateCpu,sourceInitialState,segment} from '../tools/state-source.mjs';
+import {stateCpu,sourceInitialState,segment,sourceSeal,sourceValid} from '../tools/state-source.mjs';
+import {prepareGarudaTest} from '../tools/boss-preparation.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
 import {scriptState} from '../tools/story-field-audit.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
@@ -127,4 +128,45 @@ test('BB68 retains the two empty waits when all four Dragoons are in the air',()
   assert.deepEqual([miss.sounds,miss.frames.length],[[255],2]);
   assert.deepEqual([hit.sounds,hit.frames.length],[[255,cue],66]);
  }
+});
+
+test('Saronia CP preparation re-seals only the test copy and rejects repeat grants',()=>{
+ const position=[3,0,75,67],next=Buffer.from(initial);next[27]=31;
+ const state=sourceSeal(data,next,position),battery=Buffer.alloc(32768,0xad);
+ state.copy(battery);
+ const original=Buffer.from(battery),prev={slot:1,state,battery,position};
+ const grant=prepareGarudaTest(data,prev);
+ assert.deepEqual(original,battery);
+ assert.deepEqual(state,original.subarray(0,1024));
+ assert.ok(sourceValid(data,grant.state,1));
+ assert.equal(grant.state[27],100);
+ assert.deepEqual(grant.battery.subarray(0,1024),grant.state);
+ const changed=[];
+ grant.battery.forEach((b,i)=>{if(b!==original[i])changed.push(i);});
+ assert.deepEqual(changed,[26,27]);
+ assert.throws(()=>prepareGarudaTest(data,grant),/CP source/);
+ assert.throws(()=>prepareGarudaTest(data,{...prev,slot:2}),/CP source/);
+ assert.throws(()=>prepareGarudaTest(data,{...prev,battery:grant.battery}),/CP source/);
+});
+
+test('Garuda retries advance by three with bounded supplies and no changes to stored gear or quests',()=>{
+ const position=[3,0,75,67],next=Buffer.from(initial);
+ for(let i=0;i<4;i++)next[257+i*64]=22;
+ next[27]=31;next[209]=167;next[241]=2;
+ const state=sourceSeal(data,next,position),battery=Buffer.alloc(32768);
+ state.copy(battery);
+ const prev={slot:1,state,battery,position};
+ assert.throws(()=>prepareGarudaTest(data,prev,25),/three-level/);
+ for(const level of [26,29]){
+  const copy=prepareGarudaTest(data,prev,level);
+  assert.ok(sourceValid(data,copy.state));
+  assert.equal(copy.state[241],32);
+  assert.equal(copy.state.readUIntLE(28,3),state.readUIntLE(28,3)+10000);
+  assert.deepEqual(copy.state.subarray(32,224),state.subarray(32,224));
+  assert.deepEqual(copy.state.subarray(512),state.subarray(512));
+  assert.ok(copy.preparation.members.every(m=>m.from===23&&m.to===level));
+  assert.deepEqual(copy.battery.subarray(1024),battery.subarray(1024));
+ }
+ assert.equal(state[241],2);
+ assert.equal(state[27],31);
 });

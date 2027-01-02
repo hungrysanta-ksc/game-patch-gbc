@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False, saronia=False):
+          amur=False, goldor=False, free=False, saronia=False, castle=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -148,7 +148,16 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                 read('ff3_game_state', 1024) == battery[:1024], 'Slot 1 did not resume')
         previous = audible
         steps = 1
-        if saronia:
+        if castle:
+            start = location(before)
+            require(start == (82, 69) and destination == 255 and direction == 5
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
+                    and not battery[11] and battery[46] & 32 and battery[37] & 8
+                    and all(battery[256 + 64*i] == 11 for i in range(4)),
+                    'Expected a post-Garuda party of four Dragoons at the castle')
+            run(6, direction)
+            run(100)
+        elif saronia:
             # The crashed ship is gone. Approach the same gate from the
             # south on foot. Event 38 goes directly to room 48.
             start = location(before)
@@ -309,6 +318,10 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
         require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
         result = dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
                       save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
+        if castle:
+            require(location(after) == (82, 70) and read('story_world')[0] and not after[79]
+                    and not read('story_transition')[0] and not read('npc_active')[0], 'Castle exit step')
+            result.update(world=after[23], vehicle=after[79], start=start, end=location(after), guest=battery[11])
         if saronia:
             result.update(world=after[23], vehicle=after[79], start=start, entrance=(16, 22))
         if island:
@@ -363,6 +376,7 @@ if __name__ == '__main__':
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
+    route.add_argument('--garuda-castle', action='store_true', help='Walk south after Garuda with --direction down --map 255')
     route.add_argument('--free-enterprise', action='store_true', help='Fly north after Goldor with --direction up --map 255')
     route.add_argument('--goldor-road', action='store_true', help='Leave Amur with marsh shoes using --direction down --map 255')
     args = parser.parse_args()
@@ -371,4 +385,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle)))
