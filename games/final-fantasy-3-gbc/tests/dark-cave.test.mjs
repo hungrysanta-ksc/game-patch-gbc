@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {stateCpu,sourceInitialState,segment} from '../tools/state-source.mjs';
+import {prepareDarkTest} from '../tools/boss-preparation.mjs';
+import {darkRoute} from '../tools/dark-route.mjs';
+import {stateCpu,sourceInitialState,segment,sourceSeal,sourceValid} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {worldDoors} from '../tools/story-field-source.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
@@ -91,4 +93,91 @@ test('8538 changes only group 143 terrain on entry to Falgabard cave',()=>{
  const a=terrainAssets(view(8),true),b=terrainAssets(view(12),true);
  for(const k of ['map','attributes','bindings','luts','spans'])assert.deepEqual(a[k],b[k]);
  assert.ok(!a.source.equals(b.source));
+});
+
+test('Invincible continuity grants only shopping funds, job points, greens and Escape',()=>{
+ const raw=Buffer.from(state),position=[3,7,244,58],battery=Buffer.alloc(32768,255);
+ raw[20]=28;raw[27]=14;raw[40]|=16;raw[43]|=128;raw[36]&=223;raw[11]=0;
+ raw.fill(0,192,256);raw.writeUIntLE(30007,28,3);
+ for(let i=0;i<4;i++){raw[256+64*i]=11;raw[257+64*i]=34;}
+ const party=sourceSeal(data,raw,position);
+ party.copy(battery);
+ const original=Buffer.from(battery),src={slot:1,position,state:party,battery};
+ const out=prepareDarkTest(data,src),s=out.state;
+ assert.ok(sourceValid(data,s,1));
+ assert.deepEqual(original,battery);
+ assert.deepEqual(out.battery.subarray(256),original.subarray(256));
+ assert.deepEqual(s.subarray(32,192),party.subarray(32,192));
+ assert.deepEqual([...s.subarray(192,194)],[153,176]);
+ assert.deepEqual([...s.subarray(224,226)],[1,1]);
+ assert.equal(s[27],4*48);
+ assert.equal(s.readUIntLE(28,3),2*71875+89844);
+ assert.throws(()=>prepareDarkTest(data,out),/Expected Invincible/);
+ const legs=darkRoute(data,s,{journey:true});
+ assert.deepEqual(legs.filter(l=>[53,54].includes(l.map)).map(l=>l.map),[53,53,54,54]);
+ assert.equal(legs.map(l=>l.path).join('').match(/[udlr]/g).length,31);
+ assert.equal(legs.at(-1).map,147);
+ assert.equal(legs.at(-1).name,'fang');
+});
+
+// Reproduce the second round of formation 388 without committing any
+// ROM, party snapshot or OAM art. Feed the FC's actual AD91 pages to
+// the same preflight and per-frame publisher used on the cartridge.
+if(process.env.FF3_HOST_CC)test('388 prone ally and 1568 damage fit all 32 FC pictures',async()=>{
+ const {numeralReference,numeralSeed}=await import('../tools/battle-numerals-source.mjs');
+ const {default:fs}=await import('node:fs/promises'),{default:path}=await import('node:path');
+ const {tmpdir}=await import('node:os'),{execFileSync}=await import('node:child_process');
+ const src=await fs.readFile(new URL('../src/battle-animation-video.c',import.meta.url),'utf8');
+ const code=src.match(/^static uint8_t present\([\s\S]*?^\}/m)[0];
+ const seed=numeralSeed({enemy:0,values:[65535,65535,1568,65535],x:[208,208,208,208]});
+ const pages=numeralReference(data,seed).slice(0,32).map(s=>s.oam);
+ assert.equal(pages.length,32);
+ const root=await fs.realpath(tmpdir()),dir=await fs.mkdtemp(path.join(root,'ff3-hit-'));
+ try{
+  const cc=process.env.FF3_HOST_CC,exe=path.join(dir,'test.exe');
+  await fs.writeFile(path.join(dir,'hit.c'),`
+#include <stdint.h>
+#include <string.h>
+#define FF3_PAIRED
+#define NONBANKED
+void ff3_effect_wait(void){}
+uint8_t party_page,next_page,party_pending,party_oam0[160],party_oam1[160];
+uint8_t number_active,number_template[160],animation_lines[144],animation_linework[144];
+uint8_t animation_source[160],animation_base[160],group_first[8],group_size[8],anchors[16];
+uint8_t effect_signed,animation_video_frames,animation_video_probe,animation_video_gate;
+int16_t group_adjust[8];
+struct {uint8_t count,enemy,back,types[8],bottom[8];} numbers;
+static const uint8_t frames[][160]={${pages.map(o=>'{'+o.join(',')+'}').join(',')}};
+${code}
+int main(void){
+ int prone,i,j,y;
+ numbers.count=16;
+ for(prone=0;prone<2;prone++){
+  number_active=animation_video_frames=0;
+  // Front actors occupy 2 columns standing, 3 prone. The four
+  // horizontal residuals of the boss cover lines 40..47.
+  for(y=0;y<144;y++)animation_lines[y]=(y>=10&&y<106?2:0)
+    +(prone&&y>=42&&y<58)+(y>=40&&y<48?4:0);
+  for(i=0;i<32;i++){
+   memcpy(animation_source,frames[i],160);
+   if(!i&&!present(0))return 1;
+   if(!present(1))return 2;
+   number_active=1;
+   for(j=0;j<4;j++){
+    const uint8_t *p=frames[i]+32+4*j,*o=party_oam1+4*j;
+    if(o[0]!=p[0]-41+16+4*prone||o[1]!=p[3]-72||o[2]!=223+p[1]-0x56||o[3]!=3)return 3;
+   }
+   for(y=0;y<144;y++)if(animation_linework[y]>10)return 4;
+  }
+  if(animation_video_frames!=32)return 5;
+ }
+ return 0;
+}`);
+  const args=/^cl(\.exe)?$/i.test(path.basename(cc))?['/nologo','/std:c11','hit.c','/Fe:'+exe]:['-std=c11','hit.c','-o',exe];
+  execFileSync(cc,args,{cwd:dir});
+  execFileSync(exe,[],{cwd:dir});
+ }finally{
+  assert.equal(path.dirname(await fs.realpath(dir)),root);
+  await fs.rm(dir,{recursive:true});
+ }
 });

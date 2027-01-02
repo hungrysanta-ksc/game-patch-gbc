@@ -59,7 +59,7 @@
     },
     {
       "path": "src/battle-animation-video.c",
-      "sha256": "61b4e98b9e9de19c38671557553fec2645961ee8016223a7ffca75221ead33a1",
+      "sha256": "9ccf934074c718e1061d201e11e4941e05cea45cd7ddcb2bb1ef0512c4560298",
       "sites": [
         {
           "line": 41,

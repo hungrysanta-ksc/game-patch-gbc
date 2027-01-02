@@ -395,6 +395,10 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(q.storyShots.some(s=>s.label==='fang-arrival')){
+  check(rewards.length===results.length&&[382,388].every(id=>rewards.filter(r=>r.formation===id).length===1),'Waterfall and Earth Fang victories');
+  return {rewards,results:results.map(s=>[s.formation,s.result])};
+ }
  if(q.storyShots.some(s=>s.label==='emergence-start')){
   check(rewards.length&&results.filter(s=>s.result===64).length===rewards.length&&
    rewards.every(r=>[316,317,318,320,321].includes(r.formation)),'Ancient Ruins lower-floor victories');

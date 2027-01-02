@@ -57,7 +57,7 @@ if(process.env.FF3_HOST_CC)test('formations 10 and 329 menu C planner preserves 
  const freeze=await fs.readFile(new URL('../src/battle-effect-freeze.c',import.meta.url),'utf8');
  const policy=await fs.readFile(new URL('../src/battle-effect-freeze.h',import.meta.url),'utf8');
  const magic=await fs.readFile(new URL('../src/battle-magic-video.c',import.meta.url),'utf8');
- const advance=magic.match(/^  if\(scene_formation==41&&effect_keep_head==1\)\{[\s\S]*?^  \}/m)?.[0];
+ const advance=magic.match(/^  if\(\(scene_formation==41\|\|scene_formation==291\)&&effect_keep_head==1\)\{[\s\S]*?^  \}/m)?.[0];
  assert.ok(advance,'six-enemy spell retention policy');
  const keep=freeze.match(/^static uint8_t keep\([\s\S]*?^\s*\|\|.*?;\}/m)?.[0];
  const ice=policy.match(/^#define FF3_FREEZE_(?:BLIZZARD|PRONE|SINGLE) .*$/gm).join('\n');

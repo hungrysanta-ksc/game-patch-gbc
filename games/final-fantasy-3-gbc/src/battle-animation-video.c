@@ -103,6 +103,19 @@ static uint8_t present(uint8_t commit){uint8_t i,j,target=0,count=0,page=party_p
     * a rear-row four-digit group starts 2px left of the smaller viewport. */
    left=255;right=-255;for(j=0;j<4;j++)if(p[j*4+1]&&p[j*4]<239){int16_t px=(int16_t)p[j*4+3]+dx;if(px<left)left=px;if(px>right)right=px;}
    if(left<0)dx-=left;else if(right>152)dx-=right-152;
+   /* AD91: displacement is 6 on the first frame, 0..31 over both
+    * bounces. Reserve the whole 39-row swept band of a four-digit
+    * ally hit. A prone ally above can share a row with four enemy
+    * fragments. Move the entire trajectory by at most one tile,
+    * including its newly exposed bottom rows, before publishing. */
+   if(p[1]&&p[0]<239){
+    uint8_t row=p[0]+dy+1-25,shift=0;
+    for(j=0;j<39+shift;j++,row++)if(row<144&&animation_lines[row]>6){
+     if(j>=8)return 0;
+     shift=j+1;
+    }
+    dy+=shift;
+   }
   }
   group_adjust[i]=dy+1;group_first[i]=count;
   /* Clamp a whole glyph vertically, never discard the clipped rows. */
