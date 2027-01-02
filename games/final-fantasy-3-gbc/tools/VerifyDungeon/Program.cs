@@ -215,6 +215,7 @@ class Program {
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
    bool meleeAudit=c.TryGetProperty("amurMelee",out var meleeFlag)&&meleeFlag.GetBoolean();
    bool garudaJourney=shrinePlan=="garuda",nautilusJourney=shrinePlan=="nautilus";
+   bool circleJourney=shrinePlan=="circle";
    bool goldorJourney=shrinePlan=="goldor";
    bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur"||goldorJourney;
    bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
@@ -821,7 +822,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
+     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -1611,7 +1612,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
+     bool miniShot=circleJourney||nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
      bool bands=miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128;
      if(miniShot&&!bands)Idle(36);
      if(bands){
@@ -2346,9 +2347,6 @@ class Program {
           "Dragoon weapons and armour "+i+" "+Status());
         }
       }
-      void Underwater(){
-       // Slot 2 resumes immediately outside the manor, after event 86.
-       // No memory writes, injected battle outcome or encounter isolation.
        void Depth(uint w){
         var old=Num("story_revision");
         MenuKey('A');
@@ -2356,6 +2354,24 @@ class Program {
              Num("story_world")==1&&F(23)==w&&F(79)==6&&F(64)==0,
              "Nautilus world "+w+" "+Status(),1400);
        }
+       void DiveFromWind(){
+       // Walk out of the wind corridor. C2 in event 42 moves from
+       // (96,218) to (96,219); a held D here would add another step.
+       Walk(255,"ULLLLLLDDDDDDLDLDLLLLLDLDLDDDDDDDLDLDLDLDDLDLLLLLLDLLLLDD");
+       Snapshot("wind");
+       Assert(F(79)==6&&PartyByte(47)%2==1,"Wind ride "+Bytes("field",80)+" party "+Bytes("ff3_game_state",48));
+       Walk(255,"D");
+       Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)==0,"Wind exit "+Status(),720);
+       Snapshot("outside");
+       Walk(255,new string('D',8));Snapshot("coast");
+       Enterprise(6);Snapshot("coast-refused");
+       Walk(255,"D");Snapshot("sea");MenuKey('B');Snapshot("sea-b");
+       Depth(4);Snapshot("submerged");
+       MenuKey('B');Snapshot("submerged-b");
+       }
+      void Underwater(){
+       // Slot 2 resumes immediately outside the manor, after event 86.
+       // No memory writes, injected battle outcome or encounter isolation.
        if(miniRoute.TryGetProperty("seabed",out var site)){
         // The airship is above open water. Check the real A button,
         // step onto the gate, then use the actual E2BC return tile.
@@ -2500,19 +2516,7 @@ class Program {
        // who passed Doga's tunnels, then use her learned Cure before flight.
        Transform("normal",true);Tend(93);
        Enterprise(6);Snapshot("air");
-       // Walk out of the wind corridor. C2 in event 42 moves from
-       // (96,218) to (96,219); a held D here would add another step.
-       Walk(255,"ULLLLLLDDDDDDLDLDLLLLLDLDLDDDDDDDLDLDLDLDDLDLLLLLLDLLLLDD");
-       Snapshot("wind");
-       Assert(F(79)==6&&PartyByte(47)%2==1,"Wind ride "+Bytes("field",80)+" party "+Bytes("ff3_game_state",48));
-       Walk(255,"D");
-       Until(()=>Num("npc_active")==0&&F(5)==0&&(PartyByte(47)&1)==0,"Wind exit "+Status(),720);
-       Snapshot("outside");
-       Walk(255,new string('D',8));Snapshot("coast");
-       Enterprise(6);Snapshot("coast-refused");
-       Walk(255,"D");Snapshot("sea");MenuKey('B');Snapshot("sea-b");
-       Depth(4);Snapshot("submerged");
-       MenuKey('B');Snapshot("submerged-b");
+       DiveFromWind();
        // Stop in open water to see 9442 update the bubbles and fish.
        Idle(278);Snapshot("ambient");
        Until(()=>Core.GetMemoryValue(7,Addr("object_part2")+16)!=0,
@@ -2531,19 +2535,44 @@ class Program {
        Depth(3);Snapshot("surface");Walk(255,"UUUU");Snapshot("grass");
        Enterprise(0);Snapshot("landed");
       }
+       string Bag(int id){
+        int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+        Assert(slot>=0,"Missing item "+id+" "+Bytes("ff3_game_state",256));
+        return new string('D',slot/2)+(slot%2==1?"R":"");
+       }
+       void RestockParty(){
+        for(int i=0;i<4;i++){
+         uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+         if(garudaJourney&&(PartyByte(258+64*i)&64)!=0&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==170)){
+          string label=Num("scene_cycles")+"-"+i;
+          StoryShot("stone-"+label);Tap("SA"+Bag(170)+"AA"+new string('D',i)+"ABB");
+          StoryShot("clear-"+label);
+         }
+         if(hp==0&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==169)){
+          Tap("SA"+Bag(169)+"AA"+new string('D',i)+"ABB");
+          hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+         }
+         while(hp>0&&hp+80<PartyByte(270+64*i)+256*PartyByte(271+64*i)&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==167)){
+          Tap("SA"+Bag(167)+"AA"+new string('D',i)+"ABB");
+          if(!garudaJourney&&!nautilusJourney&&!circleJourney)break;
+          uint healed=PartyByte(268+64*i)+256*PartyByte(269+64*i);
+          Assert(healed>hp,"Hi-Potion recovery");hp=healed;
+         }
+        }
+       }
       void Doga(){
        void Trigger(string name){
         Keys("U");
         Until(()=>Num("npc_active")!=0,name+" activation "+Status(),180);
         AltarEvent(name);
        }
-       Snapshot("parked");Walk(255,"UR");Snapshot("manor");
+       Snapshot("parked");Walk(255,circleJourney?"DU":"UR");Snapshot("manor");
        // Walk through the old recruitment cell with Doga already present.
        Walk(57,"DDR"+new string('D',12)+"RRRUUU");Snapshot("hall");
-       if(miniRoute.TryGetProperty("storage",out _)){
+       void Storage(){
         // E7 consumes one of the party's own greens. The four parts
         // of the summoned NPC are on the upper platform.
-        Walk(58,"UUUU"+new string('R',13)+"UUU");MenuKey('U');
+        Walk(58,circleJourney?"D"+new string('R',7)+"UUU":"UUUU"+new string('R',13)+"UUU");MenuKey('U');
         string Pick(int id){
          int index=Enumerable.Range(0,32).First(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0);
          return new string('D',index/2)+(index%2==1?"R":"");
@@ -2553,12 +2582,19 @@ class Program {
         Assert(Num("field_menu_phase")==18,"Storage owner "+Status());StoryShot("storage");
         Tap("A"+Pick(167)+"A");StoryShot("deposit");
         Tap("BRA");StoryShot("withdraw-list");Tap("A");StoryShot("withdraw");
-        Tap("BB");Snapshot("counter-exit");return;
+        Tap("BB");Snapshot("counter-exit");
        }
+       if(miniRoute.TryGetProperty("storage",out _)){Storage();return;}
        Walk(58,"UUUULLLLLLU");MenuKey('U');ListStock("items",9);
        Tap("A");StoryShot("items-purchase");Tap("BBB");
+       if(circleJourney){
+        MenuKey('U');ListStock("greens",9);Tap("DDDDDDDA");StoryShot("greens-purchase");Tap("BBB");
+       }
        Walk(58,"D"+new string('R',12)+"U");MenuKey('U');ListStock("spells",10);Tap("BBB");
-       Walk(58,"LLLLLLUUUUUUU");Snapshot("library");
+       if(circleJourney){
+        Storage();Walk(58,"DDDRDDD"+new string('L',13)+"U");
+       }else Walk(58,"LLLLLL");
+       Walk(58,"UUUUUUU");Snapshot("library");
        // The existing lance and armour stacks leave enough room for
        // three characters to unequip. Use two Thieves for Escape and
        // change the original Mini user back to a White Mage.
@@ -2578,7 +2614,12 @@ class Program {
        Walk(101,"DDRRDRRRURUUUUUUUULLLUUUUUUULLLLLLLLLLLLLLLLLLDDD");Snapshot("circle-3");
        Walk(103,"DDDDLLLULULLUUULLLLLDDDDDDDDDDDDDRDDDDDDDDDLDLLLLLLLLUUU");Snapshot("ritual");
        Walk(61,new string('U',12));Snapshot("ritual-door");Trigger("diving");
-       Snapshot("surface");Walk(255,"LD");Snapshot("ship");Enterprise(6);Snapshot("nautilus");
+       Snapshot("surface");Walk(255,"LD");Snapshot("ship");
+       if(circleJourney){
+        Transform("normal",true);RestockParty();Snapshot("recovered");CampaignSave();
+       }
+       Enterprise(6);Snapshot("nautilus");
+       if(circleJourney){DiveFromWind();Depth(3);Snapshot("resurfaced");}
       }
       void Garuda(){
        void Forced(string name,int encounter,char contact){
@@ -2594,31 +2635,6 @@ class Program {
         Assert(Num("scene_formation",2)==encounter,"F7 "+name+" "+Status());
         Battle(false);if(done)return;
         AltarEvent(name+"-end");Snapshot(name+"-done");
-       }
-       string Bag(int id){
-        int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
-        Assert(slot>=0,"Missing item "+id+" "+Bytes("ff3_game_state",256));
-        return new string('D',slot/2)+(slot%2==1?"R":"");
-       }
-       void Supply(){
-        for(int i=0;i<4;i++){
-         uint hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
-         if(garudaJourney&&(PartyByte(258+64*i)&64)!=0&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==170)){
-          string label=Num("scene_cycles")+"-"+i;
-          StoryShot("stone-"+label);Tap("SA"+Bag(170)+"AA"+new string('D',i)+"ABB");
-          StoryShot("clear-"+label);
-         }
-         if(hp==0&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==169)){
-          Tap("SA"+Bag(169)+"AA"+new string('D',i)+"ABB");
-          hp=PartyByte(268+64*i)+256*PartyByte(269+64*i);
-         }
-         while(hp>0&&hp+80<PartyByte(270+64*i)+256*PartyByte(271+64*i)&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==167)){
-          Tap("SA"+Bag(167)+"AA"+new string('D',i)+"ABB");
-          if(!garudaJourney&&!nautilusJourney)break;
-          uint healed=PartyByte(268+64*i)+256*PartyByte(269+64*i);
-          Assert(healed>hp,"Hi-Potion recovery");hp=healed;
-         }
-        }
        }
        void Nautilus(){
         // Retain the exact event return stack across the bedroom entrance.
@@ -2665,7 +2681,7 @@ class Program {
         Walk(30,new string('R',9)+new string('D',10)+"L");Speak("westbox",'L');Snapshot("west-end");
        }
        if(nautilusJourney){
-        Supply();Snapshot("castle-rested");
+        RestockParty();Snapshot("castle-rested");
         Walk(255,"UU");Snapshot("castle");
         WestWing();
         Walk(30,"R"+new string('U',10)+new string('L',9));Walk(29,"RR");
@@ -2711,14 +2727,14 @@ class Program {
         }
         Snapshot("knives");
        }
-       Supply();Walk(32,"DRRRRRRUURRRRUUUURRRDRRU");Snapshot("tavern");
+       RestockParty();Walk(32,"DRRRRRRUURRRRUUUURRRDRRU");Snapshot("tavern");
        Forced("alus",380,'U');
        // The last attacker remains at (5,8). Re-cross the trigger
        // after switch 52 is set, and leave via the bottom door.
        Walk(76,"DLLDDD");
        Walk(32,"DLLULLLDDDDLLLLDDLLLLLLDDRRRRRRRRU");
        Speak("armor",'R');Snapshot("armor-received");Speak("armor-repeat",'R');
-       Walk(32,"DLLLLLLLLUULLLDDDDDDDDDDD");Speak("spear",'D');Snapshot("spear-received");Speak("spear-repeat",'D');Supply();
+       Walk(32,"DLLLLLLLLUULLLDDDDDDDDDDD");Speak("spear",'D');Snapshot("spear-received");Speak("spear-repeat",'D');RestockParty();
        Walk(32,"UUUUUUUUUUURRRRRRRRRDDDDRDDDRDDRRDDDDDDDDD");
        Walk(255,"UU"+new string('R',17)+"UUU");Snapshot("saronia-ne");
        Walk(44,"UUUULUUUUUUULLUUUUUUUUULULLU");
@@ -2733,7 +2749,7 @@ class Program {
        Until(()=>Num("npc_active")!=0,"Saronia rest",160);
        AltarEvent("saronia-sleep");
        Until(()=>F(24)==44&&Num("story_transition")==0,"Saronia automatic exit",480);
-       Snapshot("saronia-rested");Walk(44,"DLLLDDDDD");recover=Supply;
+       Snapshot("saronia-rested");Walk(44,"DLLLDDDDD");recover=RestockParty;
        Walk(255,"DDDDDD");Snapshot("saronia-se");
        // The Hunter has no Run. Use the unlocked Thief job to provide a
        // second Escape command, then return the helm to that member.
@@ -2762,7 +2778,7 @@ class Program {
        Snapshot("tower-open");
        Tap("SA"+Bag(176)+"AA");Assert(Num("field_menu_message")==0x65,"Tower Escape");
        MenuKey('A');Until(()=>Num("story_transition")==0&&Num("story_world")==1,"Tower exit",480);
-       Supply();
+       RestockParty();
        // Change jobs in the field. The two gifts complete all four suits.
        Snapshot("before-jobs");
        int members=garudaJourney&&PartyByte(27)<104?1:4;
@@ -2779,7 +2795,7 @@ class Program {
         Tap("SDDA"+new string('D',i)+"ADA"+Bag(i==0?27:26)+"AURA"+Bag(108)+"ADA"+Bag(127)+"ABB");
         Assert(PartyByte(512+i*64)==108&&PartyByte(513+i*64)==127,"Dragon armour "+i+" "+Status());
        }
-       Snapshot("equipped");Supply();Snapshot("armed");
+       Snapshot("equipped");RestockParty();Snapshot("armed");
        if(garudaJourney)CampaignSave("armed-");
        Walk(255,"UUULLLLLLLLU");Snapshot("castle");
        Walk(48,new string('U',16));Walk(22,"U");Snapshot("guards");Forced("garuda",361,'A');

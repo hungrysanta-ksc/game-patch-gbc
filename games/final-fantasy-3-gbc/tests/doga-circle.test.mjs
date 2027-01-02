@@ -2,11 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
-import {stateCpu,segment} from '../tools/state-source.mjs';
+import {stateCpu,segment,sourceInitialState,sourceSeal,sourceValid} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {placement} from '../tools/object-assets.mjs';
 import {worldDoors} from '../tools/story-field-source.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
+
+import {prepareCircleTest} from '../tools/boss-preparation.mjs';
 
 const {data:r}=await input(),{groups:g}=makeMapAssets(r,{verify:false});
 const commands=id=>decodeEvent(r,r.readUInt16LE(0x58610+2*id)).commands.map(t=>[t.op,...(t.operand==null?[]:[t.operand])]);
@@ -56,4 +58,19 @@ test('E2AF parents and circle encounters keep original terrain and weighted mons
   [[100,119,40],[101,120,40],[103,121,40]]);
  assert.deepEqual([119,120,121].map(id=>c.groups.find(row=>row.page===256&&row.id===id).slots),[
   [295,295,295,295,294,294,294,294],[294,294,295,295,292,292,292,292],[292,294,295,295,294,294,293,293]]);
+});
+
+test('Doga test copy funds just three job changes, leaving all other slots intact',()=>{
+ const raw=sourceInitialState(r),position=[3,0,120,184];
+ raw[11]=7;raw[20]=25;raw[27]=70;raw[32]=64;
+ for(let i=0;i<4;i++)raw[256+64*i]=11;
+ const state=sourceSeal(r,raw,position),battery=Buffer.alloc(32768,0xad);
+ state.copy(battery);
+ const original=Buffer.from(battery),next=prepareCircleTest(r,{state,battery,position,slot:1});
+ assert.deepEqual(original,battery);
+ assert.deepEqual(original.subarray(0,1024),state);
+ assert.equal(next.state[27],88);
+ assert.ok(sourceValid(r,next.state,1));
+ assert.ok(next.battery.every((v,k)=>k===26||k===27||v===original[k]));
+ assert.throws(()=>prepareCircleTest(r,next),/Expected Doga/);
 });

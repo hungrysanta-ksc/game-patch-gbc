@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 144297,
-      "sha256": "1864cdca5ca2af7214adc36a97ee5065640404383a020fc51b6186ab25737841",
+      "bytes": 144571,
+      "sha256": "3b4318023dabfadb319564c77c19f85bf7b18cb2d3593cf5104f6375f47e8928",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 36805,
-      "sha256": "bf5ec54d45aee740e3f7eb06ee381f3396d1d14c1db0179badc2c1dc7443c3d9",
+      "bytes": 36828,
+      "sha256": "400023badce7a28c701adf06c911a9d6fca9b98469e20789506ba72f063733a2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 382986,
-      "sha256": "4573b3752b8c3c8e6d4e92ba0775007eea5ba513cdc4c3e4eac8af15cc2bf0e6",
+      "bytes": 383724,
+      "sha256": "bdb6c9f65984ab1b68fe3e231739a43bb0553b9a7b0a504b976e9df64e4b3ab3",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5788,8 +5788,8 @@
     },
     {
       "path": "tools/verify-underwater.mjs",
-      "bytes": 12346,
-      "sha256": "a0ca6bf8bf87902965ba50fe9919276654aaa46cade32eff37bbd74bf5f743d5",
+      "bytes": 9953,
+      "sha256": "77e4248e31719ab12f8beb31ed3830f2b2e9b894379041c88c893dc071fb9ef2",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5824,14 +5824,20 @@
     },
     {
       "path": "tests/doga-circle.test.mjs",
-      "bytes": 2897,
-      "sha256": "c3365886df9bd9760ee0866b92245ebacae1ce65555c08cb2c8af777dafd825b",
+      "bytes": 3731,
+      "sha256": "e25de1d33975ef806bab05be894335c1873e4f43b34e6e550b0c39c602838b31",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/doga-audit.mjs",
+      "bytes": 17362,
+      "sha256": "43b358234049632cd9065899573246ab776762c1b61770f23aaa8cb4dc2ef082",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-doga.mjs",
-      "bytes": 13973,
-      "sha256": "027384e59ae59187520cd36f2dd2c77a3945523f481951e9aa4c437b3279f8bf",
+      "bytes": 4783,
+      "sha256": "715043ae76284406a146e590607d564d4ef8feb8954fff85b33618ebf41f5230",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6478,8 +6484,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 51257,
-      "sha256": "737b7e8a9ddb4abe81a6347ae90e2bfed5f3e42c57d44283fe327f773364c6ee",
+      "bytes": 52731,
+      "sha256": "4cd516db40171551595f0cddb2f875fdbbf128da1643dcf29464340d9ffbf463",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6952,8 +6958,8 @@
     },
     {
       "path": "tools/boss-preparation.mjs",
-      "bytes": 5083,
-      "sha256": "d0ba0a7f1e788ea232cd78dbc2e42c1dcdb1d2f0cabcf9ecfa688f7180fbaca9",
+      "bytes": 6092,
+      "sha256": "3c4a8a2d1fe512604834114eddac7b59baf09dec4b910225fa4d6e46f3070c2d",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6964,20 +6970,20 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 277782,
-      "sha256": "245d48b9b75f37d6f5b25ddefc30d3b4e0d546551acb62b71951148e7cdb1d94",
+      "bytes": 282632,
+      "sha256": "7fc1d39dba095155c12abdc880b7bb2f1c353773d9d95c8c90dfc7b1fad455e7",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/campaign-resume.mjs",
-      "bytes": 72084,
-      "sha256": "f591cbb0b508e8512b3041463709e7e8981ae1ae1dcdbc07fe12fe47dae2d08c",
+      "bytes": 72426,
+      "sha256": "c0ba0822235d4f3b94d05dd208de6ed8978399ce0e45764be1855f468141c7bc",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-vbam.py",
-      "bytes": 22382,
-      "sha256": "8f4880a91791ebf765abcdf6f9723a59f09c0eb7978f0d7c414172ec866ab487",
+      "bytes": 23575,
+      "sha256": "443c51dc8962c987441ada908329763e65682542d5c537422c54f41843c1fe12",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {

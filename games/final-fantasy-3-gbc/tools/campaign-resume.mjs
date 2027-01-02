@@ -376,11 +376,11 @@ function auditCure(data,q){
  return casts;
 }
 
-function auditFieldCasts(data,q){
+function auditFieldCasts(data,q,job=5){
  return q.storyShots.filter(s=>s.label.startsWith('cure-before-')).map(s=>{
   const next=scene(q,s.label.replace('before','after')),m=unpack(s.state),after=unpack(next.state);
   const raised=[0,1,2,3].filter(k=>after.readUInt16LE(268+64*k)>m.readUInt16LE(268+64*k));
-  check(raised.length===1&&m[448]===5&&after[496]===m[496]-1,'One actual Cure target and MP');
+  check(raised.length===1&&m[448]===job&&after[496]===m[496]-1,'One actual Cure target and MP');
   const target=raised[0],cast=sourceFieldCast(data,m,3,252,target,...unpack(s.field).subarray(14,16));
   check(cast.result===1&&cast.state.equals(after)&&Buffer.from(cast.rng).equals(unpack(next.field).subarray(14,16)),
    '99EB and 9957 Cure, HP, MP and RNG '+s.label);
@@ -395,6 +395,11 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(q.storyShots.some(s=>s.label==='circle-1')){
+  check(results.length&&results.every(s=>s.result===2&&
+   ((s.formation>=292&&s.formation<=295)||(s.formation>=267&&s.formation<=270)))&&!rewards.length,'Circle and wind retreats');
+  return {cures:auditFieldCasts(data,q,3),rewards,results:results.map(s=>[s.formation,s.result])};
+ }
  if(q.storyShots.some(s=>s.label==='nautilus-air')){
   check(q.entries.length>0&&rewards.length===q.entries.length&&
    results.every(s=>s.result===64&&s.formation>=267&&s.formation<=270),'All wind corridor encounters won');
