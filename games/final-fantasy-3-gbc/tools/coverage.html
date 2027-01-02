@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>원작 대응표 · GBC RPG Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:#183345;font:15px/1.55 "Malgun Gothic",sans-serif}
+main,header div{max-width:1360px;margin:auto;padding:0 3%}header{background:#143348;color:white;padding:14px 0}
+header a{color:white}header span{float:right;font:14px/2 monospace}h1{margin:24px 0 4px;font-size:26px}
+h2{font-size:18px}p{margin:4px 0 16px}button,input,select{font:inherit;color:inherit;border:1px solid #b5c8d1;background:white;border-radius:6px;padding:7px 11px}
+button{cursor:pointer}button:hover,a:hover{color:#007766}button:disabled{opacity:.45;cursor:auto}
+nav,#routes,.panels,footer{display:flex;flex-wrap:wrap;gap:10px}nav{margin:20px 0 10px}input{flex:1;min-width:160px}
+#routes button{flex:1;min-width:204px;text-align:left;padding:13px;border-top:3px solid #0c8377}
+#routes button.missing{border-top-color:#b64621}strong,small{display:block}small{color:#496073;margin:5px 0}
+.missing,.review{color:#a43a16}.indexed,.editor{color:#007563}.unknown{color:#73478b}
+section,aside{background:white;border:1px solid #d4e0e6;border-radius:9px;min-width:0;overflow:auto}
+section{flex:1.5 1 550px}aside{flex:1 1 345px;padding:0 18px 18px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}th,td{padding:9px;border-bottom:1px solid #e6edf1}
+th{background:#e6eef3}td button{border:0;background:transparent;font-family:monospace;text-align:left;padding:0;overflow-wrap:anywhere}
+tr.active{background:#e4f5f1}footer{padding:10px;justify-content:space-between;align-items:center}
+pre{white-space:pre-wrap;font-size:13px;padding:12px;background:#f1f5f7}
+aside button{font:13px monospace;margin:2px}.meta{color:#4e6473;font-size:14px;margin:10px 0 24px}
+</style>
+<header><div><a href="index.html">← GBC RPG Studio</a><span id="rom"></span></div></header>
+<main>
+<h1>원작 데이터와 GBC 구현 대응표</h1>
+<p id="intro"></p>
+<div id="routes"></div>
+<nav>
+<input type="search" id="query" placeholder="ID 또는 설명 검색" aria-label="ID 또는 설명 검색">
+<select id="kind" aria-label="분류"><option value="">전체 분류</option></select>
+<select id="state" aria-label="연결 상태"><option value="">전체 상태</option></select>
+<select id="run" aria-label="전투 기록"><option value="">전체 기록</option><option value="current">현재판 전투 관측</option><option value="prior">이전판만 관측</option><option value="none">등록 편성 중 관측 없음</option></select>
+<button id="clear">초기화</button><button id="download">결과 JSON 저장</button>
+</nav>
+<div class="panels"><section><table><thead><tr><th>원작 · 도구 ID</th><th>연결 상태</th><th>전투 관측</th></tr></thead><tbody id="list"></tbody></table>
+<footer><button id="prev">이전</button><span id="count"></span><button id="next">다음</button></footer></section>
+<aside id="detail" aria-live="polite"></aside></div>
+<p class="meta" id="meta"></p>
+</main>
+<script type="application/json" id="data"><!-- REPORT --></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),db=JSON.parse($('data').textContent);
+const status={missing:'연결 누락',review:'확인 필요',unknown:'원작 미해결',indexed:'등록됨',editor:'편집기 참조',source:'원작 분석'};
+const types={route:'선택 던전',F7:'이벤트 전투',F1:'직접 대사',trap:'상자 전투',treasure:'보물',object:'배치 물체',room:'등록 맵',normalMapProperties:'맵 속성',formations:'편성',profile:'화면 배치',issue:'미해결',event:'이벤트',text:'문자열',condition:'분기 조건',group:'조우 그룹',maker:'무기·아이템',spell:'주문',feature:'기능 검토'};
+const rows=new Map(),reverse=new Map(),size=12;
+for(const t of db.rows){
+ rows.set(t.id,t);
+ for(const id of t.refs){
+  if(!reverse.has(id))reverse.set(id,[]);
+  reverse.get(id).push(t.id);
+ }
+}
+for(const k of Object.keys(db.summary).sort())$('kind').add(new Option((types[k]||k)+' ('+db.summary[k].total+')',k));
+for(const [k,v] of Object.entries(status))$('state').add(new Option(v,k));
+$('rom').textContent='ROM '+db.build.sha256.slice(0,12);
+$('intro').textContent='원작과 제작 도구의 항목 '+rows.size.toLocaleString()+'개를 대조합니다. 등록 여부와 실제 진행 검증은 별개입니다.';
+$('meta').textContent='실행 기록 '+db.runs.length+'개 · 전투 관측은 편성 진입만 뜻합니다. 빈 기록으로 미구현을 판정할 수 없습니다. 배포용 데이터가 아닙니다.';
+function el(parent,name,text,cls=''){
+ const e=document.createElement(name);e.textContent=text;e.className=cls;parent.append(e);return e;
+}
+function button(p,label,fn){const b=el(p,'button',label);b.onclick=fn;return b;}
+function observed(t){return t.runs?.some(i=>db.runs[i].current)?'current':t.runs?.length?'prior':'none';}
+function select(id){
+ const t=rows.get(id),d=$('detail');d.replaceChildren();
+ for(const tr of $('list').children)tr.classList.toggle('active',tr.dataset.id===id);
+ if(!t){el(d,'p','표시할 항목이 없습니다.');return;}
+ el(d,'h2',t.detail.name||id);
+ el(d,'strong',status[t.state],t.state);
+ if(t.kind==='route'){
+  const r=t.detail;
+  el(d,'p','맵 '+r.path.join(' → ')+' · 이벤트 '+r.event+' · 편성 '+r.formation);
+  el(d,'p','주문서 '+r.award+' · '+(r.beforeBattle?'전투 전 지급':'승리 후 임시 아이템과 교환'));
+  for(const evidence of db.runs.filter(t=>t.proof.includes(id)))
+   el(d,'p',(evidence.current?'현재판':'이전판')+' '+evidence.sha256.slice(0,12)+' · 전투 승리와 보상 확인');
+  el(d,'p','누락 맵 '+(r.missing.join(', ')||'없음')+' / 누락 대사 '+(r.missingText.join(', ')||'없음'));
+ }
+ if(t.detail.begin!=null)el(d,'small','원본 파일 위치 0x'+t.detail.begin.toString(16).toUpperCase());
+ for(const i of t.runs||[]){
+  const r=db.runs[i];el(d,'p',r.sha256.slice(0,12)+' · '+r.first+' → '+r.last+' · '+r.battles.filter(b=>'formations:'+b.id===id).length+'전');
+ }
+ for(const [title,ids] of [['참조하는 항목',t.refs],['이 항목을 쓰는 곳',reverse.get(id)||[]]]){
+  if(!ids.length)continue;el(d,'h2',title);
+  for(const k of ids)if(rows.has(k))button(d,k,()=>jump(k));else el(d,'small',k+' · 외부 참조');
+ }
+ el(d,'pre',JSON.stringify(t.detail,null,2));
+}
+let results=[],page=0;
+function draw(){
+ const start=size*page;$('list').replaceChildren();
+ for(const t of results.slice(start,start+size)){
+  const tr=el($('list'),'tr','');tr.dataset.id=t.id;
+  button(el(tr,'td',''),t.id,()=>select(t.id));
+  el(tr,'td',status[t.state],t.state);
+  el(tr,'td',t.kind==='formations'?{current:'현재판',prior:'이전판',none:'기록 없음'}[observed(t)]:'—');
+ }
+ $('count').textContent=results.length? (start+1)+'–'+Math.min(start+size,results.length)+' / '+results.length:'검색 결과 없음';
+ $('prev').disabled=!page;$('next').disabled=start+size>=results.length;
+ select(results[start]?.id);
+}
+function filter(){
+ const q=$('query').value.trim().toLowerCase(),k=$('kind').value,s=$('state').value,r=$('run').value;
+ results=rows.has($('query').value)&&!k&&!s&&!r?[rows.get($('query').value)]:db.rows.filter(t=>(!k||k===t.kind)&&(!s||s===t.state)&&(!r||t.kind==='formations'&&observed(t)===r&&(r!=='none'||t.state==='indexed'))&&
+  (!q||[t.id,t.detail.name,t.detail.label,t.detail.reason,types[t.kind]].join(' ').toLowerCase().includes(q)));
+ page=0;draw();
+}
+const fields=['query','kind','state','run'];
+function jump(id){
+ for(const k of fields)$(k).value='';
+ $('query').value=id;filter();select(id);
+}
+for(const t of db.routes){
+ const b=button($('routes'),'',()=>jump('route:'+t.key));b.className=t.registered?'indexed':'missing';
+ el(b,'strong',t.name);el(b,'small','맵 '+t.path.join(' → '));
+ el(b,'span',t.registered?'등록됨':'연결 누락');
+}
+for(const k of fields)$(k).oninput=filter;
+$('clear').onclick=()=>{for(const k of fields)$(k).value='';filter();};
+$('prev').onclick=()=>{page--;draw();};$('next').onclick=()=>{page++;draw();};
+$('download').onclick=()=>{
+ const part={schema:db.schema,sourceSha256:db.sourceSha256,build:db.build,runs:db.runs,rows:results};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(part)],{type:'application/json'}));
+ a.download='coverage-selection.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+$('state').value='missing';filter();
+</script></html>

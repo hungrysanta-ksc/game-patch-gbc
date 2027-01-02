@@ -18,7 +18,9 @@ const template=await fs.readFile(ROOT+'/tools/rpg-browser.html','utf8');
 const payload=JSON.stringify({db,edits}).replaceAll('<','\\u003c');
 const capacity=await fs.access(out+'/capacity.html').then(
  ()=>'<a style="color:#fff" href="capacity.html" target="_blank" rel="noopener">카트리지 용량</a>',()=>'');
-const html=template.replace('<!-- CAPACITY -->',capacity).replace('/* PROJECT_API */',()=>makerProject.toString()).replace('<!-- DATA -->',()=>payload);
+const coverage=await fs.access(out+'/coverage.html').then(
+ ()=>'<a style="color:#fff" href="coverage.html">원작 대응표</a>',()=>'');
+const html=template.replace('<!-- CAPACITY -->',capacity+coverage).replace('/* PROJECT_API */',()=>makerProject.toString()).replace('<!-- DATA -->',()=>payload);
 await fs.mkdir(out,{recursive:true});
 await fs.writeFile(out+'/catalog.json',JSON.stringify(db,null,2)+'\n');
 await fs.writeFile(out+'/jobs.html',jobs);
