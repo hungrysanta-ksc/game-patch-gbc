@@ -13,7 +13,8 @@ import {auditCampaignResume,auditCampaignSave,auditCampaignBattles} from './camp
 import {auditJourneyAudio} from './journey-audio.mjs';
 
 const {data,local}=await input(),read=async f=>JSON.parse(await fs.readFile(f,'utf8'));
-const option=process.argv.find(a=>a==='--summit'||a.startsWith('--summit='));
+const cloud=process.argv.includes('--cloud');
+const option=process.argv.find(a=>a==='--summit'||a.startsWith('--summit='))??(cloud?'--summit':undefined);
 const strategy=option?.split('=')[1]??(option?'armor':'journey'),summit=Boolean(option);
 check(['journey','equipped','ninja','lances','armor'].includes(strategy),'Unknown summit equipment plan');
 const ninjas=['ninja','lances','armor'].includes(strategy),armed=strategy==='equipped';
@@ -26,13 +27,13 @@ check(prior.done&&prior.home===origin.home&&prior.romSha256===hash(await fs.read
  prior.storyShots.at(-1).label==='save-closed'&&prior.storyShots.at(-1).state===original.subarray(0,1024).toString('hex'),'Campaign save provenance');
 const {bytes,file,symbols:all}=await campaign(data,{write:!reuse}),romSha256=hash(bytes);
 const symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
-const runnerName=summit?'summit-live-'+(ninjas?'ninja':strategy):tour?'eureka-tour':'earth295-climb';
+const runnerName=cloud?'cloud-'+strategy:summit?'summit-live-'+(ninjas?'ninja':strategy):tour?'eureka-tour':'earth295-climb';
 const runner=ROOT+'/build/'+runnerName+'-runner',dll=ROOT+'/build/debug-poll/MesenCore.dll',auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const run=args=>promisify(execFile)(local.dotnet,args,{cwd:ROOT,timeout:5400000,maxBuffer:8e6,
  env:{...process.env,DOTNET_ADD_GLOBAL_TOOLS_TO_PATH:'false',APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'}});
 if(!reuse)await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
-const audit=(summit?'local callBatch=32\n':'')+'local dragonAudit=true\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(cloud?'local warpEvent=96\nlocal towerAudit=true\nlocal towerDestination=205\n':'')+(summit?'local callBatch=32\n':'')+'local dragonAudit=true\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const saved=original.subarray(0,1024);
 if(tour)check(prior.boots===1&&prior.romSha256===romSha256&&prior.storyShots.some(s=>s.label==='unlocked')&&
  [0,1,2,3].every(i=>saved[256+64*i]===14&&saved[257+64*i]+1===50),'Same cartridge and four level 50 Mystic Knights');
@@ -41,13 +42,14 @@ let cp=tour?{state:saved,battery:original,position:[saved[8],saved[15],saved[9],
 const level=Number(process.argv.find(v=>v.startsWith('--level='))?.slice(8)??53);
 for(const last of tour?[true]:[false,true]){
  if(last)cp=towerSupplies(data,cp,level,tour);
- const name=summit?'summit-live-'+strategy+'-'+level:tour?'tour-care-'+level:(last?'climb'+level:'ascent')+'295';
+ const name=cloud?'cloud-'+strategy+'-'+level:summit?'summit-live-'+strategy+'-'+level:tour?'tour-care-'+level:(last?'climb'+level:'ascent')+'295';
  const dir=ROOT+'/build/'+name,output=dir+'/result.json',path=dir+'/boot.json';
  const grove=earthRoute(data,cp.state,last);
  if(tour)grove.earthRoad.tour=eurekaTour(data,cp.state);
  if(summit){
   const {fromEureka:ascent}=towerPaths(data);
   grove.earthRoad.summit={ascent,approach:'UUUUUULLUUUURRUU',xande:{approach:'U'.repeat(17)}};
+  if(cloud)grove.earthRoad.summit.xande.exit='UUU';
   if(ninjas){
    const hands=strategy==='armor'?[[56,55],[54,64],[52,27],[51,27]]:
     [[56,55],[54,64],[52,51],strategy==='lances'?[27,27]:[47,47]];
@@ -70,16 +72,20 @@ for(const last of tour?[true]:[false,true]){
  check(q.inputOnly&&q.home===boot.home&&boot.romSha256===romSha256&&boot.runnerSha256===runnerSha256&&boot.dllSha256===dllSha256&&
   !boot.lowerIsolation&&!boot.mirrorIsolation&&boot.audit===audit&&JSON.stringify(boot.grove)===JSON.stringify(grove)&&!boot.earthSeals&&!boot.keyIsolation,'Live route identity');
  await auditCampaignResume(data,file,cp,q,{saveAgain:!last});
- // The final F7 here is 0173, which skips ordinary rewards. Its complete
- // post-battle party and resumption are audited against 811C separately.
- if(summit)check(q.entries.at(-1)?.formation===371&&q.done,'Missing Xande return');
- const rewarded=summit?{...q,entries:q.entries.slice(0,-1),shots:q.shots.filter(s=>s.formation!==371),
-  victories:q.victories.filter(s=>s.label!=='campaign-'+(q.entries.length-1))}:q;
+ // 0173 skips rewards. 0179 suppresses the party copy and clears the
+ // loss result. Check these two exits independently of normal wins.
+ const scripted=cloud?[371,377]:summit?[371]:[],limit=q.entries.length-scripted.length;
+ if(summit)check(q.done&&q.entries.slice(limit).map(e=>e.formation).join()===scripted.join()&&
+  !q.victories.some(s=>s.label==='campaign-'+(limit+1)),'Summit continuation and no victory after loss');
+ const rewarded=summit?{...q,entries:q.entries.slice(0,limit),shots:q.shots.filter(s=>!scripted.includes(s.formation)),
+  victories:q.victories.filter(s=>s.label!=='campaign-'+limit)}:q;
  const battles=auditCampaignBattles(data,rewarded,false,true);
- const sound=await auditJourneyAudio(data,root,q,await fs.readFile(output+'.audit.log','utf8'));
+ const busLog=await fs.readFile(output+'.audit.log','utf8');
+ const sound=await auditJourneyAudio(data,root,q,busLog);
  const evidence=await auditEarthRoad(data,q,sound,last,grove.earthRoad.tour,
-  summit?{plan:grove.earthRoad.summit,local,root}:null);
- console.log({last,tour,level:last?level:undefined,romSha256,frames:q.frames,steps:q.commands.length,results:summit?[...battles.results,[371,q.shots.filter(s=>s.label==='return').at(-1).result]]:battles.results,stack:q.stack.untouched,
+  summit?{plan:grove.earthRoad.summit,local,root,busLog}:null);
+ const results=q.shots.filter(s=>s.label==='return').map(s=>[s.formation,s.result]);
+ console.log({last,tour,level:last?level:undefined,romSha256,frames:q.frames,steps:q.commands.length,results,stack:q.stack.untouched,
   rewardedBattles:battles.results.length,requests:sound.requests.length,sfx:sound.requests.filter(r=>r.op===7).length,bus:sound.bus,timerSpreadMs:sound.timerSpreadMs,...evidence});
  if(!last)cp=await auditCampaignSave(data,file,q,{previous:cp});
  if(process.argv.includes('--cross-only'))break;

@@ -2,7 +2,7 @@
 // completed gate, carried equipment and flags. AE5C sets the location
 // outside the tower; no scripted landings are injected during the climb.
 import {towerPaths} from './story-field-source.mjs';
-import {auditMirror,summitEntry,summitWindows} from './summit-audit.mjs';
+import {auditCloudPresentation,auditDarkGate,auditMirror,summitEntry,summitWindows} from './summit-audit.mjs';
 import {actorPositions} from './tower-mirror-source.mjs';
 import {xandeTrace} from './xande-source.mjs';
 import {auditFinal} from './verify-finale.mjs';
@@ -24,8 +24,7 @@ import {stateCpu,sourceSeal,sourceValid} from './state-source.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {makeMapAssets} from './map-assets.mjs';
-import {campaign,worldRegion,fireWarpAssets} from './world-source.mjs';
-import {auditWarpDma} from './fire-audit.mjs';
+import {campaign,worldRegion} from './world-source.mjs';
 import {auditLandings} from './division-route.mjs';
 
 const {data,local}=await input(),dir=ROOT+'/build/scene-paired';
@@ -235,33 +234,10 @@ if(xande){
    }
   }
   if(i){
-   const loss=shot('cloud-loss'),animation=flow.find(e=>e.request===3);
-   check(shot('cloud-attack')&&loss.flight.message===0x63c&&unpack(loss.flight.action)[9]===animation.message&&
-    !animation.waitA&&sound.requests.slice(loss.serial,shot('revived').serial).some(r=>r.op===2&&r.arg===animation.song),'0179 attack, message and requiem');
-   const turns=q.roundShots.filter(t=>t.formation===formation);
-   for(const [j,turn] of turns.entries()){
-    const call=unpack(turn.call),enemy=unpack(turn.enemy);
-    if(!(call[1]&128))continue;
-    check(enemy[4]===enemy[6],'9E31 restores the high HP byte on enemy turn '+j);
-    if(call[0]!==20)continue;
-    const spell=call[6]-128,next=turns[j+1]?.request??loss.serial;
-    check(spell===66&&sound.requests.slice(turn.request,next).some(r=>r.op===7&&r.arg===(enemySounds[spell]&127)),'0179 beam SFX '+j);
-    beams++;
-   }
-   check(beams>0,'Cloud used the original beam');
+   beams=auditCloudPresentation({q,shot,flow,sound,enemySounds});
   }
  }
- const gate=q.shots.filter(s=>s.label.startsWith('portal-room-')).map(s=>+s.label.slice(12));
- check(gate.join()===ref.rooms.join()&&shot('dark-world').pc===ref.pc,'Event 96 rooms and exit');
- check(shot('revived').pc===ref.scene.pc&&party('revived').equals(ref.revived)&&
-  actorPositions(unpack(shot('revived').part1)).join()===ref.scene.actors.join(),'D219 resurrection, party and remaining witnesses');
- check(party('dark-world').equals(party('dark-return')),'Control restored after 96');
- let serial=end;
- for(const [op,arg] of ref.audio){
-  const i=sound.requests.findIndex((r,j)=>j>=serial&&r.op===op&&r.arg===arg);
-  check(i>=0&&i<shot('dark-world').serial,'Script audio '+op+'/'+arg);
-  serial=i+1;
- }
+ const {gate,warpFrames}=auditDarkGate({data,q,shot,party,ref,end,sound,busLog});
  const dialogue=q.storyShots.filter(s=>s.label.startsWith('audience-text-'));
  check(dialogue.filter(s=>s.page===1).map(s=>s.text).join()===ref.pages.map(p=>p.id).join(),'Xande F1 sequence');
  pages.push(...dialogue);messages.push(...ref.pages);
@@ -332,28 +308,6 @@ if(xande){
    (party('all-free')[43]&120)===120&&!(party('all-free')[182]&15),'All four crystals and warriors');
   console.log({guardians:guardians.map(({index})=>sites[index].formation),notices,heals});
  }
- // Room 73 uses the same A20C stars as the Fire crystal. F2 7E
- // precedes EF 0D. E244 draws once, then D8D3 takes the remaining
- // spin poses from $F0. Keep A20C's star trajectory for every frame.
- const portal=decodeEvent(data,data.readUInt16LE(0x58610+2*96)).commands;
- const facing=portal.findLast(c=>c.op>=0xc4&&c.op<=0xc7);
- const direction=data[0x761da+(facing.op&3)];
- const warp=fireWarpAssets(data,direction),spin=stateCpu(data),regs=spin.m;
- check(unpack(q.warpTiles).equals(warp.tiles),'Portal overlap patterns');
- regs[0x2d]=1;regs[0x33]=direction;regs[0x602f]=64;
- for(let i=0;i<=warp.oam.length;i++){
-  regs[0x26]=0;regs[0xf0]=i;spin.y=0;spin.call(0xd8d3);
-  check(regs[0x26]===16&&!!(regs[0x602f]&64)===(i<63),'D8D3 pose '+i);
-  if(!i)continue;
-  for(let j=0;j<16;j+=4){
-   const [y,t,a,x]=regs.subarray(512+j,516+j);
-   warp.oam[i-1].set([y-31,x-32,t+192,10+(a&1)+((a&192)>>1)+((a&32)<<2)],j);
-  }
- }
- // The field DMA preceding EF shows just this character facing C6.
- // The same unrotated pose reappears after D8D3 clears switch 126.
- const priorPage=Buffer.alloc(160);warp.oam.at(-1).copy(priorPage,0,0,16);
- const warpFrames=auditWarpDma(q.warpPages,warp.oam,busLog,priorPage);
  console.log({summitBattles:ref.sites.map(s=>s.formation),beams,gate,warpFrames,scriptRequests:ref.audio.length,xandePages:dialogue.length});
 }
 const captures=q.storyShots.filter(s=>s.flight?.submitted&&!s.label.startsWith('flight-'));

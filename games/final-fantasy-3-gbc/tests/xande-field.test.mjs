@@ -89,6 +89,17 @@ test('Only the preceding field pose can precede the complete set of 112 star DMA
  const prefix=Buffer.concat([images[99].subarray(0,125),images[98].subarray(125)]);
  stops[99].oam=prefix.toString('hex');
  assert.equal(auditWarpDma(stops,images,trace(rows)),112);
+ // Adjacent partial FF46 copies in the post-Xande portal. Both
+ // boundaries need a complete DMA source, and the run must close.
+ const split=(i,n)=>Buffer.concat([images[i].subarray(0,n),images[i-1].subarray(n)]).toString('hex');
+ const pair=stops.map((s,i)=>i===81||i===82?{...s,oam:split(i,i===81?73:94)}:s);
+ assert.equal(auditWarpDma(pair,images,trace(rows)),112);
+ for(const [i,wrong] of [[81,{oam:split(81,73).slice(0,-2)+'ff'}],[82,{oam:split(81,94)}],
+  [82,{frames:84}],[82,{clock:84}],[83,{oam:pages[82].oam}]]){
+  const broken=pair.slice();broken[i]={...broken[i],...wrong};
+  assert.throws(()=>auditWarpDma(broken,images,trace(rows)),/Warp (LCD|DMA)/);
+ }
+ assert.throws(()=>auditWarpDma(pair,images,trace(rows.filter((_,i)=>i!==81))),/DMA/);
  for(const wrong of [{frames:100},{oam:Buffer.from(prefix).reverse().toString('hex')},
   {oam:prefix.toString('hex').slice(0,-2)+'ff'}]){
   const broken=stops.slice();broken[99]={...broken[99],...wrong};
@@ -107,4 +118,26 @@ test('the live climb pauses D219 at the first battle before trigger 66 or reviva
  assert.deepEqual(opening.pages,[full.pages[0]]);
  assert.deepEqual(opening.audio,full.scene.audio.slice(0,opening.audio.length));
  assert.deepEqual(state,original);
+});
+
+test('the Eureka return spin expires before 377, which starts a separate spin on defeat',async()=>{
+ const {stateCpu,segment}=await import('../tools/state-source.mjs');
+ const {scriptState}=await import('../tools/story-field-audit.mjs');
+ const {decodeEvent}=await import('../tools/registry-core.mjs');
+ const ops=decodeEvent(data,data.readUInt16LE(0x58610+2*172)).commands;
+ const before=party();before[47]|=64;
+ const c=stateCpu(data);c.banks=[58,59,62,63];c.m.set(before,0x6000);
+ for(let i=1;i<=64;i++){
+  segment(c,0xd8f4,0xd91d);
+  if(i===48||i===63)assert.equal(c.m[0x602f]&64,64);
+ }
+ const afterXande=Buffer.from(c.m.subarray(0x6000,0x6400));
+ assert.equal(afterXande[47]&64,0);
+ const {sites,revived}=xandeTrace(data,g,before,{afterXande});
+ const entry=sites[1].state;
+ assert.equal(entry[47]&64,0);
+ const resumed=scriptState(data,{fieldWorld:3},entry,[ops[49]]);
+ assert.equal(resumed[47]&64,64);
+ assert.deepEqual(xandeTrace(data,g,before,{afterXande,afterCloud:resumed}).revived,revived);
+ assert.equal(revived[47]&64,0);
 });

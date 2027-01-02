@@ -1,3 +1,8 @@
+import {scriptState} from './story-field-audit.mjs';
+import {animationAssets} from './battle-animation-source.mjs';
+import {decodeEvent} from './registry-core.mjs';
+import {fireWarpAssets} from './world-source.mjs';
+import {auditWarpDma} from './fire-audit.mjs';
 import {xandeOpening,xandeTrace} from './xande-source.mjs';
 import {sourceEquip,sourceUnequip,sourceJobChange,sourceMenuClear} from './field-jobs-source.mjs';
 import {sourceEnd} from './battle-command-source.mjs';
@@ -114,7 +119,7 @@ export async function summitWindows({data,assets,local,photo,pages,messages,stor
   f[19]=contact?2:3;f[73]=s.oamClock;
   if(contact)f[74]=s.oamClock;
   const picture=fieldPixels(data,{groups,world:null,leaderGraphics},{exploration:{map,paletteBytes}},
-   {...s,...s.screen,hideLeader:expected.hidden,spinDraw:s.label==='xande-dialogue'?spinDraw:0,field:f.toString('hex')});
+   {...s,...s.screen,hideLeader:expected.hidden,spinDraw:s.text===205?spinDraw:0,field:f.toString('hex')});
   const lcd=await photo(s);
   const window=textPage(words,offset);
   offset=window.offset;more=window.more;
@@ -126,7 +131,7 @@ export async function summitWindows({data,assets,local,photo,pages,messages,stor
 
 // Follow the actual return from Eureka. The locked tower entry (187)
 // and the already-open mirror landing (156) share an upstairs exit.
-export async function auditSummitJourney({data,assets,local,root,q,shot,party,atCell,sound,plan}){
+export async function auditSummitJourney({data,assets,local,root,q,shot,party,atCell,sound,plan,busLog}){
  const {groups:g}=assets,{ascent,approach,xande,weapons=[]}=plan;
  let state=party('tower-ready');
  for(const [actor,slot,id] of weapons){
@@ -139,11 +144,12 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
   check(swap.result===1&&swap.state.equals(party('summit-weapon-'+id)),'9C3C weapon '+id);
   state=swap.state;
  }
- const directions=ascent.map(a=>a.path).join('')+approach+xande.approach;
+ const throughGate=Boolean(xande.exit),summitPath=xande.approach+(xande.exit??'');
+ const directions=ascent.map(a=>a.path).join('')+approach+summitPath;
  const steps=q.commands.slice(-directions.length);
  check(steps.length===directions.length&&unpack(steps[0].before)[24]===156,'Start at the unlocked mirror landing');
  let offset=0;
- for(const {map,path} of [...ascent,{map:203,path:approach},{map:204,path:xande.approach}]){
+ for(const {map,path} of [...ascent,{map:203,path:approach},{map:204,path:summitPath}]){
   for(const d of path){
    const {before,after}=steps[offset++];
    check(unpack(before)[24]===map&&unpack(after)[4]===({U:8,D:4,L:2,R:1})[d],'Summit step '+offset);
@@ -187,14 +193,14 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
  const battles=q.entries.map(e=>e.formation);
  const catalog=JSON.parse(await fs.readFile(root+'/encounter-resources.json','utf8'));
  const {n,stats}=summitEntry({data,q,shot,battles,catalog},site,1);
- const returned=q.shots.filter(s=>s.label==='return').at(-1),resume=shot('xande-return');
+ const returned=q.shots.filter(s=>s.label==='return')[n],resume=shot('xande-return');
  const outcome=shot('xande-outcome').flight,records=unpack(outcome.party);
  const final=q.victories.filter(s=>s.label==='campaign-'+n);
  check(final.length===1&&final[0].resume===site.pc&&final[0].frames===shot('xande-outcome').frames&&
   unpack(final[0].records)[816]===64&&unpack(final[0].records).subarray(0,256).equals(records),
   'One terminal snapshot at the scripted victory');
  const exit=sourceEnd(data,371,outcome.result).at(-1);
- check(n===battles.length-1&&stats.readUInt16LE(259)===21000&&stats.readUInt16LE(261)===21000&&
+ check(n===battles.length-(throughGate?2:1)&&stats.readUInt16LE(259)===21000&&stats.readUInt16LE(261)===21000&&
   q.roundShots.some(s=>s.formation===371)&&shot('xande-menu').frames<shot('xande-outcome').frames,'Live Xande battle');
  check(exit.request===9&&exit.result===64&&returned.result===64&&returned.formation===371&&outcome.result===64&&
   returned.party===resume.state&&resume.flight.owner===172&&resume.flight.active,'FA7C returns control to event 172');
@@ -208,10 +214,7 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
  const files=(await fs.readdir(q.home+'/Screenshots')).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  const photo=async s=>screenshotRgb(await fs.readFile(q.home+'/Screenshots/'+files[s.shot]));
  const dialogue=q.storyShots.filter(s=>s.label.startsWith('audience-text-'));
- // D219 has now resumed, but the user has not advanced the first
- // post-victory page. Compare just that page with the NES continuation.
  const held=shot('xande-dialogue');
- const continuation=xandeTrace(data,g,party('audience'),{afterXande:leave.state}).pages[opening.pages.length];
  // D8F4 advances on sprite draws, not on LCD frames. F1 can freeze
  // the page before the 64th draw. A completed spin resets the field
  // counter to zero. Reconstruct the NES flag at that exact boundary.
@@ -226,11 +229,113 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
  check(held.frames>=resume.frames+60&&held.page===1&&held.text===205&&party('xande-dialogue').equals(Buffer.from(spin.m.subarray(0x6000,0x6400)))&&
   song.op===2&&song.arg===37&&song.tick<unpack(q.audio.at(-1).consumed).readUInt32LE(0),
   'Return song consumed before the next input');
- const textPixels=await summitWindows({data,assets,local,photo,pages:[...pages,...dialogue,held],
-  messages:[...trace.pages,...opening.pages,continuation],storyText:true,spinDraw:unpack(held.field)[69]});
+ // Finish the same D8F4 sequence before comparing the next F7. A
+ // frozen mid-spin F1 snapshot is not the party passed to battle.
+ if(leave.state[47]&64)for(let i=unpack(held.field)[69]||64;i<64;i++)segment(spin,0xd8f4,0xd91d);
+ const ref=xandeTrace(data,g,party('audience'),{afterXande:Buffer.from(spin.m.subarray(0x6000,0x6400))});
+ const tail=q.storyShots.filter(s=>s.label.startsWith('cloud-text-'));
+ const messages=throughGate?ref.pages:ref.pages.slice(0,opening.pages.length+1);
+ const textPixels=await summitWindows({data,assets,local,photo,pages:[...pages,...dialogue,held,...tail],
+  messages:[...trace.pages,...messages],storyText:true,spinDraw:unpack(held.field)[69]});
+ const cloud=throughGate?auditCloudJourney({data,q,shot,party,battles,catalog,ref,atCell,end,sound,busLog}):undefined;
  const start=shot('tower-ready').frames;
- const ordinary=q.entries.filter(e=>e.frames>start&&e.formation!==371);
+ const ordinary=q.entries.filter(e=>e.frames>start&&e.formation!==371&&e.formation!==377);
  check(ordinary.length>0&&ordinary[0].party===state.toString('hex'),'First upper-floor encounter inherits equipment');
  return {steps:offset,ordinary:ordinary.length,transfers,textPixels,mirrorPages:pages.length,audiencePages:dialogue.length,
-  xandeFrames:returned.frames-q.entries[n].frames,hp:[0,64,128,192].map(k=>records.readUInt16LE(k+3))};
+  cloud,xandeFrames:returned.frames-q.entries[n].frames,hp:[0,64,128,192].map(k=>records.readUInt16LE(k+3))};
+}
+
+export function auditCloudPresentation({q,shot,flow,sound,enemySounds}){
+ const formation=377;
+ let beams=0;
+ const loss=shot('cloud-loss'),animation=flow.find(e=>e.request===3);
+ const beam=shot('cloud-beam'),effect=unpack(beam.flight.animation),oam=unpack(beam.flight.oam);
+ check((shot('cloud-attack').flight.actor&128)&&effect[0]===20&&effect[3]===66&&
+  oam[92]>8&&oam[92]<160&&oam[93]>0&&oam[93]<168,'0179 visible beam OBJ');
+ check(loss.flight.message===0x63c&&unpack(loss.flight.action)[9]===animation.message&&
+  !animation.waitA&&sound.requests.slice(loss.serial,shot('revived').serial).some(r=>r.op===2&&r.arg===animation.song),'0179 attack, message and requiem');
+ const turns=q.roundShots.filter(t=>t.formation===formation);
+ for(const [j,turn] of turns.entries()){
+  const call=unpack(turn.call),enemy=unpack(turn.enemy);
+  if(!(call[1]&128))continue;
+  check(enemy[4]===enemy[6],'9E31 restores the high HP byte on enemy turn '+j);
+  if(call[0]!==20)continue;
+  const spell=call[6]-128,next=turns[j+1]?.request??loss.serial;
+  check(spell===66&&sound.requests.slice(turn.request,next).some(r=>r.op===7&&r.arg===(enemySounds[spell]&127)),'0179 beam SFX '+j);
+  beams++;
+ }
+ check(beams>0,'Cloud used the original beam');
+ return beams;
+}
+
+export function auditDarkGate({data,q,shot,party,ref,end,sound,busLog}){
+ const gate=q.shots.filter(s=>s.label.startsWith('portal-room-')).map(s=>+s.label.slice(12));
+ check(gate.join()===ref.rooms.join()&&shot('dark-world').pc===ref.pc,'Event 96 rooms and exit');
+ check(shot('revived').pc===ref.scene.pc&&party('revived').equals(ref.revived)&&
+  actorPositions(unpack(shot('revived').part1)).join()===ref.scene.actors.join(),'D219 resurrection, party and remaining witnesses');
+ check(party('dark-world').equals(party('dark-return')),'Control restored after 96');
+ let serial=end;
+ for(const [op,arg] of ref.audio){
+  const i=sound.requests.findIndex((r,j)=>j>=serial&&r.op===op&&r.arg===arg);
+  check(i>=0&&i<shot('dark-world').serial,'Script audio '+op+'/'+arg);
+  serial=i+1;
+ }
+ // Room 73 uses the same A20C stars as the Fire crystal. F2 7E
+ // precedes EF 0D. E244 draws once, then D8D3 takes the remaining
+ // spin poses from $F0. Keep A20C's star trajectory for every frame.
+ const portal=decodeEvent(data,data.readUInt16LE(0x58610+2*96)).commands;
+ const facing=portal.findLast(c=>c.op>=0xc4&&c.op<=0xc7);
+ const direction=data[0x761da+(facing.op&3)];
+ const warp=fireWarpAssets(data,direction),spin=stateCpu(data),regs=spin.m;
+ check(unpack(q.warpTiles).equals(warp.tiles),'Portal overlap patterns');
+ regs[0x2d]=1;regs[0x33]=direction;regs[0x602f]=64;
+ for(let i=0;i<=warp.oam.length;i++){
+  regs[0x26]=0;regs[0xf0]=i;spin.y=0;spin.call(0xd8d3);
+  check(regs[0x26]===16&&!!(regs[0x602f]&64)===(i<63),'D8D3 pose '+i);
+  if(!i)continue;
+  for(let j=0;j<16;j+=4){
+   const [y,t,a,x]=regs.subarray(512+j,516+j);
+   warp.oam[i-1].set([y-31,x-32,t+192,10+(a&1)+((a&192)>>1)+((a&32)<<2)],j);
+  }
+ }
+ // The field DMA preceding EF shows just this character facing C6.
+ // The same unrotated pose reappears after D8D3 clears switch 126.
+ const priorPage=Buffer.alloc(160);warp.oam.at(-1).copy(priorPage,0,0,16);
+ const warpFrames=auditWarpDma(q.warpPages,warp.oam,busLog,priorPage);
+ return {gate,warpFrames};
+}
+
+function auditCloudJourney({data,q,shot,party,battles,catalog,ref,atCell,end,sound,busLog}){
+ const site=ref.sites[1],ops=decodeEvent(data,data.readUInt16LE(0x58610+2*172)).commands;
+ const index=ops.findIndex(c=>c.op===247&&c.operand+256===377);
+ check(site.formation===377&&ops[index+1].op===242&&ops[index+1].operand===126,'Second F7 then F2 7E');
+ const {n,stats}=summitEntry({data,q,shot,battles,catalog},site,index);
+ const returned=q.shots.filter(s=>s.label==='return')[n],resume=shot('cloud-return');
+ const outcome=shot('cloud-outcome'),last=unpack(outcome.flight.party);
+ const flow=sourceEnd(data,377,outcome.flight.result),exit=flow.at(-1);
+ check(q.boots===1&&n===battles.length-1&&stats.readUInt16LE(259)===65000&&stats.readUInt16LE(261)===65000&&
+  shot('cloud-menu').frames<shot('cloud-beam').frames&&shot('cloud-beam').frames<outcome.frames,'First Cloud encounter');
+ check(outcome.flight.result===128&&exit.request===9&&exit.result===0&&returned.formation===377&&returned.result===0&&
+  resume.flight.result===0&&resume.flight.owner===172&&resume.flight.active,'FA7C scripted loss resumes D219');
+ // 0179 skips 8306. By the first field snapshot D219 has already
+ // executed F2 7E. No fallen battle records or rewards may leak out.
+ const expected=scriptState(data,{fieldWorld:3},site.state,[ops[index+1]]);
+ check(returned.party===resume.state&&expected.equals(party('cloud-return')),'0179 no party writeback');
+ const revived=party('revived'),hp=[];
+ for(const k of [0,64,128,192]){
+  const p=k+256;
+  check(stats.subarray(k+3,k+7).equals(site.state.subarray(p+12,p+16)),'377 inherits HP '+k);
+  check((last[k+1]&128)&&!last.readUInt16LE(k+3),'0179 fallen member '+k);
+  hp.push(revived.readUInt16LE(p+12));
+  check(!revived[p+2]&&hp.at(-1)>0&&hp.at(-1)===revived.readUInt16LE(p+14)&&
+   revived.subarray(p+48,p+64).every((v,j)=>j%2||v===revived[p+49+j]),'E8 00 HP, MP and status '+k);
+ }
+ const beams=auditCloudPresentation({q,shot,flow,sound,enemySounds:animationAssets(data).tables.sounds});
+ atCell('revived',204,7,11);atCell('portal',204,7,8);
+ for(const label of ['dark-world','dark-return','dark-idle']){
+  atCell(label,205,16,12);
+  check(party(label).equals(revived),'Party after revival '+label);
+ }
+ const {gate,warpFrames}=auditDarkGate({data,q,shot,party,ref,end,sound,busLog});
+ return {beams,hp,gate,warpFrames,frames:returned.frames-q.entries[n].frames};
 }

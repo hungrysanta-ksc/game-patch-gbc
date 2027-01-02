@@ -282,27 +282,34 @@ export function auditWarpOam(pages,expected,log,transitions){
  const last=[...log.matchAll(/world-last-star:([a-f0-9]{320})/g)].at(-1);
  const finalPage=last?buf(last[1]):observed.at(-1)?.clock===112?buf(observed.at(-1).oam):null;
  check(start>=0&&observed.length>=112&&finalPage?.equals(expected[111]),'Physical OAM through final warp frame');
+ let midCopy=false;
  for(const [i,{clock,oam,frames}] of observed.entries()){
   const page=buf(oam);
   if(clock===1&&!page.equals(expected[0]))continue;
   const from=expected[clock-2],to=expected[clock-1];
-  if(page.equals(to)||(from&&page.equals(from)))continue;
+  if(page.equals(to)){midCopy=false;continue;}
+  if(!midCopy&&from&&page.equals(from))continue;
   // A debugger stop can land inside FF46. Both complete source DMAs
   // must already be verified in sequence. Require consecutive stops,
-  // the preceding physical page and a completed next sample. Only the
+  // the preceding physical page and a complete final sample. Only the
   // exact new prefix followed by the old suffix is possible mid-copy.
   const before=observed[i-1],after=observed[i+1];
+  // Consecutive stops can both be inside FF46. Each intermediate
+  // page must be a checked prefix/suffix split at the next clock.
+  // Leave midCopy set until a complete current page closes the run.
   // A stop on clock N-1 may itself precede its DMA. Accept N-2
   // only when the observer verified both consecutive DMA boundaries
   // and the sample below contains the exact N-1 suffix.
   const preceding=before&&buf(before.oam);
   check(transitions?.has(clock)&&Number.isInteger(frames)&&
    before?.frames===frames-1&&before.clock===clock-1&&
-   (preceding.equals(from)||(clock>=3&&transitions.has(clock-1)&&preceding.equals(expected[clock-3])))&&
+   (midCopy||preceding.equals(from)||(clock>=3&&transitions.has(clock-1)&&preceding.equals(expected[clock-3])))&&
    after?.frames===frames+1&&[clock,clock+1].includes(after.clock)&&
-   buf(after.oam).equals(expected[after.clock-1])&&page.length===160,'Warp LCD sample '+clock);
+   page.length===160,'Warp LCD sample '+clock);
   let n=0;
   while(n<160&&page[n]===to[n])n++;
   check(n>0&&n<160&&page.subarray(n).equals(from.subarray(n)),'Warp DMA prefix '+clock);
+  midCopy=true;
  }
+ check(!midCopy,'Warp LCD sample without completed DMA');
 }

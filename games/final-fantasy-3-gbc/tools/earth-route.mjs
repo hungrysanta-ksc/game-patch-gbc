@@ -132,7 +132,7 @@ export async function auditEarthRoad(data,q,sound,last,tour,summit){
 
  const switchShot=tour?shot('eureka-switch'):null,open=switchShot?passage241(data,g):null;
  const guardians=tour?tour.filter(t=>t.challenge).map(t=>t.challenge):[];
- const events=[boss,...guardians.map(h=>h.formation),...(summit?[371]:[])];
+ const events=[boss,...guardians.map(h=>h.formation),...(summit?[371]:[]),...(summit?.plan.xande.exit?[377]:[])];
  check(q.entries.filter(e=>events.includes(e.formation)).map(e=>e.formation).join()===events.join(),'Unique story battles in sequence');
  const durations=q.entries.map((e,i)=>[e.formation,returns[i].frames-e.frames]);
  check(durations.every(([,n])=>n>0&&n<35836),'Battle duration from entry to return');
