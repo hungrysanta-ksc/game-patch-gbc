@@ -211,7 +211,8 @@ export async function dialogueWindows(data,q,local,pages,bindings=[]){
  const {text}=await addTextAssets(data,{groups:{},provenance:[]},local.dialogue,{verify:false});
  const story=parseTsv(await fs.readFile(local.text.translationDir+'/story_mes_ko.txt','utf8'));
  const lines=new Map(urText(story));
- for(const [id,key] of bindings)lines.set(id,story.get(key));
+ for(const [id,key] of bindings)lines.set(id,Array.isArray(key)?
+  key.map(k=>story.get(k)).join('\\n').replaceAll('~','ー'):story.get(key));
  const font=fontMap(await fs.readFile(local.text.font)),dir=q.home+'/Screenshots/';
  font.set('H',0x77);font.set('M',0x78);font.set('P',0x79);
  const files=(await fs.readdir(dir)).filter(n=>n.endsWith('.png')).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));

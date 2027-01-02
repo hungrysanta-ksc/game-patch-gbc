@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {stateCpu,segment} from '../tools/state-source.mjs';
+import {stateCpu,segment,sourceSeal,sourceValid} from '../tools/state-source.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
 import {scriptState} from '../tools/story-field-audit.mjs';
 import {decodeEvent} from '../tools/registry-core.mjs';
+import {prepareUneTest} from '../tools/boss-preparation.mjs';
+import {uneRoute} from '../tools/une-route.mjs';
 import {eventTextHeader} from '../tools/battle-victory-source.mjs';
 
 const {data:r,local}=await input(),{groups:g}=makeMapAssets(r,{verify:false});
@@ -104,4 +106,35 @@ test('Korean windows cover field messages, advice, object suffixes and the airsh
  for(const id of [836,938,939,943,944,947,948,953,175,176,177,178,65,148,221,222,223,224,225,112,113,114,115,116,117,118,824,825,826,827,828,830]){
   assert.equal(ids.split('{'+id+',').length,2,'Missing or duplicate text '+id);
  }
+});
+
+test('Campaign preparation preserves the Lute, equipment and the original battery',()=>{
+ const position=[3,6,36,139],raw=Buffer.alloc(1024),battery=Buffer.alloc(32768,255);
+ raw[20]=27;raw[41]=2;raw[192]=162;raw[224]=1;
+ for(const [i,job]of [11,8,8,3].entries()){
+  const k=256+64*i;
+  raw[k]=job;raw[k+1]=25;raw[k+14]=99;
+ }
+ const state=sourceSeal(r,raw,position);
+ state.copy(battery);
+ const initial=Buffer.from(battery),src={position,slot:1,state,battery};
+ const cp=prepareUneTest(r,src),grown=prepareUneTest(r,src,35);
+ for(const p of [cp,grown]){
+  assert.ok(sourceValid(r,p.state,1));
+  assert.equal(p.state[27],88);
+  assert.deepEqual(p.state.subarray(32,256),state.subarray(32,256));
+  assert.deepEqual(p.battery.subarray(512),initial.subarray(512));
+ }
+ assert.equal(grown.state[257],34);
+ assert.deepEqual(cp.state.subarray(256),state.subarray(256));
+ assert.deepEqual(battery,initial);
+ assert.throws(()=>prepareUneTest(r,src,34),/Ruins level/);
+ assert.throws(()=>prepareUneTest(r,cp),/Expected Lute save/);
+ const legs=uneRoute(r,cp.state,true,true);
+ assert.deepEqual(legs.filter(l=>l.chest).map(l=>l.map),[166,168,169,170,171]);
+ for(const {map,x,y,chest}of legs.filter(l=>l.chest)){
+  assert.equal(Math.abs(x-chest.x)+Math.abs(y-chest.y),1);
+  assert.equal(g.layout[g.selection[map+256][0]][chest.y*32+chest.x],124);
+ }
+ assert.deepEqual(legs.slice(-6).map(l=>l.map),[173,177,178,179,180,180]);
 });

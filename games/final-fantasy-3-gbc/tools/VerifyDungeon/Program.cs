@@ -215,7 +215,7 @@ class Program {
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
    bool meleeAudit=c.TryGetProperty("amurMelee",out var meleeFlag)&&meleeFlag.GetBoolean();
    bool garudaJourney=shrinePlan=="garuda",nautilusJourney=shrinePlan=="nautilus";
-   bool circleJourney=shrinePlan=="circle",timeJourney=shrinePlan=="time";
+   bool circleJourney=shrinePlan=="circle",timeJourney=shrinePlan=="time",uneJourney=shrinePlan=="une";
    bool goldorJourney=shrinePlan=="goldor";
    bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur"||goldorJourney;
    bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
@@ -460,7 +460,7 @@ class Program {
     bool sky=(towerParty||nautilusJourney)&&F(24)==255&&F(79)==6;
     bool diving=timeJourney||c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     bool odinFight=diving&&Num("scene_formation",2)==381;
-    bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
+    bool ruinsFight=F(24) is 177 or 178&&(uneJourney||c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _));
     if(sky||ruinsFight||darkJourney)retreat=false;
     uint cycle=Num("scene_cycles");int bossStart=frames;
     bool castlePack=heinJourney&&retreat&&F(24) is >=136 and <=146;
@@ -822,7 +822,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney||timeJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
+     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney||circleJourney||timeJourney||uneJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -2348,10 +2348,10 @@ class Program {
          string who=new string('D',i);
          Tap("SDDA"+who+"ADDAABDDDA"+who+"ADDDDDRAAB");
          Assert(PartyByte(256+i*64)==11,"Change to Dragoon "+i+" "+Status());
-         Tap("SDDA"+who+"AA"+Held(26)+"ABB");
+         Tap("SDDA"+who+"AA"+Held(uneJourney?27:26)+"ABB");
          Tap("SDDA"+who+"ADA"+Held(26)+"AURA"+Held(108)+"ADA"+Held(127)+"ABB");
          int k=512+i*64;
-         Assert(PartyByte(k)==108&&PartyByte(k+1)==127&&PartyByte(k+3)==26&&PartyByte(k+5)==26,
+         Assert(PartyByte(k)==108&&PartyByte(k+1)==127&&PartyByte(k+3)==(uneJourney?27:26)&&PartyByte(k+5)==26,
           "Dragoon weapons and armour "+i+" "+Status());
         }
       }
@@ -3327,7 +3327,10 @@ class Program {
         void Restore(){
          void Use(int id,int member){
           int slot=Enumerable.Range(0,32).FirstOrDefault(j=>PartyByte(192+j)==id&&PartyByte(224+j)>0,-1);
+          string item=entries.Count+"-"+member+"-"+id;
+          if(uneJourney)StoryShot("use-"+item);
           if(slot>=0)Tap("SA"+new string('D',slot/2)+(slot%2==1?"R":"")+"AA"+new string('D',member)+"ABB");
+          if(uneJourney)StoryShot("used-"+item);
          }
          for(int i=0;i<4;i++){
           int off=256+64*i;
@@ -3336,7 +3339,9 @@ class Program {
           // Before descending to the lower chambers, restore the
           // party through the ordinary item and target menus.
           var max=PartyByte(off+14)+256*PartyByte(off+15);
-          if(F(24)==177){
+          if(uneJourney){
+           if(hp>0&&hp<max&&(hp*4<max*3||F(24) is 173 or 177 or 178))Use(168,i);
+          }else if(F(24)==177){
            for(int j=0;j<4&&hp>0&&hp<max;j++){
             Use(167,i);uint after=PartyByte(off+12)+256*PartyByte(off+13);
             if(after<=hp)break;
@@ -3351,7 +3356,25 @@ class Program {
         string name=leg.GetProperty("name").GetString()!;
         var path=leg.GetProperty("path").GetString()!;
         Walk(leg.GetProperty("map").GetByte(),path);
+        if(leg.TryGetProperty("chest",out var chest)){
+         uint cell=Addr("map_workspace")+chest.GetProperty("y").GetUInt32()*32+chest.GetProperty("x").GetUInt32();
+         Assert(Core.GetMemoryValue(7,cell)==124,"Closed "+name);
+         Snapshot(name+"-before");Speak(name,chest.GetProperty("key").GetString()![0]);
+         Assert(Core.GetMemoryValue(7,cell)==125,"Open "+name+" "+Status());
+         string once=Bytes("ff3_game_state",1024);MenuKey('A');
+         Assert(F(19)==0&&Bytes("ff3_game_state",1024)==once,"Already open "+name);
+        }
         switch(name){
+         case "shop":{
+          MenuKey('U');Counter("ruins-items",9);Tap("RARA");
+          int cursor=0;
+          foreach(int id in new[]{175,174,170,138,114,68,41,40,30}){
+           int slot=Enumerable.Range(0,32).First(k=>PartyByte(192+k)==id);
+           Tap(new string(slot<cursor?'U':'D',Math.Abs(slot-cursor))+"AA");
+           cursor=slot;Assert(PartyByte(192+slot)==0,"Sale "+id+" "+Status());StoryShot("sold-"+id);
+          }
+          Tap("BBB");break;
+         }
          case "une-land":case "ruins-land":Enterprise(0);break;
          case "nautilus":Enterprise(6);break;
          case "awake":{
@@ -3371,7 +3394,7 @@ class Program {
           break;
          // $7D68 disables Escape. Reuse the trained Saronia jobs and
          // the actual lances from the party bag before the lower floors.
-         case "third":EquipDragoons();break;
+         case "third":if(uneJourney)Snapshot("gear-before");EquipDragoons();break;
          case "flight":
           Press(new Audit.Buttons{A=1});
           Until(()=>Num("text_visible")!=0,"Helm message",360);
@@ -3386,6 +3409,7 @@ class Program {
         }
         Snapshot(name);
        }
+       if(uneJourney){recover=null;CampaignSave();}
        done=true;return;
       }
       if(miniRoute.TryGetProperty("underwater",out _)){Underwater();done=true;return;}

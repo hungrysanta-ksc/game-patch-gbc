@@ -546,6 +546,23 @@ export async function auditLandings(data,r,q,projectLayout){
     visible.push({...prior,oamClock:prior.clock,field:pose.toString('hex')});
    }
   }
+  // The short resume probe samples physical OAM twice, one frame apart.
+  // objects() sets world_oam_clock before the next VBlank copies the page.
+  // For the stationary Nautilus require BOTH full D8D3 pages at consecutive
+  // clocks. A different shadow alone cannot establish which phase was seen.
+  if(s.label==='resumed'&&s.world&&s.flight?.oam&&!party[11]){
+   const f=unpack(s.field),clock=s.flight.oamClock;
+   if(f[23]===3&&f[79]===6&&!f[2]&&!f[3]&&!f[5]&&f[73]===s.oamClock&&
+      ((clock+1)&255)===s.oamClock&&s.flight.oam!==s.screen.oam){
+    const pose=t=>fieldOam(data,{groups,world},f,unpack(s.part1),unpack(s.part2),
+     {...s,oamClock:t}).oam.toString('hex');
+    const prior=(clock-1)&255;
+    if(pose(clock)===s.screen.oam&&pose(prior)===s.flight.oam){
+     sample={oamClock:clock};
+     visible.push({oam:s.flight.oam,oamClock:prior});
+    }
+   }
+  }
   const current=render(sample);
   if(interrupted)check(current.equals(actual),'Pre-DMA picture '+s.label);
   else check(current.equals(actual)||visible.some(page=>render(page).equals(actual))||s.flight?.pages?.some(page=>render(page).equals(actual)),'Source picture '+s.label+' map '+map);

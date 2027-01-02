@@ -202,7 +202,7 @@ files.push('tests/eureka-guardians.test.mjs','tests/eureka-town.test.mjs','tests
  'tools/tower-mirror-source.mjs','tools/verify-eureka-shops.mjs','tools/verify-eureka.mjs','tools/verify-tower-mirror.mjs');
 files.push('tests/doga-keys.test.mjs','tests/doga-grotto.test.mjs','tools/verify-doga-keys.mjs');
 files.push('tests/dark-cave.test.mjs','tests/falgabard.test.mjs','tests/invincible-mountain.test.mjs','tools/verify-dark-cave.mjs');
-files.push('tests/ruins-road.test.mjs','tests/une-awakening.test.mjs','tests/invincible-claim.test.mjs','tools/verify-une.mjs');
+files.push('tests/ruins-road.test.mjs','tests/une-awakening.test.mjs','tests/invincible-claim.test.mjs','tools/une-route.mjs','tools/verify-une.mjs');
 files.push('tests/seabed-branches.test.mjs','tests/seabed-passages.test.mjs');
 files.push('src/battle-coordinates.inc','tests/battle-coordinates.test.mjs','tests/seabed-doors.test.mjs','tools/verify-seabed-depths.mjs','tests/seabed-gates.test.mjs','tests/seabed-placements.test.mjs','tools/verify-seabed.mjs','src/nautilus.c','src/underwater.c','tools/nautilus.mjs','tools/verify-underwater.mjs','tests/underwater.test.mjs');
 files.push('src/battle-white-grid.c','src/field-storage.c','tests/nautilus-dive.test.mjs','tests/doga-manor.test.mjs','tests/doga-circle.test.mjs','tools/time-route.mjs','tools/doga-audit.mjs','tools/verify-doga.mjs');
