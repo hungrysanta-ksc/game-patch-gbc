@@ -214,7 +214,7 @@ class Program {
    bool coastal=shrinePlan is "temple" or "launch";
    bool owenJourney=shrinePlan=="medusa",dwarfJourney=shrinePlan=="dwarf",fireJourney=shrinePlan=="fire",heinJourney=shrinePlan=="hein";
    bool meleeAudit=c.TryGetProperty("amurMelee",out var meleeFlag)&&meleeFlag.GetBoolean();
-   bool garudaJourney=shrinePlan=="garuda";
+   bool garudaJourney=shrinePlan=="garuda",nautilusJourney=shrinePlan=="nautilus";
    bool goldorJourney=shrinePlan=="goldor";
    bool krakenJourney=shrinePlan=="kraken",amurJourney=shrinePlan=="amur"||goldorJourney;
    bool argusJourney=shrinePlan=="argus",ariaJourney=shrinePlan=="aria"||krakenJourney||amurJourney;
@@ -456,7 +456,7 @@ class Program {
     if(caveParty)retreat=false;
     // All four Dragoons still have their two spears. Resolve corridor
     // encounters through Fight on the actual target menu.
-    bool sky=towerParty&&F(24)==255&&F(79)==6;
+    bool sky=(towerParty||nautilusJourney)&&F(24)==255&&F(79)==6;
     bool diving=c.TryGetProperty("tozus",out var seaPlan)&&seaPlan.TryGetProperty("underwater",out _);
     bool odinFight=diving&&Num("scene_formation",2)==381;
     bool ruinsFight=F(24) is 177 or 178&&c.TryGetProperty("tozus",out var ruins)&&ruins.TryGetProperty("une",out _);
@@ -821,7 +821,7 @@ class Program {
       Note("fire-defeat");done=true;return;
      }
      bool longFight=finale||Num("scene_formation",2) is 360 or 361 or 371 or 377;
-     if(routeBoss||krakenJourney||amurJourney||garudaJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
+     if(routeBoss||krakenJourney||amurJourney||garudaJourney||nautilusJourney)Assert(frames-bossStart<=35836,"Battle ten minutes "+Status());
      Assert(i<(longFight?150000:50000)&&Num("scene_phase")!=5,$"Fight {frames} menu={Num("menu_enabled")} turn={Num("turn_phase")} cmd={Num("command_phase")} action={Num("action_enabled")}");
      // The cave regression uses Run in formation 35. This chooses
      // a menu row only. A8BC/A954 still own the roll and the outcome.
@@ -1611,7 +1611,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
+     bool miniShot=nautilusJourney||garudaJourney||ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
      bool bands=miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128;
      if(miniShot&&!bands)Idle(36);
      if(bands){
@@ -2614,7 +2614,7 @@ class Program {
          }
          while(hp>0&&hp+80<PartyByte(270+64*i)+256*PartyByte(271+64*i)&&Enumerable.Range(0,32).Any(j=>PartyByte(192+j)==167)){
           Tap("SA"+Bag(167)+"AA"+new string('D',i)+"ABB");
-          if(!garudaJourney)break;
+          if(!garudaJourney&&!nautilusJourney)break;
           uint healed=PartyByte(268+64*i)+256*PartyByte(269+64*i);
           Assert(healed>hp,"Hi-Potion recovery");hp=healed;
          }
@@ -2656,15 +2656,33 @@ class Program {
         }
         Snapshot("doga-ready");
        }
-       // Separate castle-only diagnostic from a sealed world save.
-       if(miniRoute.TryGetProperty("westProbe",out _)){
-        Snapshot("castle-probe");Walk(255,"DU");Snapshot("castle");
+       void WestWing(){
         Walk(22,new string('U',11)+"LLLLLU");Snapshot("west");
         Walk(27,"UURRRUUU");Speak("switch",'U');Snapshot("secret");
         Walk(27,"DDD"+new string('R',12));Snapshot("west2");
         Walk(28,"LLUUURRRRRRDDDLL");Snapshot("west3");
         Walk(29,"LL");Snapshot("west4");
-        Walk(30,new string('R',9)+new string('D',10)+"L");Speak("westbox",'L');Snapshot("west-end");return;
+        Walk(30,new string('R',9)+new string('D',10)+"L");Speak("westbox",'L');Snapshot("west-end");
+       }
+       if(nautilusJourney){
+        Supply();Snapshot("castle-rested");
+        Walk(255,"UU");Snapshot("castle");
+        WestWing();
+        Walk(30,"R"+new string('U',10)+new string('L',9));Walk(29,"RR");
+        Walk(28,"RRUUULLLLLLDDDRR");Walk(27,new string('L',9));
+        // Reloading 27 closes the wall. Use the second 183 on the inside.
+        Speak("switch-back",'U');Snapshot("secret-back");
+        Walk(27,"LLLLLLDDDD");Snapshot("west-return");
+        Walk(22,"DRRRRRUUUUU");Snapshot("bedroom");
+        Walk(23,"UUUUR");Snapshot("passage");
+        Nautilus();
+        Walk(57,"UUUU");Snapshot("manor-out");CampaignSave();
+        return;
+       }
+       // Separate castle-only diagnostic from a sealed world save.
+       if(miniRoute.TryGetProperty("westProbe",out _)){
+        Snapshot("castle-probe");Walk(255,"DU");Snapshot("castle");
+        WestWing();return;
        }
        if(miniRoute.TryGetProperty("castleProbe",out _)){
         Snapshot("castle-probe");Walk(255,"DU");Snapshot("castle");

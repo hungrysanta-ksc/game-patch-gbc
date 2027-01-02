@@ -1,11 +1,11 @@
+import {auditNautilus,westPassage} from './saronia-audit.mjs';
 // A separate victory probe. Never change the campaign save or the party
 // in the continuous route. Reuse that run's actual Dragoon equipment.
 import fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {ROOT,input,hash,check} from './source.mjs';
-import {encounterEntryOriginal} from './encounter-entry-source.mjs';
-import {stateCpu,sourceSeal,sourceValid} from './state-source.mjs';
+import {sourceSeal,sourceValid} from './state-source.mjs';
 import {physicalRng} from './battle-physical-source.mjs';
 import {formationRecords} from './battle-resource-contracts.mjs';
 import {victoryReference} from './battle-victory-source.mjs';
@@ -117,15 +117,7 @@ if(west){
  const box=originalTreasure(data,party('west4'),3,30,21,12,makeMapAssets(data,{verify:false}).groups);
  check(box?.item===169&&box.text===shot('westbox-text-0').text&&box.state.equals(party('west-end')),'West wing EA3D');
  const captures=q.storyShots.filter(s=>s.flight?.submitted);
- const pixels=await auditLandings(data,worldRegion(data,party('castle-probe')),{home,storyShots:captures},(g,map,s)=>{
-  if(map!==283||s.label!=='secret')return;
-  g.layout=[...g.layout];
-  const id=g.selection[map][0],t=g.layout[id]=Buffer.from(g.layout[id]);
-  // Each D6/D7 opens only the first remaining matching cell.
-  for(const tile of [91,92,91,92]){
-   const i=t.indexOf(tile);if(i>=0)t[i]+=2;
-  }
- });
+ const pixels=await auditLandings(data,worldRegion(data,party('castle-probe')),{home,storyShots:captures},westPassage);
  check(pixels===8*160*144,'West wing snapshots');
  console.log({pixels,...summary});
 }else{
@@ -141,68 +133,7 @@ if(west){
  const songs=sound.requests.slice(0,end.serial).filter(r=>r.op===2).map(r=>r.arg);
  check(songs.includes(46)&&songs.slice(-7).join()==='61,42,7,46,19,24,5','Conditional castle music');
  if(nautilus){
-  const f=n=>Buffer.from(shot(n).field,'hex'),party=n=>Buffer.from(shot(n).state,'hex');
-  const loc=n=>[f(n)[24],...[0,1].map(i=>shot(n).world?(shot(n).origin[i]+f(n)[i]+7)&255:(f(n)[i]+7)&63)];
-  const path={gallery:[24,26,3],throne:[26,5,9],treasury:[23,10,30],'vault-lower':[39,13,4],courtyard:[22,15,14],
-   hangar:[31,5,29],unlocked:[22,20,18],'castle-exit':[255,82,69],'nautilus-port':[255,83,71],
-   'nautilus-air':[255,83,71],'wind-gate':[255,96,219],'wind-inside':[255,96,217],
-   'doga-overhead':[255,126,192],'doga-parked':[255,126,192],'doga-manor':[57,10,3]};
-  for(const [name,expected]of Object.entries(path))check(f(name)[23]===3&&loc(name).join()===expected.join(),'Landing '+name+' '+loc(name));
-  const ids=n=>pages(n+'-text-'),ops=id=>decodeEvent(data,data.readUInt16LE(0x58610+2*id)).commands;
-  const apply=(n,id)=>scriptState(data,{fieldWorld:3},party(n),ops(id));
-  check(ids('king')==='903'&&ids('engineers')==='910,158,911'&&ids('engineers-again')==='912','King and engineer dialogue');
-  const {groups}=makeMapAssets(data,{verify:false});
-  let loot=party('treasury');
-  for(const [map,x,y,name]of [[23,9,30,'s'],[23,9,29,'m'],[23,9,28,'n'],[39,26,15,'inner']]){
-   const box=originalTreasure(data,loot,3,map,x,y,groups);
-   check(box?.tile===125&&Number(ids('vault-'+name))===box.text,'EA3D chest '+name);
-   loot=box.state;
-  }
-  check(loot.equals(party('vault-full')),'Castle rewards and chest switches');
-  const ship=apply('hangar',159);
-  check(!(party('hangar')[32]&64)&&(ship[32]&64)&&ship.equals(party('received'))&&ship.equals(party('unlocked')),'Engineer switch and repeated talk');
-  check(ship.subarray(0,4).equals(Buffer.of(0,83,71,3))&&f('nautilus-port')[79]===0&&f('nautilus-air')[79]===6,'Dormant Enterprise slot becomes Nautilus');
-  check(!(party('wind-gate')[47]&1)&&apply('wind-gate',41).equals(party('wind-inside'))&&(party('wind-inside')[47]&1),'F2 78 and C3');
-  const r=worldRegion(data,ship),flight=q.commands.filter(t=>Buffer.from(t.before,'hex')[79]===6);
-  // A neutral frame between every input restarts the first half-speed step.
-  check(flight.length===179&&flight.every(t=>2*t.speed===r.travel[6][1]&&Buffer.from(t.after,'hex')[79]===6),'Nautilus movement');
-  const afterGate=flight.slice(122);
-  let x=96,y=217,encounters=0;
-  const cpu=stateCpu(data),m=cpu.m;cpu.banks=[46,61,62,63];m.set(party('wind-inside'),0x6000);
-  m[0x78]=3;m[0x42]=6;
-  const gate=f('wind-inside');
-  m[0xf5]=gate[14];m[0xf6]=gate[15];m[0xf7]=gate[76];
-  check(flight.slice(0,122).every(t=>{const a=Buffer.from(t.before,'hex'),b=Buffer.from(t.after,'hex');return b[10]!==32&&a[14]===b[14]&&a[15]===b[15]&&a[76]===b[76];}),'No sky encounters outside the wind');
-  for(const step of afterGate){
-   const pre=Buffer.from(step.before,'hex'),post=Buffer.from(step.after,'hex'),d=post[4];
-   check(pre[14]===m[0xf5]&&pre[15]===m[0xf6]&&pre[76]===m[0xf7],'Continuous sky encounter cursor');
-   m[0x27]=x-7;m[0x28]=y-7;m[0xab]=m[0x6c]=0;
-   x+=(d===1)-(d===2);y+=(d===4)-(d===8);
-   const cell=r.cells[256*y+x];
-   check((r.collision[cell*2]&208)===64,'Traversable corridor '+x+','+y);
-   cpu.call(0xbc68);
-   check(post[14]===m[0xf5]&&post[15]===m[0xf6]&&post[76]===m[0xf7]&&post[10]===(pre[76]===m[0xf7]?0:32),'BC68 cursor '+x+','+y);
-   if(post[10]===32){
-    const e=q.entries[++encounters];
-    const original=encounterEntryOriginal(data,e.formation,e.seed,Buffer.from(e.party,'hex'));
-    check(e.formation===256+m[0x6a]&&e.terrain===r.collision[2*cell+1]&&e.type===original.type&&
-     e.counts===Buffer.from(original.counts).toString('hex'),'BC68 sky encounter '+encounters);
-   }
-  }
-  check(x===126&&y===192&&f('doga-overhead')[79]===6&&f('doga-parked')[79]===0&&
-   party('doga-parked').subarray(1,4).equals(Buffer.of(x,y,3)),'Landing and parking');
-  const [foot,door]=q.commands.slice(-3,-1).map(t=>Buffer.from(t.after,'hex'));
-  m.set(party('doga-parked'),0x6000);m[0x42]=0;m[0x27]=x-7;m[0x28]=y-7;cpu.call(0xbc68);
-  check(encounters>0&&q.entries.length===encounters+1&&foot[79]===0&&foot[4]===8&&foot[10]===0&&
-   foot[14]===m[0xf5]&&foot[15]===m[0xf6]&&foot[76]===m[0xf7]&&door[4]===1&&door[10]===128&&
-   r.collision[r.cells[191*256+127]*2+1]===7,'BC68 on foot and Doga gate');
-  check(ids('doga')==='55,56,57,58,226'&&ids('advice0')==='213'&&ids('advice1')==='214','Doga event and alternating advice');
-  const joined=apply('doga-text-0',84);joined[11]=ops(84).find(t=>t.op===238).operand;
-  check(joined[11]===7&&joined.equals(party('doga-follow'))&&joined.equals(party('doga-ready'))&&(joined[41]&1),'Doga guest and switches');
-  const captures=q.storyShots.filter(s=>s.frames>=end.frames&&s.flight?.submitted);
-  const pixels=await auditLandings(data,r,{home,storyShots:captures});
-  check(captures.length>=20&&pixels===captures.length*160*144,'All castle and flight snapshots');
-  console.log({pixels,steps:q.commands.length,air:flight.length,encounters,formations:q.entries.map(e=>e.formation)});
+  console.log(await auditNautilus(data,q,end.frames,1));
  }
  console.log({rewards,displayLevels,songs,...summary});
 }

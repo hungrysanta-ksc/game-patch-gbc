@@ -9,6 +9,7 @@ import {decodeEvent} from '../tools/registry-core.mjs';
 import {originalTreasure} from '../tools/treasure-source.mjs';
 import {scriptState} from '../tools/story-field-audit.mjs';
 import {sleepPalette,townHeader} from '../tools/ur-town.mjs';
+import {westPassage} from '../tools/saronia-audit.mjs';
 import {saroniaHeader} from '../tools/saronia-source.mjs';
 import {eventTextHeader} from '../tools/battle-victory-source.mjs';
 
@@ -137,4 +138,28 @@ test('D219 sends 3B and 4A to AB71 and advances each jump for 48 draws',()=>{
   segment(c,0xab91,0xabb0);
   assert.deepEqual([m[address+2],...m.subarray(address+4,address+8)],[x+3*dx,x+3*dx,y,0,0]);
  }
+});
+
+test('Both 183 switches reopen the same wall after reloading the west wing',()=>{
+ const room=283,tiles=groups.selection[room][0],layout=groups.layout[tiles];
+ const objects=placement(data,groups.properties[room][4]).data,positions=[];
+ for(let i=0;i<objects.length&&objects[i];i+=4)
+  if(objects[i]===183)positions.push([...objects.subarray(i+1,i+3)]);
+ assert.deepEqual(positions,[[8,2],[11,5]]);
+ const changed=Buffer.from(layout);
+ for(const {op} of commands(select(victory,npc,183))){
+  if(op!==214&&op!==215)continue;
+  const at=changed.indexOf(op===214?91:92);
+  if(at>=0)changed[at]+=2;
+ }
+ for(const label of ['secret','secret-back']){
+  const view={...groups};
+  westPassage(view,room,{label});
+  assert.deepEqual(view.layout[tiles],changed);
+  assert.equal(view.layout[tiles][6*32+10],94);
+  assert.equal(layout[6*32+10],92);
+ }
+ const untouched={...groups};
+ westPassage(untouched,room,{label:'west'});
+ assert.equal(untouched.layout[tiles],layout);
 });

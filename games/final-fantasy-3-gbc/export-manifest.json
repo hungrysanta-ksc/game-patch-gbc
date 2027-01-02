@@ -3298,8 +3298,8 @@
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 143983,
-      "sha256": "d1e82bb5e08b761ffdafb7b010a23300b12dc6f4eeac4522cb4f3f5b9f66337c",
+      "bytes": 144297,
+      "sha256": "1864cdca5ca2af7214adc36a97ee5065640404383a020fc51b6186ab25737841",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5008,8 +5008,8 @@
     },
     {
       "path": "tools/VerifyDungeon/Program.cs",
-      "bytes": 382158,
-      "sha256": "e7929a1299b35eb1f277d9b485258f88bc8aa452cedd21c9e352231670aa19e7",
+      "bytes": 382986,
+      "sha256": "4573b3752b8c3c8e6d4e92ba0775007eea5ba513cdc4c3e4eac8af15cc2bf0e6",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5836,8 +5836,8 @@
     },
     {
       "path": "tests/nautilus-castle.test.mjs",
-      "bytes": 7148,
-      "sha256": "9c8675e3e3264c95f28a6ad00a307f86d011de42e1eefed32825b1e6e8991641",
+      "bytes": 8171,
+      "sha256": "8f6767676b443e7098de1a5dbf2f0794ba2d7132de90b382ae9aaf751e23cd19",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5872,8 +5872,8 @@
     },
     {
       "path": "tools/verify-garuda.mjs",
-      "bytes": 14516,
-      "sha256": "e1485e90f33fc7dfc9f12ea0de6f4df6e4fb79e6c5ede25a114e12ac64bba73a",
+      "bytes": 9315,
+      "sha256": "f702db46f3a97127f32b8e9cbb87d845351f592b75dc530f687cfa1e50ab684e",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -5920,8 +5920,8 @@
     },
     {
       "path": "tools/saronia-audit.mjs",
-      "bytes": 23447,
-      "sha256": "de5914bfa17ba12d0ad26cf80117bc79bf5bc7350b41fe25f5ac519d985a888e",
+      "bytes": 31822,
+      "sha256": "c969d3c2f2510f30e7d3b2e77b82c50b3408fca5e2b035b55662e955e9cc2fff",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6478,8 +6478,8 @@
     },
     {
       "path": "tools/verify-opening.mjs",
-      "bytes": 49638,
-      "sha256": "3f83d8696df52522ab446197de44b5f6ca8b74042f0d082d7fae0b565ae9994f",
+      "bytes": 51257,
+      "sha256": "737b7e8a9ddb4abe81a6347ae90e2bfed5f3e42c57d44283fe327f773364c6ee",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -6964,20 +6964,20 @@
     },
     {
       "path": "docs/campaign-continuity.md",
-      "bytes": 272970,
-      "sha256": "a952ebda7827a99bf6f318a48425a411c46acd22d8c7b95d9d6f592c56cbc614",
+      "bytes": 277782,
+      "sha256": "245d48b9b75f37d6f5b25ddefc30d3b4e0d546551acb62b71951148e7cdb1d94",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/campaign-resume.mjs",
-      "bytes": 71789,
-      "sha256": "91b4a77ba087563df21cdbf310f59408cc86b26a3ca19b9804a85dd1b9afd22c",
+      "bytes": 72084,
+      "sha256": "f591cbb0b508e8512b3041463709e7e8981ae1ae1dcdbc07fe12fe47dae2d08c",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "tools/verify-vbam.py",
-      "bytes": 21087,
-      "sha256": "059d2e30dbdfa793b06e5da5baa974a8a3b09189474d0d2d3b125462d0c3ac7d",
+      "bytes": 22382,
+      "sha256": "8f4880a91791ebf765abcdf6f9723a59f09c0eb7978f0d7c414172ec866ab487",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
