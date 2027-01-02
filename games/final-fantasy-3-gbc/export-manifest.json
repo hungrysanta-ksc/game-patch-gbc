@@ -304,8 +304,8 @@
     },
     {
       "path": "tools/build-rpg-database.mjs",
-      "bytes": 1707,
-      "sha256": "40cfb0c70867399a0af8640efa81392b0069df015e410c58ce22dce01d40d243",
+      "bytes": 1855,
+      "sha256": "ca6787d40555418fba69eb6f36fa1fea5e63c9dd5baae0d3775ff5d64c56e48a",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -364,8 +364,8 @@
     },
     {
       "path": "docs/maker-database.md",
-      "bytes": 7367,
-      "sha256": "b2a6e544d120895461d68a1d1810a670b3a0b8843d543e75f1dbcd4c4220daaf",
+      "bytes": 7739,
+      "sha256": "eb091cb654a570663c5e74213737326a2405ca104d749c32f7e589e286178cc1",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3274,8 +3274,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 40551,
-      "sha256": "e00cd4c4eb0a25a235e2dc8e63752ee1cc2817f656a7c765fc50fd90a006999b",
+      "bytes": 40835,
+      "sha256": "43f78cfd6cbcf343d93d5e679c4294ead71e58a774e478785e43ac66e9c77603",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3292,14 +3292,14 @@
     },
     {
       "path": "package.json",
-      "bytes": 20815,
-      "sha256": "0c5b9297034357ee0d885f09db32e217d81651a4d59becb777968eb24ce0e391",
+      "bytes": 21000,
+      "sha256": "e3a9ce2a6bf0def7d36427fd09386ae674902f0ba9ba49546ed216b702134d02",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
       "path": "docs/implementation-roadmap.md",
-      "bytes": 147069,
-      "sha256": "d9a888b60d4bbb6d24a0da4972046c770e9f4914e10bbb1c85a81e7c737c59f5",
+      "bytes": 149986,
+      "sha256": "5cb4053065f95dd1d57f388b2b897f0801b39b5cb174aac05e39cbed558e09b5",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -3310,8 +3310,8 @@
     },
     {
       "path": "docs/progress.md",
-      "bytes": 97476,
-      "sha256": "3d1767d0908caa45a444d76735ccc32073b81e28b9adb494a22b2a4a7649b4c6",
+      "bytes": 100373,
+      "sha256": "5c3cec100f193716d81c38625a43a3bb946f93af4d690361828694c1ba727a96",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -4132,8 +4132,8 @@
     },
     {
       "path": "tools/export-source.mjs",
-      "bytes": 37023,
-      "sha256": "78672c567d0d0bdd714026d44cc00069ce0d693bceb304abdbf937b3ab4f0a0b",
+      "bytes": 37172,
+      "sha256": "b10c5e279e7f87598137858a9e7f9afe72083bed7b58b38f539d8770d40c7005",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     },
     {
@@ -7086,6 +7086,36 @@
       "path": "tools/build-battle-pair.mjs",
       "bytes": 2770,
       "sha256": "30d85960e871fa26a47c7617f962b789f97af738d2084ad26089a238300eb6fd",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/source-coverage.mjs",
+      "bytes": 17347,
+      "sha256": "8a7758a27f07b1a1a4b6201c92e54f6228bb551cc5c55dbe3f796e010496c4b1",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/build-coverage.mjs",
+      "bytes": 2655,
+      "sha256": "692e6f7d67663a70b5131ccaa8da6439888112a6997d0a04d1a8ef5414d9d5fa",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tools/coverage.html",
+      "bytes": 8582,
+      "sha256": "363e0f8fd401efda85bbd929d43a43fd0f7cbbd0598680a4eda8c9bc8e86d5d9",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "tests/source-coverage.test.mjs",
+      "bytes": 3603,
+      "sha256": "f582fd733b8bdd1557f6b315227858793f39a57de2f94064eb340fae0f5a9846",
+      "basis": "Project-authored code, specification or documentation; no extracted assets"
+    },
+    {
+      "path": "docs/source-coverage.md",
+      "bytes": 6277,
+      "sha256": "9d1d1f1be4a631e680924e454c99766e000658a7e3890552b248f9d93ca13055",
       "basis": "Project-authored code, specification or documentation; no extracted assets"
     }
   ]
