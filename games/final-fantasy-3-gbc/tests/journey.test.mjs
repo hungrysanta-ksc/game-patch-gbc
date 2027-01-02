@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
 import {sourceInitialState,sourceSeal} from '../tools/state-source.mjs';
+import {excludeEnemyEscapes} from '../tools/campaign-resume.mjs';
 import {journeySlot} from '../tools/journey-save.mjs';
 import {journeyCatalog} from '../tools/encounter-catalog.mjs';
 import {magicAssets} from '../tools/battle-magic-assets.mjs';
@@ -83,4 +84,21 @@ test('BB66 preserves every flipped half of every bolt and the 97C3 flash colour'
   assert.deepEqual(tiles.subarray(pos,pos+32),expected.subarray(j*8,j*8+32));
  }
  assert.deepEqual(enemySpellAssets(data,records[57]).boss_ink.subarray(6),cgbPalette([39,22,0,0]).subarray(0,4));
+});
+
+test('Enemy flight removes only an executed self-targeted escape from BB94',()=>{
+ const records=Buffer.alloc(12*64),types=[0,1,1,255,255,255,255,255];
+ for(let i=0;i<4;i++)records[64*i]=76;
+ for(let i=0;i<3;i++){
+  const at=256+64*i;
+  records[at]=60;records[at+1]=128;records[at+3]=i?100:0;
+  records[at+46]=i===2?4:6;records[at+47]=128>>i;records[at+48]=128;
+ }
+ const counts=Buffer.from([1,2,0,0]);
+ assert.deepEqual(excludeEnemyEscapes(records,types,counts,7),[1]);
+ assert.deepEqual([...counts],[1,1,0,0]);
+ records[0]=75;
+ assert.throws(()=>excludeEnemyEscapes(records,types,counts,7),/Enemy flight/);
+ records[0]=76;records[320+47]=128;
+ assert.throws(()=>excludeEnemyEscapes(records,types,counts,7),/Enemy flight/);
 });

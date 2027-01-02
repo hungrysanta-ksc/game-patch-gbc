@@ -9,11 +9,17 @@ import {towerPaths} from './story-field-source.mjs';
 import {campaign} from './world-source.mjs';
 import {readRegion} from './cartridge-budget.mjs';
 import {earthRoute,auditEarthRoad,earthSupplies,towerSupplies} from './earth-route.mjs';
-import {auditCampaignResume,auditCampaignSave,auditCampaignBattles} from './campaign-resume.mjs';
+import {auditCampaignResume,auditCampaignSave,auditCampaignBattles,auditRewards} from './campaign-resume.mjs';
 import {auditJourneyAudio} from './journey-audio.mjs';
 
 const {data,local}=await input(),read=async f=>JSON.parse(await fs.readFile(f,'utf8'));
-const cloud=process.argv.includes('--cloud');
+const dark=process.argv.includes('--guardians'),sealed=process.argv.includes('--sealed');
+check(!(dark&&sealed),'Choose one Dark World route');
+const care=process.argv.includes('--remedies');
+const revive=care||process.argv.includes('--revive'),trained=process.argv.includes('--trained');
+check(!revive||trained,'Revival uses the trained guardian route');
+check(!trained||dark,'Training applies only to the guardian tour');
+const cloud=dark||sealed||process.argv.includes('--cloud'),chapter=care?'remedies':revive?'revive':trained?'trained':dark?'warriors':sealed?'sealed':'cloud';
 const option=process.argv.find(a=>a==='--summit'||a.startsWith('--summit='))??(cloud?'--summit':undefined);
 const strategy=option?.split('=')[1]??(option?'armor':'journey'),summit=Boolean(option);
 check(['journey','equipped','ninja','lances','armor'].includes(strategy),'Unknown summit equipment plan');
@@ -27,13 +33,13 @@ check(prior.done&&prior.home===origin.home&&prior.romSha256===hash(await fs.read
  prior.storyShots.at(-1).label==='save-closed'&&prior.storyShots.at(-1).state===original.subarray(0,1024).toString('hex'),'Campaign save provenance');
 const {bytes,file,symbols:all}=await campaign(data,{write:!reuse}),romSha256=hash(bytes);
 const symbols=Object.fromEntries(Object.entries(all).filter(([k,v])=>k.startsWith('_')&&v>=0xc000&&v<=65535).map(([k,v])=>[k.slice(1),v]));
-const runnerName=cloud?'cloud-'+strategy:summit?'summit-live-'+(ninjas?'ninja':strategy):tour?'eureka-tour':'earth295-climb';
+const runnerName=cloud?chapter+'-'+strategy:summit?'summit-live-'+(ninjas?'ninja':strategy):tour?'eureka-tour':'earth295-climb';
 const runner=ROOT+'/build/'+runnerName+'-runner',dll=ROOT+'/build/debug-poll/MesenCore.dll',auditPath=ROOT+'/tools/scene-roundtrip-audit.lua';
 const run=args=>promisify(execFile)(local.dotnet,args,{cwd:ROOT,timeout:5400000,maxBuffer:8e6,
  env:{...process.env,DOTNET_ADD_GLOBAL_TOOLS_TO_PATH:'false',APPDATA:ROOT+'/.local/config',DOTNET_CLI_HOME:ROOT+'/.local/dotnet',DOTNET_CLI_TELEMETRY_OPTOUT:'1'}});
 if(!reuse)await run(['build',ROOT+'/tools/VerifyDungeon/VerifyDungeon.csproj','-c','Release','-o',runner,'--configfile',ROOT+'/tools/Capture/NuGet.Config']);
 const dllSha256=hash(await fs.readFile(dll)),runnerSha256=hash(await fs.readFile(runner+'/VerifyDungeon.dll'));
-const audit=(cloud?'local warpEvent=96\nlocal towerAudit=true\nlocal towerDestination=205\n':'')+(summit?'local callBatch=32\n':'')+'local dragonAudit=true\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
+const audit=(dark?'local warriorAudit=true\n':sealed?'local sealedAudit=true\n':'')+(cloud?'local warpEvent=96\nlocal towerAudit=true\nlocal towerDestination=205\n':'')+(dark?'local callBatch=42\n':summit?'local callBatch=32\n':'')+'local dragonAudit=true\nlocal journeyAudit=true\nlocal worldAudit=true\nlocal sym={'+Object.entries(symbols).map(([k,v])=>k+'='+v).join(',')+'}\n'+await fs.readFile(auditPath,'utf8');
 const saved=original.subarray(0,1024);
 if(tour)check(prior.boots===1&&prior.romSha256===romSha256&&prior.storyShots.some(s=>s.label==='unlocked')&&
  [0,1,2,3].every(i=>saved[256+64*i]===14&&saved[257+64*i]+1===50),'Same cartridge and four level 50 Mystic Knights');
@@ -41,15 +47,23 @@ let cp=tour?{state:saved,battery:original,position:[saved[8],saved[15],saved[9],
  earthSupplies(data,original,romSha256);
 const level=Number(process.argv.find(v=>v.startsWith('--level='))?.slice(8)??53);
 for(const last of tour?[true]:[false,true]){
- if(last)cp=towerSupplies(data,cp,level,tour);
- const name=cloud?'cloud-'+strategy+'-'+level:summit?'summit-live-'+strategy+'-'+level:tour?'tour-care-'+level:(last?'climb'+level:'ascent')+'295';
+ if(last)cp=towerSupplies(data,cp,level,tour,trained);
+ const name=cloud?chapter+'-'+strategy+'-'+level:summit?'summit-live-'+strategy+'-'+level:tour?'tour-care-'+level:(last?'climb'+level:'ascent')+'295';
  const dir=ROOT+'/build/'+name,output=dir+'/result.json',path=dir+'/boot.json';
  const grove=earthRoute(data,cp.state,last);
  if(tour)grove.earthRoad.tour=eurekaTour(data,cp.state);
  if(summit){
-  const {fromEureka:ascent}=towerPaths(data);
+  const {fromEureka:ascent,guardians,finale}=towerPaths(data,dark||sealed,sealed);
   grove.earthRoad.summit={ascent,approach:'UUUUUULLUUUURRUU',xande:{approach:'U'.repeat(17)}};
   if(cloud)grove.earthRoad.summit.xande.exit='UUU';
+  if(dark)grove.earthRoad.summit.guardians=guardians;
+  if(trained){
+   check(ninjas,'Choose a Ninja loadout for training');
+   grove.earthRoad.summit.trained=true;
+   if(revive)grove.earthRoad.summit.revive=true;
+   if(care)grove.earthRoad.summit.remedies=true;
+  }
+  if(sealed)grove.earthRoad.summit.sealed=finale;
   if(ninjas){
    const hands=strategy==='armor'?[[56,55],[54,64],[52,27],[51,27]]:
     [[56,55],[54,64],[52,51],strategy==='lances'?[27,27]:[47,47]];
@@ -74,19 +88,27 @@ for(const last of tour?[true]:[false,true]){
  await auditCampaignResume(data,file,cp,q,{saveAgain:!last});
  // 0173 skips rewards. 0179 suppresses the party copy and clears the
  // loss result. Check these two exits independently of normal wins.
- const scripted=cloud?[371,377]:summit?[371]:[],limit=q.entries.length-scripted.length;
- if(summit)check(q.done&&q.entries.slice(limit).map(e=>e.formation).join()===scripted.join()&&
-  !q.victories.some(s=>s.label==='campaign-'+(limit+1)),'Summit continuation and no victory after loss');
- const rewarded=summit?{...q,entries:q.entries.slice(0,limit),shots:q.shots.filter(s=>!scripted.includes(s.formation)),
-  victories:q.victories.filter(s=>s.label!=='campaign-'+limit)}:q;
- const battles=auditCampaignBattles(data,rewarded,false,true);
+ // Retain the original cycle IDs for encounters after 0179. The
+ // unweakened 0190 terminates at the restart menu, without a return.
+ let rewardedBattles,enemyEscapes;
+ if(summit){
+  const skip=new Set([371,377,400]),returns=q.shots.filter(s=>s.label==='return');
+  check(q.done&&returns.length===q.entries.length-Number(sealed)&&returns.every((s,i)=>
+   s.cycles===i+1&&s.formation===q.entries[i].formation&&s.result===(s.formation===377?0:64)),'Summit battle results');
+  check(!sealed||q.entries.at(-1).formation===400,'Sealed battle is terminal');
+  const xande=q.entries.findIndex(e=>e.formation===371);
+  const rewards=auditRewards(data,{...q,shots:q.shots.filter(s=>s.label!=='return'||!skip.has(s.formation)),
+   victories:q.victories.filter(s=>s.label!=='campaign-'+xande)});
+  check(rewards.length===returns.filter(s=>!skip.has(s.formation)).length,'Every ordinary and guardian victory');
+  rewardedBattles=rewards.length;enemyEscapes=rewards.flatMap(r=>r.escaped).length;
+ }else rewardedBattles=auditCampaignBattles(data,q,false,true).results.length;
  const busLog=await fs.readFile(output+'.audit.log','utf8');
  const sound=await auditJourneyAudio(data,root,q,busLog);
  const evidence=await auditEarthRoad(data,q,sound,last,grove.earthRoad.tour,
   summit?{plan:grove.earthRoad.summit,local,root,busLog}:null);
  const results=q.shots.filter(s=>s.label==='return').map(s=>[s.formation,s.result]);
  console.log({last,tour,level:last?level:undefined,romSha256,frames:q.frames,steps:q.commands.length,results,stack:q.stack.untouched,
-  rewardedBattles:battles.results.length,requests:sound.requests.length,sfx:sound.requests.filter(r=>r.op===7).length,bus:sound.bus,timerSpreadMs:sound.timerSpreadMs,...evidence});
+  rewardedBattles,enemyEscapes,requests:sound.requests.length,sfx:sound.requests.filter(r=>r.op===7).length,bus:sound.bus,timerSpreadMs:sound.timerSpreadMs,...evidence});
  if(!last)cp=await auditCampaignSave(data,file,q,{previous:cp});
  if(process.argv.includes('--cross-only'))break;
 }

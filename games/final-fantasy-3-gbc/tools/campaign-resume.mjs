@@ -221,10 +221,26 @@ export function auditSealedCave(data,q,sound){
   hp:[0,1,2,3].map(i=>end.readUInt16LE(268+64*i))};
 }
 
+export function excludeEnemyEscapes(records,types,earned,i){
+ // A completed enemy escape removes its slot without adding a kill.
+ // Command 06 alone is insufficient: it may have been cancelled by
+ // lethal damage. Require retained HP and the actor's own target.
+ const escaped=[];
+ for(const [slot,type] of types.entries()){
+  if(type===255)continue;
+  const at=256+64*slot;
+  if(records[at+46]!==6||!(records[at+1]&128)||!records.readUInt16LE(at+3))continue;
+  check(records[at+47]===(128>>slot)&&records[at+48]===128&&
+   [0,64,128,192].every(k=>records[k]>records[at]+15)&&earned[type]>0,'Enemy flight '+i+'/'+slot);
+  escaped.push(slot);earned[type]--;
+ }
+ return escaped;
+}
+
 // BB49 awards only survivors. Feed it the unmodified live records,
 // command counters and random position at the first victory command.
 // 811C then commits job progress, equipment and the reversed battle row.
-function auditRewards(data,q){
+export function auditRewards(data,q){
  const victories=q.shots.filter(s=>s.label==='return'&&s.result===64);
  const reports=[];
  for(const end of victories){
@@ -251,6 +267,7 @@ function auditRewards(data,q){
    }),'A4FE reinforcement record '+i);
    earned[kind]++;
   }
+  const escaped=excludeEnemyEscapes(records,source.types,earned,i);
   check(records[816]===64&&unpack(entry.counts).equals(initialCounts)&&counts.equals(earned)&&
    Buffer.from(source.ids).equals(unpack(entry.monsters).subarray(8)),'A02A formation and counts '+i);
   const rng=Buffer.concat([source.table,unpack(snap.rng).subarray(1)]);
@@ -316,7 +333,7 @@ function auditRewards(data,q){
   const uses=unpack(snap.uses);
   check(uses.length===16,'Four command slots per party member');
   const selectedSlots=[0,1,2,3].map(k=>[...uses.subarray(k*4,k*4+4)]);
-  reports.push({formation:entry.formation,counts:entry.counts,selectedSlots,levels:levels(actual),
+  reports.push({formation:entry.formation,counts:entry.counts,escaped,selectedSlots,levels:levels(actual),
    experience:[0,1,2,3].map(k=>actual.readUIntLE(259+64*k,3)),gil:actual.readUIntLE(28,3)});
  }
  check(reports.length===q.victories.filter(s=>s.label.startsWith('campaign-')).length,'Every victory returns exactly once');

@@ -1,3 +1,5 @@
+import {auditWarriors,darkSteps} from './dark-audit.mjs';
+import {auditFinal} from './verify-finale.mjs';
 import {scriptState} from './story-field-audit.mjs';
 import {animationAssets} from './battle-animation-source.mjs';
 import {decodeEvent} from './registry-core.mjs';
@@ -146,8 +148,14 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
  }
  const throughGate=Boolean(xande.exit),summitPath=xande.approach+(xande.exit??'');
  const directions=ascent.map(a=>a.path).join('')+approach+summitPath;
- const steps=q.commands.slice(-directions.length);
- check(steps.length===directions.length&&unpack(steps[0].before)[24]===156,'Start at the unlocked mirror landing');
+ const extra=darkSteps(plan);
+ const steps=q.commands.slice(-directions.length-extra.length);
+ check(steps.length===directions.length+extra.length,'Steps through the Dark World');
+ for(const [i,d] of [...extra].entries()){
+  const step=steps[directions.length+i];
+  check(unpack(step.before)[24]>=205&&unpack(step.after)[4]===({U:8,D:4,L:2,R:1})[d],'Dark World step '+i);
+ }
+ check(unpack(steps[0].before)[24]===156,'Start at the unlocked mirror landing');
  let offset=0;
  for(const {map,path} of [...ascent,{map:203,path:approach},{map:204,path:summitPath}]){
   for(const d of path){
@@ -167,7 +175,7 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
   for(const [actor,gear]of plan.ninjas.entries()){
    const empty=sourceUnequip(data,live,actor);
    const job=sourceJobChange(data,empty.state,actor,21);
-   check(job.count===22&&job.check===112&&job.costs[21]===40,'Summit Ninja eligibility '+actor);
+   check(job.count===22&&job.check===112&&job.costs[21]===(plan.trained?0:40)&&job.state[272+64*actor]===(plan.trained?98:0),'Summit Ninja eligibility '+actor);
    live=sourceMenuClear(data,job.state);
    for(const [slot,id]of gear){
     const k=live.subarray(192,224).indexOf(id);
@@ -200,7 +208,7 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
   unpack(final[0].records)[816]===64&&unpack(final[0].records).subarray(0,256).equals(records),
   'One terminal snapshot at the scripted victory');
  const exit=sourceEnd(data,371,outcome.result).at(-1);
- check(n===battles.length-(throughGate?2:1)&&stats.readUInt16LE(259)===21000&&stats.readUInt16LE(261)===21000&&
+ check((throughGate?battles[n+1]===377:n===battles.length-1)&&stats.readUInt16LE(259)===21000&&stats.readUInt16LE(261)===21000&&
   q.roundShots.some(s=>s.formation===371)&&shot('xande-menu').frames<shot('xande-outcome').frames,'Live Xande battle');
  check(exit.request===9&&exit.result===64&&returned.result===64&&returned.formation===371&&outcome.result===64&&
   returned.party===resume.state&&resume.flight.owner===172&&resume.flight.active,'FA7C returns control to event 172');
@@ -238,11 +246,22 @@ export async function auditSummitJourney({data,assets,local,root,q,shot,party,at
  const textPixels=await summitWindows({data,assets,local,photo,pages:[...pages,...dialogue,held,...tail],
   messages:[...trace.pages,...messages],storyText:true,spinDraw:unpack(held.field)[69]});
  const cloud=throughGate?auditCloudJourney({data,q,shot,party,battles,catalog,ref,atCell,end,sound,busLog}):undefined;
+ let dark;
+ if(plan.guardians||plan.sealed){
+  const returns=q.shots.filter(s=>s.label==='return');
+  const auditEntry=(site,index)=>summitEntry({data,q,shot,battles,catalog},site,index);
+  const args={data,g,q,shot,party,atCell,sound,battles,returns,auditEntry,campaign:true};
+  const branch=plan.guardians?await auditWarriors({...args,guardians:plan.guardians,photo}):
+   auditFinal({...args,shot:label=>q.storyShots.find(s=>s.label===label),fights:battles.slice(0,-1),
+    incomplete:true,defeat:true,enemySounds:animationAssets(data).tables.sounds,busLog});
+  const pixels=await summitWindows({data,assets,local,photo,pages:branch.pages,messages:branch.messages,storyText:true});
+  dark={steps:extra.length,pixels,branches:branch.branches,formation:branch.formation,beams:branch.beams};
+ }
  const start=shot('tower-ready').frames;
- const ordinary=q.entries.filter(e=>e.frames>start&&e.formation!==371&&e.formation!==377);
+ const ordinary=q.entries.filter(e=>e.frames>start&&e.frames<q.entries[n].frames);
  check(ordinary.length>0&&ordinary[0].party===state.toString('hex'),'First upper-floor encounter inherits equipment');
  return {steps:offset,ordinary:ordinary.length,transfers,textPixels,mirrorPages:pages.length,audiencePages:dialogue.length,
-  cloud,xandeFrames:returned.frames-q.entries[n].frames,hp:[0,64,128,192].map(k=>records.readUInt16LE(k+3))};
+  cloud,dark,xandeFrames:returned.frames-q.entries[n].frames,hp:[0,64,128,192].map(k=>records.readUInt16LE(k+3))};
 }
 
 export function auditCloudPresentation({q,shot,flow,sound,enemySounds}){
@@ -313,7 +332,7 @@ function auditCloudJourney({data,q,shot,party,battles,catalog,ref,atCell,end,sou
  const returned=q.shots.filter(s=>s.label==='return')[n],resume=shot('cloud-return');
  const outcome=shot('cloud-outcome'),last=unpack(outcome.flight.party);
  const flow=sourceEnd(data,377,outcome.flight.result),exit=flow.at(-1);
- check(q.boots===1&&n===battles.length-1&&stats.readUInt16LE(259)===65000&&stats.readUInt16LE(261)===65000&&
+ check(q.boots===1&&n===battles.indexOf(371)+1&&stats.readUInt16LE(259)===65000&&stats.readUInt16LE(261)===65000&&
   shot('cloud-menu').frames<shot('cloud-beam').frames&&shot('cloud-beam').frames<outcome.frames,'First Cloud encounter');
  check(outcome.flight.result===128&&exit.request===9&&exit.result===0&&returned.formation===377&&returned.result===0&&
   resume.flight.result===0&&resume.flight.owner===172&&resume.flight.active,'FA7C scripted loss resumes D219');

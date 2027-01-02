@@ -14,7 +14,7 @@ import {jobLeaveReference} from './battle-job-leave-source.mjs';
 
 const unpack=hex=>Buffer.from(hex,'hex');
 
-export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,auditEntry,incomplete,defeat,enemySounds,busLog}){
+export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,auditEntry,incomplete,defeat,enemySounds,busLog,campaign=false}){
  atCell('hub',205,16,12);atCell('bridge',216,15,31);
  atCell('final-room',217,16,30);atCell('before-cloud',217,16,8);
  let prepared=party('final-room'),heals=0;
@@ -26,7 +26,7 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   const cast=sourceFieldCast(data,prepared,mage,224,who,0,0);
   check(cast.result===1,'Field Curaga '+who);prepared=cast.state;heals++;
  }
- check(party('hub').equals(party('start'))&&prepared.equals(party('before-cloud')),'Final approach party and Curaga costs');
+ check(party('hub').equals(party(campaign?'dark-idle':'start'))&&prepared.equals(party('before-cloud')),'Final approach party and Curaga costs');
  const cue=(from,to,op,arg)=>sound.requests.slice(shot(from).serial,shot(to).serial).some(r=>r.op===op&&r.arg===arg);
  check(cue('bridge','final-room',...(party('final-room')[34]&4?[2,62]:[5,127])),'E8CE room 217 music');
  const start=party('before-cloud'),ref=finalTrace(data,g,start);
@@ -36,7 +36,7 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
  check(gate===(incomplete?102:101)&&formation===(incomplete?400:376)&&i>=0&&
   q.entries.map(e=>e.formation).join()===[...fights,formation].join(),'Original final F7 branch');
  check(returns.map(r=>r.formation).join()===(defeat?fights:[...fights,formation]).join()&&
-  returns.every(r=>r.result===64),'Final route fight results');
+  returns.every(r=>r.result===(campaign&&r.formation===377?0:64)),'Final route fight results');
  const pages=q.storyShots.filter(s=>s.label.startsWith('final-text-'));
  check(pages.filter(s=>s.page===1&&unpack(s.field)[24]===217).map(s=>s.text).join()===ref.pages.map(p=>p.id).join(),'Final F1 sequence');
  const {stats}=auditEntry(ref.sites[0],i);
@@ -68,9 +68,10 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   check(spell===66&&sound.requests.slice(turn.request,next).some(r=>r.op===7&&r.arg===(enemySounds[spell]&127)),'Cloud beam audio '+j);
   beams++;
  }
- check(beams&&shot('cloud-attack')&&shot('cloud-beam'),'Visible final beam');
+ const prefix=campaign?'sealed-':'cloud-';
+ check(beams&&shot(prefix+'attack')&&shot(prefix+'beam'),'Visible final beam');
  if(defeat){
-  const loss=shot('cloud-loss'),end=shot('cloud-defeat'),animation=flow.find(e=>e.request===3);
+  const loss=shot(prefix+'loss'),end=shot(prefix+'defeat'),animation=flow.find(e=>e.request===3);
   const failed=unpack(outcome.flight.party);
   check(end&&!shot('after-cloud')&&!shot('ending')&&animation.waitA&&loss.flight.message===0x63c&&
    unpack(loss.flight.action)[9]===animation.message&&sound.requests.slice(loss.serial,end.serial).some(r=>r.op===2&&r.arg===animation.song),
@@ -115,5 +116,5 @@ export function auditFinal({data,g,q,shot,party,atCell,sound,fights,returns,audi
   console.log({collapse,split,dma,copy,songs});
  }
  console.log({gate,formation,heals,warpFrames,beams,result,actions:turns.length,exit:exit.request,pc:shot('ending')?.pc});
- return {pages,messages:ref.pages};
+ return {pages,messages:ref.pages,beams,gate,formation};
 }
