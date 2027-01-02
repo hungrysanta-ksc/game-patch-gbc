@@ -395,6 +395,11 @@ export function auditCampaignBattles(data,q,training,djinn){
   [2,64].includes(end.result)&&q.entries[i].formation===end.formation),'All campaign battles completed');
  const fire=q.storyShots.some(s=>s.label==='fire-ship');
  const castle=q.storyShots.some(s=>s.label==='capture-done');
+ if(q.storyShots.some(s=>s.label==='duel-approach')){
+  check(rewards.length===results.length&&[363,384].every((id,i)=>rewards.at(i-2)?.formation===id&&
+   rewards.filter(r=>r.formation===id).length===1),'Two consecutive Grotto victories');
+  return {rewards,results:results.map(s=>[s.formation,s.result])};
+ }
  if(q.storyShots.some(s=>s.label==='fang-arrival')){
   check(rewards.length===results.length&&[382,388].every(id=>rewards.filter(r=>r.formation===id).length===1),'Waterfall and Earth Fang victories');
   return {rewards,results:results.map(s=>[s.formation,s.result])};

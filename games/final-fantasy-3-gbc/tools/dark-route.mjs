@@ -152,42 +152,7 @@ export async function auditDark(data,q,sound,legs,profiles,local,{journey=false,
   check(party('deposit').equals(expected)&&party('withdraw-list').equals(expected)&&
    party('withdraw').equals(before)&&(journey||party('vault').equals(before)),'B4AE/B504 storage round trip');
  }
- // C21E reuses A8 both at the end of a lift and on return from
- // battle. An encounter on the landing tile interrupts the descent.
- // Separate those two calls and validate the observed request order.
- const [,,,flightSong,engine]=w.travel[7];
- let command=0;
- for(const {name,path}of legs){
-  const length=[...path].reduce((n,k)=>n+(k===k.toUpperCase()?1:3),0);
-  if(['pass','ridge','patrol'].includes(name)){
-   const start=name==='pass'?'depart':'restart',end=name==='patrol'?name:name+'-flight';
-   check(field(end)[79]===7,'Airborne '+end);
-   if(name==='patrol')check(positionOf(name).join()==='208,107'&&(party(name)[47]&1),'Live air patrol');
-   else check(field(name+'-cabin')[24]===180&&field(name)[79]===0,'Disembark '+name);
-   const requests=sound.requests.slice(shot(start).serial,shot(end).serial);
-   const expected=[],actual=[];
-   let step=command,battle=false;
-   for(const key of path){
-    const jump=key===key.toLowerCase();
-    if(jump)expected.push('lift');
-    step+=jump?3:1;
-    if(unpack(q.commands[step-1].after)[10]===32)expected.push('battle','resume');
-    else if(jump)expected.push('land');
-   }
-   for(const [i,{op,arg}]of requests.entries()){
-    if(op===2&&arg===32){
-     check(!battle&&requests[i+1]?.op===7&&requests[i+1].arg===0,'Invincible cannon '+i);
-     battle=true;actual.push('battle');
-    }else if(op===2&&arg===flightSong){
-     check(battle&&requests[i-1]?.op===2&&requests[i-1].arg===7,'Air victory '+i);
-    }else if(op===7&&arg===(engine&127)&&requests[i-1]?.op===2&&requests[i-1].arg===flightSong){
-     battle=false;actual.push('resume');
-    }else if(!battle&&op===7&&(arg===44||arg===40))actual.push(arg===44?'lift':'land');
-   }
-   check(!battle&&expected.join()===actual.join(),'Air audio '+name+' '+actual.join());
-  }
-  command+=length;
- }
+ auditInvincibleFlight(q,sound,legs,w,shot,field,party,positionOf);
  const cpu=stateCpu(data),m=cpu.m;
  const doors=worldDoors(data,true);
  let battles=0,rolls=0,steps=0,edges=0,jumps=0;
@@ -208,7 +173,6 @@ export async function auditDark(data,q,sound,legs,profiles,local,{journey=false,
  }
  cpu.banks=[46,61,62,63];m.set(supplied,0x6000);m[0x78]=3;
 
- const shadow=vehiclePose(data,12,1,0);
  let pendingToggle=false;
  for(const [index,{name,map,path,x:targetX,y:targetY}]of legs.entries()){
   const from=legs[index-1]?.name??(shoreFile?'air':'cabin'),world=map===255;
@@ -226,27 +190,7 @@ export async function auditDark(data,q,sound,legs,profiles,local,{journey=false,
     const vehicle=a[79],flying=world&&vehicle===7,where=name+' '+steps;
     check(a[23]===3&&a[24]===map&&b[4]===({U:8,D:4,L:2,R:1})[d]&&
      step.speed===(flying&&!jump?2:1)&&a[25]===(eventsOnly&&battles>0?0:world?w.travel[vehicle][5]:data[0x73e10+256+map]),'Movement '+where);
-    // C21E clears the lift on an encounter at the third tile, before
-    // the debugger can read the pose. The OAM and BC68 checks still apply.
-    const interrupted=jump&&h===2&&b[10]===32&&step.jump===0;
-    const descending=h===2&&step.jump===0x91&&b[10]===0;
-    check(jump?(interrupted||descending||step.jump===0x90)&&unpack(step.oam).length===160:
-     step.jump===undefined&&step.oam===undefined,'Jump step '+where);
-    if(jump){
-     // The field clock, submitted OAM and physical OAM are sampled
-     // separately. Match one complete page at a single phase, including
-     // 8876's intermittent shadow and every unused slot. Only C21E's
-     // encounter landing can already have returned to level flight.
-     const oam=unpack(step.oam);
-     const matches=(clock,air)=>{
-      const page=vehiclePose(data,air?13:7,b[4],(clock>>2)&1)
-       .flatMap(([x,y,t,k])=>[(air?65:80)+y,80+x,t,k]);
-      if(clock&1)page.push(...shadow.flatMap(([x,y,t,k])=>[80+y,(air?79:80)+x,t,k]));
-      return oam.equals(Buffer.concat([Buffer.from(page)],160));
-     };
-     check([b[73],b[73]-1,b[73]-2].some(t=>matches(t,true)||(interrupted&&matches(t,false))),
-      'Lift hull, rotor and shadow '+where);
-    }
+    auditLift(data,step,b,jump,h,where);
     m[0x42]=vehicle;m[0x48]=map;m[0x27]=x-7;m[0x28]=y-7;
     m[0x6c]=m[0xab]=0;m[0xf8]=a[25];
     if(h===0){m[0xf5]=a[14];m[0xf6]=a[15];m[0xf7]=previousSlot;m[0x6a]=a[77];}
@@ -389,15 +333,7 @@ async function auditParty(data,q,g,shot,party,field,sound,xy,times,local){
  const count=id=>party('fang').subarray(192,224).filter(x=>x===id).length;
  check([51,52,158,159,160,161].every(id=>count(id)===1)&&!count(165)&&
   (party('fang')[36]&32)&&(party('fang')[40]&32),'Both swords, four Fangs and switches');
- let elixirs=0,revives=0;
- for(const s of q.storyShots.filter(s=>s.label.startsWith('use-'))){
-  const [,entry,who,item]=s.label.split('-'),after=s.label.replace('use-','used-');
-  const a=party(s.label),k=a.subarray(192,224).indexOf(+item);
-  check([168,169].includes(+item)&&k>=0&&q.entries[entry-1].frames<s.frames,'Recovery stock');
-  const use=sourceMedicine(data,a,+who,k,...field(s.label).subarray(14,16));
-  check(use.result===1&&use.state.equals(party(after))&&Buffer.from(use.rng).equals(field(after).subarray(14,16)),'A033 '+s.label);
-  if(+item===168)elixirs++;else revives++;
- }
+ const {elixirs,revives}=auditRestores(data,q,party,field);
  const before=shot('coffer-text-0').frames;
  const prior=[...q.storyShots,...q.shots.filter(s=>s.label==='return')].filter(s=>s.frames<before&&
   (s.label==='cave'||s.label.startsWith('used-')||s.label==='return')).sort((a,b)=>b.frames-a.frames)[0];
@@ -417,4 +353,82 @@ async function auditParty(data,q,g,shot,party,field,sound,xy,times,local){
  ]);
  check([959,127,832,964,126].every(id=>pages.some(p=>p.text===id)),'Sword and Fang dialogue');
  return {storagePixels,dialoguePixels,elixirs,revives,chest:chest.item,exit:xy('shore'),hp:[0,1,2,3].map(i=>end.readUInt16LE(268+64*i))};
+}
+
+export function auditLift(data,step,b,jump,h,where){
+ const unpack=s=>Buffer.from(s,"hex");
+ // C21E clears the lift on an encounter at the third tile, before
+ // the debugger can read the pose. The OAM and BC68 checks still apply.
+ const interrupted=jump&&h===2&&b[10]===32&&step.jump===0;
+ const descending=h===2&&step.jump===0x91&&b[10]===0;
+ check(jump?(interrupted||descending||step.jump===0x90)&&unpack(step.oam).length===160:
+  step.jump===undefined&&step.oam===undefined,'Jump step '+where);
+ if(jump){
+  // The field clock, submitted OAM and physical OAM are sampled
+  // separately. Match one complete page at a single phase, including
+  // 8876's intermittent shadow and every unused slot. Only C21E's
+  // encounter landing can already have returned to level flight.
+  const oam=unpack(step.oam),shadow=vehiclePose(data,12,1,0);
+  const matches=(clock,air)=>{
+   const page=vehiclePose(data,air?13:7,b[4],(clock>>2)&1)
+    .flatMap(([x,y,t,k])=>[(air?65:80)+y,80+x,t,k]);
+   if(clock&1)page.push(...shadow.flatMap(([x,y,t,k])=>[80+y,(air?79:80)+x,t,k]));
+   return oam.equals(Buffer.concat([Buffer.from(page)],160));
+  };
+  check([b[73],b[73]-1,b[73]-2].some(t=>matches(t,true)||(interrupted&&matches(t,false))),
+   'Lift hull, rotor and shadow '+where);
+ }
+}
+
+export function auditRestores(data,q,party,field){
+ let elixirs=0,revives=0;
+ for(const s of q.storyShots.filter(s=>s.label.startsWith('use-'))){
+  const [,entry,who,item]=s.label.split('-'),after=s.label.replace('use-','used-');
+  const a=party(s.label),k=a.subarray(192,224).indexOf(+item);
+  check([168,169].includes(+item)&&k>=0&&q.entries[entry-1].frames<s.frames,'Recovery stock');
+  const use=sourceMedicine(data,a,+who,k,...field(s.label).subarray(14,16));
+  check(use.result===1&&use.state.equals(party(after))&&Buffer.from(use.rng).equals(field(after).subarray(14,16)),'A033 '+s.label);
+  if(+item===168)elixirs++;else revives++;
+ }
+ return {elixirs,revives};
+}
+
+export function auditInvincibleFlight(q,sound,legs,w,shot,field,party,positionOf){
+ const unpack=s=>Buffer.from(s,'hex');
+ // C21E reuses A8 both at the end of a lift and on return from
+ // battle. An encounter on the landing tile interrupts the descent.
+ // Separate those two calls and validate the observed request order.
+ const [,,,flightSong,engine]=w.travel[7];
+ let command=0;
+ for(const {name,path}of legs){
+  const length=[...path].reduce((n,k)=>n+(k===k.toUpperCase()?1:3),0);
+  if(['pass','ridge','patrol'].includes(name)){
+   const start=name==='pass'?'depart':'restart',end=name==='patrol'?name:name+'-flight';
+   check(field(end)[79]===7,'Airborne '+end);
+   if(name==='patrol')check(positionOf(name).join()==='208,107'&&(party(name)[47]&1),'Live air patrol');
+   else check(field(name+'-cabin')[24]===180&&field(name)[79]===0,'Disembark '+name);
+   const requests=sound.requests.slice(shot(start).serial,shot(end).serial);
+   const expected=[],actual=[];
+   let step=command,battle=false;
+   for(const key of path){
+    const jump=key===key.toLowerCase();
+    if(jump)expected.push('lift');
+    step+=jump?3:1;
+    if(unpack(q.commands[step-1].after)[10]===32)expected.push('battle','resume');
+    else if(jump)expected.push('land');
+   }
+   for(const [i,{op,arg}]of requests.entries()){
+    if(op===2&&arg===32){
+     check(!battle&&requests[i+1]?.op===7&&requests[i+1].arg===0,'Invincible cannon '+i);
+     battle=true;actual.push('battle');
+    }else if(op===2&&arg===flightSong){
+     check(battle&&requests[i-1]?.op===2&&requests[i-1].arg===7,'Air victory '+i);
+    }else if(op===7&&arg===(engine&127)&&requests[i-1]?.op===2&&requests[i-1].arg===flightSong){
+     battle=false;actual.push('resume');
+    }else if(!battle&&op===7&&(arg===44||arg===40))actual.push(arg===44?'lift':'land');
+   }
+   check(!battle&&expected.join()===actual.join(),'Air audio '+name+' '+actual.join());
+  }
+  command+=length;
+ }
 }

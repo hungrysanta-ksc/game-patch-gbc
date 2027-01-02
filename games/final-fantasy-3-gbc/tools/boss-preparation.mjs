@@ -168,3 +168,27 @@ export function prepareDarkTest(data,previous){
  return {slot,position,state,battery,romSha256:previous.romSha256,
   preparation:{capacity:178,gil,greens:1,escape:1,original:hash(previous.battery),prepared:hash(battery)}};
 }
+
+export function prepareKeysTest(data,previous,level){
+ const {state:old,slot,position}=previous;
+ check(slot===1&&position.join()==='3,0,205,87'&&previous.battery.length===32768&&
+  previous.battery.subarray(0,1024).equals(old)&&sourceValid(data,old,slot)&&old[20]===29&&
+  old.subarray(1,8).join()==='48,64,3,1,211,95,3'&&(old[36]&32)&&!(old[38]&192)&&!(old[41]&16)&&
+  [0,64,128,192].every(k=>old[256+k]===14&&old[257+k]===34&&
+   old[515+k]===47&&old[517+k]===47),'Expected Dark Cave save');
+ if(level){
+  check(Number.isInteger(level)&&level>35&&level<=99&&(level-35)%3===0,'Three-level retries');
+  previous=prepareBossTest(data,previous,level);
+ }
+ const bag=previous.state.subarray(192,224),k=bag.indexOf(0);
+ check(k>=0&&!previous.state[224+k]&&[161,52,51].every(id=>bag.includes(id)&&previous.state[224+bag.indexOf(id)])&&
+  !bag.includes(176)&&
+  !bag.includes(157)&&!bag.includes(163),'Fang and free escape slot');
+ const next=Buffer.from(previous.state);
+ next[192+k]=176;next[224+k]=1;
+ const state=sourceSeal(data,next,position),battery=Buffer.from(previous.battery);
+ state.copy(battery);
+ check(sourceValid(data,state,1)&&battery.every((v,i)=>[26,192+k,224+k].includes(i)||v===previous.battery[i]),'Escape and checksum only');
+ return {...previous,state,battery,preparation:{...(level?{growth:previous.preparation}:{}),
+  escape:1,original:hash(previous.battery),prepared:hash(battery)}};
+}

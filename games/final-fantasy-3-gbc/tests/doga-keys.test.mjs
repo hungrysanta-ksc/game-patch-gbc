@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../tools/source.mjs';
-import {stateCpu,sourceInitialState,segment} from '../tools/state-source.mjs';
+import {stateCpu,sourceInitialState,segment,sourceSeal,sourceValid} from '../tools/state-source.mjs';
+import {prepareKeysTest} from '../tools/boss-preparation.mjs';
+import {keyRoute} from '../tools/key-route.mjs';
 import {makeMapAssets} from '../tools/map-assets.mjs';
 import {grottoBattles} from '../tools/encounter-catalog.mjs';
 import {npcOriginal} from '../tools/dialogue-source.mjs';
@@ -134,4 +136,41 @@ test('B6F4 rejects a full bag or full key stack before F1, F2, F5 or live actor 
   assert.deepEqual([c.m[0x6c],c.m[0x76],...actors(c.m)],[0,144,0,0,195,196]);
   assert.deepEqual(state(c.m),s);
  }
+});
+
+test('Continue the Fang save with one Escape in a separate battery and no keys or level changes',()=>{
+ const raw=Buffer.from(initial),position=[3,0,205,87],battery=Buffer.alloc(32768,255);
+ raw[20]=29;raw[36]|=32;raw[38]&=63;raw[41]&=239;
+ raw.set([48,64,3,1,211,95,3],1);
+ raw.fill(0,192,256);raw[192]=161;raw[224]=1;raw.set([52,51],194);raw.set([1,1],226);
+ for(let k=256;k<512;k+=64){raw[k]=14;raw[k+1]=34;raw[k+2]=0;raw[k+259]=raw[k+261]=47;}
+ const party=sourceSeal(data,raw,position);
+ party.copy(battery);
+ const original=Buffer.from(battery),src={slot:1,position,state:party,battery};
+ const out=prepareKeysTest(data,src);
+ assert.ok(sourceValid(data,out.state,1));
+ assert.deepEqual(original,battery);
+ assert.deepEqual([...out.battery.keys()].filter(i=>out.battery[i]!==original[i]),[26,193,225]);
+ assert.deepEqual([out.state[193],out.state[225]],[176,1]);
+ assert.throws(()=>prepareKeysTest(data,out),/Fang and free/);
+ const raised=prepareKeysTest(data,src,38);
+ assert.equal(raised.preparation.growth.original,out.preparation.original);
+ assert.equal(raised.preparation.original,raised.preparation.growth.prepared);
+ assert.ok(sourceValid(data,raised.state,1));
+ assert.deepEqual(raised.state.subarray(32,256),out.state.subarray(32,256));
+ assert.deepEqual(raised.battery.subarray(512),original.subarray(512));
+ assert.deepEqual(original,battery);
+ for(let k=256;k<512;k+=64)assert.deepEqual([...raised.state.subarray(k,k+2)],[14,37]);
+ assert.throws(()=>prepareKeysTest(data,src,36),/Three-level/);
+ for(const [i,v] of [[20,28],[36,0],[38,64],[41,16],[192,0],[193,163],[194,0],[227,0],[515,0],[257,37]]){
+  const copy=Buffer.from(party);copy[i]=v;
+  const state=sourceSeal(data,copy,position),changed=Buffer.from(original);
+  state.copy(changed);
+  assert.throws(()=>prepareKeysTest(data,{...src,state,battery:changed}),/Dark Cave|Fang and free/);
+ }
+ const route=keyRoute(data,out.state,{journey:true});
+ assert.deepEqual(route.slice(0,4).map(l=>l.name),['ship','restart','ridge','launch']);
+ assert.equal(route[0].path,'DL');
+ assert.deepEqual(route.slice(-9).map(l=>l.map),[57,105,106,115,116,120,121,121,121]);
+ assert.deepEqual(route.slice(-3).map(l=>l.name),['duel','key-195','key-196']);
 });

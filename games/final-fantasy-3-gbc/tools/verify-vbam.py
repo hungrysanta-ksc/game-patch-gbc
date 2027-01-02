@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False, time_temple=False, une_flight=False, earth_fang=False):
+          amur=False, goldor=False, free=False, saronia=False, castle=False, manor=False, circle=False, time_temple=False, une_flight=False, earth_fang=False, grotto_keys=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -210,12 +210,17 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                 if read('field', 6)[5]:
                     break
             run(100)
-        elif manor:
+        elif manor or grotto_keys:
             start = location(before)
             require(start == (127, 191) and destination == 57 and direction == 5
                     and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
-                    and battery[11] == 7 and battery[41] & 1 and battery[32] & 64
-                    and battery[1:4] == bytes([126, 192, 3]), 'Expected Doga and the parked Nautilus')
+                    and (grotto_keys or (battery[11] == 7 and battery[41] & 1 and battery[32] & 64))
+                    and battery[1:4] == bytes([126, 192, 3]), 'Expected the parked Nautilus')
+            if grotto_keys:
+                require(not battery[11] and battery[20] == 30 and battery[38] & 192 == 192
+                        and battery[41] & 16 and battery[5:8] == bytes([44, 65, 3])
+                        and all(battery[192:224].count(item) == 1 and battery[224 + battery[192:224].index(item)] == 1
+                                for item in (157, 163)), 'Two keys and both ships')
             run(6, direction)
             run(100)
             require(location(read('field', 80)) == (127, 192) and read('story_world')[0], 'Manor exit step')
@@ -226,7 +231,17 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             require(not read('story_world')[0] and not current[79] and not current[19]
                     and not read('story_transition')[0] and not read('npc_active')[0]
                     and tuple((v + 7) & 63 for v in current[:2]) == (10, 3)
-                    and read('ff3_game_state', 12)[11] == 7, 'Doga manor reentry')
+                    and read('ff3_game_state', 12)[11] == battery[11], 'Doga manor reentry')
+            if grotto_keys:
+                for y in (4, 5, 6):
+                    run(6, direction)
+                    run(100)
+                    current = read('field', 80)
+                    require(current[24] == 57 and not current[19] and not read('npc_active')[0]
+                            and not read('story_transition')[0] and tuple((v + 7) & 63 for v in current[:2]) == (10, y),
+                            'Cleared portal should remain inactive')
+                    steps += 1
+                require(read('ff3_game_state', 256)[192:] == battery[192:256], 'Key inventory on revisit')
         elif saronia:
             # The crashed ship is gone. Approach the same gate from the
             # south on foot. Event 38 goes directly to room 48.
@@ -411,6 +426,8 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
             require(location(after) == (126, 191) and after[23] == 3 and after[79] == 6
                     and read('story_world')[0] and not after[10], 'Nautilus departure')
             result.update(world=after[23], vehicle=after[79], start=start, end=location(after), dive=True)
+        if grotto_keys:
+            result.update(world=after[23], start=start, keys=[163, 157], portal=False, end=(10, 6))
         if manor:
             result.update(world=after[23], start=start, entrance=(10, 3), guest=battery[11], ship=(126, 192))
         if saronia:
@@ -467,6 +484,7 @@ if __name__ == '__main__':
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
     route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
+    route.add_argument('--grotto-keys', action='store_true', help='Walk past the cleared manor portal with --direction down --map 57')
     route.add_argument('--earth-fang', action='store_true', help='Board after the Dark Cave with --direction down --map 180')
     route.add_argument('--une-flight', action='store_true', help='Fly the Invincible with --direction right --map 255')
     route.add_argument('--time-temple', action='store_true', help='Dive after the lute and reenter with --direction up --map 122')
@@ -481,4 +499,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship, args.time_temple, args.une_flight, args.earth_fang)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot, args.garuda_castle, args.doga_manor, args.circle_ship, args.time_temple, args.une_flight, args.earth_fang, args.grotto_keys)))
