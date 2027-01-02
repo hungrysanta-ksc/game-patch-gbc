@@ -333,7 +333,7 @@ async function auditParty(data,q,g,shot,party,field,sound,xy,times,local){
  const count=id=>party('fang').subarray(192,224).filter(x=>x===id).length;
  check([51,52,158,159,160,161].every(id=>count(id)===1)&&!count(165)&&
   (party('fang')[36]&32)&&(party('fang')[40]&32),'Both swords, four Fangs and switches');
- const {elixirs,revives}=auditRestores(data,q,party,field);
+ const {elixirs,revives}=auditRestores(data,q);
  const before=shot('coffer-text-0').frames;
  const prior=[...q.storyShots,...q.shots.filter(s=>s.label==='return')].filter(s=>s.frames<before&&
   (s.label==='cave'||s.label.startsWith('used-')||s.label==='return')).sort((a,b)=>b.frames-a.frames)[0];
@@ -380,15 +380,18 @@ export function auditLift(data,step,b,jump,h,where){
  }
 }
 
-export function auditRestores(data,q,party,field,remedies=[]){
+export function auditRestores(data,q,remedies=[]){
  let elixirs=0,revives=0;
- for(const s of q.storyShots.filter(s=>s.label.startsWith('use-'))){
+ // Several potions can target the same actor after one encounter.
+ for(const [index,s] of q.storyShots.entries()){
+  if(!s.label.startsWith('use-'))continue;
+  const next=q.storyShots[index+1];
   const [,entry,who,item]=s.label.split('-'),after=s.label.replace('use-','used-');
-  const a=party(s.label),k=a.subarray(192,224).indexOf(+item);
+  const a=Buffer.from(s.state,'hex'),k=a.subarray(192,224).indexOf(+item);
   const boundary=entry==='0'?q.storyShots.find(s=>s.label==='soft'):q.entries[entry-1];
   check(([168,169,...remedies].includes(+item)||+item===170&&q.storyShots.some(t=>t.label==='tower'))&&k>=0&&(entry==='0'?boundary?.state===s.state&&s.frames<q.entries[0]?.frames:boundary?.frames<s.frames),'Recovery stock');
-  const use=sourceMedicine(data,a,+who,k,...field(s.label).subarray(14,16));
-  check(use.result===1&&use.state.equals(party(after))&&Buffer.from(use.rng).equals(field(after).subarray(14,16)),'A033 '+s.label);
+  const use=sourceMedicine(data,a,+who,k,...Buffer.from(s.field,'hex').subarray(14,16));
+  check(use.result===1&&next?.label===after&&use.state.toString('hex')===next.state&&Buffer.from(use.rng).equals(Buffer.from(next.field,'hex').subarray(14,16)),'A033 '+s.label);
   if(+item===168)elixirs++;else if(+item===169)revives++;
  }
  return {elixirs,revives};

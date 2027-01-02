@@ -298,7 +298,7 @@ emu.addEventCallback(function()
    local batch={}
    for _,call in pairs(calls) do
     batch[#batch+1]=call
-    if #batch==12 then emu.log(table.concat(batch,' '));batch={} end
+    if #batch==(callBatch or 12) then emu.log(table.concat(batch,' '));batch={} end
    end
    if #batch>0 then emu.log(table.concat(batch,' ')) end
    for i,shot in ipairs(salvos) do

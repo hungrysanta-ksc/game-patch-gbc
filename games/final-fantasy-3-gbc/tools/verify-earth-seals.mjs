@@ -86,7 +86,7 @@ const spec={...(direct?{skipTowerJobs:true}:{}),
  ...(cast?{altarSummon:true}:{}),
  ...(route?{lowerIsolation:true}:mode==='both'?{mirrorIsolation:true}:{}),
  earthSeals:{mode,...route,...(inspectJobs?{inspectJobs:true}:{}),
-  tower:(cleared?'D':'')+towerPaths(data).up[0].slice(cleared?8:0,-1)},
+  tower:(cleared?towerPaths(data).fromEureka[0].path:towerPaths(data).up[0]).slice(0,-1)},
  tozus:{dark:[]},paired:true,worldBoot:2,journey:'surface',towerBattles:true,wait:0,dll,home,rom,symbols,romSha256,
  dllSha256:hash(await fs.readFile(dll)),runnerSha256:hash(await fs.readFile(runner+'/VerifyDungeon.dll')),auditPath,audit,output};
 if(!reuse){

@@ -72,6 +72,10 @@ export function towerPaths(rom,dark=false,finale=false){
   index,map,hub:walk(205,map),path:walk(map,220+index)
  })):[];
  const routes={up:chain.slice(1).map((to,i)=>walk(chain[i],to)),out:walk(187,255,[15,3]),guardians};
+ // The return mirror lands on a different copy of the first floor.
+ // Re-run 918A/E2AF and E3B4 from that map's spawn rather than slicing
+ // the path from the locked entrance.
+ routes.fromEureka=[156,...chain.slice(1,-1)].map((map,i)=>({map,path:i?routes.up[i]:walk(map,chain[1])}));
  if(finale)routes.finale={hub:walk(205,216),bridge:walk(216,217),approach:walk(217,null)};
  return routes;
 }

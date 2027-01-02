@@ -1,3 +1,4 @@
+import {auditRestores} from '../tools/dark-route.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input,hash} from '../tools/source.mjs';
@@ -153,4 +154,24 @@ test('A033 revival leaves Toad and Blind for their own items',()=>{
   assert.equal(m.readUInt16LE(332),1);
   assert.equal(m[224+slot],1);
  }
+});
+
+test('repeated Hi-Potions after the same encounter check each individual A033 result',()=>{
+ const q={entries:[{frames:1}],storyShots:[]};
+ let state=Buffer.from(initial),field=Buffer.alloc(80);
+ state[192]=167;state[224]=3;state[322]=0;
+ state.writeUInt16LE(1,332);state.writeUInt16LE(4000,334);
+ function capture(kind){
+  q.storyShots.push({frames:q.storyShots.length+2,label:kind+'-1-1-167',state:state.toString('hex'),field:field.toString('hex')});
+ }
+ for(let i=0;i<2;i++){
+  capture('use');
+  const use=sourceMedicine(data,state,1,0,...field.subarray(14,16));
+  assert.equal(use.result,1);
+  state=use.state;field.set(use.rng,14);
+  capture('used');
+ }
+ auditRestores(data,q,[167]);
+ q.storyShots[3].state=q.storyShots[1].state;
+ assert.throws(()=>auditRestores(data,q,[167]),/A033/);
 });

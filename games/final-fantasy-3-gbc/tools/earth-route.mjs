@@ -1,3 +1,4 @@
+import {auditSummitJourney} from './summit-audit.mjs';
 import {surfacePaths} from './key-route.mjs';
 import {labyrinthPaths,towerPaths} from './story-field-source.mjs';
 import {elderRoom,weaponRooms} from './encounter-catalog.mjs';
@@ -94,7 +95,7 @@ function auditGuardians(data,q){
  }
 }
 
-export async function auditEarthRoad(data,q,sound,last,tour){
+export async function auditEarthRoad(data,q,sound,last,tour,summit){
  const unpack=h=>Buffer.from(h,'hex'),shot=name=>{
   const found=q.storyShots.filter(s=>s.label===name);
   check(found.length===1,'Unique '+name);
@@ -109,7 +110,7 @@ export async function auditEarthRoad(data,q,sound,last,tour){
  // world before opening it and again after it closes.
  const captures=q.storyShots.filter(s=>s.flight?.submitted&&s.label!=='saved');
  check(captures.length>0,'Field captures');
- const w=worldRegion(data,supplied),{groups:g}=makeMapAssets(data,{verify:false});
+ const w=worldRegion(data,supplied),assets=makeMapAssets(data,{verify:false}),{groups:g}=assets;
  const atCell=(label,map,x,y)=>{
   const f=field(label),s=shot(label);
   const xy=s.world?s.origin.map((o,i)=>(o+f[i]+7)&255):[(f[0]+7)&63,(f[1]+7)&63];
@@ -131,7 +132,7 @@ export async function auditEarthRoad(data,q,sound,last,tour){
 
  const switchShot=tour?shot('eureka-switch'):null,open=switchShot?passage241(data,g):null;
  const guardians=tour?tour.filter(t=>t.challenge).map(t=>t.challenge):[];
- const events=[boss,...guardians.map(h=>h.formation)];
+ const events=[boss,...guardians.map(h=>h.formation),...(summit?[371]:[])];
  check(q.entries.filter(e=>events.includes(e.formation)).map(e=>e.formation).join()===events.join(),'Unique story battles in sequence');
  const durations=q.entries.map((e,i)=>[e.formation,returns[i].frames-e.frames]);
  check(durations.every(([,n])=>n>0&&n<35836),'Battle duration from entry to return');
@@ -189,7 +190,7 @@ export async function auditEarthRoad(data,q,sound,last,tour){
   return Buffer.from(c.m.subarray(0x6000,0x6400));
  }
 
- const recovery=auditRestores(data,q,party,field,tour?[171,174]:[]);
+ const recovery=auditRestores(data,q,summit?[167,171,174]:tour?[171,174]:[]);
  recovery.needles=Number(!last)+q.storyShots.filter(s=>/^used-\d+-\d+-170$/.test(s.label)).length;
  if(!last){
   const needle=sourceMedicine(data,supplied,2,2,...field('resumed').subarray(14,16));
@@ -255,17 +256,19 @@ export async function auditEarthRoad(data,q,sound,last,tour){
   jobMenu('guardian-return','final-jobs','recheck',22);
  }
  if(tour){
-  check(last&&q.done&&q.boots===1&&events.join()==='368,369,367,366,365','One continuous guardian tour');
+  check(last&&q.done&&q.boots===1&&events.slice(0,5).join()==='368,369,367,366,365','One continuous guardian tour');
   auditGuardians(data,q);
   const care=shot('altar-care');
   const arc=[];
-  for(const s of q.storyShots.filter(s=>s.frames>=shot('recheck').frames&&s.label.startsWith('use-'))){
+  const recheck=shot('recheck').frames,back=shot('tower-ready').frames;
+  for(const [i,s] of q.storyShots.entries()){
+   if(s.frames<recheck||!s.label.startsWith('use-'))continue;
    const [,entry,actor,item]=s.label.split('-').map(Number);
-   const before=unpack(s.state),done=party(s.label.replace('use-','used-')),off=258+64*actor;
+   const before=unpack(s.state),done=unpack(q.storyShots[i+1].state),off=258+64*actor;
    if(item===169){
     check(before[off]&128&&!before.readUInt16LE(off+10)&&done[off]===(before[off]&127)&&
      done.readUInt16LE(off+10)===1,'A033 revival preserves other ailments');
-    if(actor===1)arc.push(q.entries[entry-1].formation);
+    if(actor===1&&s.frames<back)arc.push(q.entries[entry-1].formation);
    }
    if(item===171||item===174){
     const mask=item===171?32:4;
@@ -323,6 +326,7 @@ export async function auditEarthRoad(data,q,sound,last,tour){
   groups.metas=[current.meta];groups.attributes=[current.attr];
  });
  check(pixels===captures.length*160*144,'Every captured LCD');
- return {recovery,pixels,rolls,storyFrames:durations.filter(([id])=>events.includes(id)),
+ const climb=summit?await auditSummitJourney({data,assets,q,shot,party,atCell,sound,...summit}):undefined;
+ return {climb,recovery,pixels,rolls,storyFrames:durations.filter(([id])=>events.includes(id)),
   longest:Math.max(...durations.map(([,n])=>n)),boss,bossFrames:returns[index].frames-q.entries[index].frames};
 }

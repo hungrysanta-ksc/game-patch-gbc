@@ -336,5 +336,5 @@ export async function auditKeys(data,q,sound,legs,profiles,{local,journey=false,
  check(hp.every(Boolean)&&members.every(k=>!(last[258+k]&128)&&
   (last[258+k]&64)===(party('duel')[258+k]&64)&&((last[258+k]&64)||
   4*last.readUInt16LE(268+k)>=3*last.readUInt16LE(270+k))),'Stone persists and valid targets recover');
- return {...result,campaign:{airborne,status,...auditRestores(data,q,party,field),dialoguePixels,exit,hp}};
+ return {...result,campaign:{airborne,status,...auditRestores(data,q),dialoguePixels,exit,hp}};
 }
