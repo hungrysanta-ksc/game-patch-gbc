@@ -40,6 +40,22 @@ local stars,desert={},{}
 -- Record actual FF46 transfers through E0, EF 01, EF 04 and E1. The LCD
 -- debugger can miss a publication between two consecutive frame stops.
 local blast,prior={},nil
+-- D710 owns render_busy continuously while field ticks are suspended.
+-- Count complete transforms, independent of idle draws around the input.
+local transforms={}
+if enterpriseAudit then
+ local first
+ local function word(a) return read(a)+256*read(a+1) end
+ emu.addMemoryCallback(function(_,v)
+  if v==1 and read(sym.scene_phase)==1 and read(sym.field+24)==255 then
+   first={word(sym.field+28),word(sym.field+34),read(sym.field+73)}
+  elseif v==0 and first then
+   local n=(word(sym.field+34)-first[2])&65535
+   if n>1 then transforms[#transforms+1]=table.concat({first[1],first[3],n,read(sym.field+73)},':') end
+   first=nil
+  end
+ end,emu.callbackType.write,sym.field+64,sym.field+64,emu.cpuType.gameboy)
+end
 local flights,leader,waterfall={},{},{}
 if dragonAudit then
  -- E55B, 31: sample actual BG data writes for the four damaging
@@ -308,6 +324,7 @@ emu.addEventCallback(function()
     for i=1,#secondFall,20 do emu.log(header..table.concat(secondFall,',',i,math.min(i+19,#secondFall))) end
    end
    for i=1,#waterfall,8 do emu.log('waterfall:'..i..':'..table.concat(waterfall,',',i,math.min(i+7,#waterfall))) end
+   for _,row in ipairs(transforms) do emu.log('enterprise-frames:'..row) end
    if #flights>0 then
     for id=18,19 do if leader[id] then emu.log('dragon-leader:'..id..':'..leader[id]) end end
     for i=1,#flights,24 do emu.log('dragon-dma:'..#flights..':'..i..':'..table.concat(flights,',',i,math.min(i+23,#flights))) end

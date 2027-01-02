@@ -575,7 +575,8 @@ export function amurScriptWalk(data,g,event,map,x,y,snap){
    check(j<255,'D219 FE completion '+event);
   }
  }
- if(event===175){
+ if(event===175&&(map===16||map===20))check(m[0xab]===64&&steps===20&&x===7&&y===11,'E2BC inn return '+map);
+ if(event===175&&map===5){
   check(m[0xab]===128,'D219 inn threshold');
   segment(c,0xe2af,0xe2b9);
   check(m[0x48]===79,'E2AF inn return to Amur');
@@ -583,6 +584,9 @@ export function amurScriptWalk(data,g,event,map,x,y,snap){
  return {x,y,steps,blocked,command:ops[stop]};
 }
 
+function saroniaRoute(q){
+ return q.storyShots.some(s=>s.label==='saronia-air');
+}
 function goldorRoute(q){
  return q.storyShots.some(s=>s.label==='manor-road');
 }
@@ -593,18 +597,20 @@ function krakenRoute(q){
  return q.storyShots.some(s=>s.label==='water-intro-0');
 }
 function surfaceRoute(q){
- return goldorRoute(q)||amurRoute(q)||krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
+ return saroniaRoute(q)||goldorRoute(q)||amurRoute(q)||krakenRoute(q)||q.storyShots.some(s=>s.label==='flood')&&q.storyShots.some(s=>s.label==='wreck-air');
 }
 // The flooded surface shares the high map/formation page with world 3.
 // BCD1 selects a single group ($9D42) on flooded land and uses
 // sectors on the restored map. Boarding transitions cost a step.
 function surfaceRolls(data,q,g){
  const field=label=>unpack(scene(q,label).field);
- const kraken=krakenRoute(q),amur=amurRoute(q),goldor=goldorRoute(q),start=scene(q,kraken||amur||goldor?'resumed':'flood');
+ const saronia=saroniaRoute(q),kraken=krakenRoute(q),amur=amurRoute(q),goldor=goldorRoute(q),start=scene(q,kraken||amur||goldor||saronia?'resumed':'flood');
  let state=unpack(start.state);
  const [worldPage,ride,cx,cy]=fieldPosition(start);
  let page=worldPage;
- if(goldor)check(page===3&&!ride&&cx===164&&cy===176&&state[37]&4&&state[32]&32&&!(state[40]&2),
+ if(saronia)check(page===3&&ride===4&&cx===162&&cy===177&&state[40]&2&&!(state[32]&32),
+  'Resume aboard the free Enterprise');
+ else if(goldor)check(page===3&&!ride&&cx===164&&cy===176&&state[37]&4&&state[32]&32&&!(state[40]&2),
   'Goldor road with the shoes and chained Enterprise');
  else if(amur)check(page===3&&!ride&&cx===164&&cy===176&&!state[11]&&!(state[40]&132)&&!(state[37]&4),
   'Amur before the sewer rescue and floating shoes');
@@ -622,7 +628,7 @@ function surfaceRolls(data,q,g){
  let healed=0;
  let x=cx+7,y=cy+7,vehicle=ride,flight=0,foot=0,sea=0,board=0,seal=0;
  let expected=255,arrival,previous=unpack(start.field);
- let rescue=false,repeat=0,marsh=0,canoe=0;
+ let rescue=false,repeat=0,marsh=0,canoe=0,passage;
  function sanctum(){
   const final=field('sanctum');
   check(expected===218&&final[23]===2&&final[24]===expected&&arrival&&
@@ -632,7 +638,26 @@ function surfaceRolls(data,q,g){
   const a=unpack(step.before),b=unpack(step.after),map=a[24],world=map===255;
   const id=256+map,d=b[4],dx=(d===1)-(d===2),dy=(d===4)-(d===8);
   const where=[i+1,map].join('/');
-  if(amur){
+  if(saronia){
+   if(world&&vehicle===3&&a[79]===4){
+    check(state[32]&16&&!(state[32]&32),'C2D0 flight permission');
+    vehicle=4;
+   }
+   if(expected===255&&map===48){
+    const crash=field('saronia-crash'),arrivalField=field('saronia-arrival');
+    check(vehicle===4&&previous[9]===145&&sameRoll(previous,crash)&&sameRoll(crash,arrivalField)&&
+     count(previous)===count(crash)&&count(arrivalField)===count(crash)+7,'C911 artillery event without rolls');
+    rooms.push(73);expected=48;vehicle=0;arrival=xy(arrivalField);previous=arrivalField;
+   }
+   if((expected===16&&map===13)||(expected===20&&map===17)){
+    const town=expected===16?'duster':'replito',desk=scene(q,town+'-inn-desk'),rest=field(town+'-rested');
+    const walk=amurScriptWalk(data,g,175,expected,...xy(previous),desk),door=parents.pop();
+    check(door?.map===map&&count(previous)===count(unpack(desk.field))&&sameRoll(previous,rest)&&
+     count(rest)===count(previous)+walk.steps&&rest[24]===map&&xy(rest).join()===door.xy.join(),'Inn movement '+town);
+    arrival=door.xy;expected=map;previous=rest;
+   }
+  }
+  if(amur||saronia){
    if(expected===5&&map===79){
     const counter=rescue?'rescue-desk':'amur-inn-desk',desk=field(counter);
     const rest=field(rescue?'rescue-rested':'amur-rested');
@@ -734,9 +759,16 @@ function surfaceRolls(data,q,g){
   }
   if(rooms.at(-1)!==map)rooms.push(map);
   if(world&&vehicle===4&&a[79]===3){
+   if(saronia){
+    const town=flight===0?'amur':board===1?'duster':'replito';
+    const ship=unpack(scene(q,town+'-ship').state);
+    check(ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===page&&
+     !(w.collision[2*w.cells[y*256+x]]&w.travel[4][2]),'C7A5 landing '+town);
+   }else{
    const ship=unpack(scene(q,'wreck-sea').state);
    check(x===171&&y===64&&ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===2&&
     field('wreck-air')[79]===4&&field('wreck-sea')[79]===3,'C2B7 Enterprise landing');
+   }
    vehicle=3;
   }
   check(map===expected&&a[23]===page&&a[79]===vehicle&&(dx||dy)&&
@@ -755,7 +787,7 @@ function surfaceRolls(data,q,g){
     previous=after;
    }
   }
-  check(sameRoll(previous,a)&&(!(amur||goldor)||count(previous)===count(a)),'Encounter cursor between steps '+where);
+  check(sameRoll(previous,a)&&(!(amur||goldor||saronia)||count(previous)===count(a)),'Encounter cursor between steps '+where);
   if(amur&&world&&rooms.length>1&&x===171&&y===183){
    check(['save-before','saved','save-closed'].every(l=>sameRoll(a,field(l))&&count(a)===count(field(l))),
     'Saving does not advance BC68');
@@ -770,9 +802,37 @@ function surfaceRolls(data,q,g){
   if(world){x=(x+dx)&255;y=(y+dy)&255;}
   else check(b[11]===px+dx&&b[12]===py+dy,'Dungeon target '+where);
   const props=world?null:g.properties[id],layout=world?w.cells:g.layout[g.selection[id][0]];
-  const tile=layout[world?y*256+x:b[12]*32+b[11]];
+  if(saronia&&map===25&&count(a)===count(field('replito-passage'))){
+   const wall=stateCpu(data),tiles=wall.m.subarray(0x7400,0x7800);
+   wall.banks=[58,59,62,63];tiles.set(layout);
+   for(const {op} of decodeEvent(data,data.readUInt16LE(0x58610+2*113)).commands){
+    if(op!==214&&op!==215)continue;
+    wall.a=91+op-214;segment(wall,0xb8a6,tiles.includes(wall.a)?0xb8c9:0xb8c3);
+   }
+   check(tiles[4*32+6]===94,'B8A6 hidden room passage');
+   passage=tiles;
+  }
+  if(map!==25)passage=null;
+  const tile=(passage??layout)[world?y*256+x:b[12]*32+b[11]];
   const col=world?w.collision:g.collision[props[0]>>5],flags=col[tile*2],code=col[tile*2+1];
-  let trigger=0,roll=false;
+  let trigger=0,roll=false,property=code;
+  if(saronia&&world&&(code===145||code===146)){
+   // C4FC reads the 16-row world cache before C911 selects the
+   // event. FB at the foot gate publishes its operand as the exit.
+   const gate=code===146,c=stateCpu(data),ram=c.m,ev=gate?38:37;
+   ram.set(unpack(scene(q,gate?'save-closed':'saronia-near').state),0x6000);
+   ram[0x78]=page;ram[0x27]=m[0x27];ram[0x28]=m[0x28];
+   ram[0x42]=ram[0x46]=vehicle;ram[0x33]=c.a=d;ram.set(w.collision,0x400);
+   ram.set(w.cells.subarray(256*m[0x28],256*(m[0x28]+16)),0x7000);
+   c.call(0xc4fc);
+   const pc=ram[0x72]+256*ram[0x73];
+   check(ram[0x45]===code&&ram[0x6c]===1&&pc===data.readUInt16LE(0x58610+2*ev),'C911 event '+ev);
+   if(gate){
+    const first=decodeEvent(data,pc).commands[0];
+    check(first.op===251,'Saronia foot gate FB');
+    property=first.operand;
+   }
+  }
   if(world&&(flags&w.travel[vehicle][0])){
    if((amur||goldor&&x===171)&&!vehicle){
     check((state[46]&1)&&!(flags&w.travel[2][0])&&x===171&&y===(goldor&&rooms.length>1?188:186),'Canoe access '+where);
@@ -781,7 +841,7 @@ function surfaceRolls(data,q,g){
     check(!(flags&w.travel[0][0]),'Walkable landing '+where);
     landings.push([x,y]);vehicle=0;
    }else{
-    const ship=unpack(scene(q,goldor?'manor-exit':'outside').state);
+    const ship=unpack(scene(q,saronia?['amur-out','duster-out','replito-out'][board]:goldor?'manor-exit':'outside').state);
     check(!vehicle&&!(flags&w.travel[3][0])&&ship[0]===1&&ship[1]===x&&ship[2]===y&&ship[3]===page,
      'Board at the parked Enterprise '+where);
     board++;vehicle=3;
@@ -793,15 +853,15 @@ function surfaceRolls(data,q,g){
      fieldPosition(scene(q,'swamp')).join()===[page,0,x-7,y-7].join(),'Switch 42 marsh crossing');
     marsh++;
    }else if(world){
-    trigger=128;expected=w.gates[code];gates.push([x,y,code]);
+    trigger=128;expected=w.gates[property];gates.push([x,y,property]);
    }else if(!code){
     const parent=parents.pop();
     trigger=64;expected=parent?.map??255;arrival=parent?.xy;
    }else if((code>>4)===1){
     const exit=props[11]&63;
-    check(page===3&&map===79&&exit===24,'Amur exit '+where);
+    check(page===3&&(map===79&&exit===24||saronia&&map===48),'Surface exit '+where);
     x=w.exits[exit];y=w.exits[64+exit];trigger=192;expected=255;parents.length=0;
-    check(fieldPosition(scene(q,'amur-out')).join()===[page,0,x-7,y-7].join(),'Amur gate position');
+    check(fieldPosition(scene(q,map===48?'saronia-out':'amur-out')).join()===[page,0,x-7,y-7].join(),'Surface gate position');
    }else if(amur&&code===240){
     check(rescue&&map===86&&b[11]===10&&b[12]===3,'Spent sewer trigger '+where);
     repeat++;
@@ -819,6 +879,7 @@ function surfaceRolls(data,q,g){
    }
    if(trigger===128){
     const spawn=g.properties[256+expected];
+    check(spawn,'Surface destination '+expected+' for '+code+' at '+where);
     arrival=[spawn[0]&31,spawn[1]&31];
    }
   }else{
@@ -828,7 +889,7 @@ function surfaceRolls(data,q,g){
    }
    roll=!!(flags&64);
   }
-  check(b[9]===code&&b[79]===vehicle&&step.speed===(world&&a[79]===vehicle?w.travel[vehicle][1]:1),
+  check(b[9]===property&&b[79]===vehicle&&step.speed===(world&&a[79]===vehicle?w.travel[vehicle][1]:1),
    'Tile property, vehicle and speed '+where);
   m[0x6c]=m[0xab]=0;m[0x42]=vehicle;m[0x48]=map;m[0x44]=flags;m[0xf8]=a[25];
   m[0xf5]=a[14];m[0xf6]=a[15];m[0xf7]=a[76];m[0x6a]=a[77];
@@ -854,7 +915,14 @@ function surfaceRolls(data,q,g){
    encounters.push([map,formation]);
   }
  }
- if(goldor){
+ if(saronia){
+  check(rooms.join()==='255,0,5,79,7,79,5,79,255,13,14,13,15,13,16,13,255,17,25,17,21,17,20,17,255,73,48,255'&&
+   // The southern approach (82,75) lacks bit 6 and consumes no roll.
+   flight===387&&board===3&&foot===21&&!sea&&!vehicle&&expected===48&&
+   gates.join()==='171,182,17,114,120,18,37,37,19,82,74,27'&&
+   landings.join()==='170,184,115,120,37,29'&&sameRoll(previous,field('saronia-back')),
+   'Saronia flight, gates and reentry '+JSON.stringify({rooms,flight,board,foot,sea,vehicle,expected,gates,landings}));
+ }else if(goldor){
   check(rooms.join()==='255,91,96,91,93,99,97,98,255'&&gates.join()==='184,207,8'&&
    x===169&&y===184&&vehicle===3&&foot&&!flight&&!sea&&marsh===2&&board===3&&canoe===4&&landings.join()==='171,189,171,185'&&
    fieldPosition(scene(q,'save-before')).join()==='3,4,162,177'&&
@@ -880,7 +948,7 @@ function surfaceRolls(data,q,g){
    board===1&&flight&&foot&&sea&&seal===1,'Wreck, temple and Water Cave route');
  }
  check(healed===cures.length&&encounters.length===q.entries.length&&
-  (goldor?[91,96,97]:amur?[84,85,86,89]:[67,81,82,69,70,71]).every(k=>indoor[k]),'All surface encounters and indoor tables');
+  (saronia?Object.keys(indoor).length===0:(goldor?[91,96,97]:amur?[84,85,86,89]:[67,81,82,69,70,71]).every(k=>indoor[k])),'All surface encounters and indoor tables');
  return {steps:q.commands.length,flight,foot,sea,board,landings,gates,rooms,indoor,encounters,...(amur||goldor?{canoe,marsh,repeat}:{})};
 }
 

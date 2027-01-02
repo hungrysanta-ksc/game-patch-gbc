@@ -31,7 +31,7 @@ def require(ok, reason):
 
 
 def smoke(core, boot, battery, folder, direction, destination, forest=False, flood=False, island=False,
-          amur=False, goldor=False, free=False):
+          amur=False, goldor=False, free=False, saronia=False):
     rom = Path(boot['rom'])
     image = rom.read_bytes()
     require(boot.get('campaignResume') and hashlib.sha256(image).hexdigest() == boot['romSha256'],
@@ -148,7 +148,26 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
                 read('ff3_game_state', 1024) == battery[:1024], 'Slot 1 did not resume')
         previous = audible
         steps = 1
-        if forest:
+        if saronia:
+            # The crashed ship is gone. Approach the same gate from the
+            # south on foot. Event 38 goes directly to room 48.
+            start = location(before)
+            require(start == (82, 74) and direction == 5 and destination == 48
+                    and battery[8] == before[23] == 3 and battery[15] == before[79] == 0
+                    and battery[:4] == bytes([0, 83, 71, 3]) and not battery[47] & 64
+                    and all(not battery[258 + 64*i] & 192 for i in range(4)), 'Expected Saronia crash save')
+            run(6, 5)
+            run(96)
+            require(location(read('field', 80)) == (82, 75) and read('story_world')[0], 'South step')
+            run(6, 4)
+            run(200)
+            steps = 2
+            current = read('field', 80)
+            require(not read('story_world')[0] and not current[79] and not current[19]
+                    and not read('story_transition')[0] and not read('npc_active')[0]
+                    and tuple(current[:2]) == (9, 15) and not read('ff3_game_state')[0],
+                    'Foot gate did not return control at Saronia')
+        elif forest:
             # C911 / 9319 selects 24 after Hein. Track completed tiles,
             # including the two changes of direction within the script.
             require(direction == 5 and destination == 255 and location(before) == (41, 66)
@@ -290,6 +309,8 @@ def smoke(core, boot, battery, folder, direction, destination, forest=False, flo
         require(c.string_at(sram, len(battery)) == battery, 'Unexpected SRAM change')
         result = dict(core=info.name.decode(), version=info.version.decode(), rom=boot['romSha256'],
                       save=hashlib.sha256(battery).hexdigest(), slot=1, map=after[24], steps=steps, audio=True)
+        if saronia:
+            result.update(world=after[23], vehicle=after[79], start=start, entrance=(16, 22))
         if island:
             result.update(world=after[23], vehicle=after[79], start=start,
                           gate=(x, y), entrance=tuple(after[:2]), guest=battery[11])
@@ -341,6 +362,7 @@ if __name__ == '__main__':
     route.add_argument('--flood-airship', action='store_true', help='Check flooded world flight with --direction down --map 255')
     route.add_argument('--water-island', action='store_true', help='Walk to --map 67 with --direction down from the temple or right after the encounter')
     route.add_argument('--amur-surface', action='store_true', help='Reenter Amur from the restored world with --direction up --map 0')
+    route.add_argument('--saronia-foot', action='store_true', help='Enter Saronia on foot with --direction down --map 48')
     route.add_argument('--free-enterprise', action='store_true', help='Fly north after Goldor with --direction up --map 255')
     route.add_argument('--goldor-road', action='store_true', help='Leave Amur with marsh shoes using --direction down --map 255')
     args = parser.parse_args()
@@ -349,4 +371,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         print(json.dumps(smoke(c.CDLL(str(args.core.resolve())), config, save.read_bytes(),
                                tmp.encode(), keys[args.direction], args.map, args.hein_forest,
-                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise)))
+                               args.flood_airship, args.water_island, args.amur_surface, args.goldor_road, args.free_enterprise, args.saronia_foot)))

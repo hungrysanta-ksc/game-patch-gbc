@@ -1598,7 +1598,7 @@ class Program {
      // publish its next OAM page before the debugger returns from Step.
      object? before=null;
      // Allow the guest to complete the trailing step before sampling idle OAM.
-     bool miniShot=ariaJourney||southbound||c.TryGetProperty("tozus",out _);
+     bool miniShot=ariaJourney||shrinePlan=="saronia"||southbound||c.TryGetProperty("tozus",out _);
      bool bands=miniShot&&F(23)==3&&F(24)==86&&Core.GetMemoryValue(7,Addr("ff3_game_state")+40)<128;
      if(miniShot&&!bands)Idle(36);
      if(bands){
@@ -2224,7 +2224,24 @@ class Program {
         Walk(room,"UUURRRUR");Goods(label+"-items",9);
         Walk(room,"DLLLUL");MenuKey('U');Counter(label+"-inn",2);
         Tap("A");MenuKey('A');Until(()=>Num("npc_active")!=0,label+" rest",160);
-        AltarEvent(label+"-sleep");Snapshot(label+"-rested");Walk(room,"D");
+        AltarEvent(label+"-sleep");
+        Until(()=>F(24)==(room==16?13:17)&&Num("story_transition")==0,label+" automatic exit",480);
+        Snapshot(label+"-rested");
+       }
+       if(shrinePlan=="saronia"){
+        // Return from the actual slot in flight. 8E27 excludes dead
+        // members, so visit the spring (event 148) before paying.
+        Snapshot("amur-air");Enterprise(3);Snapshot("amur-ship");
+        Walk(255,"RRUU");Snapshot("amur-return");
+        Walk(0,"UULULLLLLLUUULLLUUULUU");Snapshot("amur-shop");
+        Walk(5,"DD");Snapshot("amur-town");
+        Walk(79,"DDRDDLLLLDDDDDDDRRU");Snapshot("amur-spring");
+        Walk(7,"UUUUU");Speak("amur-raise",'U');Snapshot("amur-raised");
+        Assert((PartyByte(450)&192)==0,"Ingus spring "+Status());
+        Walk(7,"DDDDD");Walk(79,"DLLUUUUURRRURUUULUU");Walk(5,"UUUU");Snapshot("amur-inn-desk");
+        Tap("UAAA");AltarEvent("amur-inn");Snapshot("amur-rested");
+        Walk(79,"DDRDDDRRRDDDRRRRRRDRDDDD");Snapshot("amur-out");
+        Walk(255,"DDLL");Snapshot("amur-aboard");Enterprise(4);
        }
        Snapshot("saronia-air");
        Walk(255,"LLLLLL"+new string('U',63)+new string('L',48)+"U");Snapshot("duster-land");
@@ -2252,8 +2269,22 @@ class Program {
        int ElderX()=> (int)Core.GetMemoryValue(7,Addr("object_part1")+4)+(Core.GetMemoryValue(7,Addr("object_part1")+6)>=8?1:0);
        int LeaderX()=> (F(0)+7)&63;
        char facing=LeaderX()<ElderX()?'R':'L';
-       Keys(facing.ToString());
-       Until(()=>F(5)==0&&F(4)==(facing=='R'?1:2)&&Math.Abs(LeaderX()-ElderX())==1,"Replito elder",500);
+       // Release on movement like Walk. Holding across tile boundaries
+       // can start the next step before the next debugger sample.
+       string approach=Bytes("field",80);
+       int count=F(28)|(F(29)<<8);
+       byte speed=0;
+       for(int t=0;F(5)!=0||F(4)!=(facing=='R'?1:2)||Math.Abs(LeaderX()-ElderX())!=1;t++){
+        Assert(t<500,"Replito elder");Keys(F(5)==0?facing.ToString():"");Frame();
+        if(F(5)>speed)speed=(byte)F(5);
+        int next=F(28)|(F(29)<<8);
+        if(F(5)==0&&next!=count){
+         Assert(next==count+1,"Replito elder step");
+         string after=Bytes("field",80);
+         commands.Add(new{before=approach,after,speed});
+         approach=after;count=next;speed=0;
+        }
+       }
        Keys("");Audit.SetInputOverrides(0,new Audit.Buttons{A=1});
        Until(()=>F(19)!=0,"Replito elder dialogue",200);AltarEvent("replito-elder");
        if(LeaderX()!=3)Walk(25,new string(LeaderX()<3?'R':'L',Math.Abs(LeaderX()-3)));
@@ -2282,6 +2313,7 @@ class Program {
        AltarEvent("saronia");Snapshot("saronia-arrival");
        Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia landing "+Status());
        Walk(48,"DDDDDDDD");Snapshot("saronia-out");
+       if(shrinePlan=="saronia")CampaignSave();
        Walk(255,"DU");Snapshot("saronia-back");
        Assert(F(24)==48&&F(79)==0&&PartyByte(0)==0,"Saronia reentry "+Status());
       }
