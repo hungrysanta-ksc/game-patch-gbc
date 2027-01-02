@@ -437,13 +437,13 @@ class Program {
     bool selectedAll=false,castAll=false,damageAll=false;
     int handWait=0,castWait=0,damageWait=0;
     uint firstHandPage=0;
-    bool journeyXande=Num("scene_formation",2)==371&&c.TryGetProperty("grove",out var road)&&
+    bool journeySummit=Num("scene_formation",2) is 371 or 377&&c.TryGetProperty("grove",out var road)&&
      road.TryGetProperty("earthRoad",out var climbRoad)&&climbRoad.TryGetProperty("summit",out _);
     bool lastTower=c.TryGetProperty("towerMirror",out var summitRoute)&&(summitRoute.TryGetProperty("xande",out _)||summitRoute.TryGetProperty("finale",out _));
     bool finale=lastTower&&summitRoute.TryGetProperty("finale",out _)&&Num("scene_formation",2) is 376 or 400;
     bool guardian=lastTower&&summitRoute.TryGetProperty("guardians",out _)&&Num("scene_formation",2) is >=372 and <=375;
     string summitLabel=finale?"last":guardian?"guardian-"+Num("scene_formation",2):Num("scene_formation",2)==377?"cloud":"xande";
-    bool cloud=lastTower&&Num("scene_formation",2)==377,terminal=false,beam=false,lossMessage=false,showMenu=false,beamOam=false;
+    bool cloud=(lastTower||journeySummit)&&Num("scene_formation",2)==377,terminal=false,beam=false,lossMessage=false,showMenu=false,beamOam=false;
     uint summitSerial=0;
     int collapse=0;
     bool caveParty=retreat&&c.TryGetProperty("tozus",out var continuing)&&continuing.TryGetProperty("flame",out _)&&
@@ -605,7 +605,7 @@ class Program {
      }
     }
     for(int i=0;Num("scene_phase")!=1||Num("scene_cycles")==cycle;i++){
-     if((lastTower||journeyXande)&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
+     if((lastTower||journeySummit)&&Num("scene_phase")==3&&(guardian||finale||Num("scene_formation",2) is 371 or 377)){
       if(!showMenu&&Num("menu_enabled")==1&&Num("live_ui_transfer")==0&&
          Enumerable.Range(0,40).Any(j=>Core.GetMemoryValue(44,(uint)(4*j))!=0&&Core.GetMemoryValue(44,(uint)(4*j+2))==89)){
        StoryShot(summitLabel+"-menu");showMenu=true;
@@ -1894,6 +1894,7 @@ class Program {
         Snapshot("audience");
         MenuKey('A');
         int count=0,lines=0;
+        bool throughGate=campaign&&finalPlan.TryGetProperty("exit",out _);
         for(int i=0;;i++){
          Assert(i<20000,"Xande script "+Status());
          // F7 clears npc_active before the final tile publication.
@@ -1905,11 +1906,13 @@ class Program {
           StoryShot("call-"+id,new{resume=Num("scene_event_resume",2),index=Num("scene_event_index"),world=Num("scene_event_world")});
           Battle(false);count++;
           Assert(Num("scene_result")== (id==371?64:0)&&Num("npc_active")!=0,"F7 continuation "+Status());
-          if(campaign){
+          if(campaign&&id==377){
+           StoryShot("cloud-return",new{owner=Num("npc_event"),active=Num("npc_active"),result=Num("scene_result")});
+          }
+          if(campaign&&id==371){
            StoryShot("xande-return",new{owner=Num("npc_event"),active=Num("npc_active")});
            // The return queues a new song on the same frame. Let the
-           // consumer reach it while D219 opens the next F1. Never
-           // press A here: the second F7 belongs to the next route.
+           // consumer reach it while D219 opens the next F1.
            Keys("");
            for(int wait=0;;wait++){
             Assert(wait<1200&&Num("scene_phase")==1&&Num("npc_active")!=0&&Num("npc_event")==172,"After Xande "+Status());
@@ -1917,13 +1920,14 @@ class Program {
             JourneyFrame();
            }
            Idle(60);StoryShot("xande-dialogue",new{hidden=Num("cabin_hidden")});
-           done=true;return;
+           if(!throughGate){done=true;return;}
+           PageButton();
           }
           continue;
          }
          if(F(19)==2&&Num("text_visible")!=0&&Num("text_transfer_busy")==0){
           Assert(Num("npc_event")==172&&Num("npc_active")!=0,"Summit script owner");
-          Idle(3);StoryShot("audience-text-"+lines++,new{hidden=Num("cabin_hidden")});PageButton();
+          Idle(3);StoryShot((throughGate&&count>0?"cloud-text-":"audience-text-")+lines++,new{hidden=Num("cabin_hidden")});PageButton();
          }else if(Num("npc_active")==0&&F(19)==0&&Num("story_transition")==0&&Num("text_visible")==0){
           Assert(count==2,"Both summit battles");break;
          }else JourneyFrame();
@@ -1950,6 +1954,7 @@ class Program {
         MenuKey('S');Assert(Num("field_menu_phase")==1,"Control after 96 "+Status());
         MenuKey('B');Assert(Num("field_menu_phase")==0,"Exit field menu");
         Snapshot("dark-return");
+        if(throughGate){Idle(90);Snapshot("dark-idle");done=true;return;}
         if(mirrorPlan.TryGetProperty("guardians",out var guardians)){
          // Walk up to E6BE, then let D219 own both C3 steps. Stop the
          // pad until the program returns from F7, or until the actor
